@@ -10,7 +10,6 @@ from app.infrastructure.storage.message_metadata import (
     encode_message_metadata,
     metadata_with_field,
 )
-from app.modules.communication.accounts import identity_accounts
 from app.models import (
     ConnectorDeletion,
     ConnectorDelivery,
@@ -19,6 +18,7 @@ from app.models import (
     Message,
     MessengerAccount,
 )
+from app.modules.communication.accounts import identity_accounts
 from app.modules.communication.service import record_messenger_delivery
 from app.modules.conversations.service import publish_conversation_update
 

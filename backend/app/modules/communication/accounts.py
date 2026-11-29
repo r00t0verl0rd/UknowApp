@@ -73,16 +73,18 @@ def normalize_external_user_id(platform, external_user_id):
     return ident
 
 
-def identity_accounts(db, platform, external_user_id):
+def identity_condition(platform, external_user_id):
     """Match canonical IDs, including historically stored zero-padded IDs."""
     ident = normalize_external_user_id(platform, external_user_id)
     column = MessengerAccount.external_user_id
     if str(platform) in {"telegram", "max"} and ident.isascii() and ident.isdecimal():
-        condition = func.ltrim(func.trim(column), "0") == ("" if ident == "0" else ident)
-    else:
-        condition = column == ident
+        return func.ltrim(func.trim(column), "0") == ("" if ident == "0" else ident)
+    return column == ident
+
+
+def identity_accounts(db, platform, external_user_id):
     return db.scalars(select(MessengerAccount).where(
-        MessengerAccount.platform == str(platform), condition,
+        MessengerAccount.platform == str(platform), identity_condition(platform, external_user_id),
     ).limit(2)).all()
 
 
@@ -93,11 +95,14 @@ def get_messenger_user(
 ) -> User | None:
     if external_user_id is None:
         return None
-    accounts = identity_accounts(db, platform, external_user_id)
+    matches = db.execute(select(User, MessengerAccount.status)
+        .join(MessengerAccount, MessengerAccount.user_id == User.id)
+        .where(MessengerAccount.platform == str(platform),
+               identity_condition(platform, external_user_id)).limit(2)).all()
     # Never choose an arbitrary profile if a legacy database has conflicting IDs.
-    if len(accounts) != 1 or accounts[0].status != "linked":
+    if len(matches) != 1 or matches[0][1] != "linked":
         return None
-    return db.get(User, accounts[0].user_id)
+    return matches[0][0]
 
 
 def sync_messenger_account(
