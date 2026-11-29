@@ -98,6 +98,7 @@ def test_teacher_panel_edits_background_without_extra_message(tmp_path):
             await panel.refresh("42", gateway, spool, background=True)
             assert bot.send_message.await_count == 1
             assert bot.edit_message_text.await_count == 1
+            assert bot.edit_message_text.await_args.kwargs["reply_markup"] == bot.send_message.await_args.kwargs["reply_markup"]
             assert bot.delete_message.await_count == 0
         finally:
             spool.close()
@@ -547,4 +548,62 @@ def test_stale_teacher_callback_never_changes_selection(tmp_path):
             assert bot.answer_callback_query.await_count == 2
         finally:
             spool.close()
+    asyncio.run(run())
+
+
+def test_teacher_chat_keeps_navigation_after_rapid_history_updates(tmp_path):
+    async def run():
+        actor = "42"
+        students = [{"id": 1, "name": "Student", "unread": 0, "last_message": ""}]
+        view = {"account": {"role": "teacher"}, "conversations": students}
+        chat = {"id": 1, "name": "Student", "messages": [], "total": 0}
+        spool = EventSpool(tmp_path / "teacher-chat.db", "telegram")
+        bot = SimpleNamespace(
+            send_message=AsyncMock(side_effect=[SimpleNamespace(message_id=123), SimpleNamespace(message_id=124)]),
+            edit_message_text=AsyncMock(),
+            delete_message=AsyncMock(),
+            answer_callback_query=AsyncMock(),
+        )
+
+        async def rpc(method, **kwargs):
+            if method == "panel.sync" and kwargs.get("conversation_id") == 1:
+                return {**view, "chat": chat}
+            return view
+
+        panel = TeacherPanel(bot)
+        gateway = SimpleNamespace(rpc=AsyncMock(side_effect=rpc))
+        try:
+            spool.select_conversation(actor, 1)
+            await panel.refresh(actor, gateway, spool)
+            initial_markup = bot.send_message.await_args.kwargs["reply_markup"]
+            back = next(
+                button for row in initial_markup.inline_keyboard for button in row
+                if button.callback_data.endswith(":back")
+            )
+            for preview in ("First", "Second"):
+                chat["messages"].append({"name": "Вы", "preview": preview})
+                chat["total"] += 1
+                await panel.refresh(actor, gateway, spool, background=True)
+                edit = bot.edit_message_text.await_args.kwargs
+                assert edit["message_id"] == 123
+                assert preview in edit["text"]
+                assert edit["reply_markup"] == initial_markup
+                assert spool.panel(actor)["message_id"] == 123
+                assert spool.selected_conversation(actor) == 1
+
+            assert bot.edit_message_text.await_count == 2
+            assert bot.send_message.await_count == 1
+            bot.delete_message.assert_not_awaited()
+
+            await panel.callback({
+                "id": "back", "from": {"id": 42}, "data": back.callback_data,
+                "message": {"chat": {"type": "private"}, "message_id": 123},
+            }, gateway, spool)
+            bot.answer_callback_query.assert_awaited_once_with("back")
+            assert spool.selected_conversation(actor) is None
+            assert spool.panel(actor)["message_id"] == 124
+            assert "Ваша группа" in bot.send_message.await_args.args[1]
+        finally:
+            spool.close()
+
     asyncio.run(run())

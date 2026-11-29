@@ -69,7 +69,10 @@ class TeacherPanel:
                 if previous.get("text") == text:
                     return
                 try:
-                    await self.bot.edit_message_text(chat_id=int(actor), message_id=old_id, text=text)
+                    # Telegram removes inline buttons when reply_markup is omitted on edit.
+                    await self.bot.edit_message_text(
+                        chat_id=int(actor), message_id=old_id, text=text, reply_markup=markup
+                    )
                 except TelegramBadRequest as exc:
                     if "message is not modified" not in str(exc).lower():
                         if background:
