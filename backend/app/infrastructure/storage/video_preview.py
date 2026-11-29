@@ -87,7 +87,9 @@ def _generate(source, poster, version):
 
 def video_preview_response(request: Request, source: Path, media: dict) -> Response:
     """Called only after the normal attachment authorization and path checks."""
-    missing = lambda: Response(status_code=404, headers={"Cache-Control": "no-store"})
+    def missing():
+        return Response(status_code=404, headers={"Cache-Control": "no-store"})
+
     if not str(media.get("mime_type") or "").lower().startswith("video/"):
         return missing()
     poster = video_preview_path(source)
