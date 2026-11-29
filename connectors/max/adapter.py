@@ -73,8 +73,12 @@ class MaxAdapter:
             if i:
                 await asyncio.sleep(0.6)
             address = job.get("chat_id") or job["recipient"]
+            endpoint_type = job.get("endpoint_type")
+            group = endpoint_type == "group" if endpoint_type else address != job["recipient"]
+            if not group:
+                address = job["recipient"]
             mid = await self.message(address, text[i:i + 4000], attachments if not i else None,
-                                     group=address != job["recipient"])
+                                     group=group)
             gateway.spool.record_delivery_part(job["id"], mid)
             ids.append(mid)
         return ids

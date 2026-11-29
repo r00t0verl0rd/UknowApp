@@ -94,12 +94,17 @@ def enqueue_web_delivery(db, row, platforms):
     )
     for platform, user_id, external_id, private_chat, group_chat, thread in accounts:
         # Личный чат и привязанная группа — разные адреса.
-        routes = {(private_chat or external_id, "")}
+        private_address = external_id if platform == "max" else (private_chat or external_id)
+        routes = {(private_address, "")}
         if group_chat:
             routes.add((group_chat, thread or ""))
         for chat_id, thread_id in sorted(routes):
             key = (platform, user_id, chat_id, thread_id)
-            if key in existing:
+            legacy_private = (platform, user_id, private_chat, "")
+            if key in existing or (
+                platform == "max" and chat_id == private_address and not thread_id
+                and legacy_private in existing
+            ):
                 continue
             existing.add(key)
             db.add(ConnectorDelivery(id=uuid4().hex, message_id=row.id,
@@ -143,7 +148,10 @@ def authorized_job(db, job):
     ))
     if account is None:
         return None
-    if job.thread_id or job.chat_id != (account.external_chat_id or account.external_user_id):
+    private_addresses = {account.external_chat_id or account.external_user_id}
+    if job.platform == "max":
+        private_addresses.add(account.external_user_id)
+    if job.thread_id or job.chat_id not in private_addresses:
         endpoint = db.get(ExternalEndpoint, (job.platform, job.recipient_id))
         if not endpoint or endpoint.chat_id != job.chat_id or (endpoint.thread_id or "") != (job.thread_id or ""):
             return None
@@ -158,10 +166,19 @@ def job_payload(db, job):
     if row is None:
         return None
     media = (json.loads(row.metadata_json or "{}").get("media") or {})
+    # MAX's private API uses user_id, not a stored dialog/chat ID. Identify the
+    # authorized group explicitly so a legacy private address is not sent as a group.
+    endpoint_type = None
+    if job.platform == "max":
+        endpoint = db.get(ExternalEndpoint, (job.platform, job.recipient_id))
+        endpoint_type = "group" if endpoint and (
+            endpoint.chat_id, endpoint.thread_id or ""
+        ) == (job.chat_id, job.thread_id or "") else "private"
     sender = row.sender.full_name if row.sender_role != "admin" else "Администратор"
     media_key = hashlib.sha256(str(media.get("local_path", "")).encode()).hexdigest()
     return {"id": job.id, "operation": "send", "chat_id": job.chat_id, "thread_id": job.thread_id or None,
             "recipient": job.external_user_id, "kind": row.content_type,
+            **({"endpoint_type": endpoint_type} if endpoint_type else {}),
             "text": sender + ("\n" + row.text if row.text else ""),
             "media": {"file_name": media.get("file_name") or "attachment",
                       "mime_type": media.get("mime_type"), "file_size": media.get("file_size"), "key": media_key if media.get("local_path") else None} if media.get("archive_status") == "stored" else None}

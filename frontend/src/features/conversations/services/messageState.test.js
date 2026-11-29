@@ -111,3 +111,18 @@ test("admin observer unread state is independent of participant read receipts", 
   assert.equal(isUnreadIncoming(read, chat, "admin"), false);
   assert.equal(mergeConversationMessages([read], [msg])[0].admin_read_at, read.admin_read_at);
 });
+
+
+test("late delivery snapshot never erases a sent MAX or Telegram copy", () => {
+  const maxCopy = { user_id: 2, external_chat_id: "222", external_message_id: "mid" };
+  const tgCopy = { user_id: 3, external_chat_id: "333", external_message_id: "12" };
+  const previous = [{ id: 8, metadata: { messenger_deliveries: {
+    max: { status: "delivered", delivered: [maxCopy] },
+    telegram: { status: "delivered", delivered: [tgCopy] },
+  } } }];
+  const updated = mergeConversationMessages(previous, [{ id: 8, metadata: {
+    messenger_deliveries: { max: { status: "queued", delivered: [] } },
+  } }]);
+  assert.deepEqual(updated[0].metadata.messenger_deliveries.max.delivered, [maxCopy]);
+  assert.deepEqual(updated[0].metadata.messenger_deliveries.telegram.delivered, [tgCopy]);
+});

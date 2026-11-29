@@ -63,6 +63,18 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(adapter.message.await_args_list[0].args[:2], ("42", "x" * 4000))
         self.assertEqual(gateway.spool.record_delivery_part.call_count, 2)
 
+
+
+    async def test_explicit_private_and_group_send_addresses(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.api = AsyncMock(return_value={"message": {"body": {"mid": "sent"}}})
+        gateway = Mock()
+        base = {"id": "j", "recipient": "123", "text": "test"}
+        await adapter.send({**base, "chat_id": "old-dialog-id", "endpoint_type": "private"}, gateway)
+        self.assertEqual(adapter.api.await_args.kwargs["params"], {"user_id": "123"})
+        await adapter.send({**base, "chat_id": "-456", "endpoint_type": "group"}, gateway)
+        self.assertEqual(adapter.api.await_args.kwargs["params"], {"chat_id": "-456"})
+
     async def test_group_does_not_consume_private_link_code(self):
         adapter = MaxAdapter(None, "test")
         gateway = AsyncMock()

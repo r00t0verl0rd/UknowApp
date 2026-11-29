@@ -790,3 +790,72 @@ def test_delivery_overview_preserves_unlinked_and_pending_routes(api):
         assert ledger["telegram"]["status"] == "partial"
         assert ledger["telegram"]["pending"] == []
         assert ledger["max"]["status"] == "not_connected"
+
+
+@pytest.mark.parametrize("role", ["admin", "teacher", "student"])
+@pytest.mark.parametrize("teacher_links,student_links", [
+    ((), ()), (("telegram",), ("max",)), (("max",), ("telegram",)),
+    (("telegram", "max"), ()), ((), ("telegram", "max")),
+    (("telegram", "max"), ("telegram", "max")),
+])
+def test_actual_messenger_fanout_depends_only_on_recipient_links(api, role, teacher_links, student_links):
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        links = {chat.teacher_id: teacher_links, chat.student_id: student_links}
+        for user_id, platforms in links.items():
+            for platform in platforms:
+                actor = str(user_id + 1000)
+                sync_messenger_account(db, user_id, platform, actor, actor)
+        db.commit()
+        sender_id = chat.student_id if role == "student" else chat.teacher_id
+        row = Message(conversation_id=chat.id, sender_id=sender_id, sender_role=role,
+                      text="Fanout test", metadata_json="{}", delivery_status="delivered")
+        db.add(row)
+        db.flush()
+        enqueue_web_delivery(db, row, ("telegram", "max"))
+        db.commit()
+        targets = {chat.teacher_id, chat.student_id} if role == "admin" else (
+            {chat.student_id} if role == "teacher" else {chat.teacher_id}
+        )
+        expected = {(platform, uid) for uid in targets for platform in links[uid]}
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=row.id).all()
+        assert {(job.platform, job.recipient_id) for job in jobs} == expected
+        assert len(jobs) == len(expected)
+        for job in jobs:
+            assert authorize(db, job.platform, {"id": job.id})["recipient"] == str(job.recipient_id + 1000)
+            record_result(db, job, "delivered", "sent-" + job.id)
+        ledger = json.loads(row.metadata_json)["messenger_deliveries"]
+        assert {(platform, item["user_id"]) for platform, result in ledger.items()
+                for item in result["delivered"]} == expected
+        assert {(platform, item["user_id"]) for platform, result in ledger.items()
+                for item in result["errors"] if item["reason"] == "not_connected"} == {
+            (platform, uid) for uid in targets for platform in ("telegram", "max")
+            if platform not in links[uid]
+        }
+
+
+def test_max_private_send_uses_user_id_even_with_old_dialog_address(api):
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        sync_messenger_account(db, chat.student_id, "max", "123", "old-dialog-id")
+        db.commit()
+        rpc(db, "max", "endpoint.bind", {"actor": "123", "chat_id": "-456"})
+        row = Message(conversation_id=chat.id, sender_id=chat.teacher_id, sender_role="teacher",
+                      text="MAX test", metadata_json="{}", delivery_status="delivered")
+        db.add(row)
+        db.flush()
+        enqueue_web_delivery(db, row, ("max",))
+        db.commit()
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=row.id).all()
+        assert {job.chat_id for job in jobs} == {"123", "-456"}
+        private = next(job for job in jobs if job.chat_id == "123")
+        group = next(job for job in jobs if job.chat_id == "-456")
+        assert authorize(db, "max", {"id": group.id})["endpoint_type"] == "group"
+        # A job created by a previous release may contain the legacy private address.
+        private.chat_id = "old-dialog-id"
+        db.commit()
+        payload = authorize(db, "max", {"id": private.id})
+        assert payload["endpoint_type"] == "private"
+        assert payload["recipient"] == "123"

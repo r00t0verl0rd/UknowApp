@@ -35,6 +35,30 @@ function compareMessages(left, right) {
   return Number.isFinite(leftId) && Number.isFinite(rightId) ? leftId - rightId : 0;
 }
 
+// API snapshots and live events can arrive out of order. An already recorded
+// successful external send is immutable for a message, recipient and route.
+function mergeMessengerSends(previous, incoming) {
+  const merged = { ...previous, ...incoming };
+  for (const [platform, old] of Object.entries(previous || {})) {
+    const next = incoming?.[platform];
+    if (!next || !old || typeof old !== "object") continue;
+    const sent = [...(Array.isArray(next.delivered) ? next.delivered : [])];
+    const key = item => JSON.stringify([item?.user_id ?? null, item?.name ?? null,
+      item?.role ?? null, item?.external_chat_id ?? null, item?.external_thread_id ?? null,
+      item?.external_message_id ?? null]);
+    const seen = new Set(sent.map(key));
+    for (const item of Array.isArray(old.delivered) ? old.delivered : []) {
+      if (!seen.has(key(item))) {
+        sent.push(item);
+        seen.add(key(item));
+      }
+    }
+    const status = old.status === "delivered" && !sent.length ? "delivered" : next.status;
+    merged[platform] = { ...next, delivered: sent, status };
+  }
+  return merged;
+}
+
 function preserveMonotonicState(previous, incoming) {
   // Сверка возвращает статусы известных сообщений.
   if (Object.keys(incoming).every(key => (
@@ -48,6 +72,11 @@ function preserveMonotonicState(previous, incoming) {
     ...incoming,
     metadata: { ...(previous.metadata || {}), ...(incoming.metadata || {}) },
   };
+  if (previous.metadata?.messenger_deliveries && incoming.metadata?.messenger_deliveries) {
+    result.metadata.messenger_deliveries = mergeMessengerSends(
+      previous.metadata.messenger_deliveries, incoming.metadata.messenger_deliveries,
+    );
+  }
   const previousRead = Date.parse(previous.panel_read_at || "");
   const incomingRead = Date.parse(incoming.panel_read_at || "");
   if (Number.isFinite(previousRead) && (!Number.isFinite(incomingRead) || previousRead > incomingRead)) {
