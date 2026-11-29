@@ -115,34 +115,35 @@ def test_max_private_delivery_works_in_both_directions(api):
         assert authorize(db, "max", {"id": teacher_delivery.id})["text"].endswith("Ответ преподавателя")
 
 
-def test_max_connection_code_moves_account_between_school_profiles(api):
+@pytest.mark.parametrize("platform", ["telegram", "max"])
+def test_connection_code_cannot_move_account_between_school_profiles(api, platform):
     _, users, sessions = api
     with sessions() as db:
         chat = prepare(db, users)
-        actor = "max-reconnected-actor"
-        sync_messenger_account(db, chat.teacher_id, "max", actor, actor)
-        student_code = "STUDENT2"
-        teacher_code = "TEACHER2"
+        actor = "99887766"
+        sync_messenger_account(db, chat.teacher_id, platform, actor, actor)
         now = datetime.now(UTC)
-        for user_id, code in ((chat.student_id, student_code), (users["teacher-two"], teacher_code)):
+        for user_id, code in ((chat.student_id, "STUDENT2"), (users["teacher-two"], "TEACHER2"),
+                              (chat.teacher_id, "TEACHER3")):
             db.add(ConnectionCode(user_id=user_id, code_hash=hashlib.sha256(code.encode()).hexdigest(),
                                   created_at=now, expires_at=now + timedelta(days=36500)))
         db.commit()
 
-        result = rpc(db, "max", "account.bind", {"actor": actor, "chat_id": actor, "code": student_code})
-        assert result["account"]["id"] == chat.student_id
-        assert db.scalar(select(MessengerAccount).where(
-            MessengerAccount.platform == "max", MessengerAccount.external_user_id == actor,
-        )).user_id == chat.student_id
+        for code in ("STUDENT2", "TEACHER2"):
+            result = rpc(db, platform, "account.bind", {"actor": actor, "chat_id": actor, "code": code})
+            assert result == {"account": None, "reason": "identity_already_linked"}
+            account = db.scalar(select(MessengerAccount).where(
+                MessengerAccount.platform == platform, MessengerAccount.external_user_id == actor,
+            ))
+            assert account.user_id == chat.teacher_id
+            assert db.query(MessengerAccount).filter_by(platform=platform).count() == 1
 
-        result = rpc(db, "max", "account.bind", {"actor": actor, "chat_id": actor, "code": teacher_code})
-        assert result["account"]["id"] == users["teacher-two"]
-        assert db.scalar(select(MessengerAccount).where(
-            MessengerAccount.platform == "max", MessengerAccount.external_user_id == actor,
-        )).user_id == users["teacher-two"]
-        assert db.scalar(select(MessengerAccount).where(
-            MessengerAccount.platform == "max", MessengerAccount.user_id == chat.teacher_id,
-        )) is None
+        result = rpc(db, platform, "account.bind", {"actor": actor, "chat_id": actor, "code": "TEACHER3"})
+        assert result["account"]["id"] == chat.teacher_id
+        sync_messenger_account(db, chat.teacher_id, platform, None)
+        db.commit()
+        result = rpc(db, platform, "account.bind", {"actor": actor, "chat_id": actor, "code": "STUDENT2"})
+        assert result["account"]["id"] == chat.student_id
 
 
 def test_account_cannot_open_other_conversation(api):

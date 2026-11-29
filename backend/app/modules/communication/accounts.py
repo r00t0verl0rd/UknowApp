@@ -7,7 +7,7 @@ import re
 from collections.abc import Iterable
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -66,6 +66,26 @@ def get_messenger_pair(
     return accounts.get(teacher_id), accounts.get(student_id)
 
 
+def normalize_external_user_id(platform, external_user_id):
+    ident = str(external_user_id).strip()
+    if str(platform) in {"telegram", "max"} and ident.isascii() and ident.isdecimal():
+        return ident.lstrip("0") or "0"
+    return ident
+
+
+def identity_accounts(db, platform, external_user_id):
+    """Match canonical IDs, including historically stored zero-padded IDs."""
+    ident = normalize_external_user_id(platform, external_user_id)
+    column = MessengerAccount.external_user_id
+    if str(platform) in {"telegram", "max"} and ident.isascii() and ident.isdecimal():
+        condition = func.ltrim(func.trim(column), "0") == ("" if ident == "0" else ident)
+    else:
+        condition = column == ident
+    return db.scalars(select(MessengerAccount).where(
+        MessengerAccount.platform == str(platform), condition,
+    ).limit(2)).all()
+
+
 def get_messenger_user(
     db: Session,
     platform: MessengerPlatform | str,
@@ -73,16 +93,11 @@ def get_messenger_user(
 ) -> User | None:
     if external_user_id is None:
         return None
-    platform_value = platform.value if isinstance(platform, MessengerPlatform) else platform
-    return db.scalar(
-        select(User)
-        .join(MessengerAccount, MessengerAccount.user_id == User.id)
-        .where(
-            MessengerAccount.platform == platform_value,
-            MessengerAccount.external_user_id == str(external_user_id),
-            MessengerAccount.status == "linked",
-        ),
-    )
+    accounts = identity_accounts(db, platform, external_user_id)
+    # Never choose an arbitrary profile if a legacy database has conflicting IDs.
+    if len(accounts) != 1 or accounts[0].status != "linked":
+        return None
+    return db.get(User, accounts[0].user_id)
 
 
 def sync_messenger_account(
@@ -107,19 +122,15 @@ def sync_messenger_account(
         db.execute(delete(ExternalEndpoint).where(ExternalEndpoint.platform == platform_value, ExternalEndpoint.user_id == user_id))
         return None
 
-    normalized_user_id = str(external_user_id).strip()
+    normalized_user_id = normalize_external_user_id(platform_value, external_user_id)
     if not normalized_user_id:
         raise ValueError("External user ID cannot be empty")
-    existing = db.scalar(
-        select(MessengerAccount).where(
-            MessengerAccount.platform == platform_value,
-            MessengerAccount.external_user_id == normalized_user_id,
-        ),
-    )
-    if existing and existing.user_id != user_id:
+    matches = identity_accounts(db, platform_value, normalized_user_id)
+    if any(item.user_id != user_id for item in matches) or len(matches) > 1:
         raise MessengerAccountConflict(f"{platform_value} identity is already linked")
+    existing = matches[0] if matches else None
 
-    if account is not None and account.external_user_id != normalized_user_id:
+    if account is not None and normalize_external_user_id(platform_value, account.external_user_id) != normalized_user_id:
         db.execute(delete(ExternalEndpoint).where(ExternalEndpoint.platform == platform_value,
                                                  ExternalEndpoint.user_id == user_id))
     account = account or existing
@@ -185,38 +196,18 @@ def claim_messenger_connection_code(
     if connection_code.used_at is not None:
         return None, "invalid"
 
-    external_id = str(external_user_id)
-    existing_user = get_messenger_user(db, platform, external_id)
+    external_id = normalize_external_user_id(platform, external_user_id)
+    matches = identity_accounts(db, platform, external_id)
+    if len(matches) > 1 or any(account.user_id != user.id for account in matches):
+        return None, "identity_already_linked"
     existing_account = db.scalar(
         select(MessengerAccount).where(
             MessengerAccount.user_id == user.id,
             MessengerAccount.platform == str(platform),
         ),
     )
-    if existing_account and existing_account.external_user_id != str(external_user_id):
+    if existing_account and normalize_external_user_id(platform, existing_account.external_user_id) != external_id:
         return None, "account_already_linked"
-
-    if existing_user and existing_user.id != user.id:
-        # Код подтверждает доступ к новому профилю: перенести на него эту учётку.
-        account = db.scalar(select(MessengerAccount).where(
-            MessengerAccount.platform == str(platform),
-            MessengerAccount.external_user_id == external_id,
-        ))
-        db.execute(delete(ExternalEndpoint).where(
-            ExternalEndpoint.platform == str(platform), ExternalEndpoint.user_id == existing_user.id,
-        ))
-        account.user_id = user.id
-        account.external_chat_id = str(external_chat_id or external_id)
-        account.username = username
-        account.linked_at = now
-        account.status = "linked"
-        try:
-            db.commit()
-            db.refresh(user)
-        except IntegrityError:
-            db.rollback()
-            return None, "account_already_linked"
-        return user, "ok"
 
     try:
         sync_messenger_account(

@@ -268,7 +268,7 @@ def rpc(db, platform, operation, payload):
                 identifier(payload.get("chat_id")), str(payload.get("username") or "")[:255] or None)
             if bound_user is not None:
                 user = bound_user
-            elif user is None:
+            elif user is None or result in {"identity_already_linked", "account_already_linked"}:
                 return {"account": None, "reason": result}
         if user is None:
             return {"account": None, "conversations": []}

@@ -37,6 +37,26 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
             finally:
                 spool.close()
 
+    async def test_occupied_id_reports_conflict_without_switching_profile(self):
+        from connectors.common.panel_text import IDENTITY_ALREADY_LINKED
+        adapter = MaxAdapter(None, "test")
+        adapter.message = AsyncMock()
+        gateway = Mock(rpc=AsyncMock(side_effect=[
+            {"account": {"role": "teacher"}, "conversations": []},
+            {"account": None, "reason": "identity_already_linked"},
+        ]))
+        with tempfile.TemporaryDirectory() as tmp:
+            spool = EventSpool(f"{tmp}/conflict.db", "max")
+            try:
+                await adapter.handle("code", {"update_type": "message_created", "message": {
+                    "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
+                    "body": {"text": "ABCD2345", "mid": "code"},
+                }}, gateway, spool)
+                adapter.message.assert_awaited_once_with("42", IDENTITY_ALREADY_LINKED)
+                gateway.inbound.assert_not_called()
+            finally:
+                spool.close()
+
     async def test_background_updates_edit_unchanged_navigation(self):
         adapter = MaxAdapter(None, "test")
         adapter.api = AsyncMock(return_value={})

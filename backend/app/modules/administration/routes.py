@@ -121,7 +121,10 @@ def create_user(payload: dict, _: UserManagement, db: Db):
         db.refresh(user)
     except (IntegrityError, MessengerAccountConflict) as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Этот аккаунт мессенджера уже используется") from exc
+        platform = account["platform"] if isinstance(exc, MessengerAccountConflict) else None
+        name = {"telegram": "Telegram", "max": "MAX"}.get(platform)
+        detail = f"Этот {name} ID уже привязан к другому пользователю" if name else "Этот аккаунт мессенджера уже используется"
+        raise HTTPException(status_code=409, detail=detail) from exc
     result = user_dict(user)
     if issued_access_code:
         result["issued_access_code"] = issued_access_code
@@ -198,7 +201,10 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
         db.refresh(user)
     except (MessengerAccountConflict, IntegrityError) as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="Этот аккаунт мессенджера уже используется") from exc
+        platform = account["platform"] if isinstance(exc, MessengerAccountConflict) else None
+        name = {"telegram": "Telegram", "max": "MAX"}.get(platform)
+        detail = f"Этот {name} ID уже привязан к другому пользователю" if name else "Этот аккаунт мессенджера уже используется"
+        raise HTTPException(status_code=409, detail=detail) from exc
     result = user_dict(user)
     if issued_access_code:
         result["issued_access_code"] = issued_access_code

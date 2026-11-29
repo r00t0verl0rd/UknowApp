@@ -13,7 +13,7 @@ from connectors.common.commands import (
 )
 from connectors.common.media_formats import max_inbound_kind, max_upload_kind, delivery_text
 from connectors.common.panel_text import (
-    ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, student_panel_text, teacher_panel_text,
+    ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, binding_conflict, student_panel_text, teacher_panel_text,
 )
 
 API = "https://platform-api2.max.ru"
@@ -282,6 +282,9 @@ class MaxAdapter:
         account = await commands.menu(actor)
         if not body.get("attachments") and CODE.fullmatch(text.replace("-", "").replace(" ", "").upper()):
             bound = await commands.bind(actor, actor, text)
+            if conflict := binding_conflict(bound):
+                await self.message(actor, conflict)
+                return
             if bound and bound.get("account"):
                 commands.clear(actor)
                 await self.show_account(actor, bound, gateway, spool)

@@ -2,6 +2,17 @@
 from html import escape
 
 ACCOUNT_NOT_LINKED = "Аккаунт ещё не подключён. Попросите администратора UknowSchool подключить Вас"
+IDENTITY_ALREADY_LINKED = "Этот аккаунт уже привязан к другому пользователю. Обратитесь к администратору UknowSchool."
+ACCOUNT_ALREADY_LINKED = "К этому профилю уже подключён другой аккаунт. Обратитесь к администратору UknowSchool."
+
+
+def binding_conflict(result):
+    return {
+        "identity_already_linked": IDENTITY_ALREADY_LINKED,
+        "account_already_linked": ACCOUNT_ALREADY_LINKED,
+    }.get((result or {}).get("reason"))
+
+
 NO_TEACHER = "Пока нет назначенного преподавателя."
 WEB_MANAGEMENT = "Управление доступно в веб-панели."
 

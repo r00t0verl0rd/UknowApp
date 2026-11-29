@@ -329,3 +329,56 @@ def test_admin_posts_as_admin_in_observed_dialog(api):
     student = make_client()
     login(student, "student-one", "student-password-1")
     assert student.get(path).json()[0]["sender_role"] == "admin"
+
+def test_messenger_ids_unique_across_roles_on_create_and_edit(api):
+    from app.models import MessengerAccount, User
+
+    make_client, users, sessions = api
+    admin = make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    teacher = users["teacher-one"]
+    student = users["student-one"]
+    for platform, label in (("telegram", "Telegram"), ("max", "MAX")):
+        account = {"platform": platform, "external_user_id": "987654321"}
+        response = admin.patch(f"/api/admin/users/{teacher}", json={"messenger_account": account})
+        assert response.status_code == 200
+        duplicate = {"platform": platform, "external_user_id": " 000987654321 "}
+        response = admin.post("/api/admin/users", json={
+            "full_name": "Duplicate " + platform, "role": "student", "messenger_account": duplicate,
+        })
+        assert response.status_code == 409
+        assert label in response.json()["detail"]
+        response = admin.patch(f"/api/admin/users/{student}", json={
+            "full_name": "Must not change", "messenger_account": duplicate,
+        })
+        assert response.status_code == 409
+        assert admin.patch(f"/api/admin/users/{teacher}", json={"messenger_account": duplicate}).status_code == 200
+        with sessions() as db:
+            assert db.query(User).filter_by(full_name="Duplicate " + platform).count() == 0
+            assert db.get(User, student).full_name == "Student One"
+            records = db.query(MessengerAccount).filter_by(platform=platform).all()
+            assert [(r.user_id, r.external_user_id) for r in records] == [(teacher, "987654321")]
+
+
+def test_legacy_padded_identity_blocks_new_binding_and_ambiguous_lookup(api):
+    from app.models import MessengerAccount
+    from app.modules.communication.accounts import (
+        MessengerAccountConflict, get_messenger_user, sync_messenger_account,
+    )
+
+    _, users, sessions = api
+    with sessions() as db:
+        teacher, student = users["teacher-one"], users["student-one"]
+        db.add(MessengerAccount(user_id=teacher, platform="telegram", external_user_id="000123",
+                                external_chat_id="000123", status="linked"))
+        db.commit()
+        assert get_messenger_user(db, "telegram", "123").id == teacher
+        import pytest
+        with pytest.raises(MessengerAccountConflict):
+            sync_messenger_account(db, student, "telegram", "123")
+        db.rollback()
+        # A historical database can have different textual IDs for the same identity.
+        db.add(MessengerAccount(user_id=student, platform="telegram", external_user_id="123",
+                                external_chat_id="123", status="linked"))
+        db.commit()
+        assert get_messenger_user(db, "telegram", "123") is None

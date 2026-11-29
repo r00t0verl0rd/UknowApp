@@ -21,7 +21,7 @@ from aiogram.types import URLInputFile
 from connectors.common.client import DeliveryRejected, RetryLater, RpcError
 from connectors.common.commands import CODE, Commands, SELECT_RECIPIENT, menu_page, recipient_ready
 from connectors.common.media_formats import telegram_upload_kind, delivery_text
-from connectors.common.panel_text import ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT
+from connectors.common.panel_text import ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, binding_conflict
 
 from .teacher_panel import TeacherPanel
 
@@ -641,6 +641,9 @@ class TelegramAdapter:
             and CODE.fullmatch(text.replace("-", "").replace(" ", "").upper())
         ):
             bound = await commands.bind(actor, chat, text, message["from"].get("username"))
+            if conflict := binding_conflict(bound):
+                await self.bot.send_message(int(chat), conflict)
+                return
             if bound and bound.get("account"):
                 commands.clear(actor)
                 if bound["account"].get("role") == "student" and spool:

@@ -10,6 +10,7 @@ from app.infrastructure.storage.message_metadata import (
     encode_message_metadata,
     metadata_with_field,
 )
+from app.modules.communication.accounts import identity_accounts
 from app.models import (
     ConnectorDeletion,
     ConnectorDelivery,
@@ -147,6 +148,9 @@ def authorized_job(db, job):
         MessengerAccount.status == "linked", MessengerAccount.external_user_id == job.external_user_id,
     ))
     if account is None:
+        return None
+    matches = identity_accounts(db, job.platform, job.external_user_id)
+    if len(matches) != 1 or matches[0].user_id != job.recipient_id:
         return None
     private_addresses = {account.external_chat_id or account.external_user_id}
     if job.platform == "max":

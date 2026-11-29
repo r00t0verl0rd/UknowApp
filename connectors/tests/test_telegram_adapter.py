@@ -920,3 +920,25 @@ def test_background_history_recreates_deleted_panel_with_same_recipient(tmp_path
             spool.close()
 
     asyncio.run(run())
+
+def test_occupied_telegram_id_reports_conflict_without_forwarding(tmp_path):
+    from connectors.common.panel_text import IDENTITY_ALREADY_LINKED
+
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
+            {"account": {"role": "teacher"}, "conversations": []},
+            {"account": None, "reason": "identity_already_linked"},
+        ]), inbound=AsyncMock())
+        spool = EventSpool(tmp_path / "conflict.db", "bot")
+        try:
+            await adapter.handle("code", {"message": {"from": {"id": 42},
+                "chat": {"id": 42, "type": "private"}, "message_id": 9,
+                "text": "ABCD2345"}}, gateway, spool)
+            adapter.bot.send_message.assert_awaited_once_with(42, IDENTITY_ALREADY_LINKED)
+            gateway.inbound.assert_not_awaited()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
