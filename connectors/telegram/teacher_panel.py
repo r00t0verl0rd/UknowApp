@@ -10,7 +10,7 @@ from connectors.common.commands import (
     Commands, BACK, REFRESH, PREVIOUS, NEXT, STALE_PANEL,
     panel_revision, callback_action, navigation,
 )
-from connectors.common.panel_text import input_placeholder, teacher_panel_text
+from connectors.common.panel_text import WEB_MANAGEMENT, input_placeholder, student_panel_text, teacher_panel_text
 
 logger = logging.getLogger(__name__)
 
@@ -121,9 +121,9 @@ class TeacherPanel:
             return
         if role == "student":
             items = view.get("conversations") or []
-            text = "Ваш преподаватель: " + items[0]["name"] if items else "Пока нет назначенного преподавателя."
+            text = student_panel_text(items)
         else:
-            text = "Управление доступно в веб-панели."
+            text = WEB_MANAGEMENT
         sent = await self.bot.send_message(
             int(actor), text, reply_markup=ReplyKeyboardRemove(),
         )

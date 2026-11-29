@@ -12,7 +12,9 @@ from connectors.common.commands import (
     panel_revision, callback_action, recipient_ready, navigation, menu_page,
 )
 from connectors.common.media_formats import max_inbound_kind, max_upload_kind, delivery_text
-from connectors.common.panel_text import teacher_panel_text
+from connectors.common.panel_text import (
+    ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, student_panel_text, teacher_panel_text,
+)
 
 API = "https://platform-api2.max.ru"
 KINDS = {"image", "video", "audio", "file", "sticker"}
@@ -122,9 +124,9 @@ class MaxAdapter:
                     stale.update(await self._legacy_panel_buttons(previous))
             if role == "student":
                 items = result.get("conversations") or []
-                text = "Ваш преподаватель: " + items[0]["name"] if items else "Пока нет назначенного преподавателя."
+                text = student_panel_text(items)
             else:
-                text = "Управление доступно в веб-панели."
+                text = WEB_MANAGEMENT
             if callback_id:
                 await self._panel_update_delay(actor)
                 await self.api("POST", "/answers", params={"callback_id": callback_id},
@@ -257,7 +259,7 @@ class MaxAdapter:
             if account.get("account"):
                 await self.show_account(actor, account, gateway, spool)
             else:
-                await self.message(actor, "Отправьте код входа в школу — панель откроется автоматически.")
+                await self.message(actor, ACCOUNT_NOT_LINKED)
             return
         body = message["body"]
         text = body.get("text") or ""
@@ -269,7 +271,7 @@ class MaxAdapter:
             if text.strip() == "/bind_school_chat":
                 result = await gateway.rpc("endpoint.bind", actor=actor, chat_id=chat)
                 if result.get("bound"):
-                    await self.message(chat, "Группа подключена к переписке ученика.", group=True)
+                    await self.message(chat, "Группа привязана к ученику. Теперь сюда будут приходить сообщения преподавателя.", group=True)
                 return
             route = await gateway.rpc("account.resolve", actor=actor, group=True, chat_id=chat)
             if route.get("route_allowed"):
@@ -285,12 +287,12 @@ class MaxAdapter:
                 await self.show_account(actor, bound, gateway, spool)
                 return
             if not account["account"]:
-                await self.message(actor, "Для подключения отправьте действующий код входа в школу.")
+                await self.message(actor, ACCOUNT_NOT_LINKED)
                 return
         if not account["account"]:
             bound = await commands.bind(actor, actor, text)
             if not bound or not bound.get("account"):
-                await self.message(actor, "Для подключения отправьте действующий код входа в школу.")
+                await self.message(actor, ACCOUNT_NOT_LINKED)
                 return
             await self.show_account(actor, bound, gateway, spool)
             return
@@ -327,7 +329,7 @@ class MaxAdapter:
             await self.refresh_panel(actor, gateway, spool)
             return
         if role == "student" and not account["conversations"]:
-            await self.message(actor, "Пока нет назначенного преподавателя.")
+            await self.message(actor, NO_TEACHER)
             return
         if role not in {"teacher", "student"}:
             return
@@ -341,7 +343,7 @@ class MaxAdapter:
         elif role == "student":
             await self.refresh_panel(actor, gateway, spool)
         else:
-            await self.message(actor, "Управление доступно в веб-панели.")
+            await self.message(actor, WEB_MANAGEMENT)
 
     async def handle_callback(self, update, gateway, spool):
         callback = update.get("callback") or {}

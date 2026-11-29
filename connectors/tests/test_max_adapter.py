@@ -7,6 +7,36 @@ from connectors.max.adapter import MaxAdapter
 
 
 class MaxMessaging(unittest.IsolatedAsyncioTestCase):
+    async def test_unlinked_account_text_matches_telegram_for_start_and_invalid_code(self):
+        from connectors.common.panel_text import ACCOUNT_NOT_LINKED
+        from connectors.telegram.adapter import TelegramAdapter
+
+        adapter = MaxAdapter(None, "test")
+        adapter.message = AsyncMock()
+        telegram = object.__new__(TelegramAdapter)
+        telegram.bot = Mock(send_message=AsyncMock())
+        view = {"account": None, "conversations": []}
+        gateway = Mock(rpc=AsyncMock(return_value=view))
+        await telegram.show_menu(42, view, gateway, None)
+        expected = telegram.bot.send_message.await_args.args[1]
+        self.assertEqual(expected, ACCOUNT_NOT_LINKED)
+        with tempfile.TemporaryDirectory() as tmp:
+            spool = EventSpool(f"{tmp}/unlinked.db", "max")
+            try:
+                await adapter.handle("start", {"update_type": "bot_started",
+                    "user": {"user_id": 42}}, gateway, spool)
+                for text in ("/start", "/menu", "hello", "ABCD2345"):
+                    await adapter.handle(text, {"update_type": "message_created", "message": {
+                        "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
+                        "body": {"text": text, "mid": text},
+                    }}, gateway, spool)
+                self.assertEqual(adapter.message.await_count, 5)
+                for call in adapter.message.await_args_list:
+                    self.assertEqual(call.args, ("42", expected))
+                gateway.inbound.assert_not_called()
+            finally:
+                spool.close()
+
     async def test_background_updates_edit_unchanged_navigation(self):
         adapter = MaxAdapter(None, "test")
         adapter.api = AsyncMock(return_value={})

@@ -1,6 +1,14 @@
 """Teacher panel presentation shared by Telegram and MAX, based on main's UI."""
 from html import escape
 
+ACCOUNT_NOT_LINKED = "Аккаунт ещё не подключён. Попросите администратора UknowSchool подключить Вас"
+NO_TEACHER = "Пока нет назначенного преподавателя."
+WEB_MANAGEMENT = "Управление доступно в веб-панели."
+
+
+def student_panel_text(items):
+    return "Ваш преподаватель: " + items[0]["name"] if items else NO_TEACHER
+
 
 def input_placeholder(chat):
     return ("Написать " + chat["name"] if chat else "Сперва выберите ученика")[:64]

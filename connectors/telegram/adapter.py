@@ -21,6 +21,7 @@ from aiogram.types import URLInputFile
 from connectors.common.client import DeliveryRejected, RetryLater, RpcError
 from connectors.common.commands import CODE, Commands, SELECT_RECIPIENT, menu_page, recipient_ready
 from connectors.common.media_formats import telegram_upload_kind, delivery_text
+from connectors.common.panel_text import ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT
 
 from .teacher_panel import TeacherPanel
 
@@ -241,10 +242,7 @@ class TelegramAdapter:
     async def show_menu(self, chat, view, gateway, spool, page=0, force=False):
         account = view.get("account")
         if not account:
-            await self.bot.send_message(
-                chat,
-                "Аккаунт ещё не подключён. Попросите администратора UknowSchool подключить Вас",
-            )
+            await self.bot.send_message(chat, ACCOUNT_NOT_LINKED)
         elif account["role"] == "student":
             await self.teacher_panel.remove_for_non_teacher(str(chat), view, spool)
         elif account["role"] == "teacher":
@@ -252,7 +250,7 @@ class TelegramAdapter:
                 str(chat), gateway, spool, page=page, force=force, view=view
             )
         else:
-            await self.bot.send_message(chat, "Управление доступно в веб-панели.")
+            await self.bot.send_message(chat, WEB_MANAGEMENT)
 
     async def refresh_panel(self, actor, gateway, spool, background=False):
         await self.teacher_panel.refresh(actor, gateway, spool, background=background)
@@ -676,7 +674,7 @@ class TelegramAdapter:
             await self.teacher_panel.refresh(actor, gateway, spool, view=view)
             return
         if role == "student" and not view["conversations"]:
-            await self.bot.send_message(int(chat), "Пока нет назначенного преподавателя.")
+            await self.bot.send_message(int(chat), NO_TEACHER)
             return
         event.update(external_message_id=str(message["message_id"]), conversation_id=selection)
         await self._set_message_content(event, message, gateway)
