@@ -95,13 +95,13 @@ class MaxAdapter:
         self.panel_updated[actor] = time.monotonic()
 
     async def refresh_panel(self, actor, gateway, spool, background=False, page=None,
-                            callback_id=None, callback_mid=None, force=False):
+                            force=False):
         actor = str(actor)
         lock = self.panel_locks.setdefault(actor, asyncio.Lock())
         async with lock:
-            await self._refresh_panel(actor, gateway, spool, background, page, callback_id, callback_mid, force)
+            await self._refresh_panel(actor, gateway, spool, background, page, None, force)
 
-    async def _refresh_panel(self, actor, gateway, spool, background, page, callback_id, callback_mid, force):
+    async def _refresh_panel(self, actor, gateway, spool, background, page, callback_id, force):
         commands = Commands(gateway, spool)
         result = await commands.panel(actor)
         previous = spool.panel(actor) or {}
@@ -342,22 +342,22 @@ class MaxAdapter:
         actor = str((callback.get("user") or {}).get("user_id", ""))
         if not actor:
             return
+        lock = self.panel_locks.setdefault(actor, asyncio.Lock())
+        async with lock:
+            await self._handle_panel_action(actor, update.get("message"), callback, gateway, spool)
+
+    async def _handle_panel_action(self, actor, message, callback, gateway, spool):
         panel = spool.panel(actor) or {}
-        original = callback.get("message") or {}
-        mid = (original.get("body") or {}).get("mid")
+        mid = ((message or {}).get("body") or {}).get("mid")
         payload = callback_action(str(callback.get("payload") or ""), panel)
+        callback_id = callback.get("callback_id")
         if not mid or mid != panel.get("mid") or not payload:
-            if callback.get("callback_id"):
-                await self.api("POST", "/answers", params={"callback_id": callback["callback_id"]},
+            if callback_id:
+                await self.api("POST", "/answers", params={"callback_id": callback_id},
                                body={"notification": STALE_PANEL})
             return
         commands = Commands(gateway, spool)
         result = await commands.menu(actor)
-        if (spool.panel(actor) or {}).get("revision") != panel.get("revision"):
-            if callback.get("callback_id"):
-                await self.api("POST", "/answers", params={"callback_id": callback["callback_id"]},
-                               body={"notification": STALE_PANEL})
-            return
         account = result.get("account") or {}
         page = panel.get("page", 0)
         if account.get("role") == "teacher":
@@ -378,10 +378,8 @@ class MaxAdapter:
                 page += 1
         else:
             commands.clear(actor)
-        original = callback.get("message") or {}
-        mid = (original.get("body") or {}).get("mid")
-        await self.refresh_panel(actor, gateway, spool, page=page,
-                                 callback_id=callback.get("callback_id"), callback_mid=mid)
+        await self._refresh_panel(actor, gateway, spool, background=False, page=page,
+                                  callback_id=callback_id, force=False)
 
     async def forward_parts(self, event_id, actor, chat, channel, selection, body, gateway):
         text = body.get("text") or ""

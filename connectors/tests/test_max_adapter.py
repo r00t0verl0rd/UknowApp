@@ -77,12 +77,12 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
         adapter.message = AsyncMock(return_value="panel-1")
         adapter.api = AsyncMock(return_value={})
         linked = False
-        selected = None
         conversations = [{"id": 17, "name": "Алина", "unread": 1, "last_message": "Привет"}]
+        conversations.extend({"id": i, "name": f"Ученик {i}", "unread": 0, "last_message": ""} for i in range(18, 24))
         teacher = {"role": "teacher"}
 
         async def rpc(operation, **payload):
-            nonlocal linked, selected
+            nonlocal linked
             if operation == "conversation.list":
                 return {"account": teacher if linked else None, "conversations": conversations if linked else []}
             if operation == "account.bind":
@@ -92,6 +92,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 selected = payload["conversation_id"]
                 return {"id": selected, "name": "Алина", "messages": [], "total": 0}
             if operation == "panel.sync":
+                selected = payload["conversation_id"]
                 return {"account": teacher, "conversations": conversations,
                         "chat": {"id": selected, "name": "Алина", "messages": [], "total": 0}
                         if selected else None}
@@ -114,19 +115,33 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
 
                 update["message"]["body"]["text"] = "ABCD2345"
                 await adapter.handle("event-2", update, gateway, spool)
-                await adapter.handle("event-3", {"update_type": "message_callback", "callback": {
-                    "callback_id": "callback-1", "payload": spool.panel("42")["revision"] + ":open:17",
-                    "user": {"user_id": 42}, "message": {"body": {"mid": "panel-1"}},
-                }}, gateway, spool)
-                self.assertEqual(spool.selected_conversation("42"), 17)
-                self.assertEqual(adapter.api.await_args_list[-1].args[:2], ("POST", "/answers"))
+                async def click(action):
+                    await adapter.handle(action, {
+                        "update_type": "message_callback",
+                        "callback": {"callback_id": action, "user": {"user_id": 42},
+                                     "payload": spool.panel("42")["revision"] + ":" + action},
+                        "message": {"body": {"mid": "panel-1"}},
+                    }, gateway, spool)
+                    self.assertEqual(adapter.api.await_args.args[:2], ("POST", "/answers"))
+                    self.assertIn("message", adapter.api.await_args.kwargs["body"])
 
-                await adapter.handle("event-4", {"update_type": "message_callback", "callback": {
-                    "callback_id": "callback-2", "payload": spool.panel("42")["revision"] + ":back",
-                    "user": {"user_id": 42}, "message": {"body": {"mid": "panel-1"}},
-                }}, gateway, spool)
+                await click("open:17")
+                self.assertEqual(spool.selected_conversation("42"), 17)
+                self.assertEqual(spool.panel("42")["recipient"], 17)
+
+                gateway.inbound = AsyncMock()
+                update["message"]["body"]["text"] = "Здравствуйте!"
+                await adapter.handle("send", update, gateway, spool)
+                self.assertEqual(gateway.inbound.await_args.args[0]["conversation_id"], 17)
+
+                await click("refresh")
+                self.assertEqual(spool.panel("42")["recipient"], 17)
+                await click("back")
                 self.assertIsNone(spool.selected_conversation("42"))
-                self.assertEqual(adapter.api.await_args_list[-1].args[:2], ("POST", "/answers"))
+                await click("next")
+                self.assertEqual(spool.panel("42")["page"], 1)
+                await click("previous")
+                self.assertEqual(spool.panel("42")["page"], 0)
 
                 update["message"]["body"]["text"] = "Menu"
                 await adapter.handle("event-5", update, gateway, spool)
@@ -146,9 +161,10 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
             try:
                 spool.select_conversation("42", 17)
                 spool.save_panel("42", {"mid": "new", "revision": "new-rev", "actions": ["open:18"]})
-                for mid, payload in [("old", "new-rev:open:18"), ("new", "old-rev:open:18")]:
+                for mid, payload in [("old", "new-rev:open:18"), ("new", "old-rev:open:18"),
+                                     (None, "new-rev:open:18"), ("new", "new-rev:open:99")]:
                     await adapter.handle_callback({"callback": {"callback_id": "cb", "user": {"user_id": 42},
-                        "payload": payload, "message": {"body": {"mid": mid}}}}, gateway, spool)
+                        "payload": payload}, "message": {"body": {"mid": mid}} if mid else None}, gateway, spool)
                 gateway.rpc.assert_not_awaited()
                 self.assertEqual(spool.selected_conversation("42"), 17)
             finally:
