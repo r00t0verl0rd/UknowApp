@@ -494,8 +494,12 @@ test("global SSE updates real counters across tabs and replays missed events", {
       assert.ok(Math.abs((positions.info.top + positions.info.bottom - positions.time.top - positions.time.bottom) / 2) <= 1);
       assert.ok(positions.remove.top >= positions.info.bottom - 1, "icon actions do not overlap");
       await infoButton.click();
-      await page.getByRole("dialog", { name: "Подробности внешней доставки" })
-        .getByText("Получатель не подключил бота в Telegram.").waitFor({ state: "visible" });
+      const deliveryDialog = page.getByRole("dialog", { name: "Подробности внешней доставки" });
+      await deliveryDialog.getByText("Копия в чат с ботом не отправлена. Пользователь не подключен.")
+        .waitFor({ state: "visible" });
+      await deliveryDialog.getByText("Telegram", { exact: true }).waitFor({ state: "visible" });
+      await deliveryDialog.getByText("MAX", { exact: true }).waitFor({ state: "visible" });
+      await deliveryDialog.getByText("Нет данных", { exact: true }).waitFor({ state: "visible" });
       await page.getByRole("button", { name: "Закрыть подробности доставки" }).click();
       await deleteButton.click();
       await page.getByRole("alertdialog", { name: "Удалить у всех?" }).waitFor({ state: "visible" });

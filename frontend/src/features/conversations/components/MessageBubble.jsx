@@ -193,8 +193,14 @@ function MessageBubble(options) {
       video_sticker: "Видео-стикер",
       animation: "Анимация",
     })[sourceKind()] || "Вложение";
-  const deliveryDetails = createMemo(() => options.viewerRole === "admin" && !options.personalChat
-    ? getDeliveryOverview(options.message.metadata, options.deliveryRecipients || []) : []);
+  const deliveryDetails = createMemo(() => {
+    if (options.viewerRole !== "admin") return [];
+    const metadata = options.message.metadata;
+    // Internal personal chats have no external routes unless historical data records one.
+    if (options.personalChat && !Object.keys(metadata?.messenger_deliveries || {}).length &&
+      !metadata?.telegram_deliveries?.length && !metadata?.telegram_delivery_errors?.length) return [];
+    return getDeliveryOverview(metadata, options.deliveryRecipients || []);
+  });
   return (
     <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
       <div class="message-content">
