@@ -121,6 +121,7 @@ def assert_preserved(connection, name):
         assert db.get(PersonalMessage,71).text == "Личное сообщение"
         personal_counts = connection.execute(text("SELECT admin_unread_count, participant_unread_count, last_message_at FROM personal_conversations WHERE id=61")).one()
         assert personal_counts[:2] == (1, 0) and personal_counts[2] is not None
+        assert {a.binding_source for a in db.scalars(select(MessengerAccount))} == {"legacy"}
         assert {a.external_user_id for a in db.scalars(select(MessengerAccount))} == (
             {"1001", "1002"} | {str(10000+i) for i in range(100, 132)})
         assert {row.user_id: (row.chat_id, row.thread_id) for row in db.scalars(

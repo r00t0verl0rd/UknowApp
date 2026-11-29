@@ -112,6 +112,8 @@ def sync_messenger_account(
     external_user_id: str | int | None,
     external_chat_id: str | int | None = None,
     username: str | None = None,
+    *,
+    binding_source: str = "manual",
 ) -> MessengerAccount | None:
     """Создать, обновить или удалить привязку аккаунта."""
     platform_value = platform.value if isinstance(platform, MessengerPlatform) else platform
@@ -119,7 +121,7 @@ def sync_messenger_account(
         select(MessengerAccount).where(
             MessengerAccount.user_id == user_id,
             MessengerAccount.platform == platform_value,
-        ),
+        ).with_for_update().execution_options(populate_existing=True),
     )
     if external_user_id is None:
         if account:
@@ -135,7 +137,10 @@ def sync_messenger_account(
         raise MessengerAccountConflict(f"{platform_value} identity is already linked")
     existing = matches[0] if matches else None
 
-    if account is not None and normalize_external_user_id(platform_value, account.external_user_id) != normalized_user_id:
+    identity_changed = account is not None and (
+        normalize_external_user_id(platform_value, account.external_user_id) != normalized_user_id
+    )
+    if identity_changed:
         db.execute(delete(ExternalEndpoint).where(ExternalEndpoint.platform == platform_value,
                                                  ExternalEndpoint.user_id == user_id))
     account = account or existing
@@ -144,6 +149,7 @@ def sync_messenger_account(
             user_id=user_id,
             platform=platform_value,
             external_user_id=normalized_user_id,
+            binding_source=binding_source,
             linked_at=datetime.now(UTC),
         )
         db.add(account)
@@ -152,6 +158,14 @@ def sync_messenger_account(
         account.platform = platform_value
         if account.external_user_id != normalized_user_id:
             account.external_chat_id = None
+        if identity_changed:
+            account.username = None
+            account.last_seen_at = None
+            account.linked_at = datetime.now(UTC)
+            account.binding_source = binding_source
+        elif binding_source == "bot":
+            account.binding_source = "bot"
+        # Saving an unchanged ID in the admin panel must not remove bot provenance.
         account.external_user_id = normalized_user_id
         if account.linked_at is None:
             account.linked_at = datetime.now(UTC)
@@ -186,7 +200,8 @@ def claim_messenger_connection_code(
     if not connection_code:
         return None, "invalid"
 
-    user = db.get(User, connection_code.user_id)
+    # Serialize claims for a profile on PostgreSQL; SQLite serializes writes.
+    user = db.get(User, connection_code.user_id, with_for_update=True)
     if not user or user.role not in {"teacher", "student"} or not user.web_password_hash:
         return None, "invalid"
 
@@ -209,14 +224,19 @@ def claim_messenger_connection_code(
         select(MessengerAccount).where(
             MessengerAccount.user_id == user.id,
             MessengerAccount.platform == str(platform),
-        ),
+        ).with_for_update().execution_options(populate_existing=True),
     )
-    if existing_account and normalize_external_user_id(platform, existing_account.external_user_id) != external_id:
+    if (
+        existing_account
+        and normalize_external_user_id(platform, existing_account.external_user_id) != external_id
+        and existing_account.binding_source != "manual"
+    ):
         return None, "account_already_linked"
 
     try:
         sync_messenger_account(
             db, user.id, platform, external_user_id, external_chat_id, username,
+            binding_source="bot",
         )
         db.commit()
         db.refresh(user)

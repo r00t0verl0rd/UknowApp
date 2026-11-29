@@ -331,6 +331,8 @@ class MessengerAccount(Base):
     external_chat_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="linked")
+    # Old records do not establish whether the ID was supplied by the bot.
+    binding_source: Mapped[str] = mapped_column(String(16), nullable=False, default="legacy", server_default="legacy")
     linked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=utcnow,
     )

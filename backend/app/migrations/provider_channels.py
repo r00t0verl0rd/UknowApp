@@ -10,6 +10,7 @@ from app.infrastructure.storage.conversation_counters import (
 )
 from app.infrastructure.storage.message_metadata import encode_message_metadata
 from app.migrations.delivery_recovery import upgrade_delivery_recovery
+from app.migrations.messenger_binding_source import upgrade_messenger_binding_source
 from app.models import ExternalEndpoint, Message, MessengerAccount
 from app.modules.communication.accounts import sync_messenger_account
 from app.modules.communication.outbox import enqueue_web_delivery
@@ -22,6 +23,8 @@ def migrate_provider_channels(connection=None):
             migrate_provider_channels(owned_connection)
         return
     upgrade_delivery_recovery(connection)
+    # This historical migration uses the current MessengerAccount ORM model.
+    upgrade_messenger_binding_source(connection)
     ensure_admin_observer_columns(connection)
     inspector = inspect(connection)
     tables = set(inspector.get_table_names())
@@ -31,7 +34,8 @@ def migrate_provider_channels(connection=None):
             for ident, external_id in connection.execute(text("SELECT id, telegram_id FROM users WHERE telegram_id IS NOT NULL")):
                 if db.scalar(select(MessengerAccount).where(MessengerAccount.platform == "telegram",
                               MessengerAccount.user_id == ident)) is None:
-                    sync_messenger_account(db, ident, "telegram", str(external_id), str(external_id))
+                    sync_messenger_account(db, ident, "telegram", str(external_id), str(external_id),
+                                           binding_source="legacy")
             db.flush()
         if "student_telegram_groups" in tables:
             for user_id, chat, thread in connection.execute(text("SELECT student_id, chat_id, thread_id FROM student_telegram_groups")):

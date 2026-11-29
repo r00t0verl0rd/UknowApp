@@ -20,6 +20,7 @@ from .delivery_recovery import upgrade_delivery_recovery
 from .delivery_routes import upgrade_delivery_routes
 from .login_keys import migrate_login_keys
 from .maintenance import cleanup_expired_records
+from .messenger_binding_source import upgrade_messenger_binding_source
 from .performance_indexes import upgrade_performance_indexes
 from .provider_channels import migrate_provider_channels, retire_legacy_schema
 from .push_devices import upgrade_push_devices
@@ -45,6 +46,7 @@ MIGRATIONS = (
     ("2026-11-26-personal-counters", upgrade_personal_counters),
     ("2026-11-26-personal-unread-indexes", upgrade_personal_unread_indexes),
     ("2026-11-27-sqlite-read-cursor-indexes", upgrade_sqlite_read_cursor_indexes),
+    ("2026-11-30-messenger-binding-source", upgrade_messenger_binding_source),
 )
 
 

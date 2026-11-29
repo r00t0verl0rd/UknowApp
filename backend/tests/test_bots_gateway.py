@@ -860,3 +860,65 @@ def test_max_private_send_uses_user_id_even_with_old_dialog_address(api):
         payload = authorize(db, "max", {"id": private.id})
         assert payload["endpoint_type"] == "private"
         assert payload["recipient"] == "123"
+
+@pytest.mark.parametrize("platform,other", [("telegram", "max"), ("max", "telegram")])
+@pytest.mark.parametrize("role", ["teacher", "student"])
+def test_bot_code_corrects_manual_id_and_protects_bot_binding(api, platform, other, role):
+    from app.modules.communication.accounts import get_messenger_account, get_messenger_user
+
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        user_id = chat.teacher_id if role == "teacher" else chat.student_id
+        other_user_id = chat.student_id if role == "teacher" else chat.teacher_id
+        sync_messenger_account(db, user_id, platform, "111", "old-chat", "old-name")
+        sync_messenger_account(db, user_id, other, "444", "444")
+        sync_messenger_account(db, other_user_id, platform, "222", "222")
+        db.add(ExternalEndpoint(platform=platform, user_id=user_id, chat_id="-999", thread_id="47"))
+        now = datetime.now(UTC)
+        code = "ABCD2345"
+        db.add(ConnectionCode(user_id=user_id, code_hash=hashlib.sha256(code.encode()).hexdigest(),
+                              created_at=now, expires_at=now + timedelta(days=36500)))
+        db.commit()
+
+        def bind(actor, value=code):
+            return rpc(db, platform, "account.bind", {"actor": actor, "chat_id": actor, "code": value})
+
+        assert get_messenger_account(db, user_id, platform).binding_source == "manual"
+        assert bind("222")["reason"] == "identity_already_linked"
+        assert bind("333", "WRNG2345")["reason"] == "invalid"
+        assert get_messenger_account(db, user_id, platform).external_user_id == "111"
+        assert bind("333")["account"]["id"] == user_id
+        account = get_messenger_account(db, user_id, platform)
+        assert (account.external_user_id, account.external_chat_id, account.binding_source) == ("333", "333", "bot")
+        assert account.username is None
+        assert get_messenger_user(db, platform, "111") is None
+        assert db.get(ExternalEndpoint, (platform, user_id)) is None
+        assert get_messenger_account(db, user_id, other).external_user_id == "444"
+
+        # Re-saving the same ID through the admin path must not downgrade it.
+        sync_messenger_account(db, user_id, platform, "000333")
+        db.commit()
+        assert get_messenger_account(db, user_id, platform).binding_source == "bot"
+        assert bind("555")["reason"] == "account_already_linked"
+        assert get_messenger_account(db, user_id, platform).external_user_id == "333"
+
+
+@pytest.mark.parametrize("platform", ["telegram", "max"])
+def test_legacy_binding_can_be_verified_but_not_silently_replaced(api, platform):
+    from app.modules.communication.accounts import get_messenger_account
+
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        sync_messenger_account(db, chat.student_id, platform, "111", binding_source="legacy")
+        now = datetime.now(UTC)
+        code = "ABCD2345"
+        db.add(ConnectionCode(user_id=chat.student_id, code_hash=hashlib.sha256(code.encode()).hexdigest(),
+                              created_at=now, expires_at=now + timedelta(days=36500)))
+        db.commit()
+        result = rpc(db, platform, "account.bind", {"actor": "222", "chat_id": "222", "code": code})
+        assert result["reason"] == "account_already_linked"
+        result = rpc(db, platform, "account.bind", {"actor": "111", "chat_id": "111", "code": code})
+        assert result["account"]["id"] == chat.student_id
+        assert get_messenger_account(db, chat.student_id, platform).binding_source == "bot"
