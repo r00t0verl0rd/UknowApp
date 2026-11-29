@@ -10,6 +10,7 @@ from collections import deque
 from typing import Protocol
 from urllib.parse import quote
 
+import aiohttp
 import nats
 from nats.errors import Error as NatsError
 from nats.errors import TimeoutError as NatsTimeout
@@ -28,7 +29,7 @@ class ProviderAdapter(Protocol):
 
 
 class RetryLater(Exception):
-    """Provider explicitly rejected a request due to a temporary rate limit."""
+    """A temporary failure known to have created no external message."""
 
     def __init__(self, seconds):
         super().__init__("provider rate limit")
@@ -186,6 +187,7 @@ class GatewayClient:
             headers=self.headers,
             data=chunks,
             allow_redirects=False,
+            timeout=aiohttp.ClientTimeout(total=1800, connect=30, sock_read=120),
         ) as response:
             response.raise_for_status()
 
@@ -273,7 +275,7 @@ class GatewayClient:
         except asyncio.CancelledError:
             raise
         except RetryLater as exc:
-            logger.info("Provider rate limited platform=%s; retrying route", self.platform)
+            logger.info("Temporary delivery failure platform=%s; retrying route", self.platform)
             await self._retry_delivery(msg, max(1, exc.seconds))
         except Exception as exc:  # noqa: BLE001 - keep independent delivery routes running
             logger.warning("Delivery will retry transport: %s", type(exc).__name__)

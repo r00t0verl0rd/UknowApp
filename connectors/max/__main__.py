@@ -62,9 +62,12 @@ async def main():
         context.load_verify_locations(cafile=ca)
     with (STATE / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        # State is a disk-backed named volume; /tmp is intentionally small.
+        staging_dir = STATE / "media-staging"
+        staging_dir.mkdir(mode=0o700, exist_ok=True)
         async with aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=context),
                                          timeout=aiohttp.ClientTimeout(total=300)) as http:
-            adapter = MaxAdapter(http, os.environ["MAX_BOT_TOKEN"])
+            adapter = MaxAdapter(http, os.environ["MAX_BOT_TOKEN"], staging_dir=staging_dir)
             info = await adapter.api("GET", "/me")
             spool = EventSpool(STATE / "inbox.sqlite3", str(info["user_id"]))
             gateway = GatewayClient("max", http, spool)

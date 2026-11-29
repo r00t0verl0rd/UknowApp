@@ -1,12 +1,16 @@
 """Local MAX Bot API adapter for private school conversations."""
 import asyncio
+import errno
 import json
 import logging
 import mimetypes
 import re
+import shutil
 import tempfile
 import time
+from asyncio import Lock
 from collections import OrderedDict
+from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
 
 import aiohttp
@@ -24,7 +28,16 @@ from connectors.common.panel_text import (
 logger = logging.getLogger(__name__)
 API = "https://platform-api2.max.ru"
 MAX_UPLOAD_BYTES = 888 * 1024**2
+MEDIA_DISK_RESERVE = 128 * 1024**2
+MEDIA_DISK_CHECK_INTERVAL = 8 * 1024**2
+MEDIA_HTTP_TIMEOUT = aiohttp.ClientTimeout(total=1800, connect=30, sock_read=120)
 MEDIA_PROCESSING_LIMIT = 300
+
+
+def require_staging_space(directory, needed):
+    if shutil.disk_usage(directory).free < needed + MEDIA_DISK_RESERVE:
+        logger.warning("MAX media staging has insufficient free disk space; delivery deferred")
+        raise RetryLater(60)
 
 
 class AttachmentNotReady(RetryLater):
@@ -76,8 +89,11 @@ def media_mime(reported, filename, prefix, kind):
 
 
 class MaxAdapter:
-    def __init__(self, http, token):
+    def __init__(self, http, token, *, staging_dir=None):
         self.http = http
+        self.staging_dir = Path(staging_dir) if staging_dir is not None else Path(tempfile.gettempdir())
+        # Only one staged file per connector, even when two media routes run.
+        self.staging_lock = Lock()
         self.headers = {"Authorization": token}
         self.panel_locks = {}
         self.panel_updated = {}
@@ -118,47 +134,69 @@ class MaxAdapter:
 
     async def upload_attachment(self, job, gateway, kind):
         media = job["media"]
-        ticket = await self.api("POST", "/uploads", params={"type": kind})
-        if not trusted_media_url(ticket.get("url")):
-            raise DeliveryRejected("MAX returned an untrusted upload URL")
-        # A seekable disk-backed file lets aiohttp calculate the multipart
-        # Content-Length. Streaming a remote StreamReader uses chunked encoding,
-        # which some provider upload endpoints do not accept.
-        with tempfile.TemporaryFile(mode="w+b") as staged:
-            size = 0
-            async with self.http.get(gateway.media_url(job["id"]), headers=gateway.headers,
-                                     allow_redirects=False) as source:
-                source.raise_for_status()
-                async for chunk in source.content.iter_chunked(65536):
-                    size += len(chunk)
-                    if size > MAX_UPLOAD_BYTES:
-                        raise DeliveryRejected("MAX attachment exceeds local limit")
-                    await asyncio.to_thread(staged.write, chunk)
-            expected = media.get("file_size")
-            if not size or (isinstance(expected, int) and expected != size):
-                raise DeliveryRejected("MAX source attachment size mismatch")
-            await asyncio.to_thread(staged.seek, 0)
-            form = aiohttp.FormData()
-            form.add_field("data", staged, filename=media["file_name"],
-                           content_type=media.get("mime_type") or "application/octet-stream")
-            async with self.http.post(ticket["url"], data=form, allow_redirects=False) as upload:
-                if upload.status == 415:
-                    raise UnsupportedAttachment("MAX upload refused attachment format")
-                if 300 <= upload.status < 400:
-                    raise DeliveryRejected("MAX unexpected upload redirect")
-                upload.raise_for_status()
-                if kind in {"video", "audio"}:
-                    # For audio/video a successful upload returns <retval>1</retval>.
-                    # HTTP 200 alone does not establish that the video was uploaded.
-                    raw = await upload.content.read(4097)
-                    if len(raw) > 4096 or not re.fullmatch(
-                        rb"\s*(?:<\?xml[^?]*\?>\s*)?<retval>\s*1\s*</retval>\s*", raw
-                    ):
-                        raise DeliveryRejected("MAX audio/video upload did not report success")
-                    result = {}
-                else:
-                    result = await upload.json(content_type=None)
-        return {"type": kind, "payload": upload_payload(kind, ticket, result)}
+        expected = media.get("file_size")
+        if isinstance(expected, int) and not 0 < expected <= MAX_UPLOAD_BYTES:
+            raise DeliveryRejected("MAX attachment size outside local limit")
+        async with self.staging_lock:
+            try:
+                require_staging_space(self.staging_dir, expected if isinstance(expected, int) else MAX_UPLOAD_BYTES)
+                # Anonymous disk-backed files are closed and reclaimed on success,
+                # exceptions, cancellation or process termination. Never use /tmp
+                # (a 32 MiB tmpfs in the production container).
+                with tempfile.TemporaryFile(mode="w+b", dir=self.staging_dir) as staged:
+                    size = 0
+                    next_check = MEDIA_DISK_CHECK_INTERVAL
+                    async with self.http.get(gateway.media_url(job["id"]), headers=gateway.headers,
+                                             allow_redirects=False, timeout=MEDIA_HTTP_TIMEOUT) as source:
+                        source.raise_for_status()
+                        async for chunk in source.content.iter_chunked(65536):
+                            size += len(chunk)
+                            if size > MAX_UPLOAD_BYTES or (isinstance(expected, int) and size > expected):
+                                raise DeliveryRejected("MAX source attachment exceeds declared size or limit")
+                            if size >= next_check:
+                                require_staging_space(self.staging_dir, len(chunk))
+                                next_check = size + MEDIA_DISK_CHECK_INTERVAL
+                            await asyncio.to_thread(staged.write, chunk)
+                    if not size or (isinstance(expected, int) and expected != size):
+                        raise DeliveryRejected("MAX source attachment size mismatch")
+                    await asyncio.to_thread(staged.seek, 0)
+                    # Fetch the signed upload ticket only after staging the file.
+                    ticket = await self.api("POST", "/uploads", params={"type": kind})
+                    if not trusted_media_url(ticket.get("url")):
+                        raise DeliveryRejected("MAX returned an untrusted upload URL")
+                    form = aiohttp.FormData()
+                    form.add_field("data", staged, filename=media["file_name"],
+                                   content_type=media.get("mime_type") or "application/octet-stream")
+                    async with self.http.post(ticket["url"], data=form, allow_redirects=False,
+                                              timeout=MEDIA_HTTP_TIMEOUT) as upload:
+                        if upload.status == 415:
+                            raise UnsupportedAttachment("MAX upload refused attachment format")
+                        if 300 <= upload.status < 400:
+                            raise DeliveryRejected("MAX unexpected upload redirect")
+                        upload.raise_for_status()
+                        if kind in {"video", "audio"}:
+                            # StreamReader.read(n) may return less than n before EOF.
+                            # Read the complete small XML acknowledgement, bounded.
+                            raw = bytearray()
+                            while len(raw) <= 4096:
+                                chunk = await upload.content.read(4097 - len(raw))
+                                if not chunk:
+                                    break
+                                raw.extend(chunk)
+                            if len(raw) > 4096 or not re.fullmatch(
+                                rb"\s*(?:<\?xml[^?]*\?>\s*)?<retval>\s*1\s*</retval>\s*", raw
+                            ):
+                                raise DeliveryRejected("MAX audio/video upload did not report success")
+                            result = {}
+                        else:
+                            result = await upload.json(content_type=None)
+                return {"type": kind, "payload": upload_payload(kind, ticket, result)}
+            except OSError as exc:
+                if exc.errno not in {errno.ENOSPC, errno.EDQUOT}:
+                    raise
+                # No chat message has been posted; retrying cannot duplicate it.
+                logger.warning("MAX media staging disk exhausted; delivery deferred")
+                raise RetryLater(60) from exc
 
     async def prepare_attachment(self, job, gateway, *, force_file=False):
         key = job["id"]
@@ -543,7 +581,7 @@ class MaxAdapter:
         for _ in range(5):
             if not trusted_media_url(url):
                 return None
-            async with self.http.get(url, allow_redirects=False) as source:
+            async with self.http.get(url, allow_redirects=False, timeout=MEDIA_HTTP_TIMEOUT) as source:
                 if source.status in {301, 302, 303, 307, 308}:
                     url = urljoin(url, source.headers.get("Location", ""))
                     continue

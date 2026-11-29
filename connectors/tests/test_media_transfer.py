@@ -109,7 +109,8 @@ def test_max_inbound_preserves_bytes_on_provider_cdn(kind, data, mime, expected)
         assert event["kind"] == expected
         assert event["media"]["mime_type"] != "application/octet-stream"
         assert not event.get("media_unavailable")
-        assert all(call.kwargs == {"allow_redirects": False} for call in http.get.call_args_list)
+        assert all(call.kwargs["allow_redirects"] is False and call.kwargs["timeout"].total == 1800
+                   for call in http.get.call_args_list)
     asyncio.run(run())
 
 
@@ -229,12 +230,13 @@ def test_telegram_inbound_all_attachment_kinds_preserve_bytes(kind):
         gateway.upload.assert_awaited_once()
     asyncio.run(run())
 
-def test_max_video_real_multipart_has_content_length_and_retries_same_token(monkeypatch):
+def test_max_video_real_multipart_has_content_length_and_retries_same_token(monkeypatch, tmp_path):
     from aiohttp import ClientSession, web
     from connectors.max import adapter as module
 
     async def run():
-        video = b"0000ftypisom" + b"video" * 20000
+        # Larger than the 32 MiB container tmpfs; compare the exact streamed bytes.
+        video = b"0000ftypisom" + b"video" * (8 * 1024**2)
         uploads = []
         sends = []
         pauses = []
@@ -285,13 +287,14 @@ def test_max_video_real_multipart_has_content_length_and_retries_same_token(monk
             sleep=sleep, to_thread=asyncio.to_thread, TimeoutError=asyncio.TimeoutError))
         try:
             async with ClientSession() as http:
-                adapter = MaxAdapter(http, "test")
+                adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
                 gateway = Mock(headers={}, media_url=lambda _: base + "/original")
                 job = {"id": "j", "recipient": "123", "kind": "video", "text": "Admin",
                        "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4",
                                  "file_size": len(video)}}
                 assert await adapter.send(job, gateway) == ["sent"]
                 assert uploads == [video]
+                assert list(tmp_path.iterdir()) == []
                 assert pauses == [2, 4]
                 assert all(message["attachments"] == [
                     {"type": "video", "payload": {"token": "video-token"}}
@@ -339,5 +342,111 @@ def test_max_unsupported_video_is_sent_as_original_file():
         assert [call.args[2] for call in adapter.upload_attachment.await_args_list] == ["video", "file"]
         assert adapter.message.await_args.args[2] == [{"type": "file", "payload": {"token": "file"}}]
         gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+
+    asyncio.run(run())
+
+def test_max_disk_pressure_defers_without_upload_or_message(monkeypatch, tmp_path):
+    from connectors.max import adapter as module
+
+    async def run():
+        http = Mock()
+        adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
+        adapter.api = AsyncMock()
+        adapter.message = AsyncMock()
+        monkeypatch.setattr(module.shutil, "disk_usage", lambda _: SimpleNamespace(free=10))
+        job = {"id": "j", "recipient": "123", "kind": "video", "text": "Admin",
+               "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4", "file_size": 1024}}
+        with pytest.raises(RetryLater) as exc:
+            await adapter.send(job, Mock())
+        assert exc.value.seconds == 60
+        http.get.assert_not_called()
+        adapter.api.assert_not_awaited()
+        adapter.message.assert_not_awaited()
+        assert list(tmp_path.iterdir()) == []
+
+    asyncio.run(run())
+
+
+def test_max_disk_full_during_staging_is_safe_to_retry(monkeypatch, tmp_path):
+    import errno
+    from connectors.max import adapter as module
+
+    class BrokenContent(Content):
+        async def iter_chunked(self, size):
+            yield b"video"
+            raise OSError(errno.ENOSPC, "disk full")
+
+    async def run():
+        source = Response()
+        source.content = BrokenContent(b"")
+        http = Mock(get=Mock(return_value=source))
+        adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
+        adapter.api = AsyncMock()
+        adapter.message = AsyncMock()
+        job = {"id": "j", "recipient": "123", "kind": "video", "text": "Admin",
+               "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4", "file_size": 10}}
+        with pytest.raises(RetryLater):
+            await adapter.send(job, Mock(headers={}, media_url=lambda _: "http://core/media"))
+        adapter.api.assert_not_awaited()
+        adapter.message.assert_not_awaited()
+        assert list(tmp_path.iterdir()) == []
+
+    asyncio.run(run())
+
+
+def test_max_staging_serializes_concurrent_uploads_and_cleans_on_cancel(tmp_path):
+    async def run():
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        class SlowContent(Content):
+            async def iter_chunked(self, size):
+                started.set()
+                await release.wait()
+                yield b"video"
+
+        first = Response()
+        first.content = SlowContent(b"")
+        http = Mock(get=Mock(side_effect=[first, Response(b"video")]),
+                    post=Mock(return_value=Response(b"<retval>1</retval>")))
+        adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
+        adapter.api = AsyncMock(return_value={"url": "https://iu.oneme.ru/upload", "token": "token"})
+        gateway = Mock(headers={}, media_url=lambda _: "http://core/media")
+        job = {"id": "j", "kind": "video", "media": {"file_name": "video.mp4",
+               "mime_type": "video/mp4", "file_size": 5}}
+        a = asyncio.create_task(adapter.upload_attachment(job, gateway, "video"))
+        await started.wait()
+        b = asyncio.create_task(adapter.upload_attachment({**job, "id": "j2"}, gateway, "video"))
+        try:
+            await asyncio.sleep(0)
+            assert http.get.call_count == 1
+            a.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await a
+            assert await b == {"type": "video", "payload": {"token": "token"}}
+            assert http.get.call_count == 2
+            assert list(tmp_path.iterdir()) == []
+        finally:
+            release.set()
+            for task in (a, b):
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(a, b, return_exceptions=True)
+
+    asyncio.run(run())
+
+
+def test_max_rejects_oversized_source_before_provider_upload(tmp_path):
+    from connectors.common.client import DeliveryRejected
+
+    async def run():
+        http = Mock(get=Mock(return_value=Response(b"too many bytes")))
+        adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
+        adapter.api = AsyncMock()
+        job = {"id": "j", "media": {"file_name": "video.mp4", "file_size": 5}}
+        with pytest.raises(DeliveryRejected, match="exceeds declared size"):
+            await adapter.upload_attachment(job, Mock(headers={}, media_url=lambda _: "http://core/media"), "video")
+        adapter.api.assert_not_awaited()
+        assert list(tmp_path.iterdir()) == []
 
     asyncio.run(run())
