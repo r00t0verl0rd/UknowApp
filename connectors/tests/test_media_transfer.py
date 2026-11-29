@@ -256,7 +256,13 @@ def test_max_video_real_multipart_has_content_length_and_retries_same_token(monk
             assert part.name == "data"
             assert part.filename == "lesson.mp4"
             assert part.headers["Content-Type"] == "video/mp4"
-            uploads.append(bytes(await part.read()))
+            import hashlib
+            digest = hashlib.sha256()
+            size = 0
+            while chunk := await part.read_chunk(65536):
+                digest.update(chunk)
+                size += len(chunk)
+            uploads.append((size, digest.hexdigest()))
             assert await multipart.next() is None
             return web.Response(text="<retval>1</retval>")
 
@@ -270,7 +276,7 @@ def test_max_video_real_multipart_has_content_length_and_retries_same_token(monk
         async def sleep(seconds):
             pauses.append(seconds)
 
-        app = web.Application()
+        app = web.Application(client_max_size=len(video) + 1024**2)
         app.router.add_get("/original", original)
         app.router.add_post("/uploads", ticket)
         app.router.add_post("/upload", upload)
@@ -293,7 +299,8 @@ def test_max_video_real_multipart_has_content_length_and_retries_same_token(monk
                        "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4",
                                  "file_size": len(video)}}
                 assert await adapter.send(job, gateway) == ["sent"]
-                assert uploads == [video]
+                import hashlib
+                assert uploads == [(len(video), hashlib.sha256(video).hexdigest())]
                 assert list(tmp_path.iterdir()) == []
                 assert pauses == [2, 4]
                 assert all(message["attachments"] == [
@@ -371,15 +378,27 @@ def test_max_disk_full_during_staging_is_safe_to_retry(monkeypatch, tmp_path):
     import errno
     from connectors.max import adapter as module
 
-    class BrokenContent(Content):
-        async def iter_chunked(self, size):
-            yield b"video"
-            raise OSError(errno.ENOSPC, "disk full")
+    original = module.tempfile.TemporaryFile
+    files = []
+
+    def full_file(*args, **kwargs):
+        real = original(*args, **kwargs)
+        files.append(real)
+        class FullFile:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                real.close()
+
+            def write(self, data):
+                raise OSError(errno.ENOSPC, "disk full")
+
+        return FullFile()
 
     async def run():
-        source = Response()
-        source.content = BrokenContent(b"")
-        http = Mock(get=Mock(return_value=source))
+        monkeypatch.setattr(module.tempfile, "TemporaryFile", full_file)
+        http = Mock(get=Mock(return_value=Response(b"video")))
         adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
         adapter.api = AsyncMock()
         adapter.message = AsyncMock()
@@ -389,6 +408,7 @@ def test_max_disk_full_during_staging_is_safe_to_retry(monkeypatch, tmp_path):
             await adapter.send(job, Mock(headers={}, media_url=lambda _: "http://core/media"))
         adapter.api.assert_not_awaited()
         adapter.message.assert_not_awaited()
+        assert len(files) == 1 and files[0].closed
         assert list(tmp_path.iterdir()) == []
 
     asyncio.run(run())
@@ -447,6 +467,25 @@ def test_max_rejects_oversized_source_before_provider_upload(tmp_path):
         with pytest.raises(DeliveryRejected, match="exceeds declared size"):
             await adapter.upload_attachment(job, Mock(headers={}, media_url=lambda _: "http://core/media"), "video")
         adapter.api.assert_not_awaited()
+        assert list(tmp_path.iterdir()) == []
+
+    asyncio.run(run())
+
+def test_max_upload_accepts_fragmented_xml_acknowledgement(tmp_path):
+    class Fragmented(Content):
+        async def read(self, size):
+            return await super().read(min(size, 3))
+
+    async def run():
+        reply = Response()
+        reply.content = Fragmented(b"<retval>1</retval>")
+        http = Mock(get=Mock(return_value=Response(b"video")),
+                    post=Mock(return_value=reply))
+        adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
+        adapter.api = AsyncMock(return_value={"url": "https://iu.oneme.ru/upload", "token": "token"})
+        job = {"id": "j", "media": {"file_name": "video.mp4", "file_size": 5}}
+        assert await adapter.upload_attachment(job, Mock(headers={}, media_url=lambda _: "http://core/media"), "video") == {
+            "type": "video", "payload": {"token": "token"}}
         assert list(tmp_path.iterdir()) == []
 
     asyncio.run(run())
