@@ -76,6 +76,7 @@ class GatewayClient:
         self.js = None
         self.media_slots = asyncio.Semaphore(2)
         self.ui_pending = set()
+        self.ui_wakeup = asyncio.Event()
         self.active_count = 0
         self.buffered_count = 0
         self.inbound_subscription = None
@@ -118,9 +119,12 @@ class GatewayClient:
             ident = receipt["id"]
             if not isinstance(ident, str) or not isinstance(receipt.get("ok"), bool):
                 return
-            self.spool.accept_inbound(
-                ident, route_confirmed=receipt["ok"] and receipt.get("route_confirmed") is True
-            )
+            if self.spool.accept_inbound(
+                ident,
+                route_confirmed=receipt["ok"] and receipt.get("route_confirmed") is True,
+                accepted=receipt["ok"],
+            ):
+                self.ui_wakeup.set()
             if not receipt["ok"]:
                 logger.warning("Core rejected normalized inbound event")
         except (ValueError, KeyError, TypeError):
@@ -282,30 +286,44 @@ class GatewayClient:
         except Exception:  # noqa: BLE001 - leave the message unacked for broker redelivery
             logger.warning("Delivery NAK unavailable; broker will redeliver")
 
+    async def refresh_pending_panels(self, adapter):
+        durable = self.spool.pending_panel_refreshes()
+        actors = self.ui_pending | durable.keys()
+        self.ui_pending.clear()
+        for actor in actors:
+            try:
+                await adapter.refresh_panel(actor, self, self.spool, background=True)
+            except Exception as exc:  # noqa: BLE001 - retry durable own-message refreshes
+                logger.debug("Panel refresh unavailable: %s", type(exc).__name__)
+            else:
+                if actor in durable:
+                    self.spool.finish_panel_refresh(actor, durable[actor])
+
     async def deliveries(self, adapter: ProviderAdapter):
-        # События интерфейса объединяются и не влияют на доставку.
+        # UI events are coalesced. Own-message updates also survive missed
+        # broadcast events and connector restarts via the inbound acknowledgement.
         async def refresh(msg):
             try:
                 actor = json.loads(msg.data)["actor"]
                 self.ui_pending.add(actor)
-                ui_wakeup.set()
+                self.ui_wakeup.set()
             except (ValueError, KeyError, TypeError):
                 return
 
         async def refresh_loop():
             while True:
-                await ui_wakeup.wait()
-                ui_wakeup.clear()
+                if not self.spool.pending_panel_refreshes():
+                    await self.ui_wakeup.wait()
+                self.ui_wakeup.clear()
                 await asyncio.sleep(0.1)
-                actors = list(self.ui_pending)
-                self.ui_pending.clear()
-                for actor in actors:
+                await self.refresh_pending_panels(adapter)
+                if self.spool.pending_panel_refreshes() and not self.ui_wakeup.is_set():
+                    # Back off on transient UI failures without blocking delivery.
                     try:
-                        await adapter.refresh_panel(actor, self, self.spool, background=True)
-                    except Exception as exc:  # noqa: BLE001 - isolate the provider UI refresh
-                        logger.debug("Panel refresh unavailable: %s", type(exc).__name__)
+                        await asyncio.wait_for(self.ui_wakeup.wait(), 2)
+                    except TimeoutError:
+                        pass
 
-        ui_wakeup = asyncio.Event()
         subscription = await self.nc.subscribe(f"{PREFIX}.ui.{self.platform}", cb=refresh)
         ui_task = asyncio.create_task(refresh_loop())
         pending = deque()

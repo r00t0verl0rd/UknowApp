@@ -79,9 +79,15 @@ class TeacherPanel:
                         chat_id=int(actor), message_id=old_id, text=text, parse_mode="HTML"
                     )
                 except TelegramBadRequest as exc:
-                    if "message is not modified" not in str(exc).lower():
-                        if background:
-                            return
+                    reason = str(exc).lower()
+                    if "message is not modified" not in reason:
+                        # If the user deleted the old panel or it can no longer be
+                        # edited, recreate it with the same persistent keyboard.
+                        if background and not any(part in reason for part in (
+                            "message to edit not found", "message can't be edited",
+                            "message can not be edited", "message cannot be edited",
+                        )):
+                            raise
                         old_id = None
                 if old_id:
                     spool.save_panel(actor, {**previous, **panel_state, "role": "teacher", "buttons": buttons,

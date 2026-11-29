@@ -29,6 +29,9 @@ class EventSpool:
             PRIMARY KEY(namespace,chat))""")
         self.db.execute("""CREATE TABLE IF NOT EXISTS forum_pauses (
             namespace TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY(namespace,chat))""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS panel_refreshes (
+            namespace TEXT NOT NULL, actor TEXT NOT NULL, generation TEXT NOT NULL,
+            PRIMARY KEY(namespace,actor))""")
         self.db.commit()
         self.namespace = namespace
         self.changed = asyncio.Event()
@@ -76,17 +79,35 @@ class EventSpool:
     def inbound_count(self):
         return self.db.execute("SELECT count(*) FROM inbound_pending WHERE namespace=?", (self.namespace,)).fetchone()[0]
 
-    def accept_inbound(self, ident, route_confirmed=False):
+    def accept_inbound(self, ident, route_confirmed=False, *, accepted=False):
         with self.db:
-            if route_confirmed:
-                row = self.db.execute("SELECT payload FROM inbound_pending WHERE namespace=? AND id=?",
-                                      (self.namespace, ident)).fetchone()
-                if row:
-                    event = json.loads(row[0])
-                    if event.get("pending_topic"):
-                        self.db.execute("DELETE FROM forum_invitations WHERE namespace=? AND chat=? AND thread=?",
-                                        (self.namespace, event["chat_id"], event["thread_id"]))
-            self.db.execute("DELETE FROM inbound_pending WHERE namespace=? AND id=?", (self.namespace, ident))
+            row = self.db.execute("SELECT payload FROM inbound_pending WHERE namespace=? AND id=?",
+                                  (self.namespace, ident)).fetchone()
+            event = json.loads(row[0]) if row else {}
+            if route_confirmed and event.get("pending_topic"):
+                self.db.execute("DELETE FROM forum_invitations WHERE namespace=? AND chat=? AND thread=?",
+                                (self.namespace, event["chat_id"], event["thread_id"]))
+            actor = event.get("actor")
+            # Teacher events carry the explicitly selected conversation. Persist
+            # the refresh intent atomically with removing the acknowledged event.
+            refresh = bool(accepted and actor and event.get("conversation_id") is not None
+                           and event.get("channel") == "private")
+            if refresh:
+                self.db.execute("""INSERT INTO panel_refreshes(namespace,actor,generation) VALUES (?,?,?)
+                    ON CONFLICT(namespace,actor) DO UPDATE SET generation=excluded.generation""",
+                    (self.namespace, actor, uuid4().hex))
+            self.db.execute("DELETE FROM inbound_pending WHERE namespace=? AND id=?",
+                            (self.namespace, ident))
+            return refresh
+
+    def pending_panel_refreshes(self):
+        return dict(self.db.execute("SELECT actor,generation FROM panel_refreshes WHERE namespace=?",
+                                    (self.namespace,)).fetchall())
+
+    def finish_panel_refresh(self, actor, generation):
+        with self.db:
+            self.db.execute("DELETE FROM panel_refreshes WHERE namespace=? AND actor=? AND generation=?",
+                            (self.namespace, actor, generation))
 
     def ack(self, event_id):
         with self.db:

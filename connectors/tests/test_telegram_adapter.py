@@ -885,3 +885,38 @@ def test_homework_binding_order_permutations(tmp_path, order):
             spool.close()
 
     asyncio.run(run())
+
+def test_background_history_recreates_deleted_panel_with_same_recipient(tmp_path):
+    from aiogram.exceptions import TelegramBadRequest
+    from aiogram.methods import EditMessageText
+
+    async def run():
+        spool = EventSpool(tmp_path / "deleted-panel.db", "bot")
+        bot = SimpleNamespace(
+            send_message=AsyncMock(side_effect=[SimpleNamespace(message_id=7), SimpleNamespace(message_id=8)]),
+            edit_message_text=AsyncMock(side_effect=TelegramBadRequest(
+                method=EditMessageText(chat_id=42, message_id=7, text="123"),
+                message="message to edit not found",
+            )),
+            delete_message=AsyncMock(),
+        )
+        panel = TeacherPanel(bot)
+        chat = {"id": 1, "name": "Student", "total": 0, "messages": []}
+        view = {"account": {"role": "teacher"}, "chat": chat,
+                "conversations": [{"id": 1, "name": "Student", "unread": 0, "last_message": ""}]}
+        gateway = SimpleNamespace(rpc=AsyncMock(return_value=view))
+        try:
+            spool.select_conversation("42", 1)
+            await panel.refresh("42", gateway, spool)
+            chat["messages"] = [{"name": "Вы", "preview": "123"}]
+            chat["total"] = 1
+            await panel.refresh("42", gateway, spool, background=True)
+            assert spool.panel("42")["message_id"] == 8
+            assert spool.panel("42")["recipient"] == 1
+            assert spool.selected_conversation("42") == 1
+            assert "Вы: 123" in bot.send_message.await_args.args[1]
+            assert bot.send_message.await_args.kwargs["reply_markup"].input_field_placeholder == "Написать Student"
+        finally:
+            spool.close()
+
+    asyncio.run(run())

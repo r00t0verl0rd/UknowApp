@@ -204,3 +204,68 @@ def test_partial_send_keeps_known_copy_and_never_retries_whole_message(tmp_path,
         finally:
             spool.close()
     asyncio.run(run())
+
+def test_accepted_teacher_message_refreshes_history_without_ui_broadcast(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("BOTS_MEDIA_URL", "http://backend")
+    monkeypatch.setenv("BOTS_MEDIA_SECRET", "test")
+
+    async def run():
+        path = tmp_path / "panel-refresh.db"
+        spool = EventSpool(path, "bot")
+        try:
+            client = GatewayClient("telegram", None, spool)
+            event = {"id": "message", "actor": "42", "channel": "private",
+                     "conversation_id": 7, "text": "123"}
+            await client.inbound(event)
+            assert not spool.pending_panel_refreshes()
+            await client.accepted(SimpleNamespace(data=json.dumps({"id": "message", "ok": True})))
+            assert spool.inbound_count() == 0
+            assert client.ui_wakeup.is_set()
+            assert list(spool.pending_panel_refreshes()) == ["42"]
+            spool.close()
+            spool = EventSpool(path, "bot")
+            client = GatewayClient("telegram", None, spool)
+            adapter = SimpleNamespace(refresh_panel=AsyncMock(side_effect=[OSError(), None]))
+            await client.refresh_pending_panels(adapter)
+            assert list(spool.pending_panel_refreshes()) == ["42"]
+            await client.refresh_pending_panels(adapter)
+            assert not spool.pending_panel_refreshes()
+            adapter.refresh_panel.assert_awaited_with("42", client, spool, background=True)
+            await client.inbound({**event, "id": "rejected"})
+            await client.accepted(SimpleNamespace(data=json.dumps({"id": "rejected", "ok": False})))
+            await client.inbound({**event, "id": "student", "conversation_id": None})
+            await client.accepted(SimpleNamespace(data=json.dumps({"id": "student", "ok": True})))
+            assert not spool.pending_panel_refreshes()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
+
+
+def test_new_accepted_message_during_panel_refresh_is_not_lost(tmp_path, monkeypatch):
+    monkeypatch.setenv("BOTS_MEDIA_URL", "http://backend")
+    monkeypatch.setenv("BOTS_MEDIA_SECRET", "test")
+
+    async def run():
+        spool = EventSpool(tmp_path / "race.db", "bot")
+        client = GatewayClient("telegram", None, spool)
+        event = {"id": "first", "actor": "42", "channel": "private", "conversation_id": 7}
+        try:
+            spool.remember_inbound(event)
+            spool.accept_inbound("first", accepted=True)
+
+            async def refresh(*args, **kwargs):
+                spool.remember_inbound({**event, "id": "second"})
+                spool.accept_inbound("second", accepted=True)
+
+            adapter = SimpleNamespace(refresh_panel=AsyncMock(side_effect=refresh))
+            await client.refresh_pending_panels(adapter)
+            assert list(spool.pending_panel_refreshes()) == ["42"]
+            adapter.refresh_panel.side_effect = None
+            await client.refresh_pending_panels(adapter)
+            assert not spool.pending_panel_refreshes()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
