@@ -201,10 +201,10 @@ function MessageBubble(options) {
       !metadata?.telegram_deliveries?.length && !metadata?.telegram_delivery_errors?.length) return [];
     return getDeliveryOverview(metadata);
   });
-  const deliveryPeople = createMemo(() => getDeliveryParticipantOverview(
+  const deliveryPeople = createMemo(() => deliveryDetails().length ? getDeliveryParticipantOverview(
     options.message.metadata, options.deliveryRecipients || [], options.message.sender_role,
-    options.message.sender, options.personalChat,
-  ));
+    options.personalChat,
+  ) : []);
   return (
     <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
       <div class="message-content">

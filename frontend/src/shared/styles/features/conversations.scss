@@ -413,8 +413,6 @@
 }
 .message-delivery-popover .delivery-state.delivered { color:var(--success); }
 .message-delivery-popover .delivery-state.failed { color:var(--danger); }
-.message-delivery-popover .delivery-state.pending,
-.message-delivery-popover .delivery-state.partial { color:var(--warning, #d6a64d); }
 .message-delivery-popover-close {
   display:grid;
   place-items:center;
