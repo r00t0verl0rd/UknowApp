@@ -27,6 +27,8 @@ class EventSpool:
         self.db.execute("""CREATE TABLE IF NOT EXISTS forum_invitations (
             namespace TEXT NOT NULL, chat TEXT NOT NULL, thread TEXT NOT NULL,
             PRIMARY KEY(namespace,chat))""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS forum_pauses (
+            namespace TEXT NOT NULL, chat TEXT NOT NULL, PRIMARY KEY(namespace,chat))""")
         self.db.commit()
         self.namespace = namespace
         self.changed = asyncio.Event()
@@ -178,3 +180,37 @@ class EventSpool:
         with self.db:
             self.db.execute("DELETE FROM forum_invitations WHERE namespace=? AND chat=?",
                             (self.namespace, chat))
+
+    def pause_forum(self, chat, paused):
+        with self.db:
+            if paused:
+                self.db.execute("INSERT OR IGNORE INTO forum_pauses(namespace,chat) VALUES (?,?)",
+                                (self.namespace, chat))
+            else:
+                self.db.execute("DELETE FROM forum_pauses WHERE namespace=? AND chat=?",
+                                (self.namespace, chat))
+
+    def forum_paused(self, chat):
+        return self.db.execute("SELECT 1 FROM forum_pauses WHERE namespace=? AND chat=?",
+                               (self.namespace, chat)).fetchone() is not None
+
+    def pending_forum_chats(self):
+        return [row[0] for row in self.db.execute("""
+            SELECT f.chat FROM forum_invitations f
+            WHERE f.namespace=? AND NOT EXISTS (
+                SELECT 1 FROM forum_pauses p WHERE p.namespace=f.namespace AND p.chat=f.chat
+            ) ORDER BY f.chat
+        """, (self.namespace,))]
+
+    def enqueue_forum_retry(self, chat):
+        # Same durable per-group ingress lane as Telegram updates; never change the
+        # polling cursor or allow duplicate retry events to build up.
+        if self.count() + self.inbound_count() >= MAX_EVENTS:
+            return False
+        ident = f"{self.namespace}:forum-retry:{chat}"
+        payload = {"forum_retry": {"chat": {"id": int(chat), "type": "supergroup"}}}
+        with self.db:
+            self.db.execute("INSERT OR IGNORE INTO events(namespace,event_id,payload) VALUES (?,?,?)",
+                            (self.namespace, ident, json.dumps(payload)))
+        self.changed.set()
+        return True

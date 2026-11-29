@@ -370,8 +370,9 @@ class TelegramAdapter:
             logger.info("Telegram automatic topic binding deferred: %s", result)
         return result
 
-    async def bind_homework_topic(self, chat, thread, actor, gateway, spool, *, manual=False):
-        if not thread or not await self.forum_admin(chat, actor):
+    async def bind_homework_topic(self, chat, thread, actor, gateway, spool, *, manual=False,
+                                  anonymous_admin=False):
+        if not thread or (not anonymous_admin and not await self.forum_admin(chat, actor)):
             return
         if spool:
             spool.remember_forum_topic(chat, thread)
@@ -390,6 +391,10 @@ class TelegramAdapter:
                 "Не удалось привязать тему. Проверьте назначение ученика и повторите /bind_student.",
             )
             await self.bot.send_message(chat_id=int(chat), message_thread_id=int(thread), text=text)
+
+    @staticmethod
+    def homework_title(topic):
+        return (topic.get("name") or "").strip().casefold() in {"д/з", "дз"}
 
     @staticmethod
     def forum_thread(message):
@@ -412,6 +417,7 @@ class TelegramAdapter:
             or update.get("callback_query")
             or update.get("my_chat_member")
             or update.get("chat_member")
+            or update.get("forum_retry")
             or {}
         )
         actor = str((message.get("from") or {}).get("id") or "unknown")
@@ -431,6 +437,11 @@ class TelegramAdapter:
             raise DeliveryRejected("provider refused inbound action") from exc
 
     async def _handle(self, event_id, update, gateway, spool):
+        if retry := update.get("forum_retry"):
+            chat = str(retry["chat"]["id"])
+            if spool and (thread := spool.forum_topic(chat)) and not spool.forum_paused(chat):
+                await self.bind_invited_topic(chat, thread, gateway, spool)
+            return
         own = update.get("my_chat_member")
         if membership := own or update.get("chat_member"):
             await self._handle_membership(membership, bool(own), gateway, spool)
@@ -438,7 +449,11 @@ class TelegramAdapter:
             await self.teacher_panel.callback(callback, gateway, spool)
         elif message := update.get("message"):
             sender = message.get("from")
-            if sender and not sender.get("is_bot"):
+            anonymous_topic_event = (
+                (message.get("sender_chat") or {}).get("id") == (message.get("chat") or {}).get("id")
+                and bool(message.get("forum_topic_created") or message.get("forum_topic_edited"))
+            )
+            if sender and (not sender.get("is_bot") or anonymous_topic_event):
                 await self._handle_message(event_id, message, sender, gateway, spool)
 
     async def _handle_membership(self, membership, own, gateway, spool):
@@ -448,9 +463,13 @@ class TelegramAdapter:
         chat_id = str(chat["id"])
         new = membership.get("new_chat_member") or {}
         status = new.get("status")
-        if own and status in {"left", "kicked"}:
-            spool.forget_forum_topic(chat_id)
-            return
+        if own:
+            # Keep an identified topic across removal/re-addition; do not scan a group
+            # while the bot is absent. Promotion also triggers an immediate retry.
+            present = self.member_present(status, new.get("is_member"))
+            spool.pause_forum(chat_id, not present)
+            if not present:
+                return
         thread = spool.forum_topic(chat_id)
         if not thread or not self.member_present(status, new.get("is_member")):
             return
@@ -469,6 +488,9 @@ class TelegramAdapter:
                     and await self.forum_admin(chat, actor)
                 ):
                     if spool:
+                        spool.pause_forum(chat, False)
+                        # Prefer an already identified homework topic over the invitation context.
+                        thread = spool.forum_topic(chat) or thread
                         spool.remember_forum_topic(chat, thread)
                     await self.bind_invited_topic(chat, thread, gateway, spool)
                 return
@@ -487,20 +509,41 @@ class TelegramAdapter:
         words = text.split(maxsplit=1)
         command = words[0].partition("@")[0] if words else ""
         if forum:
-            if created := message.get("forum_topic_created"):
-                # The service event identifies a real topic even without a student message.
-                name = (created.get("name") or "").strip().casefold()
-                thread = message.get("message_thread_id")
-                if (
-                    name in {"д/з", "дз"}
-                    and thread
-                    and str(thread) != "1"
-                    and not message.get("sender_chat")
+            created = message.get("forum_topic_created")
+            edited = message.get("forum_topic_edited")
+            if created or edited:
+                # A rename can reveal a topic that existed before the bot joined.
+                topic = created or edited
+                thread = message.get("message_thread_id") or (
+                    message.get("message_id") if created else None
+                )
+                anonymous_admin = (message.get("sender_chat") or {}).get("id") == source["id"]
+                if self.homework_title(topic) and thread and str(thread) != "1" and (
+                    not message.get("sender_chat") or anonymous_admin
                 ):
-                    await self.bind_homework_topic(chat, str(thread), actor, gateway, spool)
+                    await self.bind_homework_topic(
+                        chat, str(thread), actor, gateway, spool, anonymous_admin=anonymous_admin
+                    )
                 return
-            if any(message.get(key) for key in ("forum_topic_edited", "pinned_message")):
+            if message.get("pinned_message"):
                 return
+            # A reply to the original creation service message also supplies the name
+            # and thread of a topic created before the bot was added.
+            reply = message.get("reply_to_message") or {}
+            original = reply.get("forum_topic_created") or {}
+            reply_thread = self.forum_thread(message)
+            if (
+                reply_thread
+                and (reply.get("chat") or {}).get("id") == source["id"]
+                and str(reply.get("message_thread_id") or reply.get("message_id")) == reply_thread
+                and self.homework_title(original)
+                and not (spool and spool.forum_topic(chat))
+                and not message.get("sender_chat")
+                and command not in {"/bind_student", "/bind_group"}
+            ):
+                if spool:
+                    spool.remember_forum_topic(chat, reply_thread)
+                await self.bind_invited_topic(chat, reply_thread, gateway, spool)
             if members := message.get("new_chat_members"):
                 await self._handle_forum_join(
                     chat, self.forum_thread(message), actor, message, members, gateway, spool

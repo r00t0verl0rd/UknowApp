@@ -748,3 +748,89 @@ def test_homework_binding_failure_preserves_pending_or_locked_route(tmp_path, re
             spool.close()
 
     asyncio.run(run())
+
+@pytest.mark.parametrize("event", ["created", "renamed", "anonymous"])
+def test_homework_topic_survives_late_student_and_restart(tmp_path, event):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.forum_admin = AsyncMock(return_value=True)
+        adapter.bind_forum_student = AsyncMock(side_effect=["no_student", "bound"])
+        adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        gateway = SimpleNamespace(inbound=AsyncMock())
+        path = tmp_path / "late.db"
+        spool = EventSpool(path, "telegram")
+        try:
+            chat = {"id": -1001, "type": "supergroup", "is_forum": True}
+            message = {"chat": chat, "from": {"id": 50}, "message_id": 47,
+                       "message_thread_id": 47, "is_topic_message": True}
+            if event == "renamed":
+                message["forum_topic_edited"] = {"name": "Д/З"}
+            else:
+                message["forum_topic_created"] = {"name": "дз"}
+            if event == "anonymous":
+                message["from"]["is_bot"] = True
+                message["sender_chat"] = chat
+            await adapter.handle("topic", {"message": message}, gateway, spool)
+            assert spool.forum_topic("-1001") == "47"
+            spool.close()
+            spool = EventSpool(path, "telegram")
+            assert spool.pending_forum_chats() == ["-1001"]
+            assert spool.enqueue_forum_retry("-1001")
+            assert spool.enqueue_forum_retry("-1001")
+            [(ident, update)] = spool.batch()
+            assert adapter.inbound_route(update) == ("group:-1001", False)
+            await adapter.handle(ident, update, gateway, spool)
+            spool.ack(ident)
+            assert spool.forum_topic("-1001") is None
+            assert adapter.bind_forum_student.await_count == 2
+            gateway.inbound.assert_not_awaited()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
+
+
+def test_pending_homework_topic_pauses_while_bot_absent_and_retries_on_return(tmp_path):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bind_forum_student = AsyncMock(return_value="bound")
+        spool = EventSpool(tmp_path / "return.db", "telegram")
+        try:
+            chat = {"id": -1001, "type": "supergroup", "is_forum": True}
+            spool.remember_forum_topic("-1001", "47")
+            await adapter.handle("leave", {"my_chat_member": {"chat": chat,
+                "new_chat_member": {"status": "left"}}}, None, spool)
+            assert spool.forum_topic("-1001") == "47"
+            assert spool.pending_forum_chats() == []
+            await adapter.handle("retry", {"forum_retry": {"chat": chat}}, None, spool)
+            adapter.bind_forum_student.assert_not_awaited()
+            await adapter.handle("rejoin", {"my_chat_member": {"chat": chat,
+                "new_chat_member": {"status": "administrator"}}}, None, spool)
+            adapter.bind_forum_student.assert_awaited_once_with("-1001", "47", None)
+            assert spool.forum_topic("-1001") is None
+        finally:
+            spool.close()
+
+    asyncio.run(run())
+
+
+def test_reply_to_homework_creation_identifies_old_topic(tmp_path):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bind_forum_student = AsyncMock(return_value="bound")
+        adapter._forward_message = AsyncMock()
+        gateway = SimpleNamespace()
+        spool = EventSpool(tmp_path / "old.db", "telegram")
+        try:
+            chat = {"id": -1001, "type": "supergroup", "is_forum": True}
+            message = {"chat": chat, "from": {"id": 50}, "message_id": 48,
+                       "message_thread_id": 47, "is_topic_message": True, "text": "test",
+                       "reply_to_message": {"chat": chat, "message_id": 47,
+                                            "forum_topic_created": {"name": "Д/З"}}}
+            await adapter.handle("reply", {"message": message}, gateway, spool)
+            adapter.bind_forum_student.assert_awaited_once_with("-1001", "47", gateway)
+            assert spool.forum_topic("-1001") is None
+        finally:
+            spool.close()
+
+    asyncio.run(run())

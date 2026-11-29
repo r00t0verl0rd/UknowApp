@@ -40,6 +40,24 @@ async def poll(adapter, spool, bot_id, health):
             await asyncio.sleep(5)
 
 
+async def retry_forum_topics(spool):
+    # No global group discovery or history polling: revisit only previously identified
+    # topics. Spread requests out and reuse the ordered, durable ingress queue.
+    offset = 0
+    while True:
+        await asyncio.sleep(120)
+        chats = spool.pending_forum_chats()
+        if not chats:
+            offset = 0
+            continue
+        offset %= len(chats)
+        batch = (chats[offset:] + chats[:offset])[:20]
+        for chat in batch:
+            if not spool.enqueue_forum_retry(chat):
+                break
+        offset = (offset + len(batch)) % len(chats)
+
+
 async def main():
     STATE.mkdir(parents=True, exist_ok=True)
     health = STATE / "healthy"
@@ -67,7 +85,8 @@ async def main():
                      asyncio.create_task(forward(adapter, gateway, spool)),
                      asyncio.create_task(gateway.deliveries(adapter)),
                      asyncio.create_task(gateway.publish_inbound()),
-                     asyncio.create_task(gateway.report_health())]
+                     asyncio.create_task(gateway.report_health()),
+                     asyncio.create_task(retry_forum_topics(spool))]
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for task in done:
                 task.result()
