@@ -385,10 +385,11 @@ class TelegramAdapter:
                 "group_access_unavailable": "Боту нужен доступ к сообщениям группы. Назначьте его администратором и повторите /bind_group.",
                 "membership_unavailable": "Не удалось проверить участников. Назначьте бота администратором и повторите /bind_group.",
                 "rate_limited": "Telegram ограничил проверку участников. Повторите /bind_group позже.",
-            }.get(result, "Не удалось привязать тему. Проверьте назначение ученика и повторите /bind_group.")
-            await self.bot.send_message(
-                chat_id=int(chat), message_thread_id=int(thread), text=text
+            }.get(
+                result,
+                "Не удалось привязать тему. Проверьте назначение ученика и повторите /bind_group.",
             )
+            await self.bot.send_message(chat_id=int(chat), message_thread_id=int(thread), text=text)
 
     @staticmethod
     def forum_thread(message):
@@ -490,7 +491,12 @@ class TelegramAdapter:
                 # The service event identifies a real topic even without a student message.
                 name = (created.get("name") or "").strip().casefold()
                 thread = message.get("message_thread_id")
-                if name in {"д/з", "дз"} and thread and str(thread) != "1" and not message.get("sender_chat"):
+                if (
+                    name in {"д/з", "дз"}
+                    and thread
+                    and str(thread) != "1"
+                    and not message.get("sender_chat")
+                ):
                     await self.bind_homework_topic(chat, str(thread), actor, gateway, spool)
                 return
             if any(message.get(key) for key in ("forum_topic_edited", "pinned_message")):
