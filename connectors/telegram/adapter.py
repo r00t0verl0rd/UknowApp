@@ -720,10 +720,8 @@ class TelegramAdapter:
         except (TelegramBadRequest, TelegramForbiddenError, TelegramNotFound):
             event["media_unavailable"] = True
             return
-        if (
-            (remote.file_size is not None and remote.file_size > self.max_attachment_bytes)
-            or not remote.file_path
-        ):
+        too_large = remote.file_size is not None and remote.file_size > self.max_attachment_bytes
+        if too_large or not remote.file_path:
             event["media_unavailable"] = True
             return
         try:

@@ -500,3 +500,98 @@ def test_media_fanout_preserves_archive_for_all_roles_and_sources(api, tmp_path,
             assert payload["text"].endswith("caption")
             record_result(db, job, "delivered", "sent-" + job.id)
         assert path.read_bytes() == b"test media bytes"
+
+@pytest.mark.parametrize("role", ["admin", "teacher", "student"])
+@pytest.mark.parametrize("name,mime,kind", [
+    ("image.png", "image/png", "photo"), ("lesson.pdf", "application/pdf", "document"),
+    ("voice.ogg", "audio/ogg", "voice"), ("music.mp3", "audio/mpeg", "audio"),
+    ("video.mp4", "video/mp4", "video"), ("animation.gif", "image/gif", "animation"),
+])
+def test_web_attachment_api_archives_and_fans_out_to_private_and_group_routes(api, monkeypatch, tmp_path, role, name, mime, kind):
+    from types import SimpleNamespace
+    from app.main import app
+    from app.bots_gateway import gateway
+    from app.infrastructure.storage import uploads
+    from app.modules.panel import conversations
+    from app.models import ExternalEndpoint
+
+    for module in (uploads, conversations, gateway):
+        monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(app.state, "bots_gateway", SimpleNamespace(
+        platforms=("telegram", "max"), wake_outbox=lambda: None), raising=False)
+    make_client, users, sessions = api
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        chat_id, teacher_id, student_id = chat.id, chat.teacher_id, chat.student_id
+        for platform in ("telegram", "max"):
+            sync_messenger_account(db, teacher_id, platform, "123", "123")
+            sync_messenger_account(db, student_id, platform, "456", "456")
+            db.add(ExternalEndpoint(platform=platform, user_id=student_id,
+                                    chat_id="-1001" if platform == "telegram" else "-2002",
+                                    thread_id="47" if platform == "telegram" else ""))
+        db.commit()
+    clients = {}
+    for party, username, password in [
+        ("admin", "test-admin", "a-long-test-password-123"),
+        ("teacher", "teacher-one", "teacher-password-1"),
+        ("student", "student-one", "student-password-1"),
+    ]:
+        clients[party] = make_client()
+        login(clients[party], username, password)
+    url = f"/api/panel/conversations/{chat_id}/attachments"
+    file = {"file": (name, b"attachment bytes", mime)}
+    fields = {"text": "caption", "client_message_id": "web-media-test"}
+    response = clients[role].post(url, files=file, data=fields)
+    assert response.status_code == 201, response.text
+    message = response.json()
+    assert message["content_type"] == kind
+    assert message["metadata"]["media"]["archive_status"] == "stored"
+    assert clients[role].post(url, files=file, data=fields).json()["id"] == message["id"]
+    for client in clients.values():
+        stored = client.get(f"/api/panel/messages/{message['id']}/media")
+        assert stored.status_code == 200
+        assert stored.content == b"attachment bytes"
+    with sessions() as db:
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=message["id"]).all()
+        expected = set()
+        for platform, group, thread in (("telegram", "-1001", "47"), ("max", "-2002", "")):
+            if role != "student":
+                expected.update({(platform, student_id, "456", ""), (platform, student_id, group, thread)})
+            if role != "teacher":
+                expected.add((platform, teacher_id, "123", ""))
+        assert {(job.platform, job.recipient_id, job.chat_id, job.thread_id) for job in jobs} == expected
+        for job in jobs:
+            payload = job_payload(db, job)
+            assert payload["media"]["file_name"] == name
+            assert payload["media"]["mime_type"] == mime
+            assert payload["media"]["file_size"] == len(b"attachment bytes")
+
+
+@pytest.mark.parametrize("platform,chat,thread", [("telegram", "-1001", "47"), ("max", "-2002", "")])
+@pytest.mark.parametrize("kind,mime,name", [("voice", "audio/ogg", "voice.ogg"), ("video", "video/mp4", "video.mp4"),
+                                             ("photo", "image/png", "photo.png"), ("document", "application/pdf", "file.pdf")])
+def test_student_group_media_reaches_teacher_in_both_bots(api, tmp_path, platform, chat, thread, kind, mime, name):
+    from app.models import ExternalEndpoint
+
+    _, users, sessions = api
+    with sessions() as db:
+        conversation = create_conversation(db, users["teacher-one"], users["student-one"])
+        for provider in ("telegram", "max"):
+            sync_messenger_account(db, conversation.teacher_id, provider, "123", "123")
+            sync_messenger_account(db, conversation.student_id, provider, "456", "456")
+        db.add(ExternalEndpoint(platform=platform, user_id=conversation.student_id,
+                                chat_id=chat, thread_id=thread))
+        db.commit()
+        path = tmp_path / name
+        path.write_bytes(b"media bytes")
+        receive_message(db, platform, {"id": "group-media", "actor": "456", "chat_id": chat,
+            "thread_id": thread, "channel": "group", "kind": kind, "text": "",
+            "media": {"file_name": name, "mime_type": mime}},
+            ("telegram", "max"), lambda _platform, _event: (path, name))
+        row = db.query(Message).one()
+        assert row.sender_id == conversation.student_id
+        assert json.loads(row.metadata_json)["media"]["archive_status"] == "stored"
+        jobs = db.query(ConnectorDelivery).all()
+        assert {(job.platform, job.recipient_id) for job in jobs} == {
+            ("telegram", conversation.teacher_id), ("max", conversation.teacher_id)}
+        assert all(job_payload(db, job)["media"]["file_name"] == name for job in jobs)

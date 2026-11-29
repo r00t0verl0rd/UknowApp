@@ -472,7 +472,14 @@ class MaxAdapter:
                     source.raise_for_status()
                     return None
                 prefix = await source.content.read(64)
-                if not prefix or source.content_type in {"text/html", "application/json"}:
+                if not prefix:
+                    return None
+                if source.content_type in {"text/html", "application/json"} and not (
+                    kind == "file" and mimetypes.guess_type(filename)[0] == source.content_type
+                ):
+                    return None
+                if kind == "video" and (prefix.startswith(b"#EXTM3U") or
+                    source.content_type in {"application/vnd.apple.mpegurl", "application/x-mpegurl"}):
                     return None
                 mime = media_mime(source.content_type, filename, prefix, kind)
 

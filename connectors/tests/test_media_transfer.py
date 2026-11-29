@@ -173,3 +173,60 @@ def test_telegram_accepts_file_without_reported_size():
         assert event["media"]["mime_type"] == "audio/ogg"
         assert not event.get("media_unavailable")
     asyncio.run(run())
+
+@pytest.mark.parametrize("kind,mime,name,method,field", [
+    ("photo", "image/png", "photo.png", "send_photo", "photo"),
+    ("document", "application/pdf", "file.pdf", "send_document", "document"),
+    ("voice", "audio/ogg", "voice.ogg", "send_voice", "voice"),
+    ("audio", "audio/mpeg", "audio.mp3", "send_audio", "audio"),
+    ("video", "video/mp4", "video.mp4", "send_video", "video"),
+    ("video_note", "video/mp4", "circle.mp4", "send_video", "video"),
+    ("sticker", "image/webp", "sticker.webp", "send_document", "document"),
+    ("animation", "image/gif", "gif.gif", "send_animation", "animation"),
+])
+@pytest.mark.parametrize("group", [False, True])
+def test_telegram_media_outbound_uses_correct_api_and_route(kind, mime, name, method, field, group):
+    from aiogram.types import URLInputFile
+
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.max_attachment_bytes = 20 * 1024**2
+        adapter.bot = SimpleNamespace(**{
+            key: AsyncMock(return_value=SimpleNamespace(message_id=12))
+            for key in ("send_photo", "send_document", "send_voice", "send_audio",
+                        "send_video", "send_animation")
+        })
+        gateway = Mock(headers={}, media_url=lambda _: "http://core/media")
+        job = {"id": "j", "chat_id": "-1001" if group else "123",
+               "thread_id": "47" if group else None, "kind": kind, "text": "Caption",
+               "media": {"file_name": name, "mime_type": mime, "file_size": 10}}
+        assert await adapter.send(job, gateway) == 12
+        call = getattr(adapter.bot, method).await_args
+        assert isinstance(call.kwargs[field], URLInputFile)
+        assert call.kwargs["chat_id"] == int(job["chat_id"])
+        assert call.kwargs.get("message_thread_id") == (47 if group else None)
+        assert call.kwargs["caption"].startswith("Caption")
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind", ["photo", "document", "voice", "audio", "video", "video_note", "sticker", "animation"])
+def test_telegram_inbound_all_attachment_kinds_preserve_bytes(kind):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.max_attachment_bytes = 20 * 1024**2
+        adapter.bot = SimpleNamespace(get_file=AsyncMock(return_value=SimpleNamespace(
+            file_size=5, file_path="media")))
+        async def chunks(path):
+            yield b"media"
+        adapter.chunks = chunks
+        async def upload(ident, stream):
+            assert b"".join([chunk async for chunk in stream]) == b"media"
+        gateway = SimpleNamespace(upload=AsyncMock(side_effect=upload))
+        event = {"id": "e", "text": ""}
+        attachment = {"file_id": "f", "file_size": 5}
+        await adapter._set_message_content(event, {kind: [attachment] if kind == "photo" else attachment}, gateway)
+        assert event["kind"] == kind
+        assert event.get("media")
+        assert not event.get("media_unavailable")
+        gateway.upload.assert_awaited_once()
+    asyncio.run(run())
