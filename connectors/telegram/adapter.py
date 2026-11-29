@@ -370,8 +370,9 @@ class TelegramAdapter:
             logger.info("Telegram automatic topic binding deferred: %s", result)
         return result
 
-    async def bind_homework_topic(self, chat, thread, actor, gateway, spool, *, manual=False,
-                                  anonymous_admin=False):
+    async def bind_homework_topic(
+        self, chat, thread, actor, gateway, spool, *, manual=False, anonymous_admin=False
+    ):
         if not thread or (not anonymous_admin and not await self.forum_admin(chat, actor)):
             return
         if spool:
@@ -407,7 +408,9 @@ class TelegramAdapter:
             if (reply.get("chat") or {}).get("id") == message["chat"]["id"] and (
                 reply.get("is_topic_message") or reply.get("forum_topic_created")
             ):
-                thread = reply.get("message_thread_id")
+                thread = reply.get("message_thread_id") or (
+                    reply.get("message_id") if reply.get("forum_topic_created") else None
+                )
         return str(thread) if thread and str(thread) != "1" else None
 
     @staticmethod
@@ -518,12 +521,28 @@ class TelegramAdapter:
                     message.get("message_id") if created else None
                 )
                 anonymous_admin = (message.get("sender_chat") or {}).get("id") == source["id"]
-                if self.homework_title(topic) and thread and str(thread) != "1" and (
-                    not message.get("sender_chat") or anonymous_admin
+                if (
+                    self.homework_title(topic)
+                    and thread
+                    and str(thread) != "1"
+                    and (not message.get("sender_chat") or anonymous_admin)
                 ):
                     await self.bind_homework_topic(
                         chat, str(thread), actor, gateway, spool, anonymous_admin=anonymous_admin
                     )
+                elif (
+                    edited
+                    and edited.get("name")
+                    and thread
+                    and spool
+                    and spool.forum_topic(chat) == str(thread)
+                    and not self.homework_title(edited)
+                    and (
+                        anonymous_admin
+                        or (not message.get("sender_chat") and await self.forum_admin(chat, actor))
+                    )
+                ):
+                    spool.forget_forum_topic(chat)
                 return
             if message.get("pinned_message"):
                 return
@@ -625,6 +644,11 @@ class TelegramAdapter:
             bound = await commands.bind(actor, chat, text, message["from"].get("username"))
             if bound and bound.get("account"):
                 commands.clear(actor)
+                if bound["account"].get("role") == "student" and spool:
+                    # Revisit known groups immediately after a late private account link.
+                    for pending_chat in spool.pending_forum_chats()[:20]:
+                        if not spool.enqueue_forum_retry(pending_chat):
+                            break
                 await self.show_menu(int(chat), bound, gateway, spool, force=True)
             else:
                 await self.show_menu(int(chat), view, gateway, spool)

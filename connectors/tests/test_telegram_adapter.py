@@ -834,3 +834,54 @@ def test_reply_to_homework_creation_identifies_old_topic(tmp_path):
             spool.close()
 
     asyncio.run(run())
+
+@pytest.mark.parametrize("order", [
+    ("bot", "topic", "student"), ("bot", "student", "topic"),
+    ("student", "bot", "topic"), ("student", "topic", "bot"),
+    ("topic", "student", "bot"), ("topic", "bot", "student"),
+])
+def test_homework_binding_order_permutations(tmp_path, order):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.forum_admin = AsyncMock(return_value=True)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        present = set()
+
+        async def discover(chat, thread, gateway):
+            assert (chat, thread) == ("-1001", "47")
+            return "bound" if {"student", "bot"} <= present else "no_student"
+
+        adapter.bind_forum_student = AsyncMock(side_effect=discover)
+        gateway = SimpleNamespace(rpc=AsyncMock(return_value={"bound": True}), inbound=AsyncMock())
+        spool = EventSpool(tmp_path / "order.db", "telegram")
+        try:
+            chat = {"id": -1001, "type": "supergroup", "is_forum": True}
+            async def topic_event(key):
+                await adapter.handle(key, {"message": {
+                    "chat": chat, "from": {"id": 50}, "message_id": 47,
+                    "message_thread_id": 47, "is_topic_message": True,
+                    key: {"name": "Д/З"},
+                }}, gateway, spool)
+            for part in order:
+                present.add(part)
+                if part == "topic" and "bot" in present:
+                    await topic_event("forum_topic_created")
+                elif part == "bot":
+                    await adapter.handle("bot", {"my_chat_member": {"chat": chat,
+                        "new_chat_member": {"status": "administrator"}}}, gateway, spool)
+                    # Telegram does not replay a topic's creation before bot membership.
+                    # A rename supplies the missing name and thread without student text.
+                    if "topic" in present:
+                        await topic_event("forum_topic_edited")
+                elif part == "student" and "bot" in present:
+                    await adapter.handle("student", {"chat_member": {"chat": chat,
+                        "old_chat_member": {"status": "left"},
+                        "new_chat_member": {"status": "member", "user": {"id": 10}}}},
+                        gateway, spool)
+            assert spool.forum_topic("-1001") is None
+            assert adapter.bind_forum_student.await_count >= 1
+            gateway.inbound.assert_not_awaited()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
