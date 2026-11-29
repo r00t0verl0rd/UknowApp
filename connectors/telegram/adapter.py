@@ -368,6 +368,27 @@ class TelegramAdapter:
             logger.info("Telegram automatic topic binding: %s", result)
         else:
             logger.info("Telegram automatic topic binding deferred: %s", result)
+        return result
+
+    async def bind_homework_topic(self, chat, thread, actor, gateway, spool, *, manual=False):
+        if not thread or not await self.forum_admin(chat, actor):
+            return
+        if spool:
+            spool.remember_forum_topic(chat, thread)
+        result = await self.bind_invited_topic(chat, thread, gateway, spool)
+        if manual:
+            text = {
+                "bound": "Тема привязана к ученику. Теперь сюда будут приходить сообщения преподавателя.",
+                "topic_locked": "В этой группе уже привязана другая тема. Сначала сбросьте привязку в админ-панели.",
+                "no_student": "Подключённый ученик не найден. Проверьте привязку Telegram и членство в группе.",
+                "ambiguous": "В группе найдено несколько подключённых учеников. Тема не привязана.",
+                "group_access_unavailable": "Боту нужен доступ к сообщениям группы. Назначьте его администратором и повторите /bind_group.",
+                "membership_unavailable": "Не удалось проверить участников. Назначьте бота администратором и повторите /bind_group.",
+                "rate_limited": "Telegram ограничил проверку участников. Повторите /bind_group позже.",
+            }.get(result, "Не удалось привязать тему. Проверьте назначение ученика и повторите /bind_group.")
+            await self.bot.send_message(
+                chat_id=int(chat), message_thread_id=int(thread), text=text
+            )
 
     @staticmethod
     def forum_thread(message):
@@ -465,11 +486,14 @@ class TelegramAdapter:
         words = text.split(maxsplit=1)
         command = words[0].partition("@")[0] if words else ""
         if forum:
-            # Создание темы не добавляет в неё бота.
-            if any(
-                message.get(key)
-                for key in ("forum_topic_created", "forum_topic_edited", "pinned_message")
-            ):
+            if created := message.get("forum_topic_created"):
+                # The service event identifies a real topic even without a student message.
+                name = (created.get("name") or "").strip().casefold()
+                thread = message.get("message_thread_id")
+                if name in {"д/з", "дз"} and thread and str(thread) != "1" and not message.get("sender_chat"):
+                    await self.bind_homework_topic(chat, str(thread), actor, gateway, spool)
+                return
+            if any(message.get(key) for key in ("forum_topic_edited", "pinned_message")):
                 return
             if members := message.get("new_chat_members"):
                 await self._handle_forum_join(
@@ -479,7 +503,12 @@ class TelegramAdapter:
         if text and not words and not any(message.get(kind) for kind in MESSAGE_KINDS):
             return
         if command == "/bind_group":
-            return  # Never forward a legacy setup command as homework.
+            if forum and message.get("text") and not message.get("sender_chat"):
+                # Accept the explicit command only inside a real forum topic.
+                thread = self.forum_thread(message)
+                if thread:
+                    await self.bind_homework_topic(chat, thread, actor, gateway, spool, manual=True)
+            return  # Setup commands must never become school messages.
 
         invited = None
         if group:

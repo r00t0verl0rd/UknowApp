@@ -638,3 +638,112 @@ def test_existing_inline_panel_migrates_to_persistent_keyboard(tmp_path):
         finally:
             spool.close()
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("title", ["Д/З", "дз", "ДЗ", "  д/з  ", "English", "🤖 Бот"])
+@pytest.mark.parametrize("is_admin", [True, False])
+def test_homework_topic_created_for_existing_student_without_message(tmp_path, title, is_admin):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+
+        async def member(chat, actor):
+            assert chat == -1001
+            return SimpleNamespace(status={99: "administrator", 10: "member", 11: "left"}[actor])
+
+        adapter.bot = SimpleNamespace(
+            me=AsyncMock(return_value=SimpleNamespace(id=99, can_read_all_group_messages=True)),
+            get_chat_member=AsyncMock(side_effect=member),
+            get_chat_administrators=AsyncMock(return_value=[
+                SimpleNamespace(user=SimpleNamespace(id=50 if is_admin else 51))
+            ]),
+            send_message=AsyncMock(),
+        )
+        gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
+            {"actors": ["10", "11"], "next": None}, {"bound": True},
+        ]), inbound=AsyncMock())
+        spool = EventSpool(tmp_path / "homework.db", "telegram")
+        try:
+            chat = {"id": -1001, "type": "supergroup", "is_forum": True}
+            await adapter.handle("created", {"message": {
+                "from": {"id": 50}, "chat": chat, "message_id": 47,
+                "message_thread_id": 47, "is_topic_message": True,
+                "forum_topic_created": {"name": title},
+            }}, gateway, spool)
+            if is_admin and title.strip().casefold() in {"д/з", "дз"}:
+                gateway.rpc.assert_any_await("endpoint.bind", actor="10", chat_id="-1001",
+                                             thread_id="47")
+                assert gateway.rpc.await_count == 2
+                assert adapter.bot.get_chat_member.await_count == 3
+            else:
+                gateway.rpc.assert_not_awaited()
+                adapter.bot.get_chat_member.assert_not_awaited()
+            assert spool.forum_topic("-1001") is None
+            gateway.inbound.assert_not_awaited()
+            adapter.bot.send_message.assert_not_awaited()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("thread,topic,is_admin,expected", [
+    (47, True, True, True), (47, True, False, False),
+    (1, True, True, False), (None, False, True, False),
+])
+def test_bind_group_command_for_existing_topic_without_student_message(tmp_path, thread, topic, is_admin, expected):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bot = SimpleNamespace(
+            me=AsyncMock(return_value=SimpleNamespace(id=99, can_read_all_group_messages=True)),
+            get_chat_member=AsyncMock(side_effect=[
+                SimpleNamespace(status="administrator"), SimpleNamespace(status="member"),
+            ]),
+            get_chat_administrators=AsyncMock(return_value=[
+                SimpleNamespace(user=SimpleNamespace(id=50 if is_admin else 51))
+            ]),
+            send_message=AsyncMock(),
+        )
+        gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
+            {"actors": ["10"], "next": None}, {"bound": True},
+        ]), inbound=AsyncMock())
+        spool = EventSpool(tmp_path / "manual.db", "telegram")
+        try:
+            await adapter.handle("manual", {"message": {
+                "from": {"id": 50}, "chat": {"id": -1001, "type": "supergroup", "is_forum": True},
+                "message_id": 48, "message_thread_id": thread, "is_topic_message": topic,
+                "text": "/bind_group",
+            }}, gateway, spool)
+            if expected:
+                gateway.rpc.assert_any_await("endpoint.bind", actor="10", chat_id="-1001", thread_id="47")
+                assert adapter.bot.send_message.await_args.kwargs["message_thread_id"] == 47
+                assert "Тема привязана" in adapter.bot.send_message.await_args.kwargs["text"]
+            else:
+                gateway.rpc.assert_not_awaited()
+                adapter.bot.send_message.assert_not_awaited()
+            gateway.inbound.assert_not_awaited()
+            assert spool.forum_topic("-1001") is None
+        finally:
+            spool.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("result,expected_pending", [
+    ("no_student", "47"), ("membership_unavailable", "47"), ("topic_locked", None),
+])
+def test_homework_binding_failure_preserves_pending_or_locked_route(tmp_path, result, expected_pending):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.forum_admin = AsyncMock(return_value=True)
+        adapter.bind_forum_student = AsyncMock(return_value=result)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        spool = EventSpool(tmp_path / "pending.db", "telegram")
+        try:
+            await adapter.bind_homework_topic("-1001", "47", "50", None, spool, manual=True)
+            assert spool.forum_topic("-1001") == expected_pending
+            text = adapter.bot.send_message.await_args.kwargs["text"]
+            assert "Тема привязана к ученику" not in text
+        finally:
+            spool.close()
+
+    asyncio.run(run())
