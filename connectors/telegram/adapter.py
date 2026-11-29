@@ -452,9 +452,10 @@ class TelegramAdapter:
             await self.teacher_panel.callback(callback, gateway, spool)
         elif message := update.get("message"):
             sender = message.get("from")
-            anonymous_topic_event = (
-                (message.get("sender_chat") or {}).get("id") == (message.get("chat") or {}).get("id")
-                and bool(message.get("forum_topic_created") or message.get("forum_topic_edited"))
+            anonymous_topic_event = (message.get("sender_chat") or {}).get("id") == (
+                message.get("chat") or {}
+            ).get("id") and bool(
+                message.get("forum_topic_created") or message.get("forum_topic_edited")
             )
             if sender and (not sender.get("is_bot") or anonymous_topic_event):
                 await self._handle_message(event_id, message, sender, gateway, spool)
