@@ -24,6 +24,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 gateway.rpc.return_value["conversations"][0]["unread"] = 2
                 await adapter.refresh_panel("42", gateway, spool, background=True)
                 self.assertEqual(adapter.api.await_args.args[:2], ("PUT", "/messages"))
+                self.assertEqual(adapter.api.await_args.kwargs["body"]["format"], "html")
                 adapter.message.assert_awaited_once()
                 self.assertEqual(spool.panel("42")["mid"], "panel-new")
             finally:
@@ -110,6 +111,8 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 adapter.message.assert_awaited_once()
                 text, keyboard = adapter.message.await_args.args[1:]
                 self.assertIn("Алина", text)
+                self.assertIn("Сперва выберите ученика", text)
+                self.assertEqual(adapter.message.await_args.kwargs["text_format"], "html")
                 button = keyboard[0]["payload"]["buttons"][0][0]
                 self.assertEqual(button, {"type": "callback", "text": "Алина", "payload": spool.panel("42")["revision"] + ":open:17"})
 
@@ -128,6 +131,9 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 await click("open:17")
                 self.assertEqual(spool.selected_conversation("42"), 17)
                 self.assertEqual(spool.panel("42")["recipient"], 17)
+                body = adapter.api.await_args.kwargs["body"]["message"]
+                self.assertIn("Написать Алина", body["text"])
+                self.assertEqual(body["format"], "html")
 
                 gateway.inbound = AsyncMock()
                 update["message"]["body"]["text"] = "Здравствуйте!"

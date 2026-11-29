@@ -1,5 +1,6 @@
 """School business operations exposed through a provider-neutral authenticated transport."""
 
+import json
 import logging
 
 from fastapi import HTTPException
@@ -34,7 +35,6 @@ from app.modules.communication.outbox import (
 )
 from app.modules.conversations.service import (
     conversation_dicts,
-    message_preview,
     publish_conversation_update,
     unread_condition,
 )
@@ -101,10 +101,56 @@ def bind_endpoint(db, platform, user, chat, thread):
     return endpoint
 
 
+def panel_message_preview(row):
+    """Match main's Telegram preview without changing web or delivery rendering."""
+    if not row:
+        return "Сообщений пока нет"
+    body = " ".join((row.text or "").strip().split())
+    media = (json.loads(row.metadata_json or "{}").get("media") or {})
+    kind = media.get("kind") or row.content_type
+    labels = {
+        "voice": "🎤 Голосовое сообщение",
+        "video_note": "🎥 Видеокружок",
+        "photo": "🖼 Фотография",
+        "video": "🎬 Видео",
+        "audio": "🎵 Аудио",
+        "document": "📎 Документ",
+        "sticker": "😊 Стикер",
+        "video_sticker": "🎞 Видео-стикер",
+        "animated_sticker": "✨ Анимированный стикер",
+        "animation": "🎞 Анимация",
+        "location": "📍 Геопозиция",
+        "contact": "Контакт",
+        "poll": "Опрос",
+    }
+    if kind == "sticker":
+        # test stores all sticker variants under one kind; recover only the display label.
+        mime = media.get("mime_type") or ""
+        filename = (media.get("file_name") or "").lower()
+        if mime == "application/x-tgsticker" or filename.endswith(".tgs"):
+            kind = "animated_sticker"
+        elif mime.startswith("video/") or filename.endswith(".webm"):
+            kind = "video_sticker"
+    if row.content_type != "text":
+        if kind in {"sticker", "video_sticker", "animated_sticker"}:
+            label = labels[kind]
+        else:
+            label = media.get("file_name") or labels.get(kind, "Вложение: " + (kind or "файл"))
+        body = label + (": " + body if body else "")
+    return (body if len(body) <= 115 else body[:112] + "…") or "Сообщение"
+
+
 def summaries(db, user):
     items = conversation_dicts(db, available(db, user), include_messenger_accounts=False, viewer_role=user.role)
     previews = {}
+    latest_by_id = {}
+    last_unread_id = {}
     if items:
+        ids = [i["id"] for i in items]
+        # Only the indexed last-message pointers are needed, never the history.
+        latest_by_id = dict(db.execute(select(Conversation.id, Message)
+            .outerjoin(Message, Message.id == Conversation.last_message_id)
+            .where(Conversation.id.in_(ids))).all())
         ranked = select(Message.id.label("id"), Message.conversation_id,
             func.row_number().over(partition_by=Message.conversation_id, order_by=Message.id.desc()).label("rank")
         ).where(Message.conversation_id.in_([i["id"] for i in items]),
@@ -112,11 +158,22 @@ def summaries(db, user):
         rows = db.scalars(select(Message).join(ranked, Message.id == ranked.c.id)
                           .where(ranked.c.rank <= 3).order_by(Message.id)).all()
         for row in rows:
-            previews.setdefault(row.conversation_id, []).append(message_preview(row)[:115])
-    result = [{"id": item["id"], "name": item["student" if user.role == "teacher" else "teacher"]["full_name"],
-               "unread": item["unread_count"], "last_message": item["last_message"][:115],
-               "last_at": item["last_message_at"] or item["created_at"],
-               "unread_previews": previews.get(item["id"], [])} for item in items]
+            label = "Администратор: " if row.sender_role == "admin" else ""
+            previews.setdefault(row.conversation_id, []).append(label + panel_message_preview(row))
+            last_unread_id[row.conversation_id] = row.id
+    result = []
+    for item in items:
+        latest = latest_by_id.get(item["id"])
+        unread = previews.get(item["id"], [])
+        label = "Администратор: " if latest and latest.sender_role == "admin" else ""
+        show_latest = bool(latest and (not unread or (
+            latest.sender_role == "admin" and latest.id > last_unread_id[item["id"]]
+        )))
+        result.append({"id": item["id"], "name": item["student" if user.role == "teacher" else "teacher"]["full_name"],
+                       "unread": item["unread_count"],
+                       "last_message": label + panel_message_preview(latest) if latest else "",
+                       "last_at": item["last_message_at"] or item["created_at"],
+                       "unread_previews": unread, "show_last_message": show_latest})
     return sorted(result, key=lambda i: (i["unread"] > 0, i["last_at"]), reverse=True)
 
 
@@ -128,8 +185,9 @@ def chat_view(db, user, conversation, read=False):
     total = db.scalar(select(Conversation.message_count).where(Conversation.id == conversation.id))
     return {"id": conversation.id, "name": (conversation.student if user.role == "teacher" else conversation.teacher).full_name,
             "total": total,
-            "messages": [{"id": r.id, "name": "Вы" if r.sender_id == user.id else r.sender.full_name,
-                          "text": r.text[:1000], "preview": message_preview(r)[:115],
+            "messages": [{"id": r.id, "name": ("Администратор" if r.sender_role == "admin" else
+                                   "Вы" if r.sender_id == user.id else r.sender.full_name),
+                          "text": r.text[:1000], "preview": panel_message_preview(r),
                           "kind": r.content_type} for r in rows]}
 
 

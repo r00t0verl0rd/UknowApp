@@ -1,7 +1,7 @@
 import pytest
 from connectors.common.commands import callback_action, panel_revision, recipient_ready
 from connectors.common.media_formats import max_inbound_kind, max_upload_kind, telegram_upload_kind, delivery_text
-from connectors.common.panel_text import teacher_panel_text
+from connectors.common.panel_text import input_placeholder, teacher_panel_text
 from connectors.common.spool import EventSpool
 
 
@@ -58,7 +58,7 @@ def test_panel_keeps_recipient_and_latest_history():
             "messages": [{"name": "Вы", "preview": "😀" * 400} for _ in range(11)] +
                         [{"name": "Ученик", "preview": "Последнее сообщение"}]}
     text = teacher_panel_text(chat, [], 0, 1)
-    assert text.startswith("🔸 Получатель: Ученик")
+    assert text.startswith("🔸 Ученик\n")
     assert text.endswith("Последнее сообщение")
     assert len(text.encode("utf-16-le")) <= 7800
 
@@ -71,3 +71,23 @@ def test_shared_menu_commands(text, page):
 
 def test_unavailable_special_attachment_is_marked():
     assert "файл недоступен" in delivery_text({"kind": "sticker", "text": "Teacher"})
+
+
+def test_main_panel_format_and_safe_html():
+    assert input_placeholder(None) == "Сперва выберите ученика"
+    chat = {"id": 1, "name": "Аня <&>", "total": 13,
+            "messages": [{"name": "Вы", "preview": "📎 Документ: <текст> & фото"}]}
+    assert input_placeholder(chat) == "Написать Аня <&>"
+    assert len(input_placeholder({"name": "А" * 100})) == 64
+    text = teacher_panel_text(chat, [], 0, 1)
+    assert text == ("🔸 Аня &lt;&amp;&gt;\nПоказаны последние 1 из 13 сообщений.\n\n"
+                    "Вы: 📎 Документ: &lt;текст&gt; &amp; фото")
+    assert "Написать Аня &lt;&amp;&gt;" in teacher_panel_text(chat, [], 0, 1, show_placeholder=True)
+    visible = [{"name": "Аня", "unread": 4, "unread_previews": ["1", "2", "3"],
+                "last_message": "Администратор: 4", "show_last_message": True},
+               {"name": "Борис", "unread": 0, "last_message": "", "show_last_message": False}]
+    menu = teacher_panel_text(None, visible, 0, 2, show_placeholder=True)
+    assert menu.startswith("<b>▫️ <u>Ваша группа:</u></b>\nСперва выберите ученика")
+    assert "…ещё 1 сообщений" in menu
+    assert "Администратор: 4" in menu
+    assert "Страница 1 из 2." in menu

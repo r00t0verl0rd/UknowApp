@@ -4,36 +4,40 @@ import json
 import logging
 
 from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, ReplyKeyboardRemove
+from aiogram.types import KeyboardButton, ReplyKeyboardMarkup, ReplyKeyboardRemove
 
 from connectors.common.commands import (
     Commands, BACK, REFRESH, PREVIOUS, NEXT, STALE_PANEL,
     panel_revision, callback_action, navigation,
 )
-from connectors.common.panel_text import teacher_panel_text
+from connectors.common.panel_text import input_placeholder, teacher_panel_text
 
 logger = logging.getLogger(__name__)
 
 
 def render(view, page, previous=None):
     visible, page, total = Commands.page(view["conversations"], page)
-    actions = [f"open:{item['id']}" for item in visible]
-    actions += (["previous"] if page else []) + (["next"] if page + 1 < total else []) + ["back", "refresh"]
-    revision, state = panel_revision(previous or {}, page, view.get("chat"), actions)
-    def button(text, action):
-        return InlineKeyboardButton(text=text, callback_data="panel:" + revision + ":" + action)
-
-    students = [button(item["name"].strip(), f"open:{item['id']}") for item in visible]
-    keyboard = [students[i:i + 2] for i in range(0, len(students), 2)]
-    nav = ([button(PREVIOUS, "previous")] if page else [])
+    labels = [item["name"].strip() for item in visible]
+    keyboard = [[KeyboardButton(text=label) for label in labels[i:i + 2]]
+                for i in range(0, len(labels), 2)]
+    nav = ([KeyboardButton(text=PREVIOUS)] if page else [])
     if page + 1 < total:
-        nav.append(button(NEXT, "next"))
+        nav.append(KeyboardButton(text=NEXT))
     if nav:
         keyboard.append(nav)
-    keyboard.append([button(BACK, "back"), button(REFRESH, "refresh")])
-    markup = InlineKeyboardMarkup(inline_keyboard=keyboard)
-    signature = json.dumps([[[(b.text, b.callback_data) for b in row] for row in keyboard]], ensure_ascii=False)
-    return teacher_panel_text(view.get("chat"), visible, page, total), markup, page, signature
+    keyboard.append([KeyboardButton(text=BACK), KeyboardButton(text=REFRESH)])
+    chat = view.get("chat")
+    markup = ReplyKeyboardMarkup(
+        keyboard=keyboard, resize_keyboard=True, is_persistent=True,
+        one_time_keyboard=False, input_field_placeholder=input_placeholder(chat),
+    )
+    signature = json.dumps({
+        "layout": [[b.text for b in row] for row in keyboard],
+        "input_field_placeholder": markup.input_field_placeholder,
+        "recipient": (chat or {}).get("id"),
+        "revision": (previous or {}).get("revision"),
+    }, ensure_ascii=False)
+    return teacher_panel_text(chat, visible, page, total), markup, page, signature
 
 
 class TeacherPanel:
@@ -63,15 +67,16 @@ class TeacherPanel:
             panel_state = {"revision": revision, "navigation_state": state, "actions": actions,
                            "recipient": (view.get("chat") or {}).get("id")}
             text, markup, page, signature = render(view, page, panel_state)
-            buttons = [button.text for row in markup.inline_keyboard for button in row]
+            buttons = [button.text for row in markup.keyboard for button in row]
             old_id = previous.get("message_id")
-            if old_id and signature == previous.get("signature") and (background or not force):
+            if old_id and previous.get("keyboard_mode") == "reply" and signature == previous.get("signature") and (background or not force):
                 if previous.get("text") == text:
                     return
                 try:
-                    # Telegram removes inline buttons when reply_markup is omitted on edit.
+                    # Reply keyboards are chat-level and survive edits of the panel message.
+                    # Telegram only accepts inline markup on editMessageText.
                     await self.bot.edit_message_text(
-                        chat_id=int(actor), message_id=old_id, text=text, reply_markup=markup
+                        chat_id=int(actor), message_id=old_id, text=text, parse_mode="HTML"
                     )
                 except TelegramBadRequest as exc:
                     if "message is not modified" not in str(exc).lower():
@@ -84,12 +89,11 @@ class TeacherPanel:
                     return
             if background and not previous.get("message_id"):
                 return
-            if previous.get("message_id") and previous.get("role") in {None, "teacher"} and not previous.get("inline"):
-                await self.bot.send_message(int(actor), "Панель учителя обновлена.", reply_markup=ReplyKeyboardRemove())
-            sent = await self.bot.send_message(int(actor), text, reply_markup=markup)
+            # Sending the new persistent reply keyboard replaces the old keyboard atomically.
+            sent = await self.bot.send_message(int(actor), text, reply_markup=markup, parse_mode="HTML")
             spool.save_panel(actor, {**panel_state, "message_id": sent.message_id, "page": page, "signature": signature,
                                      "text": text, "role": "teacher", "buttons": buttons,
-                                     "stale_buttons": previous.get("stale_buttons", []), "inline": True})
+                                     "stale_buttons": previous.get("stale_buttons", []), "inline": False, "keyboard_mode": "reply"})
             if previous.get("message_id") and previous["message_id"] != sent.message_id:
                 try:
                     await self.bot.delete_message(int(actor), previous["message_id"])
@@ -124,9 +128,11 @@ class TeacherPanel:
     def legacy_buttons(text, signature=None):
         if signature:
             try:
-                rows = json.loads(signature)[0]
-                return [label for row in rows for label in row if label]
-            except (ValueError, TypeError, IndexError):
+                payload = json.loads(signature)
+                rows = payload["layout"] if isinstance(payload, dict) else payload[0]
+                return [label[0] if isinstance(label, list) else label
+                        for row in rows for label in row if label]
+            except (ValueError, TypeError, IndexError, KeyError):
                 pass
         return [line.removeprefix("🔸 ").strip() for line in text.splitlines()
                 if line.startswith("🔸 ")]
@@ -152,6 +158,7 @@ class TeacherPanel:
         data = callback.get("data") or ""
         action = callback_action(data.removeprefix("panel:"), panel) if data.startswith("panel:") else None
         if (message.get("chat", {}).get("type") != "private"
+                or panel.get("keyboard_mode") == "reply"
                 or not panel.get("message_id") or message.get("message_id") != panel.get("message_id")
                 or not action):
             await self.bot.answer_callback_query(callback["id"], text=STALE_PANEL)

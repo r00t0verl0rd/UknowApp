@@ -41,8 +41,10 @@ class MaxAdapter:
                 raise DeliveryRejected("MAX rejected operation")
             return result
 
-    async def message(self, actor, text, attachments=None, *, group=False):
+    async def message(self, actor, text, attachments=None, *, group=False, text_format=None):
         data = {"text": text}
+        if text_format:
+            data["format"] = text_format
         if attachments:
             data["attachments"] = attachments
         result = await self.api("POST", "/messages", params={"chat_id" if group else "user_id": actor}, body=data)
@@ -165,14 +167,14 @@ class MaxAdapter:
                 button["payload"] = revision + ":" + button["payload"]
         panel_state = {"revision": revision, "navigation_state": state, "actions": actions,
                        "recipient": (chat or {}).get("id")}
-        text = teacher_panel_text(chat, visible, page, total)
+        text = teacher_panel_text(chat, visible, page, total, show_placeholder=True)
         keyboard = [{"type": "inline_keyboard", "payload": {"buttons": buttons}}]
         signature = json.dumps(buttons, ensure_ascii=False, separators=(",", ":"))
         labels = [button["text"] for row in buttons for button in row]
         if callback_id:
             await self._panel_update_delay(actor)
             await self.api("POST", "/answers", params={"callback_id": callback_id},
-                           body={"message": {"text": text, "attachments": keyboard}})
+                           body={"message": {"text": text, "attachments": keyboard, "format": "html"}})
             if previous.get("mid"):
                 spool.save_panel(actor, {**panel_state, "mid": previous["mid"], "text": text, "page": page,
                                          "role": role, "buttons": labels, "signature": signature})
@@ -183,7 +185,7 @@ class MaxAdapter:
             await self._panel_update_delay(actor)
             try:
                 await self.api("PUT", "/messages", params={"message_id": previous["mid"]},
-                               body={"text": text, "attachments": keyboard})
+                               body={"text": text, "attachments": keyboard, "format": "html"})
                 spool.save_panel(actor, {**panel_state, "mid": previous["mid"], "text": text, "page": page,
                                          "role": role, "buttons": labels, "signature": signature})
                 return
@@ -192,7 +194,7 @@ class MaxAdapter:
                     return
         if not background or previous.get("mid"):
             await self._panel_update_delay(actor)
-            mid = await self.message(actor, text, keyboard)
+            mid = await self.message(actor, text, keyboard, text_format="html")
             spool.save_panel(actor, {**panel_state, "mid": mid, "text": text, "page": page,
                                      "role": role, "buttons": labels, "signature": signature})
             if previous.get("mid") and previous["mid"] != mid:

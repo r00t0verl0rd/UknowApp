@@ -26,3 +26,26 @@ def test_panel_preview_and_bounded_history(api):
         rpc(db, "alpha", "conversation.open", {"actor":"teacher","conversation_id":chat.id})
         assert rpc(db, "alpha", "conversation.list", {"actor":"teacher"})["conversations"][0]["unread"] == 3
         assert db.query(Message).count() == 15
+
+
+def test_panel_attachment_preview_matches_main():
+    import json
+    from types import SimpleNamespace
+    from app.bots_gateway.operations import panel_message_preview
+
+    def preview(kind, text="", **media):
+        return panel_message_preview(SimpleNamespace(content_type=kind, text=text,
+            metadata_json=json.dumps({"media": media})))
+
+    assert preview("voice") == "🎤 Голосовое сообщение"
+    assert preview("video_note") == "🎥 Видеокружок"
+    assert preview("photo", "  моя   подпись ") == "🖼 Фотография: моя подпись"
+    assert preview("document", "ДЗ", file_name="lesson.pdf") == "lesson.pdf: ДЗ"
+    assert preview("animation") == "🎞 Анимация"
+    assert preview("sticker", file_name="sticker.webp") == "😊 Стикер"
+    assert preview("sticker", file_name="sticker.tgs") == "✨ Анимированный стикер"
+    assert preview("sticker", file_name="sticker.webm") == "🎞 Видео-стикер"
+    assert preview("location") == "📍 Геопозиция"
+    assert preview("contact") == "Контакт"
+    assert preview("poll") == "Опрос"
+    assert preview("text", "a" * 116) == "a" * 112 + "…"

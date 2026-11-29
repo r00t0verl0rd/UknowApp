@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 from aiogram.exceptions import TelegramForbiddenError
 from aiogram.methods import GetChatMember
-from aiogram.types import ReplyKeyboardRemove
+from aiogram.types import ReplyKeyboardMarkup, ReplyKeyboardRemove
 
 from connectors.telegram.adapter import TelegramAdapter
 from connectors.telegram.teacher_panel import TeacherPanel, render
@@ -98,7 +98,12 @@ def test_teacher_panel_edits_background_without_extra_message(tmp_path):
             await panel.refresh("42", gateway, spool, background=True)
             assert bot.send_message.await_count == 1
             assert bot.edit_message_text.await_count == 1
-            assert bot.edit_message_text.await_args.kwargs["reply_markup"] == bot.send_message.await_args.kwargs["reply_markup"]
+            assert "reply_markup" not in bot.edit_message_text.await_args.kwargs
+            assert bot.edit_message_text.await_args.kwargs["parse_mode"] == "HTML"
+            markup = bot.send_message.await_args.kwargs["reply_markup"]
+            assert isinstance(markup, ReplyKeyboardMarkup)
+            assert markup.is_persistent and not markup.one_time_keyboard
+            assert markup.input_field_placeholder == "Сперва выберите ученика"
             assert bot.delete_message.await_count == 0
         finally:
             spool.close()
@@ -576,9 +581,10 @@ def test_teacher_chat_keeps_navigation_after_rapid_history_updates(tmp_path):
             spool.select_conversation(actor, 1)
             await panel.refresh(actor, gateway, spool)
             initial_markup = bot.send_message.await_args.kwargs["reply_markup"]
+            assert initial_markup.input_field_placeholder == "Написать Student"
             back = next(
-                button for row in initial_markup.inline_keyboard for button in row
-                if button.callback_data.endswith(":back")
+                button for row in initial_markup.keyboard for button in row
+                if button.text == "К списку учеников"
             )
             for preview in ("First", "Second"):
                 chat["messages"].append({"name": "Вы", "preview": preview})
@@ -587,7 +593,8 @@ def test_teacher_chat_keeps_navigation_after_rapid_history_updates(tmp_path):
                 edit = bot.edit_message_text.await_args.kwargs
                 assert edit["message_id"] == 123
                 assert preview in edit["text"]
-                assert edit["reply_markup"] == initial_markup
+                assert "reply_markup" not in edit
+                assert edit["parse_mode"] == "HTML"
                 assert spool.panel(actor)["message_id"] == 123
                 assert spool.selected_conversation(actor) == 1
 
@@ -595,15 +602,39 @@ def test_teacher_chat_keeps_navigation_after_rapid_history_updates(tmp_path):
             assert bot.send_message.await_count == 1
             bot.delete_message.assert_not_awaited()
 
-            await panel.callback({
-                "id": "back", "from": {"id": 42}, "data": back.callback_data,
-                "message": {"chat": {"type": "private"}, "message_id": 123},
-            }, gateway, spool)
-            bot.answer_callback_query.assert_awaited_once_with("back")
+            assert await panel.action(actor, 125, back.text, view, gateway, spool)
             assert spool.selected_conversation(actor) is None
             assert spool.panel(actor)["message_id"] == 124
             assert "Ваша группа" in bot.send_message.await_args.args[1]
+            assert bot.send_message.await_args.kwargs["reply_markup"].input_field_placeholder == "Сперва выберите ученика"
         finally:
             spool.close()
 
+    asyncio.run(run())
+
+
+def test_existing_inline_panel_migrates_to_persistent_keyboard(tmp_path):
+    async def run():
+        actor = "42"
+        view = {"account": {"role": "teacher"}, "conversations": []}
+        spool = EventSpool(tmp_path / "migration.db", "telegram")
+        bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=8)),
+                              delete_message=AsyncMock(), edit_message_text=AsyncMock(),
+                              answer_callback_query=AsyncMock())
+        gateway = SimpleNamespace(rpc=AsyncMock(return_value=view))
+        panel = TeacherPanel(bot)
+        try:
+            spool.save_panel(actor, {"message_id": 7, "role": "teacher", "inline": True,
+                                     "revision": "old", "actions": ["back"]})
+            await panel.refresh(actor, gateway, spool, background=True)
+            assert spool.panel(actor)["message_id"] == 8
+            assert spool.panel(actor)["keyboard_mode"] == "reply"
+            bot.delete_message.assert_awaited_once_with(42, 7)
+            assert isinstance(bot.send_message.await_args.kwargs["reply_markup"], ReplyKeyboardMarkup)
+            await panel.callback({"id": "old", "from": {"id": 42}, "data": "panel:old:back",
+                                  "message": {"chat": {"type": "private"}, "message_id": 7}},
+                                 gateway, spool)
+            assert bot.answer_callback_query.await_args.kwargs.get("text")
+        finally:
+            spool.close()
     asyncio.run(run())
