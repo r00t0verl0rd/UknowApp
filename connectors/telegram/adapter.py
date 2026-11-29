@@ -7,6 +7,7 @@ from collections import OrderedDict
 from pathlib import Path
 from urllib.parse import quote
 
+import aiohttp
 from aiogram import Bot
 from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.client.telegram import TelegramAPIServer
@@ -720,13 +721,18 @@ class TelegramAdapter:
             event["media_unavailable"] = True
             return
         if (
-            remote.file_size is None
-            or remote.file_size > self.max_attachment_bytes
+            (remote.file_size is not None and remote.file_size > self.max_attachment_bytes)
             or not remote.file_path
         ):
             event["media_unavailable"] = True
             return
-        await gateway.upload(event["id"], self.chunks(remote.file_path))
+        try:
+            await gateway.upload(event["id"], self.chunks(remote.file_path))
+        except aiohttp.ClientResponseError as exc:
+            if exc.status not in {400, 413}:
+                raise
+            event["media_unavailable"] = True
+            return
         filename = MEDIA_NAMES.get(kind, "attachment")
         mime = MEDIA_TYPES.get(kind)
         if kind == "sticker":

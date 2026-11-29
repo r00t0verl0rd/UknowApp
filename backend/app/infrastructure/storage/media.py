@@ -44,7 +44,7 @@ def attachment_size_error(limit: int) -> str:
 
 SAFE_MEDIA_TYPES = {
     "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp",
-    "audio/mpeg", "audio/mp3", "audio/ogg", "audio/opus", "audio/wav",
+    "audio/mpeg", "audio/mp3", "audio/ogg", "audio/opus", "audio/wav", "audio/x-m4a",
     "audio/x-wav", "audio/mp4", "audio/aac", "audio/flac", "audio/webm",
     "video/mp4", "video/webm", "video/ogg", "video/quicktime",
     "application/pdf",

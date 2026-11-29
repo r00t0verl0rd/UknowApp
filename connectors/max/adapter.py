@@ -1,8 +1,10 @@
 """Local MAX Bot API adapter for private school conversations."""
 import asyncio
 import json
+import mimetypes
 import time
-from urllib.parse import urlsplit
+from collections import OrderedDict
+from urllib.parse import quote, urljoin, urlsplit
 
 import aiohttp
 
@@ -18,6 +20,45 @@ from connectors.common.panel_text import (
 
 API = "https://platform-api2.max.ru"
 KINDS = {"image", "video", "audio", "file", "sticker"}
+MEDIA_HOSTS = ("max.ru", "oneme.ru", "okcdn.ru", "mycdn.me", "vkuser.net")
+
+
+def trusted_media_url(url):
+    if not isinstance(url, str):
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+        return (parts.scheme == "https" and parts.port in (None, 443)
+                and not parts.username and not parts.password
+                and any(host == domain or host.endswith("." + domain) for domain in MEDIA_HOSTS))
+    except ValueError:
+        return False
+
+
+def upload_payload(kind, ticket, result):
+    token = ticket.get("token") or result.get("token")
+    if not token and kind == "image":
+        photos = result.get("photos") or {}
+        if isinstance(photos, dict):
+            token = next((photo.get("token") for photo in photos.values()
+                          if isinstance(photo, dict) and photo.get("token")), None)
+    if not isinstance(token, str) or not token:
+        raise DeliveryRejected("MAX upload returned no attachment token")
+    return {"token": token}
+
+
+def media_mime(reported, filename, prefix, kind):
+    mime = (reported or "").split(";", 1)[0].strip().lower()
+    if prefix.startswith(b"OggS") and kind == "audio":
+        return "audio/ogg"
+    if prefix.startswith(b"ID3") and kind == "audio":
+        return "audio/mpeg"
+    if len(prefix) >= 12 and prefix[4:8] == b"ftyp" and kind in {"audio", "video"}:
+        return "audio/mp4" if kind == "audio" else "video/mp4"
+    if mime in {"", "application/octet-stream", "binary/octet-stream"}:
+        return mimetypes.guess_type(filename)[0] or "application/octet-stream"
+    return mime
 
 
 class MaxAdapter:
@@ -26,6 +67,7 @@ class MaxAdapter:
         self.headers = {"Authorization": token}
         self.panel_locks = {}
         self.panel_updated = {}
+        self.uploaded_media = OrderedDict()
 
     async def api(self, method, path, *, params=None, body=None):
         async with self.http.request(method, API + path, params=params, json=body,
@@ -52,13 +94,18 @@ class MaxAdapter:
         result = await self.api("POST", "/messages", params={"chat_id" if group else "user_id": actor}, body=data)
         return result["message"]["body"]["mid"]
 
-    async def send(self, job, gateway):
-        attachments = []
-        media = job.get("media")
-        if media:
-            kind = max_upload_kind(job["kind"], media)
+    async def prepare_attachment(self, job, gateway):
+        media = job["media"]
+        key = job["id"]
+        cached = self.uploaded_media.get(key)
+        if cached and time.monotonic() - cached[0] < 1800:
+            return cached[1]
+        kind = max_upload_kind(job["kind"], media)
+        try:
             ticket = await self.api("POST", "/uploads", params={"type": kind})
-            async with self.http.get(gateway.media_url(job["id"]), headers=gateway.headers,
+            if not trusted_media_url(ticket.get("url")):
+                raise DeliveryRejected("MAX returned an untrusted upload URL")
+            async with self.http.get(gateway.media_url(key), headers=gateway.headers,
                                      allow_redirects=False) as source:
                 source.raise_for_status()
                 form = aiohttp.FormData()
@@ -66,9 +113,24 @@ class MaxAdapter:
                                content_type=media.get("mime_type") or "application/octet-stream")
                 async with self.http.post(ticket["url"], data=form, allow_redirects=False) as upload:
                     upload.raise_for_status()
-                    payload = ({"token": ticket["token"]} if ticket.get("token")
-                               else await upload.json(content_type=None))
-            attachments.append({"type": kind, "payload": payload})
+                    result = {} if ticket.get("token") else await upload.json(content_type=None)
+            payload = upload_payload(kind, ticket, result)
+        except aiohttp.ClientResponseError as exc:
+            # No message has been posted yet. A temporary upload error is safe to retry.
+            if exc.status == 429 or exc.status >= 500:
+                raise RetryLater(5) from exc
+            raise DeliveryRejected("MAX attachment upload refused") from exc
+        except (aiohttp.ClientConnectionError, asyncio.TimeoutError) as exc:
+            raise RetryLater(5) from exc
+        attachment = {"type": kind, "payload": payload}
+        self.uploaded_media[key] = (time.monotonic(), attachment)
+        self.uploaded_media.move_to_end(key)
+        while len(self.uploaded_media) > 128:
+            self.uploaded_media.popitem(last=False)
+        return attachment
+
+    async def send(self, job, gateway):
+        attachments = [await self.prepare_attachment(job, gateway)] if job.get("media") else []
         text = delivery_text(job)
         ids = []
         for i in range(0, max(1, len(text)), 4000):
@@ -83,6 +145,8 @@ class MaxAdapter:
                                      group=group)
             gateway.spool.record_delivery_part(job["id"], mid)
             ids.append(mid)
+            # Once the first copy exists, never retry it just to send an attachment.
+            self.uploaded_media.pop(job["id"], None)
         return ids
 
     async def delete(self, job):
@@ -392,6 +456,83 @@ class MaxAdapter:
         await self._refresh_panel(actor, gateway, spool, background=False, page=page,
                                   callback_id=callback_id, force=False)
 
+    async def archive_url(self, url, ident, kind, filename, gateway):
+        # Signed provider URLs may redirect to another provider CDN. Check every hop
+        # and never forward the bot token or the Core credentials to the CDN.
+        for _ in range(5):
+            if not trusted_media_url(url):
+                return None
+            async with self.http.get(url, allow_redirects=False) as source:
+                if source.status in {301, 302, 303, 307, 308}:
+                    url = urljoin(url, source.headers.get("Location", ""))
+                    continue
+                if source.status in {401, 403, 404, 410}:
+                    return None
+                if source.status != 200:
+                    source.raise_for_status()
+                    return None
+                prefix = await source.content.read(64)
+                if not prefix or source.content_type in {"text/html", "application/json"}:
+                    return None
+                mime = media_mime(source.content_type, filename, prefix, kind)
+
+                async def chunks():
+                    yield prefix
+                    async for chunk in source.content.iter_chunked(65536):
+                        yield chunk
+
+                try:
+                    await gateway.upload(ident, chunks())
+                except aiohttp.ClientResponseError as exc:
+                    if exc.status not in {400, 413}:
+                        raise
+                    return None
+                suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
+                          "image/webp": ".webp", "audio/ogg": ".ogg", "audio/opus": ".opus",
+                          "audio/mpeg": ".mp3", "audio/mp4": ".m4a", "audio/wav": ".wav",
+                          "video/mp4": ".mp4", "video/webm": ".webm"}.get(mime, "")
+                return {"file_name": filename or kind + suffix, "mime_type": mime}
+        return None
+
+    async def archive_attachment(self, part, index, body, ident, gateway):
+        kind = part["type"]
+        payload = part.get("payload") or {}
+        filename = payload.get("filename") or part.get("filename") or ""
+        media = await self.archive_url(payload.get("url"), ident, kind, filename, gateway)
+        if media:
+            return media
+        # A video may require a separate lookup. For other types, refresh the
+        # original message to recover expired or missing signed attachment URLs.
+        if kind == "video" and payload.get("token"):
+            try:
+                video = await self.api("GET", "/videos/" + quote(str(payload["token"]), safe=""))
+            except DeliveryRejected:
+                video = {}
+            urls = video.get("urls") or {}
+            for quality in ("1080", "720", "480", "360", "240", "144"):
+                if url := urls.get("mp4_" + quality):
+                    media = await self.archive_url(url, ident, kind, filename or "video.mp4", gateway)
+                    if media:
+                        return media
+        try:
+            fresh = await self.api("GET", "/messages/" + quote(str(body["mid"]), safe=""))
+        except DeliveryRejected:
+            return None
+        fresh_body = (fresh.get("message") or fresh).get("body") or {}
+        parts = fresh_body.get("attachments") or []
+        token = payload.get("token")
+        if token:
+            candidates = [p for p in parts if p.get("type") == kind
+                          and (p.get("payload") or {}).get("token") == token]
+            replacement = candidates[0] if len(candidates) == 1 else None
+        else:
+            replacement = parts[index] if index < len(parts) and parts[index].get("type") == kind else None
+        if not replacement:
+            return None
+        new = replacement.get("payload") or {}
+        return await self.archive_url(new.get("url"), ident, kind,
+                                      new.get("filename") or filename, gateway)
+
     async def forward_parts(self, event_id, actor, chat, channel, selection, body, gateway):
         text = body.get("text") or ""
         parts = body.get("attachments") or [None]
@@ -406,30 +547,10 @@ class MaxAdapter:
                     payload = part.get("payload") or {}
                     filename = payload.get("filename") or part.get("filename") or ""
                     event["kind"] = max_inbound_kind(kind, "", filename)
-                    event["media_unavailable"] = True
-                    url = payload.get("url") or ""
-                    host = urlsplit(url).hostname or ""
-                    trusted = any(host == domain or host.endswith("." + domain)
-                                  for domain in ("max.ru", "okcdn.ru", "mycdn.me", "usercontent.max.ru", "vkuser.net")) or host == "i.oneme.ru"
-                    if urlsplit(url).scheme == "https" and trusted:
-                        async with self.http.get(url, allow_redirects=False) as source:
-                            if source.status == 200:
-                                try:
-                                    await gateway.upload(ident, source.content.iter_chunked(65536))
-                                except aiohttp.ClientResponseError as exc:
-                                    if exc.status not in {400, 413}:
-                                        raise
-                                    event["media_unavailable"] = True
-                                else:
-                                    mime = source.content_type
-                                    event["kind"] = max_inbound_kind(kind, mime, filename)
-                                    event.pop("media_unavailable", None)
-                                    suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
-                                              "image/webp": ".webp", "audio/ogg": ".ogg", "audio/mpeg": ".mp3",
-                                              "audio/mp4": ".m4a", "video/mp4": ".mp4"}.get(mime, "")
-                                    event["media"] = {"file_name": filename or kind + suffix, "mime_type": mime}
-                            else:
-                                event["media_unavailable"] = True
+                    media = await self.archive_attachment(part, index, body, ident, gateway)
+                    if media:
+                        event["media"] = media
+                        event["kind"] = max_inbound_kind(kind, media["mime_type"], media["file_name"])
                     else:
                         event["media_unavailable"] = True
                 elif kind == "contact":

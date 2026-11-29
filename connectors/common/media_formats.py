@@ -25,6 +25,12 @@ def max_inbound_kind(kind, mime, filename):
 
 def max_upload_kind(kind, media):
     mime, suffix = mime_and_suffix(media)
+    size = media.get("file_size") or 0
+    # Native MAX attachment types have smaller limits than ordinary files.
+    if ((kind in {"photo", "sticker", "animation"} and size > 50_000_000)
+            or (kind in {"video", "video_note"} and size > 250_000_000)
+            or (kind in {"voice", "audio"} and size > 256_000_000)):
+        return "file"
     if kind in {"photo", "sticker", "animation"}:
         if mime in {"image/jpeg", "image/png", "image/gif", "image/tiff", "image/bmp", "image/heic"} or (
                 not mime or mime == "application/octet-stream") and suffix in {".jpg", ".jpeg", ".png", ".gif", ".tiff", ".bmp", ".heic"}:

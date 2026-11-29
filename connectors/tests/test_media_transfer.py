@@ -1,0 +1,175 @@
+"""Provider media contract regressions without live accounts or network access."""
+import asyncio
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+
+from connectors.common.client import RetryLater
+from connectors.max.adapter import MaxAdapter, trusted_media_url
+from connectors.telegram.adapter import TelegramAdapter
+
+
+class Content:
+    def __init__(self, data):
+        self.data = data
+
+    async def read(self, size):
+        prefix, self.data = self.data[:size], self.data[size:]
+        return prefix
+
+    async def iter_chunked(self, size):
+        while self.data:
+            yield await self.read(size)
+
+
+class Response:
+    def __init__(self, data=b"", *, mime="application/octet-stream", status=200, headers=None, result=None):
+        self.content = Content(data)
+        self.content_type = mime
+        self.status = status
+        self.headers = headers or {}
+        self.result = result or {}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *_):
+        pass
+
+    def raise_for_status(self):
+        assert self.status < 400
+
+    async def json(self, **kwargs):
+        return self.result
+
+
+@pytest.mark.parametrize("kind,mime,name,upload_kind", [
+    ("photo", "image/png", "photo.png", "image"),
+    ("document", "application/pdf", "file.pdf", "file"),
+    ("voice", "audio/ogg", "voice.ogg", "file"),
+    ("audio", "audio/mpeg", "audio.mp3", "audio"),
+    ("video", "video/mp4", "video.mp4", "video"),
+    ("video_note", "video/mp4", "circle.mp4", "video"),
+    ("sticker", "image/webp", "sticker.webp", "file"),
+    ("animation", "image/gif", "gif.gif", "image"),
+])
+def test_max_outbound_upload_reuses_token_after_not_ready(kind, mime, name, upload_kind):
+    async def run():
+        ticket = {"url": "https://iu.oneme.ru/upload"}
+        uploaded = {"photos": {"photo": {"token": "token"}}} if upload_kind == "image" else {"token": "token"}
+        if upload_kind in {"audio", "video"}:
+            ticket["token"] = "token"
+            uploaded = {}
+        http = Mock(get=Mock(return_value=Response(b"data")), post=Mock(return_value=Response(result=uploaded)))
+        # aiohttp's multipart builder expects a real stream payload; the HTTP source
+        # is mocked, so use a supported bytes object to test the request contract.
+        http.get.return_value.content = b"data"
+        adapter = MaxAdapter(http, "test")
+        adapter.api = AsyncMock(return_value=ticket)
+        adapter.message = AsyncMock(side_effect=[RetryLater(5), "sent"])
+        gateway = Mock(headers={}, media_url=lambda _: "http://core/media")
+        job = {"id": "j", "recipient": "123", "kind": kind, "text": "Admin",
+               "media": {"file_name": name, "mime_type": mime}}
+        with pytest.raises(RetryLater):
+            await adapter.send(job, gateway)
+        assert await adapter.send(job, gateway) == ["sent"]
+        adapter.api.assert_awaited_once_with("POST", "/uploads", params={"type": upload_kind})
+        assert http.post.call_count == 1
+        assert adapter.message.await_args.args[2] == [{"type": upload_kind, "payload": {"token": "token"}}]
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind,data,mime,expected", [
+    ("audio", b"OggS" + b"voice" * 20, "application/octet-stream", "voice"),
+    ("audio", b"ID3" + b"audio" * 20, "audio/mpeg", "audio"),
+    ("video", b"0000ftypisom" + b"video" * 20, "video/mp4", "video"),
+    ("image", b"image" * 20, "image/png", "photo"),
+    ("file", b"document" * 20, "application/pdf", "document"),
+    ("sticker", b"sticker" * 20, "image/webp", "sticker"),
+    ("image", b"GIF89a" + b"gif" * 20, "image/gif", "animation"),
+])
+def test_max_inbound_preserves_bytes_on_provider_cdn(kind, data, mime, expected):
+    async def run():
+        url = "https://au.oneme.ru/media"
+        http = Mock(get=Mock(side_effect=[
+            Response(status=302, headers={"Location": "https://media.okcdn.ru/file"}),
+            Response(data, mime=mime),
+        ]))
+        adapter = MaxAdapter(http, "test")
+        archived = []
+
+        async def upload(ident, chunks):
+            archived.append(b"".join([chunk async for chunk in chunks]))
+
+        gateway = Mock(upload=AsyncMock(side_effect=upload), inbound=AsyncMock())
+        await adapter.forward_parts("evt", "123", "123", "private", None,
+            {"mid": "m", "attachments": [{"type": kind, "payload": {"url": url}}]}, gateway)
+        event = gateway.inbound.await_args.args[0]
+        assert archived == [data]
+        assert event["kind"] == expected
+        assert event["media"]["mime_type"] != "application/octet-stream"
+        assert not event.get("media_unavailable")
+        assert all(call.kwargs == {"allow_redirects": False} for call in http.get.call_args_list)
+    asyncio.run(run())
+
+
+def test_max_expired_voice_and_video_urls_are_resolved_again():
+    async def run():
+        data = b"OggS" + b"voice" * 20
+        http = Mock(get=Mock(side_effect=[Response(status=403), Response(data)]))
+        adapter = MaxAdapter(http, "test")
+        adapter.api = AsyncMock(return_value={"body": {"attachments": [
+            {"type": "audio", "payload": {"token": "t", "url": "https://au.oneme.ru/new"}}
+        ]}})
+        async def upload(ident, chunks):
+            assert b"".join([chunk async for chunk in chunks]) == data
+        gateway = Mock(upload=AsyncMock(side_effect=upload), inbound=AsyncMock())
+        await adapter.forward_parts("e", "1", "1", "private", None, {"mid": "m", "attachments": [
+            {"type": "audio", "payload": {"token": "t", "url": "https://au.oneme.ru/old"}}
+        ]}, gateway)
+        adapter.api.assert_awaited_once_with("GET", "/messages/m")
+        assert gateway.inbound.await_args.args[0]["kind"] == "voice"
+        adapter.api = AsyncMock(return_value={"urls": {"mp4_720": "https://media.okcdn.ru/v"}})
+        http.get = Mock(return_value=Response(b"video", mime="video/mp4"))
+        gateway.upload = AsyncMock()
+        await adapter.forward_parts("v", "1", "1", "private", None, {"mid": "v", "attachments": [
+            {"type": "video", "payload": {"token": "v"}}
+        ]}, gateway)
+        adapter.api.assert_awaited_once_with("GET", "/videos/v")
+        assert gateway.inbound.await_args.args[0]["media"]["file_name"] == "video.mp4"
+    asyncio.run(run())
+
+
+def test_max_media_redirect_does_not_fetch_untrusted_destination():
+    async def run():
+        http = Mock(get=Mock(return_value=Response(status=302, headers={"Location": "https://127.0.0.1/file"})))
+        adapter = MaxAdapter(http, "test")
+        gateway = Mock(upload=AsyncMock())
+        assert await adapter.archive_url("https://au.oneme.ru/media", "e", "audio", "", gateway) is None
+        assert http.get.call_count == 1
+        gateway.upload.assert_not_awaited()
+        for url in ("http://au.oneme.ru/x", "https://oneme.ru.evil.test/x", "https://user@au.oneme.ru/x",
+                    "https://au.oneme.ru:8443/x", "https://127.0.0.1/x"):
+            assert not trusted_media_url(url)
+    asyncio.run(run())
+
+
+def test_telegram_accepts_file_without_reported_size():
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.max_attachment_bytes = 20 * 1024**2
+        adapter.bot = SimpleNamespace(get_file=AsyncMock(return_value=SimpleNamespace(
+            file_size=None, file_path="voice.ogg")))
+        async def chunks(path):
+            yield b"OggS"
+        adapter.chunks = chunks
+        async def upload(ident, stream):
+            assert b"".join([chunk async for chunk in stream]) == b"OggS"
+        gateway = SimpleNamespace(upload=AsyncMock(side_effect=upload))
+        event = {"id": "e"}
+        await adapter._attach_media(event, "voice", {"file_id": "f"}, gateway)
+        assert event["media"]["mime_type"] == "audio/ogg"
+        assert not event.get("media_unavailable")
+    asyncio.run(run())

@@ -437,3 +437,66 @@ def test_deleted_last_message_id_cannot_be_reused(api, personal):
     assert sync.status_code == 200
     assert sync.json()["deleted_message_ids"] == [old]
     assert [row["text"] for row in sync.json()["messages"]] == ["second"]
+
+@pytest.mark.parametrize("role,source", [
+    ("admin", "web"), ("teacher", "web"), ("student", "web"),
+    ("teacher", "telegram"), ("student", "telegram"),
+    ("teacher", "max"), ("student", "max"),
+])
+@pytest.mark.parametrize("kind,name,mime", [
+    ("photo", "image.png", "image/png"), ("document", "lesson.pdf", "application/pdf"),
+    ("audio", "music.mp3", "audio/mpeg"), ("voice", "voice.ogg", "audio/ogg"),
+    ("video", "lesson.mp4", "video/mp4"), ("video_note", "circle.mp4", "video/mp4"),
+    ("animation", "gif.gif", "image/gif"), ("sticker", "sticker.webp", "image/webp"),
+])
+def test_media_fanout_preserves_archive_for_all_roles_and_sources(api, tmp_path, role, source, kind, name, mime):
+    from app.models import User
+
+    _, users, sessions = api
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        for platform in ("telegram", "max"):
+            sync_messenger_account(db, chat.teacher_id, platform, "123", "123")
+            sync_messenger_account(db, chat.student_id, platform, "456", "456")
+        db.commit()
+        path = tmp_path / name
+        path.write_bytes(b"test media bytes")
+        media = {"kind": kind, "file_name": name, "mime_type": mime,
+                 "file_size": path.stat().st_size, "local_path": name, "archive_status": "stored"}
+        sender = chat.student_id if role == "student" else chat.teacher_id
+        if source == "web":
+            if role == "admin":
+                admin = User(role="admin", full_name="Admin")
+                db.add(admin)
+                db.flush()
+                sender = admin.id
+            row = Message(conversation_id=chat.id, sender_id=sender, sender_role=role,
+                          text="caption", content_type=kind, delivery_status="delivered",
+                          metadata_json=json.dumps({"media": media}))
+            db.add(row)
+            db.flush()
+            enqueue_web_delivery(db, row, ("telegram", "max"))
+            db.commit()
+        else:
+            actor = "123" if role == "teacher" else "456"
+            receive_message(db, source, {"id": "test-media", "actor": actor,
+                "chat_id": actor, "channel": "private", "conversation_id": chat.id,
+                "kind": kind, "text": "caption", "media": media},
+                ("telegram", "max"), lambda platform, event: (path, name))
+            row = db.query(Message).one()
+        assert row.sender_role == role
+        assert json.loads(row.metadata_json)["media"]["archive_status"] == "stored"
+        targets = {chat.student_id, chat.teacher_id} if role == "admin" else {
+            chat.student_id if role == "teacher" else chat.teacher_id}
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=row.id).all()
+        assert {(job.platform, job.recipient_id) for job in jobs} == {
+            (platform, uid) for platform in ("telegram", "max") for uid in targets}
+        for job in jobs:
+            payload = job_payload(db, job)
+            assert payload["kind"] == kind
+            assert payload["media"]["file_name"] == name
+            assert payload["media"]["mime_type"] == mime
+            assert payload["media"]["file_size"] == path.stat().st_size
+            assert payload["text"].endswith("caption")
+            record_result(db, job, "delivered", "sent-" + job.id)
+        assert path.read_bytes() == b"test media bytes"
