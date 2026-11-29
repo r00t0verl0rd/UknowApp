@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDeliveryDetails, getDeliveryOverview } from "./deliveryPresentation.js";
+import { getDeliveryDetails, getDeliveryOverview, getDeliveryParticipantOverview } from "./deliveryPresentation.js";
 
 test("plain Russian description for unlinked Telegram recipient", () => {
   const details = getDeliveryDetails({
@@ -142,4 +142,38 @@ test("pending and partial results are not misrepresented as fully delivered", ()
   assert.equal(overview[0].label, "Отправляется");
   assert.equal(overview[1].label, "Частично доставлено");
   assert.equal(getDeliveryOverview({ telegram_deliveries: [{ user_id: 2 }] })[0].label, "Доставлено");
+});
+
+test("administrator delivery shows both participant names with their own statuses", () => {
+  const participants = [
+    { id: 2, full_name: "Анна", role: "student" },
+    { id: 3, full_name: "Алина", role: "teacher" },
+  ];
+  const people = getDeliveryParticipantOverview({ messenger_deliveries: {
+    telegram: { status: "partial", delivered: [{ user_id: 2 }], errors: [{ user_id: 3, reason: "failed" }] },
+    max: { status: "queued", pending: [{ user_id: 3 }], errors: [{ user_id: 2, reason: "not_connected" }] },
+  } }, participants, "admin");
+  assert.deepEqual(people.map(person => [person.name, person.rows.map(row => row.label)]), [
+    ["Анна", ["Доставлено", "Не доставлено"]],
+    ["Алина", ["Не доставлено", "Отправляется"]],
+  ]);
+});
+
+test("sender is named but is never shown as a failed recipient", () => {
+  const people = getDeliveryParticipantOverview({ messenger_deliveries: {
+    telegram: { delivered: [{ user_id: 2 }], status: "delivered" },
+  } }, [{ id: 2, role: "student", full_name: "Анна" },
+    { id: 3, role: "teacher", full_name: "Алина" }], "teacher");
+  assert.equal(people[0].rows[0].label, "Доставлено");
+  assert.equal(people[1].sender, true);
+  assert.deepEqual(people[1].rows, []);
+});
+
+test("a legacy receipt for one recipient is not attributed to the other", () => {
+  const people = getDeliveryParticipantOverview({ telegram_deliveries: [{ user_id: 2 }] }, [
+    { id: 2, role: "student", full_name: "Анна" },
+    { id: 3, role: "teacher", full_name: "Алина" },
+  ], "admin");
+  assert.equal(people[0].rows[0].label, "Доставлено");
+  assert.equal(people[1].rows[0].label, "Не подтверждено");
 });

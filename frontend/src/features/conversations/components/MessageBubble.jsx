@@ -10,7 +10,7 @@ import {
   IconPause as Pause,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
-import { getDeliveryOverview } from "../services/deliveryPresentation.js";
+import { getDeliveryOverview, getDeliveryParticipantOverview } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
@@ -201,6 +201,10 @@ function MessageBubble(options) {
       !metadata?.telegram_deliveries?.length && !metadata?.telegram_delivery_errors?.length) return [];
     return getDeliveryOverview(metadata);
   });
+  const deliveryPeople = createMemo(() => getDeliveryParticipantOverview(
+    options.message.metadata, options.deliveryRecipients || [], options.message.sender_role,
+    options.message.sender, options.personalChat,
+  ));
   return (
     <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
       <div class="message-content">
@@ -330,7 +334,20 @@ function MessageBubble(options) {
                   options.message.delivery_status === "pending" ? "Отправляется" : "Сохранено"}
               </span>
             </li>
-            {deliveryDetails().map(group => (
+            {deliveryPeople().length ? deliveryPeople().map(person => (
+              <>
+                <li class="message-delivery-person">
+                  <strong data-chat-name-role={person.role}>{person.name}</strong>
+                  {person.sender && <span class="delivery-state">Отправитель</span>}
+                </li>
+                {person.rows.map(group => (
+                  <li>
+                    <strong>{group.channel}</strong>
+                    <span class={"delivery-state " + group.state}>{group.label}</span>
+                  </li>
+                ))}
+              </>
+            )) : deliveryDetails().map(group => (
               <li>
                 <strong>{group.channel}</strong>
                 <span class={"delivery-state " + group.state}>{group.label}</span>

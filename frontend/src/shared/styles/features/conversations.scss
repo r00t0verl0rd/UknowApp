@@ -392,6 +392,19 @@
 .message-delivery-popover .message-delivery-summary strong {
   font-weight:550;
 }
+.message-delivery-popover .message-delivery-summary .message-delivery-person {
+  border-bottom:0;
+  padding:12px 0 2px;
+  align-items:baseline;
+}
+.message-delivery-popover .message-delivery-person strong {
+  font-weight:650;
+  overflow-wrap:anywhere;
+  min-width:0;
+}
+.message-delivery-popover .message-delivery-person + li {
+  padding-top:5px;
+}
 .message-delivery-popover .delivery-state {
   color:var(--muted);
   font-size:12px;

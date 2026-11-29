@@ -463,7 +463,10 @@ export default function ChatsPage(options) {
                     personalChat={options.selectedChat.type === "personal"}
                     deliveryRecipients={options.selectedChat.type === "personal"
                       ? [options.selectedChat.participant].filter(Boolean)
-                      : [options.selectedChat.student, options.selectedChat.teacher].filter(Boolean)}
+                      : [
+                        options.selectedChat.student && { ...options.selectedChat.student, role: "student" },
+                        options.selectedChat.teacher && { ...options.selectedChat.teacher, role: "teacher" },
+                      ].filter(Boolean)}
                     nowMs={messageNowMs()}
                   />
                 )}

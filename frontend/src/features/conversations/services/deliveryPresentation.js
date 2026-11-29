@@ -144,3 +144,47 @@ export function getDeliveryOverview(metadata) {
     return { channel: messengerName(platform), label, state };
   });
 }
+
+// A delivery receipt belongs to a recipient, not to everyone in the conversation.
+export function getDeliveryParticipantOverview(metadata, participants = [], senderRole, senderName, personalChat = false) {
+  const people = participants.filter(Boolean);
+  const recipients = people.filter(person => personalChat
+    ? senderRole === "admin" : person.role !== senderRole);
+  const data = metadata || {};
+  const deliveries = data.messenger_deliveries || {};
+  const platforms = [...new Set(["telegram", "max", ...Object.keys(deliveries)])];
+  const matches = (entry, person) => {
+    if (entry?.user_id != null) return person.id != null && String(entry.user_id) === String(person.id);
+    if (entry?.name) return entry.name.trim() === person.full_name?.trim();
+    if (entry?.role) return entry.role === person.role;
+    return recipients.length === 1;
+  };
+  return people.map(person => {
+    const isSender = personalChat ? senderRole !== "admin" : person.role === senderRole;
+    const name = person.full_name || person.name || recipient(person);
+    if (isSender) return { name, role: person.role, sender: true, rows: [] };
+    const filtered = {};
+    for (const platform of platforms) {
+      const source = deliveries[platform] || (platform === "telegram" ? {
+        delivered: data.telegram_deliveries || [], errors: data.telegram_delivery_errors || [],
+      } : {});
+      const all = key => Array.isArray(source[key]) ? source[key] : [];
+      const delivered = all("delivered").filter(entry => matches(entry, person));
+      const errors = all("errors").filter(entry => matches(entry, person));
+      const pending = all("pending").filter(entry => matches(entry, person));
+      const anyEntries = ["delivered", "errors", "pending"].some(key => all(key).length);
+      let status;
+      if (pending.length) status = "queued";
+      else if (delivered.length && errors.length) status = "partial";
+      else if (delivered.length) status = "delivered";
+      else if (errors.length) status = "failed";
+      // Legacy aggregate-only statuses cannot be assigned to multiple recipients.
+      else if (!anyEntries && recipients.length === 1) status = source.status;
+      if (recipients.length === 1 && ["queued", "published", "sending"].includes(source.status)) {
+        status = source.status;
+      }
+      filtered[platform] = { delivered, errors, pending, status };
+    }
+    return { name, role: person.role, sender: false, rows: getDeliveryOverview({ messenger_deliveries: filtered }) };
+  });
+}
