@@ -47,7 +47,8 @@ def _frame(executable, source, seek):
         "-c:v", "mjpeg", "-threads", "1", "-q:v", "5", "-f", "image2pipe", "pipe:1",
     ]
     try:
-        result = subprocess.run(  # noqa: S603 - fixed executable/options, validated local path, no shell
+        # Fixed options, validated local path, no shell.
+        result = subprocess.run(
             command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=4, check=False,
         )
     except subprocess.TimeoutExpired:
