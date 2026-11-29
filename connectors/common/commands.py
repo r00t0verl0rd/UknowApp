@@ -5,6 +5,12 @@ import secrets
 CODE = re.compile(r"^[A-HJ-NP-Z2-9]{8}$")
 
 
+def connection_code(text):
+    """Use the same normalization for detection and the binding request."""
+    code = re.sub(r"[\s-]", "", text).upper()
+    return code if CODE.fullmatch(code) else None
+
+
 class Commands:
     def __init__(self, gateway, spool):
         self.gateway = gateway
@@ -14,8 +20,8 @@ class Commands:
         return await self.gateway.rpc("conversation.list", actor=actor)
 
     async def bind(self, actor, chat, text, username=None):
-        code = re.sub(r"[\s-]", "", text).upper()
-        if not CODE.fullmatch(code):
+        code = connection_code(text)
+        if not code:
             return None
         return await self.gateway.rpc("account.bind", actor=actor, chat_id=chat, code=code, username=username)
 

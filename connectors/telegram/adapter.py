@@ -20,7 +20,13 @@ from aiogram.exceptions import (
 from aiogram.types import URLInputFile
 
 from connectors.common.client import DeliveryRejected, RetryLater, RpcError
-from connectors.common.commands import CODE, Commands, SELECT_RECIPIENT, menu_page, recipient_ready
+from connectors.common.commands import (
+    Commands,
+    SELECT_RECIPIENT,
+    connection_code,
+    menu_page,
+    recipient_ready,
+)
 from connectors.common.media_formats import telegram_upload_kind, delivery_text
 from connectors.common.panel_text import (
     ACCOUNT_NOT_LINKED,
@@ -641,11 +647,7 @@ class TelegramAdapter:
         ):
             await self.teacher_panel.refresh(actor, gateway, spool, background=True, view=view)
             return
-        if (
-            not group
-            and message.get("text")
-            and CODE.fullmatch(text.replace("-", "").replace(" ", "").upper())
-        ):
+        if not group and message.get("text") and connection_code(text):
             bound = await commands.bind(actor, chat, text, message["from"].get("username"))
             if conflict := binding_conflict(bound):
                 await self.bot.send_message(int(chat), conflict)
@@ -662,8 +664,7 @@ class TelegramAdapter:
                 await self.show_menu(int(chat), view, gateway, spool)
             return
         if account is None:
-            result = await commands.bind(actor, chat, text, message["from"].get("username"))
-            await self.show_menu(int(chat), result or view, gateway, spool)
+            await self.show_menu(int(chat), view, gateway, spool)
             return
         role = account["role"]
         if role not in {"teacher", "student"}:

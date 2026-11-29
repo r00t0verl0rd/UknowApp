@@ -93,8 +93,6 @@ class TeacherPanel:
                     spool.save_panel(actor, {**previous, **panel_state, "role": "teacher", "buttons": buttons,
                                              "text": text})
                     return
-            if background and not previous.get("message_id"):
-                return
             # Sending the new persistent reply keyboard replaces the old keyboard atomically.
             sent = await self.bot.send_message(int(actor), text, reply_markup=markup, parse_mode="HTML")
             spool.save_panel(actor, {**panel_state, "message_id": sent.message_id, "page": page, "signature": signature,

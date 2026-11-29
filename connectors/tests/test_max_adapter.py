@@ -34,6 +34,8 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 for call in adapter.message.await_args_list:
                     self.assertEqual(call.args, ("42", expected))
                 gateway.inbound.assert_not_called()
+                self.assertEqual(sum(call.args[0] == "account.bind"
+                                     for call in gateway.rpc.await_args_list), 1)
             finally:
                 spool.close()
 
@@ -53,6 +55,22 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                     "body": {"text": "ABCD2345", "mid": "code"},
                 }}, gateway, spool)
                 adapter.message.assert_awaited_once_with("42", IDENTITY_ALREADY_LINKED)
+                gateway.inbound.assert_not_called()
+            finally:
+                spool.close()
+
+    async def test_unlinked_attachment_caption_does_not_bind_account(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.message = AsyncMock()
+        gateway = Mock(rpc=AsyncMock(return_value={"account": None, "conversations": []}))
+        with tempfile.TemporaryDirectory() as tmp:
+            spool = EventSpool(f"{tmp}/caption.db", "max")
+            try:
+                await adapter.handle("caption", {"update_type": "message_created", "message": {
+                    "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
+                    "body": {"text": "ABCD2345", "mid": "caption", "attachments": [{"type": "image"}]},
+                }}, gateway, spool)
+                gateway.rpc.assert_awaited_once_with("conversation.list", actor="42")
                 gateway.inbound.assert_not_called()
             finally:
                 spool.close()

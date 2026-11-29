@@ -13,8 +13,8 @@ import aiohttp
 
 from connectors.common.client import DeliveryRejected, RetryLater
 from connectors.common.commands import (
-    CODE, Commands, BACK, REFRESH, PREVIOUS, NEXT, STALE_PANEL, SELECT_RECIPIENT,
-    panel_revision, callback_action, recipient_ready, navigation, menu_page,
+    Commands, BACK, REFRESH, PREVIOUS, NEXT, STALE_PANEL, SELECT_RECIPIENT,
+    panel_revision, callback_action, recipient_ready, navigation, menu_page, connection_code,
 )
 from connectors.common.media_formats import max_inbound_kind, max_upload_kind, delivery_text
 from connectors.common.panel_text import (
@@ -419,7 +419,7 @@ class MaxAdapter:
         recipient = message.get("recipient") or {}
         if recipient.get("chat_type") == "chat" and recipient.get("chat_id") is not None:
             chat = str(recipient["chat_id"])
-            if CODE.fullmatch(text.replace("-", "").replace(" ", "").upper()):
+            if connection_code(text):
                 return
             if text.strip() == "/bind_school_chat":
                 result = await gateway.rpc("endpoint.bind", actor=actor, chat_id=chat)
@@ -433,7 +433,8 @@ class MaxAdapter:
         if recipient.get("chat_type") != "dialog":
             return
         account = await commands.menu(actor)
-        if not body.get("attachments") and CODE.fullmatch(text.replace("-", "").replace(" ", "").upper()):
+        is_code = not body.get("attachments") and connection_code(text)
+        if is_code:
             bound = await commands.bind(actor, actor, text)
             if conflict := binding_conflict(bound):
                 await self.message(actor, conflict)
@@ -442,15 +443,8 @@ class MaxAdapter:
                 commands.clear(actor)
                 await self.show_account(actor, bound, gateway, spool)
                 return
-            if not account["account"]:
-                await self.message(actor, ACCOUNT_NOT_LINKED)
-                return
         if not account["account"]:
-            bound = await commands.bind(actor, actor, text)
-            if not bound or not bound.get("account"):
-                await self.message(actor, ACCOUNT_NOT_LINKED)
-                return
-            await self.show_account(actor, bound, gateway, spool)
+            await self.message(actor, ACCOUNT_NOT_LINKED)
             return
         if account["account"].get("role") != "teacher":
             panel = spool.panel(actor)
@@ -458,7 +452,7 @@ class MaxAdapter:
                 await self.refresh_panel(actor, gateway, spool)
             if self._stale_action(actor, text, spool):
                 return
-        if not body.get("attachments") and CODE.fullmatch(text.replace("-", "").replace(" ", "").upper()):
+        if is_code:
             await self.show_account(actor, account, gateway, spool)
             return
         role = account["account"]["role"]
@@ -494,9 +488,7 @@ class MaxAdapter:
 
     async def show_account(self, actor, account, gateway, spool):
         role = account["account"]["role"]
-        if role == "teacher":
-            await self.refresh_panel(actor, gateway, spool)
-        elif role == "student":
+        if role in {"teacher", "student"}:
             await self.refresh_panel(actor, gateway, spool)
         else:
             await self.message(actor, WEB_MANAGEMENT)

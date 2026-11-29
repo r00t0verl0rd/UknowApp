@@ -91,3 +91,14 @@ def test_main_panel_format_and_safe_html():
     assert "…ещё 1 сообщений" in menu
     assert "Администратор: 4" in menu
     assert "Страница 1 из 2." in menu
+
+@pytest.mark.parametrize("text,expected", [
+    ("abcd-2345", "ABCD2345"),
+    (" ABCD\t2345\n", "ABCD2345"),
+    ("ABCD2345 extra", None),
+    ("", None),
+    ("12345678", None),
+])
+def test_shared_connection_code_detection(text, expected):
+    from connectors.common.commands import connection_code
+    assert connection_code(text) == expected
