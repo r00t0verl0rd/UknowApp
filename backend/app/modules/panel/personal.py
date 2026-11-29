@@ -5,6 +5,7 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 
 from app.core.chat_read_limits import ChatReadRoute
 from app.infrastructure.storage.media import attachment_response
+from app.infrastructure.storage.video_preview import video_preview_response
 from app.modules.dependencies import Db, PanelUser
 from app.modules.personal_chat import operations
 
@@ -55,8 +56,11 @@ def send_personal_message(
 
 
 @router.get("/panel/personal-messages/{message_id}/media")
-def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db):
+def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False):
     path, media = operations.personal_message_media(message_id, principal, db)
+    if preview:
+        db.rollback()
+        return video_preview_response(request, path, media)
     return attachment_response(request, path, media)
 
 

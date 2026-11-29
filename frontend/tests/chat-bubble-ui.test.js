@@ -20,3 +20,14 @@ test("personal chat recipient picker contains only alphabetically sorted names",
   assert.doesNotMatch(dialogs, /№\{user\.id\}/);
   assert.doesNotMatch(dialogs, /\{user\.role === "teacher" \? "Учитель" : "Ученик"\}/);
 });
+
+test("video posters load near the viewport without preloading the original", () => {
+  const component = readFileSync(path.join(frontend, "src/features/conversations/components/DeferredVideoPlayer.jsx"), "utf8");
+  const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
+  assert.match(bubble, /<DeferredVideoPlayer/);
+  assert.match(component, /preload="none"/);
+  assert.match(component, /IntersectionObserver/);
+  assert.match(component, /video\.poster = objectUrl/);
+  assert.match(component, /response\.status === 503 && attempts < 5/);
+  assert.match(component, /URL\.revokeObjectURL/);
+});

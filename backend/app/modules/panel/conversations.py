@@ -19,6 +19,7 @@ from app.infrastructure.storage.media import (
     attachment_response,
     delete_message_media,
 )
+from app.infrastructure.storage.video_preview import video_preview_response
 from app.models import (
     Assignment,
     Conversation,
@@ -148,7 +149,7 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
 
 
 @router.get("/panel/messages/{message_id}/media")
-def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db):
+def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False):
     item = db.get(Message, message_id)
     if not item:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
@@ -162,6 +163,9 @@ def panel_message_media(message_id: int, request: Request, principal: PanelUser,
     path = (root / relative).resolve()
     if root not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="Файл вложения не найден")
+    if preview:
+        db.rollback()  # Release the read transaction before decoding a frame.
+        return video_preview_response(request, path, media)
     return attachment_response(request, path, media)
 
 

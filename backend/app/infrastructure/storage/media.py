@@ -78,6 +78,10 @@ def media_content_disposition(kind: str | None, value: str | None) -> str:
     return "attachment"
 
 
+def video_preview_path(source: Path) -> Path:
+    return source.with_name(source.name + ".preview-v1.jpg")
+
+
 def delete_message_media(metadata_json: str | None) -> None:
     try:
         metadata = json.loads(metadata_json or "{}")
@@ -91,6 +95,7 @@ def delete_message_media(metadata_json: str | None) -> None:
             logger.warning("Skipping unsafe media path during cleanup")
             return
         target.unlink(missing_ok=True)
+        video_preview_path(target).unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             target.parent.rmdir()
     except (OSError, ValueError, RuntimeError):

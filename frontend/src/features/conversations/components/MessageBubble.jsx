@@ -15,6 +15,7 @@ import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
+import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
 const AUDIO_WAVE_BARS = [
@@ -248,15 +249,7 @@ function MessageBubble(options) {
           <DeferredAudioPlayer src={mediaUrl()} label={label()} />
         )}
         {mediaUrl() && ["video", "video_note", "animation"].includes(kind()) && (
-          <video
-            class={"chat-media-video" + (kind() === "video_note" ? " chat-media-video-note" : "")}
-            loading="lazy"
-            controls
-            playsInline
-            preload="none"
-            aria-label={label()}
-            src={mediaUrl()}
-          />
+          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} />
         )}
         {mediaUrl() && ["document", "photo"].includes(kind()) && (
           <a class="chat-media-download" href={mediaUrl()} download={media()?.file_name || label()}>
