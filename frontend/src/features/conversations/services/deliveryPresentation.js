@@ -55,7 +55,7 @@ function friendlyReason(error, channel) {
   if (/не удалось определить адресата|chat not found|чат не найден/i.test(reason)) {
     return destination ? `Чат не найден. Копия ${destination} не отправлена.` : `Чат в ${channel} не найден.`;
   }
-  if (reason === "unknown") return `Не получилось подтвердить отправку копии ${address}.`;
+  if (reason === "unknown") return `Копия ${address} не отправлена.`;
   if (reason === "cancelled") return `Отправка копии ${address} отменена.`;
   if (destination === "в личный чат с ботом") return "Копия в чат с ботом не отправлена. Пользователь не подключен.";
   return `Копию ${address} не получилось отправить.`;
@@ -114,7 +114,9 @@ export function getDeliveryDetails(metadata, includeRecipient = false, participa
   return details;
 }
 
-// Compact, channel-level result. A connection alone is not a delivery receipt.
+// External status means a successful send to the provider API, not delivery
+// or read confirmation on the recipient's device. At least one successful
+// copy in a messenger is enough to record a send.
 export function getDeliveryOverview(metadata) {
   const data = metadata || {};
   const deliveries = data.messenger_deliveries || {};
@@ -123,25 +125,13 @@ export function getDeliveryOverview(metadata) {
     const source = deliveries[platform] || (platform === "telegram" ? {
       delivered: data.telegram_deliveries || [], errors: data.telegram_delivery_errors || [],
     } : {});
-    const delivered = Array.isArray(source.delivered) && source.delivered.length > 0;
-    const errors = Array.isArray(source.errors) && source.errors.length > 0;
-    const pending = Array.isArray(source.pending) && source.pending.length > 0;
-    const status = source.status;
-    let label = "Не подтверждено", state = "neutral";
-    if (pending || ["queued", "published", "sending"].includes(status)) {
-      label = "Отправляется";
-      state = "pending";
-    } else if (status === "partial" || (delivered && errors)) {
-      label = "Частично доставлено";
-      state = "partial";
-    } else if (status === "delivered" || (delivered && !errors)) {
-      label = "Доставлено";
-      state = "delivered";
-    } else if (["not_connected", "failed", "cancelled"].includes(status) || errors) {
-      label = "Не доставлено";
-      state = "failed";
-    }
-    return { channel: messengerName(platform), label, state };
+    const sent = (Array.isArray(source.delivered) && source.delivered.length > 0) ||
+      source.status === "delivered";
+    return {
+      channel: messengerName(platform),
+      label: sent ? "Отправлено" : "Не отправлено",
+      state: sent ? "delivered" : "failed",
+    };
   });
 }
 

@@ -110,38 +110,41 @@ test("failed private bot copy uses the requested wording without changing other 
     });
     assert.equal(details[0].description, "Копия в чат с ботом не отправлена. Пользователь не подключен.");
     assert.equal(details[1].description, "Копию во вкладку в группе не получилось отправить.");
-    assert.equal(details[2].description, "Не получилось подтвердить отправку копии в личный чат с ботом.");
+    assert.equal(details[2].description, "Копия в личный чат с ботом не отправлена.");
   }
 });
 
-test("compact overview shows both messengers and never exposes error reasons", () => {
+test("send overview shows both messengers and only binary send results", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
     max: { status: "failed", errors: [{ user_id: 2, endpoint_type: "private", reason: "failed" }] },
   } });
   assert.deepEqual(overview, [
-    { channel: "Telegram", label: "Не подтверждено", state: "neutral" },
-    { channel: "MAX", label: "Не доставлено", state: "failed" },
+    { channel: "Telegram", label: "Не отправлено", state: "failed" },
+    { channel: "MAX", label: "Не отправлено", state: "failed" },
   ]);
 });
 
-test("compact overview shows delivered and not delivered", () => {
+test("successful provider send and unlinked account have different statuses", () => {
   assert.deepEqual(getDeliveryOverview({ messenger_deliveries: {
     telegram: { status: "delivered", delivered: [{ user_id: 2 }] },
     max: { status: "not_connected", errors: [{ user_id: 2, reason: "not_connected" }] },
   } }), [
-    { channel: "Telegram", label: "Доставлено", state: "delivered" },
-    { channel: "MAX", label: "Не доставлено", state: "failed" },
+    { channel: "Telegram", label: "Отправлено", state: "delivered" },
+    { channel: "MAX", label: "Не отправлено", state: "failed" },
   ]);
 });
 
-test("pending and partial results are not misrepresented as fully delivered", () => {
+test("a successful copy counts as a send even if another route failed or is pending", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
     telegram: { status: "queued", delivered: [{ user_id: 2 }], pending: [{ user_id: 2 }] },
     max: { status: "partial", delivered: [{ user_id: 2 }], errors: [{ user_id: 2 }] },
   } });
-  assert.equal(overview[0].label, "Отправляется");
-  assert.equal(overview[1].label, "Частично доставлено");
-  assert.equal(getDeliveryOverview({ telegram_deliveries: [{ user_id: 2 }] })[0].label, "Доставлено");
+  assert.equal(overview[0].label, "Отправлено");
+  assert.equal(overview[1].label, "Отправлено");
+  assert.equal(getDeliveryOverview({ telegram_deliveries: [{ user_id: 2 }] })[0].label, "Отправлено");
+  for (const status of ["queued", "published", "sending", "unknown", "cancelled"]) {
+    assert.equal(getDeliveryOverview({ messenger_deliveries: { telegram: { status } } })[0].label, "Не отправлено");
+  }
 });
 
 test("administrator delivery shows both participant names with their own statuses", () => {
@@ -154,8 +157,8 @@ test("administrator delivery shows both participant names with their own statuse
     max: { status: "queued", pending: [{ user_id: 3 }], errors: [{ user_id: 2, reason: "not_connected" }] },
   } }, participants, "admin");
   assert.deepEqual(people.map(person => [person.name, person.rows.map(row => row.label)]), [
-    ["Анна", ["Доставлено", "Не доставлено"]],
-    ["Алина", ["Не доставлено", "Отправляется"]],
+    ["Анна", ["Отправлено", "Не отправлено"]],
+    ["Алина", ["Не отправлено", "Не отправлено"]],
   ]);
 });
 
@@ -164,7 +167,7 @@ test("sender is named but is never shown as a failed recipient", () => {
     telegram: { delivered: [{ user_id: 2 }], status: "delivered" },
   } }, [{ id: 2, role: "student", full_name: "Анна" },
     { id: 3, role: "teacher", full_name: "Алина" }], "teacher");
-  assert.equal(people[0].rows[0].label, "Доставлено");
+  assert.equal(people[0].rows[0].label, "Отправлено");
   assert.equal(people[1].sender, true);
   assert.deepEqual(people[1].rows, []);
 });
@@ -174,6 +177,6 @@ test("a legacy receipt for one recipient is not attributed to the other", () => 
     { id: 2, role: "student", full_name: "Анна" },
     { id: 3, role: "teacher", full_name: "Алина" },
   ], "admin");
-  assert.equal(people[0].rows[0].label, "Доставлено");
-  assert.equal(people[1].rows[0].label, "Не подтверждено");
+  assert.equal(people[0].rows[0].label, "Отправлено");
+  assert.equal(people[1].rows[0].label, "Не отправлено");
 });

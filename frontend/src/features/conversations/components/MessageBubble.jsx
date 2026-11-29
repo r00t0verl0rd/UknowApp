@@ -280,7 +280,9 @@ function MessageBubble(options) {
               type="button"
               size="compact"
               class="message-detail-btn"
-              data-delivery-complete={deliveryDetails().every(detail => detail.state === "delivered") ? "true" : "false"}
+              data-delivery-complete={(deliveryPeople().length
+                ? deliveryPeople().flatMap(person => person.rows)
+                : deliveryDetails()).every(detail => detail.state === "delivered") ? "true" : "false"}
               popovertarget={deliveryPopoverId}
               aria-controls={deliveryPopoverId}
               aria-haspopup="dialog"
@@ -313,7 +315,7 @@ function MessageBubble(options) {
           aria-label="Подробности внешней доставки"
         >
           <div class="message-delivery-popover-heading">
-            <h3>Статус доставки</h3>
+            <h3>Статус отправки</h3>
             <button
               type="button"
               class="message-delivery-popover-close"

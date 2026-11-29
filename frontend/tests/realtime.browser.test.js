@@ -497,8 +497,8 @@ test("global SSE updates real counters across tabs and replays missed events", {
       const deliveryDialog = page.getByRole("dialog", { name: "Подробности внешней доставки" });
       await deliveryDialog.getByText("Telegram", { exact: true }).waitFor({ state: "visible" });
       await deliveryDialog.getByText("MAX", { exact: true }).waitFor({ state: "visible" });
-      await deliveryDialog.getByText("Не доставлено", { exact: true }).waitFor({ state: "visible" });
-      await deliveryDialog.getByText("Не подтверждено", { exact: true }).waitFor({ state: "visible" });
+      await deliveryDialog.getByRole("heading", { name: "Статус отправки" }).waitFor({ state: "visible" });
+      assert.equal(await deliveryDialog.getByText("Не отправлено", { exact: true }).count(), 2);
       await deliveryDialog.getByText("Учитель", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await deliveryDialog.locator(".message-delivery-summary .delivery-state").count(), 3);
       await page.getByRole("button", { name: "Закрыть подробности доставки" }).click();
