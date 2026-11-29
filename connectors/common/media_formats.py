@@ -39,7 +39,7 @@ def max_upload_kind(kind, media):
             return "video"
         return "file"
     if kind in {"video", "video_note"}:
-        return "video" if mime.startswith("video/") or suffix in {".mp4", ".mov", ".webm", ".mkv"} else "file"
+        return "video" if suffix in {".mp4", ".mov", ".webm", ".mkv"} else "file"
     if kind in {"voice", "audio"}:
         # MAX documents MP3/M4A; OGG/Opus can always be delivered as a file.
         return "audio" if mime in {"audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac", "audio/x-m4a"} or suffix in {".mp3", ".m4a", ".aac"} else "file"

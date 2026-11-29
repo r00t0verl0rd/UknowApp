@@ -1,7 +1,10 @@
 """Local MAX Bot API adapter for private school conversations."""
 import asyncio
 import json
+import logging
 import mimetypes
+import re
+import tempfile
 import time
 from collections import OrderedDict
 from urllib.parse import quote, urljoin, urlsplit
@@ -18,7 +21,18 @@ from connectors.common.panel_text import (
     ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, binding_conflict, student_panel_text, teacher_panel_text,
 )
 
+logger = logging.getLogger(__name__)
 API = "https://platform-api2.max.ru"
+MAX_UPLOAD_BYTES = 888 * 1024**2
+MEDIA_PROCESSING_LIMIT = 300
+
+
+class AttachmentNotReady(RetryLater):
+    """MAX explicitly rejected a message because the uploaded file is processing."""
+
+
+class UnsupportedAttachment(DeliveryRejected):
+    """MAX explicitly refused an attachment format; sending as a file is safe."""
 KINDS = {"image", "video", "audio", "file", "sticker"}
 MEDIA_HOSTS = ("max.ru", "oneme.ru", "okcdn.ru", "mycdn.me", "vkuser.net")
 
@@ -75,12 +89,20 @@ class MaxAdapter:
             if response.status == 429:
                 raise RetryLater(int(response.headers.get("Retry-After", "5")))
             if 400 <= response.status < 500:
-                error = await response.json(content_type=None)
+                try:
+                    error = await response.json(content_type=None)
+                except (ValueError, aiohttp.ContentTypeError):
+                    error = {}
+                error = error if isinstance(error, dict) else {}
                 if error.get("code") == "attachment.not.ready":
-                    raise RetryLater(5)
+                    raise AttachmentNotReady(5)
+                if response.status == 415:
+                    raise UnsupportedAttachment("MAX unsupported attachment format")
                 raise DeliveryRejected(f"MAX HTTP {response.status}")
             response.raise_for_status()
             result = await response.json()
+            if result.get("code") == "attachment.not.ready":
+                raise AttachmentNotReady(5)
             if result.get("success") is False:
                 raise DeliveryRejected("MAX rejected operation")
             return result
@@ -94,40 +116,107 @@ class MaxAdapter:
         result = await self.api("POST", "/messages", params={"chat_id" if group else "user_id": actor}, body=data)
         return result["message"]["body"]["mid"]
 
-    async def prepare_attachment(self, job, gateway):
+    async def upload_attachment(self, job, gateway, kind):
         media = job["media"]
-        key = job["id"]
-        cached = self.uploaded_media.get(key)
-        if cached and time.monotonic() - cached[0] < 1800:
-            return cached[1]
-        kind = max_upload_kind(job["kind"], media)
-        try:
-            ticket = await self.api("POST", "/uploads", params={"type": kind})
-            if not trusted_media_url(ticket.get("url")):
-                raise DeliveryRejected("MAX returned an untrusted upload URL")
-            async with self.http.get(gateway.media_url(key), headers=gateway.headers,
+        ticket = await self.api("POST", "/uploads", params={"type": kind})
+        if not trusted_media_url(ticket.get("url")):
+            raise DeliveryRejected("MAX returned an untrusted upload URL")
+        # A seekable disk-backed file lets aiohttp calculate the multipart
+        # Content-Length. Streaming a remote StreamReader uses chunked encoding,
+        # which some provider upload endpoints do not accept.
+        with tempfile.TemporaryFile(mode="w+b") as staged:
+            size = 0
+            async with self.http.get(gateway.media_url(job["id"]), headers=gateway.headers,
                                      allow_redirects=False) as source:
                 source.raise_for_status()
-                form = aiohttp.FormData()
-                form.add_field("data", source.content, filename=media["file_name"],
-                               content_type=media.get("mime_type") or "application/octet-stream")
-                async with self.http.post(ticket["url"], data=form, allow_redirects=False) as upload:
-                    upload.raise_for_status()
-                    result = {} if ticket.get("token") else await upload.json(content_type=None)
-            payload = upload_payload(kind, ticket, result)
+                async for chunk in source.content.iter_chunked(65536):
+                    size += len(chunk)
+                    if size > MAX_UPLOAD_BYTES:
+                        raise DeliveryRejected("MAX attachment exceeds local limit")
+                    await asyncio.to_thread(staged.write, chunk)
+            expected = media.get("file_size")
+            if not size or (isinstance(expected, int) and expected != size):
+                raise DeliveryRejected("MAX source attachment size mismatch")
+            await asyncio.to_thread(staged.seek, 0)
+            form = aiohttp.FormData()
+            form.add_field("data", staged, filename=media["file_name"],
+                           content_type=media.get("mime_type") or "application/octet-stream")
+            async with self.http.post(ticket["url"], data=form, allow_redirects=False) as upload:
+                if upload.status == 415:
+                    raise UnsupportedAttachment("MAX upload refused attachment format")
+                if 300 <= upload.status < 400:
+                    raise DeliveryRejected("MAX unexpected upload redirect")
+                upload.raise_for_status()
+                if kind in {"video", "audio"}:
+                    # For audio/video a successful upload returns <retval>1</retval>.
+                    # HTTP 200 alone does not establish that the video was uploaded.
+                    raw = await upload.content.read(4097)
+                    if len(raw) > 4096 or not re.fullmatch(
+                        rb"\s*(?:<\?xml[^?]*\?>\s*)?<retval>\s*1\s*</retval>\s*", raw
+                    ):
+                        raise DeliveryRejected("MAX audio/video upload did not report success")
+                    result = {}
+                else:
+                    result = await upload.json(content_type=None)
+        return {"type": kind, "payload": upload_payload(kind, ticket, result)}
+
+    async def prepare_attachment(self, job, gateway, *, force_file=False):
+        key = job["id"]
+        cached = self.uploaded_media.get(key)
+        if cached and time.monotonic() - cached[0] < 1800 and (
+            not force_file or cached[1]["type"] == "file"
+        ):
+            return cached[1]
+        kind = "file" if force_file else max_upload_kind(job["kind"], job["media"])
+        try:
+            try:
+                attachment = await self.upload_attachment(job, gateway, kind)
+            except UnsupportedAttachment:
+                if kind == "file":
+                    raise
+                attachment = await self.upload_attachment(job, gateway, "file")
         except aiohttp.ClientResponseError as exc:
-            # No message has been posted yet. A temporary upload error is safe to retry.
+            # Upload failures cannot create a chat message; retry only temporary errors.
             if exc.status == 429 or exc.status >= 500:
                 raise RetryLater(5) from exc
+            logger.warning("MAX media upload rejected HTTP=%s kind=%s", exc.status, kind)
             raise DeliveryRejected("MAX attachment upload refused") from exc
         except (aiohttp.ClientConnectionError, asyncio.TimeoutError) as exc:
             raise RetryLater(5) from exc
-        attachment = {"type": kind, "payload": payload}
         self.uploaded_media[key] = (time.monotonic(), attachment)
         self.uploaded_media.move_to_end(key)
         while len(self.uploaded_media) > 128:
             self.uploaded_media.popitem(last=False)
         return attachment
+
+    async def send_first_part(self, job, gateway, address, text, attachments, group):
+        if not attachments:
+            return await self.message(address, text, None, group=group)
+        key = job["id"]
+        # The provider explicitly says the attachment is not ready; no message
+        # was created. Retry the same token, with increasing backoff. Do not retry
+        # ambiguous failures (connection loss after posting a message).
+        delay = 2
+        while True:
+            try:
+                return await self.message(address, text, attachments, group=group)
+            except UnsupportedAttachment:
+                if attachments[0]["type"] == "file":
+                    raise
+                attachments = [await self.prepare_attachment(job, gateway, force_file=True)]
+                delay = 2
+            except AttachmentNotReady:
+                started = self.uploaded_media[key][0]
+                elapsed = time.monotonic() - started
+                if elapsed >= MEDIA_PROCESSING_LIMIT:
+                    if attachments[0]["type"] == "file":
+                        raise DeliveryRejected("MAX file processing timed out") from None
+                    # Processing never completed; preserve the original bytes as a file.
+                    attachments = [await self.prepare_attachment(job, gateway, force_file=True)]
+                    delay = 2
+                else:
+                    await asyncio.sleep(min(delay, MEDIA_PROCESSING_LIMIT - elapsed))
+                    delay = min(delay * 2, 20)
 
     async def send(self, job, gateway):
         attachments = [await self.prepare_attachment(job, gateway)] if job.get("media") else []
@@ -141,8 +230,8 @@ class MaxAdapter:
             group = endpoint_type == "group" if endpoint_type else address != job["recipient"]
             if not group:
                 address = job["recipient"]
-            mid = await self.message(address, text[i:i + 4000], attachments if not i else None,
-                                     group=group)
+            mid = await self.send_first_part(job, gateway, address, text[i:i + 4000],
+                                             attachments if not i else [], group)
             gateway.spool.record_delivery_part(job["id"], mid)
             ids.append(mid)
             # Once the first copy exists, never retry it just to send an attachment.

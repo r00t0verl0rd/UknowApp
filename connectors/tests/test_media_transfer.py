@@ -61,10 +61,8 @@ def test_max_outbound_upload_reuses_token_after_not_ready(kind, mime, name, uplo
         if upload_kind in {"audio", "video"}:
             ticket["token"] = "token"
             uploaded = {}
-        http = Mock(get=Mock(return_value=Response(b"data")), post=Mock(return_value=Response(result=uploaded)))
-        # aiohttp's multipart builder expects a real stream payload; the HTTP source
-        # is mocked, so use a supported bytes object to test the request contract.
-        http.get.return_value.content = b"data"
+        http = Mock(get=Mock(return_value=Response(b"data")),
+                    post=Mock(return_value=Response(b"<retval>1</retval>", result=uploaded)))
         adapter = MaxAdapter(http, "test")
         adapter.api = AsyncMock(return_value=ticket)
         adapter.message = AsyncMock(side_effect=[RetryLater(5), "sent"])
@@ -229,4 +227,117 @@ def test_telegram_inbound_all_attachment_kinds_preserve_bytes(kind):
         assert event.get("media")
         assert not event.get("media_unavailable")
         gateway.upload.assert_awaited_once()
+    asyncio.run(run())
+
+def test_max_video_real_multipart_has_content_length_and_retries_same_token(monkeypatch):
+    from aiohttp import ClientSession, web
+    from connectors.max import adapter as module
+
+    async def run():
+        video = b"0000ftypisom" + b"video" * 20000
+        uploads = []
+        sends = []
+        pauses = []
+
+        async def original(request):
+            return web.Response(body=video, content_type="application/octet-stream")
+
+        async def ticket(request):
+            assert request.query["type"] == "video"
+            return web.json_response({"url": base + "/upload", "token": "video-token"})
+
+        async def upload(request):
+            assert request.headers.get("Content-Length")
+            assert "Transfer-Encoding" not in request.headers
+            multipart = await request.multipart()
+            part = await multipart.next()
+            assert part.name == "data"
+            assert part.filename == "lesson.mp4"
+            assert part.headers["Content-Type"] == "video/mp4"
+            uploads.append(bytes(await part.read()))
+            assert await multipart.next() is None
+            return web.Response(text="<retval>1</retval>")
+
+        async def send(request):
+            assert request.query["user_id"] == "123"
+            sends.append(await request.json())
+            if len(sends) < 3:
+                return web.json_response({"code": "attachment.not.ready"}, status=400)
+            return web.json_response({"message": {"body": {"mid": "sent"}}})
+
+        async def sleep(seconds):
+            pauses.append(seconds)
+
+        app = web.Application()
+        app.router.add_get("/original", original)
+        app.router.add_post("/uploads", ticket)
+        app.router.add_post("/upload", upload)
+        app.router.add_post("/messages", send)
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "127.0.0.1", 0)
+        await site.start()
+        base = "http://127.0.0.1:" + str(runner.addresses[0][1])
+        monkeypatch.setattr(module, "API", base)
+        monkeypatch.setattr(module, "trusted_media_url", lambda url: url == base + "/upload")
+        # Patch only the adapter sleep, not aiohttp's shared asyncio module.
+        monkeypatch.setattr(module, "asyncio", SimpleNamespace(
+            sleep=sleep, to_thread=asyncio.to_thread, TimeoutError=asyncio.TimeoutError))
+        try:
+            async with ClientSession() as http:
+                adapter = MaxAdapter(http, "test")
+                gateway = Mock(headers={}, media_url=lambda _: base + "/original")
+                job = {"id": "j", "recipient": "123", "kind": "video", "text": "Admin",
+                       "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4",
+                                 "file_size": len(video)}}
+                assert await adapter.send(job, gateway) == ["sent"]
+                assert uploads == [video]
+                assert pauses == [2, 4]
+                assert all(message["attachments"] == [
+                    {"type": "video", "payload": {"token": "video-token"}}
+                ] for message in sends)
+                gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+        finally:
+            await runner.cleanup()
+
+    asyncio.run(run())
+
+
+def test_max_video_upload_rejects_unsuccessful_retval_and_never_posts_message():
+    from connectors.common.client import DeliveryRejected
+
+    async def run():
+        http = Mock(get=Mock(return_value=Response(b"video")),
+                    post=Mock(return_value=Response(b"<retval>0</retval>")))
+        adapter = MaxAdapter(http, "test")
+        adapter.api = AsyncMock(return_value={"url": "https://omub.okcdn.ru/upload", "token": "video"})
+        adapter.message = AsyncMock()
+        gateway = Mock(headers={}, media_url=lambda _: "http://core/media")
+        job = {"id": "j", "recipient": "123", "kind": "video", "text": "Admin",
+               "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4"}}
+        with pytest.raises(DeliveryRejected, match="did not report success"):
+            await adapter.send(job, gateway)
+        adapter.message.assert_not_awaited()
+
+    asyncio.run(run())
+
+
+def test_max_unsupported_video_is_sent_as_original_file():
+    from connectors.max.adapter import UnsupportedAttachment
+
+    async def run():
+        adapter = MaxAdapter(None, "test")
+        adapter.upload_attachment = AsyncMock(side_effect=[
+            {"type": "video", "payload": {"token": "video"}},
+            {"type": "file", "payload": {"token": "file"}},
+        ])
+        adapter.message = AsyncMock(side_effect=[UnsupportedAttachment(), "sent"])
+        gateway = Mock()
+        job = {"id": "j", "recipient": "123", "kind": "video", "text": "Admin",
+               "media": {"file_name": "lesson.mp4", "mime_type": "video/mp4"}}
+        assert await adapter.send(job, gateway) == ["sent"]
+        assert [call.args[2] for call in adapter.upload_attachment.await_args_list] == ["video", "file"]
+        assert adapter.message.await_args.args[2] == [{"type": "file", "payload": {"token": "file"}}]
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+
     asyncio.run(run())
