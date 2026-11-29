@@ -75,9 +75,15 @@ def enqueue_web_delivery(db, row, platforms):
         MessengerAccount.platform.in_(platforms),
         MessengerAccount.status == "linked",
     )).all()
-    if not accounts:
-        return
     metadata = json.loads(row.metadata_json or "{}")
+    channels = metadata.get("messenger_deliveries", {})
+    linked = {(platform, user_id) for platform, user_id, *_ in accounts}
+    missing = {
+        platform: [{"user_id": user_id, "endpoint_type": "private", "reason": "not_connected"}
+                   for user_id in recipients if (platform, user_id) not in linked]
+        for platform in platforms
+    }
+    pending = {platform: [] for platform in platforms}
     existing = set(db.execute(select(
         ConnectorDelivery.platform, ConnectorDelivery.recipient_id,
         ConnectorDelivery.chat_id, ConnectorDelivery.thread_id,
@@ -91,7 +97,6 @@ def enqueue_web_delivery(db, row, platforms):
         routes = {(private_chat or external_id, "")}
         if group_chat:
             routes.add((group_chat, thread or ""))
-        added = False
         for chat_id, thread_id in sorted(routes):
             key = (platform, user_id, chat_id, thread_id)
             if key in existing:
@@ -101,9 +106,21 @@ def enqueue_web_delivery(db, row, platforms):
                 recipient_id=user_id, platform=platform,
                 external_user_id=external_id, chat_id=chat_id,
                 thread_id=thread_id, status="queued"))
-            added = True
-        if added:
-            record_messenger_delivery(metadata, platform, status="queued")
+            pending[platform].append({
+                "user_id": user_id, "external_chat_id": chat_id,
+                "external_thread_id": thread_id or None,
+                "endpoint_type": "group" if thread_id or chat_id == group_chat else "private",
+            })
+    for platform in platforms:
+        previous = channels.get(platform, {})
+        if pending[platform]:
+            record_messenger_delivery(
+                metadata, platform, previous.get("delivered", []),
+                previous.get("errors", []) if previous else missing[platform],
+                status="queued", pending=previous.get("pending", []) + pending[platform],
+            )
+        elif not previous and missing[platform]:
+            record_messenger_delivery(metadata, platform, errors=missing[platform], status="not_connected")
     row.metadata_json = encode_message_metadata(metadata)
 
 
@@ -206,7 +223,9 @@ def record_result(db, job, status, external_id=None, *, external_ids=None):
     ids = external_ids or ([external_id] if external_id else [])
     job.external_message_id = ids[0] if ids else None
     db.flush()
-    row = db.get(Message, job.message_id) if job.message_id is not None else None
+    # Serialize receipt metadata updates for the same message across connectors.
+    row = db.scalar(select(Message).where(Message.id == job.message_id)
+                    .with_for_update().execution_options(populate_existing=True)) if job.message_id is not None else None
     if row is None:
         # Исходное сообщение могло быть удалено во время отправки.
         for ident in ids:
@@ -231,13 +250,16 @@ def record_result(db, job, status, external_id=None, *, external_ids=None):
         if copy.get("external_chat_id") and copy.get("external_message_id"):
             delivered[(str(copy["external_chat_id"]), str(copy["external_message_id"]))] = copy
     delivered = list(delivered.values())
-    errors = [{**address(j), "reason": j.status}
-              for j in jobs if j.status in {"failed", "unknown", "cancelled"}]
+    errors = [item for item in metadata.get("messenger_deliveries", {}).get(job.platform, {}).get("errors", [])
+              if item.get("reason") == "not_connected"]
+    errors += [{**address(j), "reason": j.status}
+               for j in jobs if j.status in {"failed", "unknown", "cancelled"}]
     states = {j.status for j in jobs}
     status = ("queued" if states & PENDING else
               "partial" if delivered and errors else "delivered" if delivered else
               "unknown" if "unknown" in states else "failed")
-    record_messenger_delivery(metadata, job.platform, delivered, errors, status)
+    record_messenger_delivery(metadata, job.platform, delivered, errors, status,
+                              pending=[address(j) for j in jobs if j.status in PENDING])
     db.execute(update(Message).where(Message.id == row.id).values(
         metadata_json=metadata_with_field(db, Message.metadata_json, "messenger_deliveries", metadata["messenger_deliveries"])
     ), execution_options={"synchronize_session": False})

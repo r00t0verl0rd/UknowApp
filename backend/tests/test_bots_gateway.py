@@ -753,3 +753,40 @@ def test_core_ack_confirms_only_current_committed_forum_route(api, monkeypatch):
         assert core._consume_event("telegram", "inbound", event) == {"route_confirmed": False}
     finally:
         core._db_executor.shutdown()
+
+
+def test_delivery_overview_preserves_unlinked_and_pending_routes(api):
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        sync_messenger_account(db, chat.student_id, "telegram", "123", "123")
+        db.commit()
+        assert rpc(db, "telegram", "endpoint.bind", {
+            "actor": "123", "chat_id": "-1001", "thread_id": "47",
+        }) == {"bound": True}
+        row = Message(conversation_id=chat.id, sender_id=chat.teacher_id, sender_role="teacher",
+                      text="Overview", metadata_json="{}", delivery_status="delivered")
+        db.add(row)
+        db.flush()
+        enqueue_web_delivery(db, row, ("telegram", "max"))
+        db.commit()
+        ledger = json.loads(row.metadata_json)["messenger_deliveries"]
+        assert ledger["max"]["status"] == "not_connected"
+        assert ledger["max"]["errors"] == [{"user_id": chat.student_id, "endpoint_type": "private",
+                                            "reason": "not_connected"}]
+        assert ledger["telegram"]["status"] == "queued"
+        assert {item["endpoint_type"] for item in ledger["telegram"]["pending"]} == {"private", "group"}
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=row.id).all()
+        assert len(jobs) == 2
+        group = next(job for job in jobs if job.thread_id)
+        private = next(job for job in jobs if not job.thread_id)
+        record_result(db, group, "delivered", "101")
+        ledger = json.loads(row.metadata_json)["messenger_deliveries"]
+        assert ledger["telegram"]["status"] == "queued"
+        assert len(ledger["telegram"]["delivered"]) == 1
+        assert [item["endpoint_type"] for item in ledger["telegram"]["pending"]] == ["private"]
+        record_result(db, private, "failed")
+        ledger = json.loads(row.metadata_json)["messenger_deliveries"]
+        assert ledger["telegram"]["status"] == "partial"
+        assert ledger["telegram"]["pending"] == []
+        assert ledger["max"]["status"] == "not_connected"

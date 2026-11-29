@@ -10,6 +10,8 @@ def record_messenger_delivery(
     delivered: Iterable[dict] = (),
     errors: Iterable[dict] = (),
     status: str | None = None,
+    *,
+    pending: Iterable[dict] = (),
 ) -> None:
     """Сохранить результат внешней отправки отдельно."""
     platform_value = platform.value if isinstance(platform, MessengerPlatform) else str(platform)
@@ -30,4 +32,5 @@ def record_messenger_delivery(
         "status": status,
         "delivered": delivered_items,
         "errors": error_items,
+        "pending": [dict(item) for item in pending],
     }

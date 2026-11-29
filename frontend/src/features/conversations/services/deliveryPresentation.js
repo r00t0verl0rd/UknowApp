@@ -113,3 +113,77 @@ export function getDeliveryDetails(metadata, includeRecipient = false, participa
   }
   return details;
 }
+
+// A complete overview is distinct from historical detail rows. Missing metadata
+// is never evidence that a delivery succeeded or a recipient was unlinked.
+export function getDeliveryOverview(metadata, participants = []) {
+  const data = metadata || {};
+  const deliveries = data.messenger_deliveries || {};
+  const platforms = [...new Set(["telegram", "max", ...Object.keys(deliveries)])];
+  const existing = getDeliveryDetails(data, true, participants);
+  const route = entry => deliveryDestination(entry) || "в мессенджер";
+  const statuses = {
+    delivered: ["Доставлено", "delivered"],
+    failed: ["Не доставлено", "failed"],
+    not_connected: ["Не подключён", "neutral"],
+    queued: ["Ожидает отправки", "pending"],
+    published: ["Ожидает отправки", "pending"],
+    sending: ["Отправляется", "pending"],
+    partial: ["Доставлено частично", "partial"],
+    unknown: ["Не подтверждено", "neutral"],
+    cancelled: ["Отменено", "neutral"],
+  };
+  return platforms.map(platform => {
+    const channel = messengerName(platform);
+    const result = deliveries[platform];
+    const legacy = platform === "telegram" && !result
+      ? { delivered: data.telegram_deliveries || [], errors: data.telegram_delivery_errors || [] } : null;
+    const source = result || legacy || {};
+    const delivered = Array.isArray(source.delivered) ? source.delivered : [];
+    const errors = Array.isArray(source.errors) ? source.errors : [];
+    const pending = Array.isArray(source.pending) ? source.pending : [];
+    let status = source.status || (delivered.length ? (errors.length ? "partial" : "delivered")
+      : errors.length ? "failed" : null);
+    if (!status && pending.length) status = "queued";
+    const rows = existing.filter(detail => detail.title === channel || detail.title.startsWith(channel + " · "))
+      .map(detail => ({ ...detail, state: detail.delivered ? "delivered" : "failed" }));
+    // Match errors directly, so an unavailable connection is not confused with an API error.
+    const errorOffset = rows.length - errors.length;
+    errors.forEach((error, index) => {
+      const row = rows[errorOffset + index];
+      if (!row) return;
+      const reason = typeof error === "string" ? error : String(error?.reason || "");
+      if (/не подключ|not.connected|not linked|not_connected/i.test(reason)) {
+        row.state = "neutral";
+        row.description = "Копия в чат с ботом не отправлена. Пользователь не подключен.";
+      } else if (reason === "unknown" || reason === "cancelled") {
+        row.state = "neutral";
+      } else if (deliveryDestination(error) === "в личный чат с ботом" && reason === "failed") {
+        row.description = "Копия в чат с ботом не отправлена. Причина не подтверждена.";
+      }
+    });
+    for (const entry of pending) {
+      rows.push({ title: `${channel} · ${recipient(entry, participants)}`,
+        description: `Копия ${route(entry)} ожидает отправки.`, state: "pending" });
+    }
+    if (!rows.length) {
+      const descriptions = {
+        not_connected: "Получатель не подключил бота.",
+        queued: "Копия ожидает отправки.",
+        published: "Копия ожидает отправки.",
+        sending: "Копия отправляется.",
+        failed: "Копия не доставлена.",
+        unknown: "Результат отправки не подтверждён.",
+        cancelled: "Отправка отменена.",
+        delivered: "Доставка подтверждена, адрес не записан.",
+        partial: "Не все копии доставлены.",
+      };
+      rows.push({ title: channel, description: descriptions[status] ||
+        "Для этого сообщения сведения о доставке не записаны.", state: statuses[status]?.[1] || "neutral" });
+    } else if (["queued", "published", "sending"].includes(status) && !pending.length) {
+      rows.push({ title: channel, description: "Ожидается результат остальных копий.", state: "pending" });
+    }
+    const [label, state] = statuses[status] || ["Нет данных", "neutral"];
+    return { channel, label, state, rows };
+  });
+}

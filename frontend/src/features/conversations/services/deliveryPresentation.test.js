@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDeliveryDetails } from "./deliveryPresentation.js";
+import { getDeliveryDetails, getDeliveryOverview } from "./deliveryPresentation.js";
 
 test("plain Russian description for unlinked Telegram recipient", () => {
   const details = getDeliveryDetails({
@@ -112,4 +112,29 @@ test("failed private bot copy uses the requested wording without changing other 
     assert.equal(details[1].description, "Копию во вкладку в группе не получилось отправить.");
     assert.equal(details[2].description, "Не получилось подтвердить отправку копии в личный чат с ботом.");
   }
+});
+
+test("delivery overview always shows Telegram and MAX including missing information", () => {
+  const overview = getDeliveryOverview({ messenger_deliveries: {
+    max: { status: "failed", errors: [{ user_id: 2, endpoint_type: "private", reason: "failed" }] },
+  } }, [{ id: 2, full_name: "Анна", role: "student" }]);
+  assert.deepEqual(overview.map(item => [item.channel, item.label]), [
+    ["Telegram", "Нет данных"], ["MAX", "Не доставлено"],
+  ]);
+  assert.match(overview[1].rows[0].description, /Причина не подтверждена/);
+});
+
+test("delivery overview distinguishes pending routes and unlinked recipient", () => {
+  const overview = getDeliveryOverview({ messenger_deliveries: {
+    telegram: { status: "queued", delivered: [
+      { user_id: 2, external_chat_id: "group", external_thread_id: "47", endpoint_type: "group" },
+    ], pending: [{ user_id: 2, endpoint_type: "private" }] },
+    max: { status: "not_connected", errors: [{ user_id: 2, reason: "not_connected", endpoint_type: "private" }] },
+  } }, [{ id: 2, full_name: "Анна", role: "student" }]);
+  assert.equal(overview[0].label, "Ожидает отправки");
+  assert.deepEqual(overview[0].rows.map(row => row.state), ["delivered", "pending"]);
+  assert.match(overview[0].rows[0].description, /во вкладку/);
+  assert.match(overview[0].rows[1].description, /личный чат/);
+  assert.equal(overview[1].label, "Не подключён");
+  assert.equal(overview[1].rows[0].description, "Копия в чат с ботом не отправлена. Пользователь не подключен.");
 });

@@ -10,7 +10,7 @@ import {
   IconPause as Pause,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
-import { getDeliveryDetails } from "../services/deliveryPresentation.js";
+import { getDeliveryOverview } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
@@ -193,8 +193,8 @@ function MessageBubble(options) {
       video_sticker: "Видео-стикер",
       animation: "Анимация",
     })[sourceKind()] || "Вложение";
-  const deliveryDetails = createMemo(() => options.viewerRole === "admin"
-    ? getDeliveryDetails(options.message.metadata, true, options.deliveryRecipients || []) : []);
+  const deliveryDetails = createMemo(() => options.viewerRole === "admin" && !options.personalChat
+    ? getDeliveryOverview(options.message.metadata, options.deliveryRecipients || []) : []);
   return (
     <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
       <div class="message-content">
@@ -270,7 +270,7 @@ function MessageBubble(options) {
               type="button"
               size="compact"
               class="message-detail-btn"
-              data-delivery-complete={deliveryDetails().every(detail => detail.delivered) ? "true" : "false"}
+              data-delivery-complete={deliveryDetails().every(detail => detail.state === "delivered") ? "true" : "false"}
               popovertarget={deliveryPopoverId}
               aria-controls={deliveryPopoverId}
               aria-haspopup="dialog"
@@ -303,7 +303,7 @@ function MessageBubble(options) {
           aria-label="Подробности внешней доставки"
         >
           <div class="message-delivery-popover-heading">
-            <h3><Check size={19} aria-hidden="true" /> Сообщение доставлено в UknowApp</h3>
+            <h3>Статус доставки</h3>
             <button
               type="button"
               class="message-delivery-popover-close"
@@ -314,15 +314,39 @@ function MessageBubble(options) {
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          <p class="message-delivery-subtitle">Доставка через Telegram и MAX</p>
-          <ul>
-            {deliveryDetails().map((detail) => (
-              <li class={detail.delivered ? "is-delivered" : ""}>
-                <strong>{detail.namedRecipient ? <>{detail.channel} · <b data-chat-name-role={detail.role}>{detail.namedRecipient}</b></> : detail.title}</strong>
-                <span>{detail.description}</span>
-              </li>
+          <div class="message-delivery-app">
+            <strong>UknowApp</strong>
+            <span class={"delivery-state " + (options.message.delivery_status === "delivered" ? "delivered" :
+              options.message.delivery_status === "failed" ? "failed" : "neutral")}>
+              {options.message.delivery_status === "delivered" ? "Доставлено" :
+                options.message.delivery_status === "failed" ? "Не доставлено" :
+                options.message.delivery_status === "pending" ? "Ожидает" : "Сохранено в истории"}
+            </span>
+          </div>
+          <p class="message-delivery-subtitle">Копии в мессенджерах</p>
+          <div class="message-delivery-channels">
+            {deliveryDetails().map((group) => (
+              <div class="message-delivery-channel">
+                <div class="message-delivery-channel-heading">
+                  <strong>{group.channel}</strong>
+                  <span class={"delivery-state " + group.state}>{group.label}</span>
+                </div>
+                <ul>
+                  {group.rows.map((detail) => (
+                    <li>
+                      <span class={"delivery-dot " + detail.state} aria-hidden="true"/>
+                      <div>
+                        {detail.title !== group.channel && <strong>{detail.namedRecipient ?
+                          <b data-chat-name-role={detail.role}>{detail.namedRecipient}</b> :
+                          detail.title.replace(group.channel + " · ", "")}</strong>}
+                        <span>{detail.description}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
         </section>
       )}
     </div>
