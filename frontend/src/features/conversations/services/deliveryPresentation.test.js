@@ -96,3 +96,20 @@ test("MAX deliveries are shown by name with their own status", () => {
     },
   ]);
 });
+
+test("failed private bot copy uses the requested wording without changing other routes", () => {
+  for (const platform of ["telegram", "max"]) {
+    const details = getDeliveryDetails({
+      messenger_deliveries: { [platform]: {
+        errors: [
+          { endpoint_type: "private", reason: "failed" },
+          { endpoint_type: "group", external_thread_id: "47", reason: "failed" },
+          { endpoint_type: "private", reason: "unknown" },
+        ],
+      } },
+    });
+    assert.equal(details[0].description, "Копия в чат с ботом не отправлена. Пользователь не подключен.");
+    assert.equal(details[1].description, "Копию во вкладку в группе не получилось отправить.");
+    assert.equal(details[2].description, "Не получилось подтвердить отправку копии в личный чат с ботом.");
+  }
+});

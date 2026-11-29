@@ -57,6 +57,7 @@ function friendlyReason(error, channel) {
   }
   if (reason === "unknown") return `Не получилось подтвердить отправку копии ${address}.`;
   if (reason === "cancelled") return `Отправка копии ${address} отменена.`;
+  if (destination === "в личный чат с ботом") return "Копия в чат с ботом не отправлена. Пользователь не подключен.";
   return `Копию ${address} не получилось отправить.`;
 }
 export function getDeliveryDetails(metadata, includeRecipient = false, participants = []) {
