@@ -236,7 +236,8 @@ def test_forum_join_without_known_topic_and_old_command_are_silent():
             {"my_chat_member": {"chat": chat, "new_chat_member": {"status": "administrator"}}},
             {"chat_member": {"chat": chat, "new_chat_member": {"status": "member"}}},
             {"message": {**message, "new_chat_members": [{"id": 10}]}},
-            {"message": {**message, "text": "/bind_group"}},
+            {"message": {**message, "text": "/bind_group", "is_topic_message": True}},
+            {"message": {**message, "text": "/bind_student"}},
             {"message": {**message, "text": " \t ", "is_topic_message": True}},
             {"message": {**message, "text": "anonymous", "sender_chat": chat}},
             {"message": {**message, "text": "no topic", "message_thread_id": None}},
@@ -690,7 +691,7 @@ def test_homework_topic_created_for_existing_student_without_message(tmp_path, t
     (47, True, True, True), (47, True, False, False),
     (1, True, True, False), (None, False, True, False),
 ])
-def test_bind_group_command_for_existing_topic_without_student_message(tmp_path, thread, topic, is_admin, expected):
+def test_bind_student_command_for_existing_topic_without_student_message(tmp_path, thread, topic, is_admin, expected):
     async def run():
         adapter = object.__new__(TelegramAdapter)
         adapter.bot = SimpleNamespace(
@@ -711,7 +712,7 @@ def test_bind_group_command_for_existing_topic_without_student_message(tmp_path,
             await adapter.handle("manual", {"message": {
                 "from": {"id": 50}, "chat": {"id": -1001, "type": "supergroup", "is_forum": True},
                 "message_id": 48, "message_thread_id": thread, "is_topic_message": topic,
-                "text": "/bind_group",
+                "text": "/bind_student",
             }}, gateway, spool)
             if expected:
                 gateway.rpc.assert_any_await("endpoint.bind", actor="10", chat_id="-1001", thread_id="47")

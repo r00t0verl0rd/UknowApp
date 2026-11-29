@@ -382,12 +382,12 @@ class TelegramAdapter:
                 "topic_locked": "В этой группе уже привязана другая тема. Сначала сбросьте привязку в админ-панели.",
                 "no_student": "Подключённый ученик не найден. Проверьте привязку Telegram и членство в группе.",
                 "ambiguous": "В группе найдено несколько подключённых учеников. Тема не привязана.",
-                "group_access_unavailable": "Боту нужен доступ к сообщениям группы. Назначьте его администратором и повторите /bind_group.",
-                "membership_unavailable": "Не удалось проверить участников. Назначьте бота администратором и повторите /bind_group.",
-                "rate_limited": "Telegram ограничил проверку участников. Повторите /bind_group позже.",
+                "group_access_unavailable": "Боту нужен доступ к сообщениям группы. Назначьте его администратором и повторите /bind_student.",
+                "membership_unavailable": "Не удалось проверить участников. Назначьте бота администратором и повторите /bind_student.",
+                "rate_limited": "Telegram ограничил проверку участников. Повторите /bind_student позже.",
             }.get(
                 result,
-                "Не удалось привязать тему. Проверьте назначение ученика и повторите /bind_group.",
+                "Не удалось привязать тему. Проверьте назначение ученика и повторите /bind_student.",
             )
             await self.bot.send_message(chat_id=int(chat), message_thread_id=int(thread), text=text)
 
@@ -509,6 +509,8 @@ class TelegramAdapter:
         if text and not words and not any(message.get(kind) for kind in MESSAGE_KINDS):
             return
         if command == "/bind_group":
+            return  # Retired command must never become a school message.
+        if command == "/bind_student":
             if forum and message.get("text") and not message.get("sender_chat"):
                 # Accept the explicit command only inside a real forum topic.
                 thread = self.forum_thread(message)
