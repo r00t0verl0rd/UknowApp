@@ -199,7 +199,7 @@ function MessageBubble(options) {
     // Internal personal chats have no external routes unless historical data records one.
     if (options.personalChat && !Object.keys(metadata?.messenger_deliveries || {}).length &&
       !metadata?.telegram_deliveries?.length && !metadata?.telegram_delivery_errors?.length) return [];
-    return getDeliveryOverview(metadata, options.deliveryRecipients || []);
+    return getDeliveryOverview(metadata);
   });
   return (
     <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
@@ -320,39 +320,23 @@ function MessageBubble(options) {
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          <div class="message-delivery-app">
-            <strong>UknowApp</strong>
-            <span class={"delivery-state " + (options.message.delivery_status === "delivered" ? "delivered" :
-              options.message.delivery_status === "failed" ? "failed" : "neutral")}>
-              {options.message.delivery_status === "delivered" ? "Доставлено" :
-                options.message.delivery_status === "failed" ? "Не доставлено" :
-                options.message.delivery_status === "pending" ? "Ожидает" : "Сохранено в истории"}
-            </span>
-          </div>
-          <p class="message-delivery-subtitle">Копии в мессенджерах</p>
-          <div class="message-delivery-channels">
-            {deliveryDetails().map((group) => (
-              <div class="message-delivery-channel">
-                <div class="message-delivery-channel-heading">
-                  <strong>{group.channel}</strong>
-                  <span class={"delivery-state " + group.state}>{group.label}</span>
-                </div>
-                <ul>
-                  {group.rows.map((detail) => (
-                    <li>
-                      <span class={"delivery-dot " + detail.state} aria-hidden="true"/>
-                      <div>
-                        {detail.title !== group.channel && <strong>{detail.namedRecipient ?
-                          <b data-chat-name-role={detail.role}>{detail.namedRecipient}</b> :
-                          detail.title.replace(group.channel + " · ", "")}</strong>}
-                        <span>{detail.description}</span>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+          <ul class="message-delivery-summary">
+            <li>
+              <strong>UknowApp</strong>
+              <span class={"delivery-state " + (options.message.delivery_status === "delivered" ? "delivered" :
+                options.message.delivery_status === "failed" ? "failed" : "neutral")}>
+                {options.message.delivery_status === "delivered" ? "Доставлено" :
+                  options.message.delivery_status === "failed" ? "Не доставлено" :
+                  options.message.delivery_status === "pending" ? "Отправляется" : "Сохранено"}
+              </span>
+            </li>
+            {deliveryDetails().map(group => (
+              <li>
+                <strong>{group.channel}</strong>
+                <span class={"delivery-state " + group.state}>{group.label}</span>
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
     </div>

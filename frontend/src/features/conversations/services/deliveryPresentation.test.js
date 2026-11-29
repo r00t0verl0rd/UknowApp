@@ -114,27 +114,32 @@ test("failed private bot copy uses the requested wording without changing other 
   }
 });
 
-test("delivery overview always shows Telegram and MAX including missing information", () => {
+test("compact overview shows both messengers and never exposes error reasons", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
     max: { status: "failed", errors: [{ user_id: 2, endpoint_type: "private", reason: "failed" }] },
-  } }, [{ id: 2, full_name: "Анна", role: "student" }]);
-  assert.deepEqual(overview.map(item => [item.channel, item.label]), [
-    ["Telegram", "Нет данных"], ["MAX", "Не доставлено"],
+  } });
+  assert.deepEqual(overview, [
+    { channel: "Telegram", label: "Не подтверждено", state: "neutral" },
+    { channel: "MAX", label: "Не доставлено", state: "failed" },
   ]);
-  assert.match(overview[1].rows[0].description, /Причина не подтверждена/);
 });
 
-test("delivery overview distinguishes pending routes and unlinked recipient", () => {
+test("compact overview shows delivered and not delivered", () => {
+  assert.deepEqual(getDeliveryOverview({ messenger_deliveries: {
+    telegram: { status: "delivered", delivered: [{ user_id: 2 }] },
+    max: { status: "not_connected", errors: [{ user_id: 2, reason: "not_connected" }] },
+  } }), [
+    { channel: "Telegram", label: "Доставлено", state: "delivered" },
+    { channel: "MAX", label: "Не доставлено", state: "failed" },
+  ]);
+});
+
+test("pending and partial results are not misrepresented as fully delivered", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
-    telegram: { status: "queued", delivered: [
-      { user_id: 2, external_chat_id: "group", external_thread_id: "47", endpoint_type: "group" },
-    ], pending: [{ user_id: 2, endpoint_type: "private" }] },
-    max: { status: "not_connected", errors: [{ user_id: 2, reason: "not_connected", endpoint_type: "private" }] },
-  } }, [{ id: 2, full_name: "Анна", role: "student" }]);
-  assert.equal(overview[0].label, "Ожидает отправки");
-  assert.deepEqual(overview[0].rows.map(row => row.state), ["delivered", "pending"]);
-  assert.match(overview[0].rows[0].description, /во вкладку/);
-  assert.match(overview[0].rows[1].description, /личный чат/);
-  assert.equal(overview[1].label, "Не подключён");
-  assert.equal(overview[1].rows[0].description, "Копия в чат с ботом не отправлена. Пользователь не подключен.");
+    telegram: { status: "queued", delivered: [{ user_id: 2 }], pending: [{ user_id: 2 }] },
+    max: { status: "partial", delivered: [{ user_id: 2 }], errors: [{ user_id: 2 }] },
+  } });
+  assert.equal(overview[0].label, "Отправляется");
+  assert.equal(overview[1].label, "Частично доставлено");
+  assert.equal(getDeliveryOverview({ telegram_deliveries: [{ user_id: 2 }] })[0].label, "Доставлено");
 });
