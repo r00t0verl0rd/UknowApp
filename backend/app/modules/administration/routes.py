@@ -16,6 +16,7 @@ from app.models import (
     ConnectionCode,
     Conversation,
     ExternalEndpoint,
+    MessengerAccount,
     Message,
     PanelSession,
     PersonalConversation,
@@ -27,6 +28,7 @@ from app.modules.communication.accounts import (
     MessengerAccountConflict,
     delete_user_messenger_accounts,
     get_messenger_account,
+    identity_condition,
     sync_messenger_account,
 )
 from app.modules.dependencies import Db, SchoolStructure, UserManagement
@@ -88,6 +90,33 @@ def list_users(_: UserManagement, db: Db):
     return [user_dict(user, include_additional_info=True) for user in users]
 
 
+def _messenger_conflict_detail(db, accounts, exclude_user_id=None):
+    """Report the actual ID owner(s), only in the authorized user-management API."""
+    for account in accounts:
+        platform = account["platform"]
+        ident = account["external_user_id"]
+        if ident is None:
+            continue
+        label = {"telegram": "Telegram", "max": "MAX"}.get(platform)
+        if not label:
+            continue
+        query = select(User.id, User.full_name).join(
+            MessengerAccount, MessengerAccount.user_id == User.id,
+        ).where(
+            MessengerAccount.platform == platform,
+            identity_condition(platform, ident),
+        ).distinct().order_by(User.full_name, User.id)
+        if exclude_user_id is not None:
+            query = query.where(User.id != exclude_user_id)
+        owners = db.execute(query).all()
+        if len(owners) == 1:
+            return f"Этот {label} ID уже привязан к пользователю: {owners[0].full_name}"
+        if owners:
+            names = ", ".join(owner.full_name for owner in owners)
+            return f"Этот {label} ID уже привязан к пользователям: {names}"
+    return "Этот аккаунт мессенджера уже используется"
+
+
 @router.post("/admin/users", status_code=201)
 def create_user(payload: dict, _: UserManagement, db: Db):
     payload = user_create_payload(payload)
@@ -104,10 +133,11 @@ def create_user(payload: dict, _: UserManagement, db: Db):
         role=payload.get("role"),
         web_password_hash=hash_web_password(issued_access_code) if issued_access_code else None,
     )
+    accounts = payload.get("messenger_accounts", [payload["messenger_account"]] if payload.get("messenger_account") else [])
     db.add(user)
     try:
         db.flush()
-        for account in payload.get("messenger_accounts", [payload["messenger_account"]] if payload.get("messenger_account") else []):
+        for account in accounts:
             sync_messenger_account(db, user.id, account["platform"], account["external_user_id"])
         if issued_access_code:
             now = datetime.now(UTC)
@@ -121,10 +151,7 @@ def create_user(payload: dict, _: UserManagement, db: Db):
         db.refresh(user)
     except (IntegrityError, MessengerAccountConflict) as exc:
         db.rollback()
-        platform = account["platform"] if isinstance(exc, MessengerAccountConflict) else None
-        name = {"telegram": "Telegram", "max": "MAX"}.get(platform)
-        detail = f"Этот {name} ID уже привязан к другому пользователю" if name else "Этот аккаунт мессенджера уже используется"
-        raise HTTPException(status_code=409, detail=detail) from exc
+        raise HTTPException(status_code=409, detail=_messenger_conflict_detail(db, accounts)) from exc
     result = user_dict(user)
     if issued_access_code:
         result["issued_access_code"] = issued_access_code
@@ -201,10 +228,7 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
         db.refresh(user)
     except (MessengerAccountConflict, IntegrityError) as exc:
         db.rollback()
-        platform = account["platform"] if isinstance(exc, MessengerAccountConflict) else None
-        name = {"telegram": "Telegram", "max": "MAX"}.get(platform)
-        detail = f"Этот {name} ID уже привязан к другому пользователю" if name else "Этот аккаунт мессенджера уже используется"
-        raise HTTPException(status_code=409, detail=detail) from exc
+        raise HTTPException(status_code=409, detail=_messenger_conflict_detail(db, accounts, user_id)) from exc
     result = user_dict(user)
     if issued_access_code:
         result["issued_access_code"] = issued_access_code

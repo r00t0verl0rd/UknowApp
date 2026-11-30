@@ -347,11 +347,13 @@ def test_messenger_ids_unique_across_roles_on_create_and_edit(api):
             "full_name": "Duplicate " + platform, "role": "student", "messenger_account": duplicate,
         })
         assert response.status_code == 409
-        assert label in response.json()["detail"]
+        expected = f"Этот {label} ID уже привязан к пользователю: Teacher One"
+        assert response.json()["detail"] == expected
         response = admin.patch(f"/api/admin/users/{student}", json={
             "full_name": "Must not change", "messenger_account": duplicate,
         })
         assert response.status_code == 409
+        assert response.json()["detail"] == expected
         assert admin.patch(f"/api/admin/users/{teacher}", json={"messenger_account": duplicate}).status_code == 200
         with sessions() as db:
             assert db.query(User).filter_by(full_name="Duplicate " + platform).count() == 0
@@ -400,3 +402,25 @@ def test_messenger_ids_remove_whitespace_on_create_and_edit(api):
         })
         assert response.status_code == 200
         assert response.json()["messenger_accounts"] == [{"platform": platform, "external_user_id": "7890123"}]
+
+
+def test_messenger_conflict_names_student_and_respects_management_permission(api):
+    make_client, users, _ = api
+    admin = make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    teacher = users["teacher-one"]
+    student = users["student-one"]
+    accounts = [
+        {"platform": platform, "external_user_id": "654321"}
+        for platform in ("telegram", "max")
+    ]
+    assert admin.patch(f"/api/admin/users/{student}", json={"messenger_accounts": accounts}).status_code == 200
+    for account, label in zip(accounts, ("Telegram", "MAX"), strict=True):
+        response = admin.patch(f"/api/admin/users/{teacher}", json={"messenger_accounts": [account]})
+        assert response.status_code == 409
+        assert response.json()["detail"] == f"Этот {label} ID уже привязан к пользователю: Student One"
+    unauthorized = make_client()
+    login(unauthorized, "teacher-one", "teacher-password-1")
+    response = unauthorized.patch(f"/api/admin/users/{teacher}", json={"messenger_accounts": accounts})
+    assert response.status_code == 403
+    assert "Student One" not in response.text
