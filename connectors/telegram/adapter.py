@@ -15,8 +15,10 @@ from aiogram.client.telegram import TelegramAPIServer
 from aiogram.exceptions import (
     TelegramBadRequest,
     TelegramForbiddenError,
+    TelegramNetworkError,
     TelegramNotFound,
     TelegramRetryAfter,
+    TelegramServerError,
 )
 from aiogram.types import LinkPreviewOptions, URLInputFile
 
@@ -765,7 +767,7 @@ class TelegramAdapter:
         actor, chat, text = event["actor"], event["chat_id"], event["text"]
         group = event["channel"] == "group"
         thread = event["thread_id"]
-        route = {"chat_id": chat, "thread_id": thread} if group else {}
+        route = {"chat_id": chat, "thread_id": thread} if group else {"for_message": True}
         view = await gateway.rpc("account.resolve", actor=actor, group=group, **route)
         if group and view.get("route_allowed") is False:
             return
@@ -779,9 +781,15 @@ class TelegramAdapter:
             and message.get("text")
             and self.teacher_panel.is_stale_action(actor, text, spool)
         ):
-            await self.teacher_panel.refresh(actor, gateway, spool, background=True, view=view)
+            # The lightweight send lookup omits history; load the full menu only here.
+            await self.teacher_panel.refresh(actor, gateway, spool, background=True)
             return
-        if not group and message.get("text") and connection_code(text):
+        if (
+            not group
+            and message.get("text")
+            and (account or {}).get("role") != "student"
+            and connection_code(text)
+        ):
             bound = await commands.bind(actor, chat, text, message["from"].get("username"))
             if conflict := binding_conflict(bound):
                 await self.bot.send_message(int(chat), conflict)
@@ -855,6 +863,27 @@ class TelegramAdapter:
         file_id = value.get("file_id")
         if bot_id and isinstance(file_id, str) and file_id:
             event["telegram_file"] = {"bot_id": bot_id, "file_id": file_id, "kind": kind}
+        # A failed archive must not permanently occupy the student's FIFO.
+        # Retry transient provider/storage failures once; preserve the original
+        # Telegram reference and report an unavailable archive on exhaustion.
+        for attempt in range(2):
+            try:
+                await self._archive_media(event, kind, value, gateway)
+                return
+            except TelegramRetryAfter as exc:
+                if attempt == 0 and exc.retry_after <= 5:
+                    await asyncio.sleep(max(1, exc.retry_after))
+                    continue
+                logger.warning("Telegram media archive rate limited")
+                break
+            except (TelegramNetworkError, TelegramServerError, aiohttp.ClientError, OSError, TimeoutError) as exc:
+                logger.warning("Telegram media archive transport failure: %s", type(exc).__name__)
+                if attempt == 0:
+                    continue
+                break
+        event["media_unavailable"] = True
+
+    async def _archive_media(self, event, kind, value, gateway):
         try:
             remote = await self.bot.get_file(value["file_id"])
         except (TelegramBadRequest, TelegramForbiddenError, TelegramNotFound):
@@ -877,7 +906,12 @@ class TelegramAdapter:
                     event.pop("telegram_file", None)
                     event["media_unavailable"] = True
                     return
-            await gateway.upload(event["id"], self.chunks(remote.file_path))
+            # Small files should not hold the actor for the 30-minute large-file
+            # upload timeout. Keep the existing allowance for large local media.
+            size = remote.file_size or value.get("file_size") or 0
+            timeout = 120 if 0 < size <= 20 * 1024**2 else 1800
+            async with asyncio.timeout(timeout):
+                await gateway.upload(event["id"], self.chunks(remote.file_path))
         except aiohttp.ClientResponseError as exc:
             if exc.status not in {400, 404, 413}:
                 raise

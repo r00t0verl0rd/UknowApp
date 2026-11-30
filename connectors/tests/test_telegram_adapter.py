@@ -1050,3 +1050,56 @@ def test_missing_telegram_media_notice_is_not_successful_delivery():
             await adapter.send({"id": "j", "chat_id": "42", "kind": "photo", "text": "Student"}, gateway)
         gateway.spool.record_delivery_part.assert_called_once_with("j", "7")
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("channel", ["private", "group"])
+def test_failed_archive_cannot_block_following_student_text(tmp_path, channel):
+    import aiohttp
+    from connectors.common.ingress import forward
+
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.token = "123:unused"
+        adapter.max_attachment_bytes = 20 * 1024**2
+        adapter.bot = SimpleNamespace(
+            get_file=AsyncMock(return_value=SimpleNamespace(file_path="photo.jpg", file_size=5)),
+            send_message=AsyncMock(),
+        )
+        adapter.teacher_panel = TeacherPanel(adapter.bot)
+        gateway = SimpleNamespace(
+            rpc=AsyncMock(return_value={"account": {"role": "student"}, "conversations": [{"id": 1}]}),
+            upload=AsyncMock(side_effect=aiohttp.ClientConnectionError("archive unavailable")),
+            inbound=AsyncMock(),
+        )
+        spool = EventSpool(tmp_path / "student-queue.db", "telegram")
+        task = asyncio.create_task(forward(adapter, gateway, spool))
+        try:
+            chat = {"id": 10, "type": "private"}
+            if channel == "group":
+                chat = {"id": -1001, "type": "supergroup", "is_forum": True}
+            def update(mid, **fields):
+                message = {"from": {"id": 10}, "chat": chat, "message_id": mid, **fields}
+                if channel == "group":
+                    message.update(message_thread_id=47, is_topic_message=True)
+                return {"message": message}
+            spool.append([
+                ("media", update(1, photo=[{"file_id": "original_photo", "file_size": 5}])),
+                ("text", update(2, text="Saturday")),
+                ("link", update(3, text="https://example.org/lesson")),
+            ], 4)
+            async with asyncio.timeout(3):
+                while spool.count():
+                    await asyncio.sleep(0.01)
+            events = [call.args[0] for call in gateway.inbound.await_args_list]
+            assert [event["id"] for event in events] == ["media", "text", "link"]
+            assert events[0]["media_unavailable"] is True
+            assert events[0]["telegram_file"]["file_id"] == "original_photo"
+            assert events[1]["text"] == "Saturday"
+            assert events[2]["text"] == "https://example.org/lesson"
+            assert gateway.upload.await_count == 2
+            assert all(call.args[0] == "account.resolve" for call in gateway.rpc.await_args_list)
+        finally:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            spool.close()
+    asyncio.run(run())

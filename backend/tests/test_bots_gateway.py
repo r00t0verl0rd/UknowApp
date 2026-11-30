@@ -945,3 +945,29 @@ def test_student_telegram_attachment_reference_is_private_and_routes_to_teacher(
         assert jobs["telegram"].recipient_id == chat.teacher_id
         assert authorize(db, "telegram", {"id": jobs["telegram"].id})["telegram_file"] == reference
         assert "telegram_file" not in authorize(db, "max", {"id": jobs["max"].id})
+
+
+def test_linked_student_send_lookup_does_not_depend_on_history_preview(api, monkeypatch):
+    from app.bots_gateway import operations
+
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        sync_messenger_account(db, chat.student_id, "telegram", "123", "123")
+        db.commit()
+        chat_id = chat.id
+
+        def broken_history(*args):
+            raise AssertionError("sending must not format history")
+        monkeypatch.setattr(operations, "summaries", broken_history)
+        view = rpc(db, "telegram", "account.resolve", {
+            "actor": "123", "group": False, "for_message": True,
+        })
+        assert view["account"]["role"] == "student"
+        assert view["conversations"] == [{"id": chat_id}]
+        receive_message(db, "telegram", {
+            "id": "student-reply", "actor": "123", "chat_id": "123",
+            "channel": "private", "kind": "text", "text": "Saturday",
+        }, ("alpha", "telegram"), gateway.media_path)
+        assert db.query(Message).one().text == "Saturday"
+        assert db.query(ConnectorDelivery).one().recipient_id == chat.teacher_id

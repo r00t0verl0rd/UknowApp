@@ -325,6 +325,12 @@ def rpc(db, platform, operation, payload):
                 endpoint = db.get(ExternalEndpoint, (platform, user.id))
                 result["route_allowed"] = endpoint is not None and endpoint.chat_id == identifier(payload["chat_id"])
             return result
+        if (operation == "account.resolve" and payload.get("for_message") is True
+                and user and user.role == "student"):
+            # Sending must not depend on formatting old message previews.
+            return {"account": account, "conversations": [
+                {"id": item.id} for item in available(db, user, limit=1)
+            ]}
         return {"account": account, "conversations": summaries(db, user) if user else []}
     if user is None:
         raise HTTPException(403, "account not linked")
