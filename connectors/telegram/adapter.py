@@ -876,7 +876,13 @@ class TelegramAdapter:
                     continue
                 logger.warning("Telegram media archive rate limited")
                 break
-            except (TelegramNetworkError, TelegramServerError, aiohttp.ClientError, OSError, TimeoutError) as exc:
+            except (
+                TelegramNetworkError,
+                TelegramServerError,
+                aiohttp.ClientError,
+                OSError,
+                TimeoutError,
+            ) as exc:
                 logger.warning("Telegram media archive transport failure: %s", type(exc).__name__)
                 if attempt == 0:
                     continue
