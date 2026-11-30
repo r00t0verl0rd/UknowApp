@@ -333,19 +333,19 @@ function MessageBubble(options) {
               <>
                 <li class="message-delivery-person">
                   <strong data-chat-name-role={person.role}>{person.name}</strong>
-                  {person.sender && <span class="delivery-state">Отправитель</span>}
+                  {person.sender && <span class="delivery-state sender">Отправитель</span>}
                 </li>
                 {person.rows.map(group => (
                   <li>
                     <strong>{group.channel}</strong>
-                    <span class={"delivery-state " + group.state}>{group.label}</span>
+                    <span class={"delivery-state external " + group.state}>{group.label}</span>
                   </li>
                 ))}
               </>
             )) : deliveryDetails().map(group => (
               <li>
                 <strong>{group.channel}</strong>
-                <span class={"delivery-state " + group.state}>{group.label}</span>
+                <span class={"delivery-state external " + group.state}>{group.label}</span>
               </li>
             ))}
           </ul>

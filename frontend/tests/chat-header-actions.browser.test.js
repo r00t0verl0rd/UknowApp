@@ -35,8 +35,19 @@ test("chat header actions are usable across screen widths and delivery states ar
                 <button class="icon-btn ui-icon-button message-detail-btn" data-delivery-complete="false"
                   aria-label="Есть предупреждение"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg></button>
               </div>
+              <section class="message-delivery-popover" popover="manual">
+                <span class="delivery-state sender">Отправитель</span>
+                <span class="delivery-state external failed">Не отправлено</span>
+                <span class="delivery-state external delivered">Отправлено</span>
+                <span class="delivery-state failed">Не доставлено</span>
+                <span class="delivery-state">Сохранено</span>
+                <span data-color="info" style="color:var(--info)">info</span>
+                <span data-color="success" style="color:var(--success)">success</span>
+                <span data-color="danger" style="color:var(--danger)">danger</span>
+              </section>
             </div>
           `;
+          document.querySelector(".message-delivery-popover").showPopover();
         }, theme);
         const actual = await page.evaluate(() => {
           const filter = document.querySelector(".chat-message-filter-control");
@@ -46,7 +57,16 @@ test("chat header actions are usable across screen widths and delivery states ar
             const svg = el.querySelector("svg").getBoundingClientRect();
             return {width:r.width,height:r.height,iconWidth:svg.width,iconHeight:svg.height};
           };
+          const color = selector => getComputedStyle(document.querySelector(selector)).color;
           return {
+            sender:color(".delivery-state.sender"),
+            notSent:color(".delivery-state.external.failed"),
+            sent:color(".delivery-state.external.delivered"),
+            internalFailed:color(".delivery-state.failed:not(.external)"),
+            muted:color(".delivery-state:not(.sender):not(.external):not(.failed)"),
+            info:color('[data-color="info"]'),
+            success:color('[data-color="success"]'),
+            danger:color('[data-color="danger"]'),
             filter:size(filter),
             close:size(close),
             closeText:close.textContent.trim(),
@@ -61,6 +81,11 @@ test("chat header actions are usable across screen widths and delivery states ar
         assert.equal(actual.closeText,"", "close button consists of a trash icon only");
         assert.notEqual(actual.complete,actual.warning,
           `delivery states remain visually distinguishable at ${width}px (${theme})`);
+        assert.equal(actual.sender, actual.info);
+        assert.equal(actual.notSent, actual.muted);
+        assert.equal(actual.sent, actual.success);
+        assert.equal(actual.internalFailed, actual.danger);
+        assert.notEqual(actual.sender, actual.notSent);
         await page.close();
       }
     }

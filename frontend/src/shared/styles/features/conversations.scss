@@ -413,6 +413,8 @@
 }
 .message-delivery-popover .delivery-state.delivered { color:var(--success); }
 .message-delivery-popover .delivery-state.failed { color:var(--danger); }
+.message-delivery-popover .delivery-state.sender { color:var(--info); }
+.message-delivery-popover .delivery-state.external.failed { color:var(--muted); }
 .message-delivery-popover-close {
   display:grid;
   place-items:center;

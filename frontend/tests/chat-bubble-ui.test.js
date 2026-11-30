@@ -31,3 +31,13 @@ test("video posters load near the viewport without preloading the original", () 
   assert.match(component, /response\.status === 503 && attempts < 5/);
   assert.match(component, /URL\.revokeObjectURL/);
 });
+
+test("delivery popover distinguishes sender and external not-sent styling", () => {
+  const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
+  const styles = readFileSync(path.join(frontend, "src/shared/styles/features/conversations.scss"), "utf8");
+  assert.match(bubble, /class="delivery-state sender">Отправитель/);
+  assert.equal((bubble.match(/class=\{"delivery-state external " \+ group\.state\}/g) || []).length, 2);
+  assert.match(styles, /\.message-delivery-popover \.delivery-state\.sender\s*\{\s*color:var\(--info\);\s*\}/);
+  assert.match(styles, /\.message-delivery-popover \.delivery-state\.external\.failed\s*\{\s*color:var\(--muted\);\s*\}/);
+  assert.match(styles, /\.message-delivery-popover \.delivery-state\.failed\s*\{\s*color:var\(--danger\);\s*\}/);
+});
