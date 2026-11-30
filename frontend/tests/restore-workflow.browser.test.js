@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -290,17 +291,38 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
 
 
 test("full backup uses a native browser download and shows skipped media", { timeout: 40000 }, async () => {
+  const id = "94d82efa-8cc2-4c61-a481-777e257346a1";
+  const downloadPath = "/api/admin/data/download/full/" + id;
+  // A real HTTP attachment exercises Chromium's native download stack.
+  // Intercepting the attachment with route.fulfill can cancel the transfer.
+  const archive = Buffer.from("504b0506000000000000000000000000000000000000", "hex");
+  const archiveRequests = [];
   const server = await preview({
     preview: { host: "127.0.0.1", port: 22225, strictPort: true },
     logLevel: "error",
+    plugins: [{
+      name: "native-backup-download-fixture",
+      configurePreviewServer(server) {
+        server.middlewares.use((req, res, next) => {
+          if (new URL(req.url, HOST).pathname !== downloadPath) return next();
+          archiveRequests.push(req.method);
+          res.writeHead(200, {
+            "Content-Type": "application/zip",
+            "Content-Disposition": 'attachment; filename="uknowapp-full-backup.zip"',
+            "Content-Length": archive.length,
+            "Cache-Control": "no-store",
+          });
+          res.end(archive);
+        });
+      },
+    }],
   });
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   try {
     const page = await browser.newPage({ acceptDownloads: true });
-    const id = "94d82efa-8cc2-4c61-a481-777e257346a1";
     let preparationFailed = true;
-    let archiveRequests = 0;
-    await page.route("**/api/**", route => {
+    // Leave the native attachment request completely outside Playwright routing.
+    await page.route(url => url.pathname.startsWith("/api/") && url.pathname !== downloadPath, route => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/panel/me") {
         return route.fulfill({ json: {
@@ -317,18 +339,6 @@ test("full backup uses a native browser download and shows skipped media", { tim
           ? route.fulfill({ status: 507, json: { detail: "Недостаточно места для архива" } })
           : route.fulfill({ json: { download_id: id, skipped: 2 } });
       }
-      if (path === "/api/admin/data/download/full/" + id) {
-        archiveRequests += 1;
-        assert.equal(route.request().method(), "GET");
-        return route.fulfill({
-          status: 200,
-          headers: {
-            "content-type": "application/zip",
-            "content-disposition": 'attachment; filename="uknowapp-full-backup.zip"',
-          },
-          body: "test archive",
-        });
-      }
       if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [] } });
       return route.fulfill({ json: [] });
     });
@@ -338,7 +348,7 @@ test("full backup uses a native browser download and shows skipped media", { tim
     const button = page.getByRole("button", { name: "Скачать полную копию" });
     await button.click();
     await page.getByText("Недостаточно места для архива", { exact: true }).waitFor();
-    assert.equal(archiveRequests, 0);
+    assert.deepEqual(archiveRequests, []);
     // Dismiss the error, then retry with a prepared archive.
     await page.getByRole("button", { name: "Закрыть уведомление об ошибке", exact: true }).click();
     preparationFailed = false;
@@ -347,7 +357,8 @@ test("full backup uses a native browser download and shows skipped media", { tim
     const download = await downloadPromise;
     assert.equal(download.suggestedFilename(), "uknowapp-full-backup.zip");
     assert.equal(await download.failure(), null);
-    assert.equal(archiveRequests, 1);
+    assert.deepEqual(archiveRequests, ["GET"]);
+    assert.deepEqual(await readFile(await download.path()), archive);
     await page.getByText("Пропущено медиафайлов: 2", { exact: false }).waitFor();
     assert.ok(page.url().endsWith("/additional"));
   } finally {
