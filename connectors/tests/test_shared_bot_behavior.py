@@ -29,7 +29,8 @@ def test_portable_media(kind, mime, name, max_kind, tg_kind):
     media = {"mime_type": mime, "file_name": name}
     assert max_upload_kind(kind, media) == max_kind
     assert telegram_upload_kind(kind, media) == tg_kind
-    assert delivery_text({"kind": kind, "text": "Teacher", "media": media}).startswith("Teacher\n[")
+    assert delivery_text({"kind": kind, "text": "Teacher", "media": media}) == "Teacher"
+    assert delivery_text({"kind": kind, "text": "Teacher\n[My caption]", "media": media}) == "Teacher\n[My caption]"
 
 
 def test_revision_and_recipient_guard(tmp_path):

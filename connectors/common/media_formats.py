@@ -64,11 +64,15 @@ def telegram_upload_kind(kind, media):
 def delivery_text(job):
     kind = job.get("kind", "text")
     text = job.get("text") or ""
+    # The attachment itself identifies its type in both messengers.
+    # Keep textual fallbacks only when no actual attachment is delivered.
+    if job.get("media"):
+        return text
     if kind in MEDIA_LABELS:
         label = MEDIA_LABELS[kind]
-        if kind in {"voice", "video_note", "sticker", "animation"} and not job.get("media"):
+        if kind in {"voice", "video_note", "sticker", "animation"}:
             label += " — файл недоступен"
         return text + "\n[" + label + "]"
-    if not job.get("media") and kind != "text":
+    if kind != "text":
         return text + "\n[Вложение недоступно: " + kind + "]"
     return text

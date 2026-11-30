@@ -74,6 +74,7 @@ def test_max_outbound_upload_reuses_token_after_not_ready(kind, mime, name, uplo
         assert await adapter.send(job, gateway) == ["sent"]
         adapter.api.assert_awaited_once_with("POST", "/uploads", params={"type": upload_kind})
         assert http.post.call_count == 1
+        assert adapter.message.await_args.args[1] == "Admin"
         assert adapter.message.await_args.args[2] == [{"type": upload_kind, "payload": {"token": "token"}}]
         gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
     asyncio.run(run())
@@ -204,7 +205,7 @@ def test_telegram_media_outbound_uses_correct_api_and_route(kind, mime, name, me
         assert isinstance(call.kwargs[field], URLInputFile)
         assert call.kwargs["chat_id"] == int(job["chat_id"])
         assert call.kwargs.get("message_thread_id") == (47 if group else None)
-        assert call.kwargs["caption"].startswith("Caption")
+        assert call.kwargs["caption"] == "Caption"
     asyncio.run(run())
 
 
