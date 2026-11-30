@@ -3,9 +3,10 @@
 import asyncio
 import logging
 import os
+import re
 from collections import OrderedDict
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 import aiohttp
 from aiogram import Bot
@@ -17,7 +18,7 @@ from aiogram.exceptions import (
     TelegramNotFound,
     TelegramRetryAfter,
 )
-from aiogram.types import URLInputFile
+from aiogram.types import LinkPreviewOptions, URLInputFile
 
 from connectors.common.client import DeliveryRejected, RetryLater, RpcError
 from connectors.common.commands import (
@@ -59,6 +60,42 @@ MEDIA_TYPES = {
     "video_note": "video/mp4",
     "sticker": "image/webp",
 }
+
+
+def is_web_url(value):
+    if not isinstance(value, str) or len(value) > 2048 or any(c.isspace() for c in value):
+        return False
+    try:
+        url = urlsplit(value)
+        return url.scheme.lower() in {"http", "https"} and bool(url.hostname)
+    except ValueError:
+        return False
+
+
+def contains_web_url(text):
+    return any(is_web_url(match.group().rstrip(".,!?:;)")) for match in
+               re.finditer(r'https?://[^\s<>"«»]+', text, flags=re.IGNORECASE))
+
+
+def preserve_link_urls(message, text):
+    # Telegram text_link entities contain a URL absent from the visible text.
+    # Preserve it in plain text across providers, without trusting user markup.
+    for entity in (*message.get("entities", []), *message.get("caption_entities", [])):
+        if entity.get("type") == "text_link":
+            url = entity.get("url")
+            if is_web_url(url) and url not in text and len(text) + len(url) + 1 <= 12000:
+                text += ("\n" if text else "") + url
+    preview = (message.get("link_preview_options") or {}).get("url")
+    if is_web_url(preview) and preview not in text and len(text) + len(preview) + 1 <= 12000:
+        text += ("\n" if text else "") + preview
+    return text
+
+
+def invalid_file_reference(exc):
+    return any(s in str(exc).lower() for s in (
+        "wrong file identifier", "file reference", "file_id", "wrong type of the web page content",
+        "wrong file type", "can't use file of type", "file not found",
+    ))
 
 
 def split_text(text, limit):
@@ -138,17 +175,50 @@ class TelegramAdapter:
         except (TelegramForbiddenError, TelegramNotFound) as exc:
             raise DeliveryRejected("provider refused deletion") from exc
 
+    def original_file(self, job):
+        ref = job.get("telegram_file") or {}
+        bot_id = getattr(self, "token", "").partition(":")[0]
+        if bot_id and ref.get("bot_id") == bot_id and ref.get("kind") == job.get("kind"):
+            return ref.get("file_id")
+        return None
+
     async def send(self, job, gateway):
         try:
-            text = delivery_text(job)
-            parts = split_text(text, 1024 if job.get("media") else 4096)
+            original = self.original_file(job)
+            text = job.get("text", "") if original else delivery_text(job)
+            if original and job.get("kind") in {"video_note", "sticker"}:
+                # These native types do not accept captions. Deliver the media
+                # first and persist its receipt before the sender label.
+                kwargs = {"chat_id": int(job["chat_id"])}
+                if job.get("thread_id"):
+                    kwargs["message_thread_id"] = int(job["thread_id"])
+                method = self.bot.send_video_note if job["kind"] == "video_note" else self.bot.send_sticker
+                try:
+                    sent = await method(**kwargs, **{job["kind"]: original})
+                except TelegramBadRequest as exc:
+                    if not invalid_file_reference(exc) or not job.get("media"):
+                        raise
+                    job = {**job, "telegram_file": None}
+                    original = None
+                else:
+                    ids = [str(sent.message_id)]
+                    gateway.spool.record_delivery_part(job["id"], ids[0])
+                    for part in split_text(text, 4096):
+                        if not part:
+                            continue
+                        ident = await self._send({**job, "kind": "text", "media": None,
+                                                   "telegram_file": None, "text": part}, gateway)
+                        ids.append(str(ident))
+                        gateway.spool.record_delivery_part(job["id"], ids[-1])
+                    return ids
+            parts = split_text(text, 1024 if job.get("media") or original else 4096)
             if len(parts) == 1:
                 return await self._send({**job, "text": text}, gateway)
             ids = []
             for index, part in enumerate(parts):
                 payload = {**job, "text": part}
                 if index:
-                    payload.update(media=None, kind="text")
+                    payload.update(media=None, kind="text", telegram_file=None)
                 ident = await self._send(payload, gateway)
                 ids.append(str(ident))
                 # Сохраняем подтверждённую копию до следующей отправки.
@@ -186,14 +256,17 @@ class TelegramAdapter:
         if job.get("thread_id"):
             kwargs["message_thread_id"] = int(job["thread_id"])
         text = job["text"]
-        if not job.get("media"):
+        original = self.original_file(job)
+        if not job.get("media") and not original:
+            if contains_web_url(text):
+                kwargs["link_preview_options"] = LinkPreviewOptions(is_disabled=False)
             sent = await self.bot.send_message(text=text, **kwargs)
             return sent.message_id
-        media = job["media"]
+        media = job.get("media") or {}
         size = media.get("file_size")
         if isinstance(size, int) and size > self.max_attachment_bytes:
             raise DeliveryRejected("attachment exceeds Telegram mode limit")
-        kind = telegram_upload_kind(job.get("kind"), media)
+        kind = job.get("kind") if original else telegram_upload_kind(job.get("kind"), media)
         method, field = {
             "photo": (self.bot.send_photo, "photo"),
             "video": (self.bot.send_video, "video"),
@@ -204,6 +277,16 @@ class TelegramAdapter:
 
         async def send_file(file):
             return await method(**kwargs, **{field: file}, caption=text, request_timeout=300)
+
+        if original:
+            try:
+                return (await send_file(original)).message_id
+            except TelegramBadRequest as exc:
+                if not invalid_file_reference(exc) or not media:
+                    raise
+                # The file belongs to this bot, but Telegram may have revoked
+                # the reference. Reupload the archived original instead.
+                return await self._send({**job, "telegram_file": None}, gateway)
 
         def upload():
             return URLInputFile(
@@ -687,6 +770,7 @@ class TelegramAdapter:
             await self.bot.send_message(int(chat), NO_TEACHER)
             return
         event.update(external_message_id=str(message["message_id"]), conversation_id=selection)
+        event["text"] = preserve_link_urls(message, event["text"])
         await self._set_message_content(event, message, gateway)
         await gateway.inbound(event)
 
@@ -716,6 +800,10 @@ class TelegramAdapter:
         if (value.get("file_size") or 0) > self.max_attachment_bytes:
             event["media_unavailable"] = True
             return
+        bot_id = getattr(self, "token", "").partition(":")[0]
+        file_id = value.get("file_id")
+        if bot_id and isinstance(file_id, str) and file_id:
+            event["telegram_file"] = {"bot_id": bot_id, "file_id": file_id, "kind": kind}
         try:
             remote = await self.bot.get_file(value["file_id"])
         except (TelegramBadRequest, TelegramForbiddenError, TelegramNotFound):
@@ -723,14 +811,25 @@ class TelegramAdapter:
             return
         too_large = remote.file_size is not None and remote.file_size > self.max_attachment_bytes
         if too_large or not remote.file_path:
+            if too_large:
+                event.pop("telegram_file", None)
             event["media_unavailable"] = True
             return
         try:
             await gateway.upload(event["id"], self.chunks(remote.file_path))
         except aiohttp.ClientResponseError as exc:
-            if exc.status not in {400, 413}:
+            if exc.status not in {400, 404, 413}:
                 raise
+            if exc.status == 413:
+                event.pop("telegram_file", None)
             event["media_unavailable"] = True
+            logger.warning("Telegram media archive unavailable HTTP=%s", exc.status)
+            return
+        except ValueError:
+            # Missing/invalid local provider path must not stall this user's
+            # entire inbound queue, including subsequent links and messages.
+            event["media_unavailable"] = True
+            logger.warning("Telegram media archive path unavailable")
             return
         filename = MEDIA_NAMES.get(kind, "attachment")
         mime = MEDIA_TYPES.get(kind)

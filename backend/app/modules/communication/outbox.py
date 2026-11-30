@@ -169,7 +169,9 @@ def job_payload(db, job):
     row = authorized_job(db, job)
     if row is None:
         return None
-    media = (json.loads(row.metadata_json or "{}").get("media") or {})
+    metadata = json.loads(row.metadata_json or "{}")
+    media = metadata.get("media") or {}
+    telegram_file = metadata.get("telegram_file") if job.platform == "telegram" and row.source_platform == "telegram" else None
     # MAX's private API uses user_id, not a stored dialog/chat ID. Identify the
     # authorized group explicitly so a legacy private address is not sent as a group.
     endpoint_type = None
@@ -183,6 +185,7 @@ def job_payload(db, job):
     return {"id": job.id, "operation": "send", "chat_id": job.chat_id, "thread_id": job.thread_id or None,
             "recipient": job.external_user_id, "kind": row.content_type,
             **({"endpoint_type": endpoint_type} if endpoint_type else {}),
+            **({"telegram_file": telegram_file} if telegram_file else {}),
             "text": sender + ("\n" + row.text if row.text else ""),
             "media": {"file_name": media.get("file_name") or "attachment",
                       "mime_type": media.get("mime_type"), "file_size": media.get("file_size"), "key": media_key if media.get("local_path") else None} if media.get("archive_status") == "stored" else None}

@@ -942,3 +942,58 @@ def test_occupied_telegram_id_reports_conflict_without_forwarding(tmp_path):
             spool.close()
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind,method", [("photo", "send_photo"), ("voice", "send_voice"), ("video", "send_video"),
+    ("audio", "send_audio"), ("document", "send_document"), ("animation", "send_animation")])
+def test_original_telegram_file_is_delivered_even_if_archive_unavailable(kind, method):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.token = "123:unused"
+        adapter.bot = SimpleNamespace(**{name: AsyncMock(return_value=SimpleNamespace(message_id=55))
+            for name in ("send_photo", "send_voice", "send_video", "send_audio", "send_document", "send_animation")})
+        gateway = Mock()
+        job = {"id": "j", "chat_id": "42", "kind": kind, "text": "Student", "media": None,
+               "telegram_file": {"bot_id": "123", "kind": kind, "file_id": "source_file"}}
+        assert await adapter.send(job, gateway) == 55
+        getattr(adapter.bot, method).assert_awaited_once()
+        assert getattr(adapter.bot, method).await_args.kwargs[kind] == "source_file"
+        assert getattr(adapter.bot, method).await_args.kwargs["caption"] == "Student"
+        gateway.media_url.assert_not_called()
+    asyncio.run(run())
+
+
+def test_telegram_hidden_links_and_preview_are_preserved():
+    from connectors.telegram.adapter import preserve_link_urls
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=1)))
+        url = "https://wordwall.net/resource/123"
+        text = preserve_link_urls({"entities": [{"type": "text_link", "url": url}]}, "Урок")
+        assert text == "Урок\n" + url
+        assert preserve_link_urls({"link_preview_options": {"url": url}}, text) == text
+        await adapter.send({"chat_id": "42", "text": text, "kind": "text"}, None)
+        assert adapter.bot.send_message.await_args.kwargs["text"] == text
+        assert adapter.bot.send_message.await_args.kwargs["link_preview_options"].is_disabled is False
+    asyncio.run(run())
+
+
+def test_telegram_missing_local_archive_does_not_block_delivery():
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.token = "123:unused"
+        adapter.max_attachment_bytes = 20 * 1024**2
+        adapter.bot = SimpleNamespace(get_file=AsyncMock(return_value=SimpleNamespace(file_path="/missing", file_size=5)))
+        async def chunks(path):
+            raise ValueError("invalid local media")
+            yield b""
+        adapter.chunks = chunks
+        async def upload(ident, stream):
+            async for _ in stream:
+                pass
+        gateway = SimpleNamespace(upload=AsyncMock(side_effect=upload))
+        event = {"id": "e"}
+        await adapter._attach_media(event, "photo", {"file_id": "source_file", "file_size": 5}, gateway)
+        assert event["media_unavailable"]
+        assert event["telegram_file"] == {"bot_id": "123", "file_id": "source_file", "kind": "photo"}
+    asyncio.run(run())

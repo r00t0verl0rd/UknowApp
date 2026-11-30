@@ -423,6 +423,14 @@ def receive_message(db, platform, payload, enabled_platforms, media_path):
             "local_path": storage_key, "archive_status": "stored"}
     if payload.get("media_unavailable"):
         metadata["media"] = {"kind": kind, "archive_status": "download_failed"}
+    reference = payload.get("telegram_file")
+    if platform == "telegram" and kind in {"photo", "document", "audio", "video", "voice", "video_note", "sticker", "animation"} and isinstance(reference, dict):
+        bot_id, file_id = reference.get("bot_id"), reference.get("file_id")
+        if (isinstance(bot_id, str) and bot_id.isascii() and bot_id.isdecimal() and len(bot_id) <= 20
+                and isinstance(file_id, str) and 0 < len(file_id) <= 1024
+                and file_id.isascii() and all(c.isalnum() or c in "_-" for c in file_id)
+                and reference.get("kind") == kind):
+            metadata["telegram_file"] = {"bot_id": bot_id, "file_id": file_id, "kind": kind}
     if kind == "location" and isinstance(payload.get("location"), dict):
         metadata["location"] = payload["location"]
     if kind == "poll" and isinstance(payload.get("poll"), dict):

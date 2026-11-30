@@ -922,3 +922,26 @@ def test_legacy_binding_can_be_verified_but_not_silently_replaced(api, platform)
         result = rpc(db, platform, "account.bind", {"actor": "111", "chat_id": "111", "code": code})
         assert result["account"]["id"] == chat.student_id
         assert get_messenger_account(db, chat.student_id, platform).binding_source == "bot"
+
+
+def test_student_telegram_attachment_reference_is_private_and_routes_to_teacher(api):
+    from app.modules.messaging.service import panel_message_dict
+    _, users, sessions = api
+    with sessions() as db:
+        chat = prepare(db, users)
+        sync_messenger_account(db, chat.student_id, "telegram", "123", "123")
+        sync_messenger_account(db, chat.teacher_id, "telegram", "456", "456")
+        sync_messenger_account(db, chat.teacher_id, "max", "789", "789")
+        db.commit()
+        reference = {"bot_id": "999", "file_id": "source_file", "kind": "photo"}
+        receive_message(db, "telegram", {"id": "photo-evt", "actor": "123", "chat_id": "123",
+            "channel": "private", "kind": "photo", "text": "", "media_unavailable": True,
+            "telegram_file": reference}, ("telegram", "max"), gateway.media_path)
+        row = db.query(Message).one()
+        assert row.content_type == "photo"
+        assert "telegram_file" not in panel_message_dict(row)["metadata"]
+        assert "telegram_file" not in panel_message_dict(row, expose_internal_metadata=False)["metadata"]
+        jobs = {job.platform: job for job in db.query(ConnectorDelivery)}
+        assert jobs["telegram"].recipient_id == chat.teacher_id
+        assert authorize(db, "telegram", {"id": jobs["telegram"].id})["telegram_file"] == reference
+        assert "telegram_file" not in authorize(db, "max", {"id": jobs["max"].id})

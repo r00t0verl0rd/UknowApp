@@ -53,6 +53,7 @@ def panel_message_dict(
 ) -> dict:
     # Внутренние ID внешних каналов и file_id не раскрываем учителю в обычном ответе API.
     metadata = json.loads(item.metadata_json or "{}")
+    metadata.pop("telegram_file", None)  # Provider file references never leave Core via the panel.
     if metadata.get("source_mode") == "web":
         metadata.setdefault("web_sender_role", item.sender_role)
     # Сохраняем формат ответа для старых клиентов.
