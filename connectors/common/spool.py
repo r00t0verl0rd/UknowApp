@@ -7,6 +7,8 @@ from pathlib import Path
 from uuid import uuid4
 
 MAX_EVENTS = 10000
+EVENT_RECEIPT_TTL = 7 * 24 * 60 * 60
+UNLINKED_NOTICE_INTERVAL = 60
 
 
 class EventSpool:
@@ -19,6 +21,14 @@ class EventSpool:
         self.db.execute("""CREATE TABLE IF NOT EXISTS events (
             seq INTEGER PRIMARY KEY AUTOINCREMENT, namespace TEXT NOT NULL,
             event_id TEXT NOT NULL UNIQUE, payload TEXT NOT NULL)""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS processed_events (
+            namespace TEXT NOT NULL, event_id TEXT NOT NULL, processed_at REAL NOT NULL,
+            PRIMARY KEY(namespace,event_id))""")
+        self.db.execute("CREATE INDEX IF NOT EXISTS processed_events_age ON processed_events(processed_at)")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS unlinked_notices (
+            namespace TEXT NOT NULL, actor TEXT NOT NULL, sent_at REAL NOT NULL,
+            PRIMARY KEY(namespace,actor))""")
+        self._last_receipt_cleanup = 0
         self.db.execute("CREATE TABLE IF NOT EXISTS deliveries (namespace TEXT NOT NULL, id TEXT NOT NULL, result TEXT, PRIMARY KEY(namespace,id))")
         self.db.execute("CREATE TABLE IF NOT EXISTS selections (namespace TEXT NOT NULL, actor TEXT NOT NULL, conversation INTEGER, PRIMARY KEY(namespace,actor))")
         self.db.execute("CREATE TABLE IF NOT EXISTS inbound_pending (namespace TEXT NOT NULL, id TEXT NOT NULL, payload TEXT NOT NULL, published REAL, PRIMARY KEY(namespace,id))")
@@ -46,9 +56,18 @@ class EventSpool:
 
     def append(self, updates, cursor):
         # Сохраняем событие и смещение до подтверждения провайдеру.
+        now = time.time()
+        cutoff = now - EVENT_RECEIPT_TTL
         with self.db:
-            self.db.executemany("INSERT OR IGNORE INTO events (namespace,event_id,payload) VALUES (?,?,?)", [
-                (self.namespace, event_id, json.dumps(payload, ensure_ascii=False))
+            if now - self._last_receipt_cleanup >= 3600:
+                self.db.execute("DELETE FROM processed_events WHERE processed_at < ?", (cutoff,))
+                self._last_receipt_cleanup = now
+            self.db.executemany("""INSERT OR IGNORE INTO events (namespace,event_id,payload)
+                SELECT ?,?,? WHERE NOT EXISTS (
+                    SELECT 1 FROM processed_events WHERE namespace=? AND event_id=? AND processed_at>=?
+                )""", [
+                (self.namespace, event_id, json.dumps(payload, ensure_ascii=False),
+                 self.namespace, event_id, cutoff)
                 for event_id, payload in updates
             ])
             self.db.execute("""INSERT INTO state(namespace,cursor) VALUES (?,?)
@@ -111,8 +130,30 @@ class EventSpool:
 
     def ack(self, event_id):
         with self.db:
+            # Provider redelivery after ack must not repeat commands or bot replies.
+            # Synthetic forum retries deliberately reuse their ID and must remain repeatable.
+            if not event_id.startswith(f"{self.namespace}:forum-retry:"):
+                self.db.execute("""INSERT OR IGNORE INTO processed_events(namespace,event_id,processed_at)
+                    SELECT namespace,event_id,? FROM events WHERE namespace=? AND event_id=?""",
+                                (time.time(), self.namespace, event_id))
             self.db.execute("DELETE FROM events WHERE namespace=? AND event_id=?", (self.namespace, event_id))
         self.changed.set()
+
+    def unlinked_notice_due(self, actor, *, explicit=False):
+        row = self.db.execute("SELECT sent_at FROM unlinked_notices WHERE namespace=? AND actor=?",
+                              (self.namespace, actor)).fetchone()
+        return row is None or (explicit and time.time() - row[0] >= UNLINKED_NOTICE_INTERVAL)
+
+    def mark_unlinked_notice(self, actor):
+        with self.db:
+            self.db.execute("""INSERT INTO unlinked_notices(namespace,actor,sent_at) VALUES (?,?,?)
+                ON CONFLICT(namespace,actor) DO UPDATE SET sent_at=excluded.sent_at""",
+                            (self.namespace, actor, time.time()))
+
+    def clear_unlinked_notice(self, actor):
+        with self.db:
+            self.db.execute("DELETE FROM unlinked_notices WHERE namespace=? AND actor=?",
+                            (self.namespace, actor))
 
     def close(self):
         self.db.close()

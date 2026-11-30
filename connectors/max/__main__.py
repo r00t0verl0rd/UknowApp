@@ -22,6 +22,18 @@ from .webhook import WebhookMonitor
 STATE = Path(os.getenv("CONNECTOR_STATE_DIR", "/app/state"))
 
 
+def provider_event_id(update):
+    """MAX can redeliver the same message/callback with changed envelope metadata."""
+    kind = update.get("update_type")
+    ident = None
+    if kind == "message_created":
+        ident = ((update.get("message") or {}).get("body") or {}).get("mid")
+    elif kind == "message_callback":
+        ident = (update.get("callback") or {}).get("callback_id")
+    key = [kind, ident] if isinstance(ident, str) and ident else update
+    return hashlib.sha256(json.dumps(key, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 def application(spool, secret, monitor=None):
     app = web.Application(client_max_size=1024 * 1024)
 
@@ -37,8 +49,7 @@ def application(spool, secret, monitor=None):
         if update.get("update_type") in {"message_created", "message_callback", "bot_started"}:
             if spool.count() + spool.inbound_count() >= MAX_EVENTS:
                 raise web.HTTPServiceUnavailable()
-            key = json.dumps(update, sort_keys=True, separators=(",", ":")).encode()
-            ident = hashlib.sha256(key).hexdigest()
+            ident = provider_event_id(update)
             spool.append([(ident, update)], 0)
             if monitor is not None:
                 monitor.event_received()

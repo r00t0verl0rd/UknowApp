@@ -11,6 +11,11 @@ def connection_code(text):
     return code if CODE.fullmatch(code) else None
 
 
+def explicit_connection_code(text):
+    """Distinguish a formatted code from ordinary words of a linked user."""
+    return bool(connection_code(text) and ("-" in text or any(char.isdigit() for char in text)))
+
+
 class Commands:
     def __init__(self, gateway, spool):
         self.gateway = gateway
@@ -18,6 +23,12 @@ class Commands:
 
     async def menu(self, actor):
         return await self.gateway.rpc("conversation.list", actor=actor)
+
+    async def confirm_account(self, actor, view, **route):
+        # Never authorize from a local cache; confirm a negative lookup against Core.
+        if view["account"] is None:
+            return await self.gateway.rpc("account.resolve", actor=actor, **route)
+        return view
 
     async def bind(self, actor, chat, text, username=None):
         code = connection_code(text)

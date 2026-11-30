@@ -6,6 +6,18 @@ IDENTITY_ALREADY_LINKED = "Этот аккаунт уже привязан к д
 ACCOUNT_ALREADY_LINKED = "К этому профилю уже подключён другой аккаунт. Обратитесь к администратору UknowSchool."
 
 
+INVALID_CONNECTION_CODE = "Код подключения не подошёл. Проверьте код."
+
+
+async def notify_unlinked(spool, actor, send, *, explicit=False):
+    """One notice per unlinked episode; allow a deliberate menu retry after a minute."""
+    if spool is not None and not spool.unlinked_notice_due(actor, explicit=explicit):
+        return
+    await send(ACCOUNT_NOT_LINKED)
+    if spool is not None:
+        spool.mark_unlinked_notice(actor)
+
+
 def binding_conflict(result):
     return {
         "identity_already_linked": IDENTITY_ALREADY_LINKED,

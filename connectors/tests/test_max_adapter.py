@@ -8,7 +8,7 @@ from connectors.max.adapter import MaxAdapter
 
 class MaxMessaging(unittest.IsolatedAsyncioTestCase):
     async def test_unlinked_account_text_matches_telegram_for_start_and_invalid_code(self):
-        from connectors.common.panel_text import ACCOUNT_NOT_LINKED
+        from connectors.common.panel_text import ACCOUNT_NOT_LINKED, INVALID_CONNECTION_CODE
         from connectors.telegram.adapter import TelegramAdapter
 
         adapter = MaxAdapter(None, "test")
@@ -30,9 +30,9 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                         "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
                         "body": {"text": text, "mid": text},
                     }}, gateway, spool)
-                self.assertEqual(adapter.message.await_count, 5)
-                for call in adapter.message.await_args_list:
-                    self.assertEqual(call.args, ("42", expected))
+                self.assertEqual(adapter.message.await_count, 2)
+                self.assertEqual(adapter.message.await_args_list[0].args, ("42", expected))
+                self.assertEqual(adapter.message.await_args_list[1].args, ("42", INVALID_CONNECTION_CODE))
                 gateway.inbound.assert_not_called()
                 self.assertEqual(sum(call.args[0] == "account.bind"
                                      for call in gateway.rpc.await_args_list), 1)
@@ -70,7 +70,8 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                     "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
                     "body": {"text": "ABCD2345", "mid": "caption", "attachments": [{"type": "image"}]},
                 }}, gateway, spool)
-                gateway.rpc.assert_awaited_once_with("conversation.list", actor="42")
+                self.assertEqual([call.args[0] for call in gateway.rpc.await_args_list],
+                                 ["conversation.list", "account.resolve"])
                 gateway.inbound.assert_not_called()
             finally:
                 spool.close()
@@ -352,3 +353,48 @@ class MaxMediaAudit(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(DeliveryRejected):
             await adapter.send({"id": "j", "recipient": "55", "kind": "photo", "text": "Урок"}, gateway)
         gateway.spool.record_delivery_part.assert_called_once_with("j", "notice")
+
+
+
+class MaxAccountRegression(unittest.IsolatedAsyncioTestCase):
+    async def test_binding_and_transient_negative_lookup_never_warn_linked_student(self):
+        from connectors.common.panel_text import ACCOUNT_NOT_LINKED
+
+        adapter = MaxAdapter(None, "test")
+        adapter.message = AsyncMock(return_value="panel")
+        adapter.api = AsyncMock(return_value={})
+        unlinked = {"account": None, "conversations": []}
+        linked = {"account": {"role": "student"}, "conversations": [{"id": 4, "name": "Teacher"}]}
+        gateway = Mock(rpc=AsyncMock(), inbound=AsyncMock())
+        with tempfile.TemporaryDirectory() as tmp:
+            spool = EventSpool(f"{tmp}/spool.db", "max")
+            try:
+                def update(text, mid):
+                    return {"update_type": "message_created", "message": {
+                        "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
+                        "body": {"text": text, "mid": mid}}}
+
+                gateway.rpc.return_value = unlinked
+                await adapter.handle("start", update("/start", "1"), gateway, spool)
+                await adapter.handle("another", update("hello", "2"), gateway, spool)
+                adapter.message.assert_awaited_once_with("42", ACCOUNT_NOT_LINKED)
+
+                gateway.rpc.side_effect = [unlinked, linked, linked]
+                await adapter.handle("bind", update("ABCD-2345", "3"), gateway, spool)
+                assert spool.unlinked_notice_due("42")
+                gateway.rpc.side_effect = [unlinked, linked]
+                await adapter.handle("text", update("great day", "4"), gateway, spool)
+                assert gateway.inbound.await_args.args[0]["text"] == "great day"
+                assert sum(call.args == ("42", ACCOUNT_NOT_LINKED)
+                           for call in adapter.message.await_args_list) == 1
+                assert not any(call.args[0] == "account.bind" for call in gateway.rpc.await_args_list[-2:])
+
+                gateway.rpc.side_effect = None
+                gateway.rpc.return_value = linked
+                adapter.message.reset_mock()
+                adapter.api.reset_mock()
+                await adapter.refresh_panel("42", gateway, spool, background=True)
+                adapter.message.assert_not_awaited()
+                adapter.api.assert_not_awaited()
+            finally:
+                spool.close()
