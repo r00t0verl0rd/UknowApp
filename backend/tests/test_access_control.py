@@ -342,7 +342,7 @@ def test_messenger_ids_unique_across_roles_on_create_and_edit(api):
         account = {"platform": platform, "external_user_id": "987654321"}
         response = admin.patch(f"/api/admin/users/{teacher}", json={"messenger_account": account})
         assert response.status_code == 200
-        duplicate = {"platform": platform, "external_user_id": " 000987654321 "}
+        duplicate = {"platform": platform, "external_user_id": " 000987 654\u00a0321\t "}
         response = admin.post("/api/admin/users", json={
             "full_name": "Duplicate " + platform, "role": "student", "messenger_account": duplicate,
         })
@@ -382,3 +382,21 @@ def test_legacy_padded_identity_blocks_new_binding_and_ambiguous_lookup(api):
                                 external_chat_id="123", status="linked"))
         db.commit()
         assert get_messenger_user(db, "telegram", "123") is None
+
+def test_messenger_ids_remove_whitespace_on_create_and_edit(api):
+    make_client, _, _ = api
+    admin = make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    for platform in ("telegram", "max"):
+        response = admin.post("/api/admin/users", json={
+            "full_name": "Whitespace " + platform, "role": "student",
+            "messenger_account": {"platform": platform, "external_user_id": " 123\u00a0456\t "},
+        })
+        assert response.status_code == 201
+        user = response.json()
+        assert user["messenger_accounts"] == [{"platform": platform, "external_user_id": "123456"}]
+        response = admin.patch(f"/api/admin/users/{user['id']}", json={
+            "messenger_accounts": [{"platform": platform, "external_user_id": "\t789 012\u202f3 "}],
+        })
+        assert response.status_code == 200
+        assert response.json()["messenger_accounts"] == [{"platform": platform, "external_user_id": "7890123"}]

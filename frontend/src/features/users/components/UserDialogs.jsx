@@ -13,6 +13,7 @@ import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
 import Button from "../../../shared/components/Button.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import FormField from "../../../shared/components/FormField.jsx";
+import { cleanMessengerIdInput } from "../services/messengerId.js";
 async function copyText(value) {
   try {
     if (window.isSecureContext && navigator.clipboard?.writeText) {
@@ -176,7 +177,7 @@ export default function UserDialogs(options) {
                   inputMode="numeric"
                   pattern="[0-9]*"
                   value={options.telegramId}
-                  onInput={(event) => options.setTelegramId(event.target.value)}
+                  onInput={(event) => options.setTelegramId(cleanMessengerIdInput(event.currentTarget))}
                 />
               </FormField>
               <FormField label="MAX ID">
@@ -186,7 +187,7 @@ export default function UserDialogs(options) {
                   inputMode="numeric"
                   pattern="[0-9]*"
                   value={options.maxId}
-                  onInput={(event) => options.setMaxId(event.target.value)}
+                  onInput={(event) => options.setMaxId(cleanMessengerIdInput(event.currentTarget))}
                 />
               </FormField>
               {["teacher", "student"].includes(options.role) && (

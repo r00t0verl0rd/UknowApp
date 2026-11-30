@@ -1,3 +1,4 @@
+import { normalizeMessengerId } from "../../../features/users/services/messengerId.js";
 import { createMemo, merge } from "solid-js";
 import { createUserEditorState } from "./createUserEditorState.js";
 import { createUserActionState } from "./createUserActionState.js";
@@ -93,8 +94,8 @@ export function createUsersController(options) {
     editor.setPanelLogin(user.web_username || user.full_name);
     editor.setRole(user.role);
     editor.setAdditionalInfo(user.additional_info || "");
-    editor.setMaxId(String(maxId(user) || ""));
-    editor.setTelegramId(telegramId(user) ? String(telegramId(user)) : "");
+    editor.setMaxId(normalizeMessengerId(String(maxId(user) || "")));
+    editor.setTelegramId(normalizeMessengerId(String(telegramId(user) || "")));
   };
   const saveUser = async (event) => {
     event.preventDefault();
@@ -106,8 +107,8 @@ export function createUsersController(options) {
       role: editor.role,
       messenger_accounts: [
         ["telegram", editor.telegramId, telegramId], ["max", editor.maxId, maxId],
-      ].filter(([, value, existing]) => value.trim() !== String(existing(modal.original || {}) || ""))
-        .map(([platform, value]) => ({ platform, external_user_id: value.trim() || null })),
+      ].filter(([, value, existing]) => normalizeMessengerId(value) !== String(existing(modal.original || {}) || ""))
+        .map(([platform, value]) => ({ platform, external_user_id: normalizeMessengerId(value) || null })),
     };
     if (editor.role === "student") body.additional_info = editor.additionalInfo.trim();
     if (editor.role === "teacher" || editor.role === "student")

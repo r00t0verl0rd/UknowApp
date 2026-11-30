@@ -73,6 +73,8 @@ def _messenger_account(data):
     ident = account.get("external_user_id")
     if not isinstance(platform, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", platform):
         _invalid("messenger_account", "Invalid platform")
+    if isinstance(ident, str) and platform in {"telegram", "max"}:
+        ident = re.sub(r"\s+", "", ident)
     if ident is not None and (not isinstance(ident, str) or not ident.strip() or len(ident) > 255):
         _invalid("messenger_account", "Invalid external user ID")
     data["messenger_account"] = {"platform": platform, "external_user_id": ident}
