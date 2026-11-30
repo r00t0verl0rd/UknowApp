@@ -101,8 +101,8 @@ def bind_endpoint(db, platform, user, chat, thread):
     return endpoint
 
 
-def panel_message_preview(row):
-    """Match main's Telegram preview without changing web or delivery rendering."""
+def panel_message_preview(row, *, own=False):
+    """Human-readable bot history; never rewrite user-authored text."""
     if not row:
         return "Сообщений пока нет"
     body = " ".join((row.text or "").strip().split())
@@ -132,10 +132,45 @@ def panel_message_preview(row):
         elif mime.startswith("video/") or filename.endswith(".webm"):
             kind = "video_sticker"
     if row.content_type != "text":
+        # Media sent as a document still has a useful human-readable type.
+        mime = (media.get("mime_type") or "").lower()
+        filename = media.get("file_name") or ""
+        suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
+        if kind == "document":
+            if mime == "image/gif" or suffix == "gif":
+                kind = "animation"
+            elif mime.startswith("image/") or suffix in {"jpg", "jpeg", "png", "webp", "heic", "bmp", "tiff", "avif"}:
+                kind = "photo"
+            elif mime.startswith("audio/") or suffix in {"ogg", "opus", "mp3", "m4a", "wav", "flac", "aac"}:
+                kind = "voice" if mime in {"audio/ogg", "audio/opus"} or suffix in {"ogg", "opus"} else "audio"
+            elif mime.startswith("video/") or suffix in {"mp4", "mov", "mkv", "webm", "avi"}:
+                kind = "video"
+        if own:
+            action = {
+                "voice": "отправили голосовое сообщение",
+                "video_note": "отправили видеокружок",
+                "photo": "отправили картинку",
+                "video": "отправили видео",
+                "audio": "отправили аудио",
+                "document": "отправили документ",
+                "sticker": "отправили стикер",
+                "video_sticker": "отправили видеостикер",
+                "animated_sticker": "отправили анимированный стикер",
+                "animation": "отправили анимацию",
+                "location": "отправили геопозицию",
+                "contact": "отправили контакт",
+                "poll": "отправили опрос",
+            }.get(kind, "отправили вложение")
+            if kind == "document" and filename:
+                action += " «" + filename + "»"
+            if media.get("archive_status") in {"download_failed", "too_large_for_telegram_download"}:
+                action += " (файл недоступен)"
+            body = action + "." + (" " + body if body else "")
+            return body if len(body) <= 115 else body[:112] + "…"
         if kind in {"sticker", "video_sticker", "animated_sticker"}:
             label = labels[kind]
         else:
-            label = media.get("file_name") or labels.get(kind, "Вложение: " + (kind or "файл"))
+            label = (media.get("file_name") if kind == "document" else None) or labels.get(kind, "Вложение")
         body = label + (": " + body if body else "")
     return (body if len(body) <= 115 else body[:112] + "…") or "Сообщение"
 
@@ -165,13 +200,14 @@ def summaries(db, user):
     for item in items:
         latest = latest_by_id.get(item["id"])
         unread = previews.get(item["id"], [])
-        label = "Администратор: " if latest and latest.sender_role == "admin" else ""
+        own = bool(latest and latest.sender_id == user.id)
+        label = "Администратор: " if latest and latest.sender_role == "admin" else "Вы: " if own else ""
         show_latest = bool(latest and (not unread or (
             latest.sender_role == "admin" and latest.id > last_unread_id[item["id"]]
         )))
         result.append({"id": item["id"], "name": item["student" if user.role == "teacher" else "teacher"]["full_name"],
                        "unread": item["unread_count"],
-                       "last_message": label + panel_message_preview(latest) if latest else "",
+                       "last_message": label + panel_message_preview(latest, own=own) if latest else "",
                        "last_at": item["last_message_at"] or item["created_at"],
                        "unread_previews": unread, "show_last_message": show_latest})
     return sorted(result, key=lambda i: (i["unread"] > 0, i["last_at"]), reverse=True)
@@ -187,7 +223,7 @@ def chat_view(db, user, conversation, read=False):
             "total": total,
             "messages": [{"id": r.id, "name": ("Администратор" if r.sender_role == "admin" else
                                    "Вы" if r.sender_id == user.id else r.sender.full_name),
-                          "text": r.text[:1000], "preview": panel_message_preview(r),
+                          "text": r.text[:1000], "preview": panel_message_preview(r, own=r.sender_id == user.id),
                           "kind": r.content_type} for r in rows]}
 
 

@@ -212,7 +212,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(spool.selected_conversation("42"), 17)
                 self.assertEqual(spool.panel("42")["recipient"], 17)
                 body = adapter.api.await_args.kwargs["body"]["message"]
-                self.assertIn("Написать Алина", body["text"])
+                self.assertIn("Кому: Алина", body["text"])
                 self.assertEqual(body["format"], "html")
 
                 gateway.inbound = AsyncMock()

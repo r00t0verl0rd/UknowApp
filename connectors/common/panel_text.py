@@ -22,14 +22,22 @@ def student_panel_text(items):
 
 
 def input_placeholder(chat):
-    return ("Написать " + chat["name"] if chat else "Сперва выберите ученика")[:64]
+    return ("Кому: " + chat["name"] if chat else "Сперва выберите ученика")[:64]
+
+
+def message_count_text(count):
+    last_two = count % 100
+    last = count % 10
+    noun = "сообщений" if 11 <= last_two <= 14 else (
+        "сообщение" if last == 1 else "сообщения" if 2 <= last <= 4 else "сообщений")
+    return f"{count} {noun}"
 
 
 def teacher_panel_text(chat, visible, page, total, *, show_placeholder=False):
     if chat:
         lines = ["🔸 " + escape(chat["name"])]
         if chat["total"] > len(chat["messages"]):
-            lines.append(f'Показаны последние {len(chat["messages"])} из {chat["total"]} сообщений.')
+            lines.append(f'Показано сообщений: {len(chat["messages"])} из {chat["total"]}.')
         if show_placeholder:
             lines.append(escape(input_placeholder(chat)))
         lines.append("")
@@ -43,11 +51,11 @@ def teacher_panel_text(chat, visible, page, total, *, show_placeholder=False):
         lines.append("")
         history = []
         for item in visible:
-            history.append("🔸 " + escape(item["name"]) + (f' · {item["unread"]} новых' if item["unread"] else ""))
+            history.append("🔸 " + escape(item["name"]) + (f' · Непрочитанных: {item["unread"]}' if item["unread"] else ""))
             previews = item.get("unread_previews") or []
             history.extend("   " + escape(p) for p in previews)
             if item["unread"] > 3 and previews:
-                history.append(f'   …ещё {item["unread"] - 3} сообщений')
+                history.append("   …ещё " + message_count_text(item["unread"] - 3))
             if item.get("show_last_message", not previews) and item.get("last_message"):
                 history.append("   " + escape(item["last_message"]))
             history.append("")

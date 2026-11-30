@@ -582,7 +582,7 @@ def test_teacher_chat_keeps_navigation_after_rapid_history_updates(tmp_path):
             spool.select_conversation(actor, 1)
             await panel.refresh(actor, gateway, spool)
             initial_markup = bot.send_message.await_args.kwargs["reply_markup"]
-            assert initial_markup.input_field_placeholder == "Написать Student"
+            assert initial_markup.input_field_placeholder == "Кому: Student"
             back = next(
                 button for row in initial_markup.keyboard for button in row
                 if button.text == "К списку учеников"
@@ -915,7 +915,7 @@ def test_background_history_recreates_deleted_panel_with_same_recipient(tmp_path
             assert spool.panel("42")["recipient"] == 1
             assert spool.selected_conversation("42") == 1
             assert "Вы: 123" in bot.send_message.await_args.args[1]
-            assert bot.send_message.await_args.kwargs["reply_markup"].input_field_placeholder == "Написать Student"
+            assert bot.send_message.await_args.kwargs["reply_markup"].input_field_placeholder == "Кому: Student"
         finally:
             spool.close()
 

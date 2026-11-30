@@ -49,3 +49,25 @@ def test_panel_attachment_preview_matches_main():
     assert preview("contact") == "Контакт"
     assert preview("poll") == "Опрос"
     assert preview("text", "a" * 116) == "a" * 112 + "…"
+
+
+def test_own_attachment_previews_use_actions_and_keep_original_text():
+    import json
+    from types import SimpleNamespace
+    from app.bots_gateway.operations import panel_message_preview
+
+    def preview(kind, text="", own=True, **media):
+        return panel_message_preview(SimpleNamespace(content_type=kind, text=text,
+            metadata_json=json.dumps({"media": media})), own=own)
+
+    assert preview("photo") == "отправили картинку."
+    assert preview("document", file_name="image.webp", mime_type="image/webp") == "отправили картинку."
+    assert preview("voice", file_name="audio.ogg") == "отправили голосовое сообщение."
+    assert preview("video_note") == "отправили видеокружок."
+    assert preview("video") == "отправили видео."
+    assert preview("audio") == "отправили аудио."
+    assert preview("document", file_name="lesson.pdf") == "отправили документ «lesson.pdf»."
+    assert preview("photo", "Это ДЗ") == "отправили картинку. Это ДЗ"
+    assert preview("text", "Отправь картинку") == "Отправь картинку"
+    assert preview("photo", own=False, file_name="image.webp") == "🖼 Фотография"
+    assert preview("voice", own=False, file_name="audio.ogg") == "🎤 Голосовое сообщение"

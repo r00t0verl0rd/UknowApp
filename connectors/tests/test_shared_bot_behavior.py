@@ -1,7 +1,7 @@
 import pytest
 from connectors.common.commands import callback_action, panel_revision, recipient_ready
 from connectors.common.media_formats import max_inbound_kind, max_upload_kind, telegram_upload_kind, delivery_text
-from connectors.common.panel_text import input_placeholder, teacher_panel_text
+from connectors.common.panel_text import input_placeholder, teacher_panel_text, message_count_text
 from connectors.common.spool import EventSpool
 
 
@@ -78,18 +78,18 @@ def test_main_panel_format_and_safe_html():
     assert input_placeholder(None) == "Сперва выберите ученика"
     chat = {"id": 1, "name": "Аня <&>", "total": 13,
             "messages": [{"name": "Вы", "preview": "📎 Документ: <текст> & фото"}]}
-    assert input_placeholder(chat) == "Написать Аня <&>"
+    assert input_placeholder(chat) == "Кому: Аня <&>"
     assert len(input_placeholder({"name": "А" * 100})) == 64
     text = teacher_panel_text(chat, [], 0, 1)
-    assert text == ("🔸 Аня &lt;&amp;&gt;\nПоказаны последние 1 из 13 сообщений.\n\n"
+    assert text == ("🔸 Аня &lt;&amp;&gt;\nПоказано сообщений: 1 из 13.\n\n"
                     "Вы: 📎 Документ: &lt;текст&gt; &amp; фото")
-    assert "Написать Аня &lt;&amp;&gt;" in teacher_panel_text(chat, [], 0, 1, show_placeholder=True)
+    assert "Кому: Аня &lt;&amp;&gt;" in teacher_panel_text(chat, [], 0, 1, show_placeholder=True)
     visible = [{"name": "Аня", "unread": 4, "unread_previews": ["1", "2", "3"],
                 "last_message": "Администратор: 4", "show_last_message": True},
                {"name": "Борис", "unread": 0, "last_message": "", "show_last_message": False}]
     menu = teacher_panel_text(None, visible, 0, 2, show_placeholder=True)
     assert menu.startswith("<b>▫️ <u>Ваша группа:</u></b>\nСперва выберите ученика")
-    assert "…ещё 1 сообщений" in menu
+    assert "…ещё 1 сообщение" in menu
     assert "Администратор: 4" in menu
     assert "Страница 1 из 2." in menu
 
@@ -103,3 +103,9 @@ def test_main_panel_format_and_safe_html():
 def test_shared_connection_code_detection(text, expected):
     from connectors.common.commands import connection_code
     assert connection_code(text) == expected
+
+
+@pytest.mark.parametrize("count,expected", [(1, "1 сообщение"), (2, "2 сообщения"), (5, "5 сообщений"),
+    (11, "11 сообщений"), (21, "21 сообщение"), (24, "24 сообщения"), (111, "111 сообщений")])
+def test_panel_message_count_grammar(count, expected):
+    assert message_count_text(count) == expected
