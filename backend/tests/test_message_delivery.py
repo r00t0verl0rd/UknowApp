@@ -595,3 +595,94 @@ def test_student_group_media_reaches_teacher_in_both_bots(api, tmp_path, platfor
         assert {(job.platform, job.recipient_id) for job in jobs} == {
             ("telegram", conversation.teacher_id), ("max", conversation.teacher_id)}
         assert all(job_payload(db, job)["media"]["file_name"] == name for job in jobs)
+
+
+@pytest.mark.parametrize("source,role,channel", [
+    ("telegram", "student", "private"), ("telegram", "teacher", "private"),
+    ("max", "student", "private"), ("max", "teacher", "private"),
+    ("telegram", "student", "group"), ("max", "student", "group"),
+])
+def test_bot_messages_reach_panel_history_sync_and_original_media(api, monkeypatch, tmp_path, source, role, channel):
+    from app.bots_gateway import gateway
+    from app.modules.panel import conversations, link_previews
+    from app.models import ExternalEndpoint
+
+    for module in (gateway, conversations):
+        monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
+    make_client, users, sessions = api
+    clients = {}
+    for party, username, password in [
+        ("admin", "test-admin", "a-long-test-password-123"),
+        ("teacher", "teacher-one", "teacher-password-1"),
+        ("student", "student-one", "student-password-1"),
+        ("other", "teacher-two", "teacher-password-2"),
+    ]:
+        clients[party] = make_client()
+        login(clients[party], username, password)
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        chat_id = chat.id
+        for platform in ("telegram", "max"):
+            sync_messenger_account(db, chat.teacher_id, platform, "123", "123")
+            sync_messenger_account(db, chat.student_id, platform, "456", "456")
+        actor = "123" if role == "teacher" else "456"
+        address, thread = actor, ""
+        if channel == "group":
+            address, thread = ("-1001", "47") if source == "telegram" else ("-2002", "")
+            db.add(ExternalEndpoint(platform=source, user_id=chat.student_id,
+                                    chat_id=address, thread_id=thread))
+        db.commit()
+
+    base = f"/api/panel/conversations/{chat_id}"
+    url = "https://example.org/lesson?q=1"
+    async def preview(value):
+        assert value == url
+        return {"site": "Example", "title": "Lesson", "description": "", "image": None}
+    monkeypatch.setattr(link_previews, "preview_for", preview)
+    cursor = 0
+    for kind, filename, mime in [
+        ("text", "", ""), ("photo", "image.webp", "image/webp"),
+        ("voice", "voice.ogg", "audio/ogg"), ("audio", "song.mp3", "audio/mpeg"),
+        ("video", "clip.mp4", "video/mp4"), ("video_note", "circle.mp4", "video/mp4"),
+        ("animation", "gif.gif", "image/gif"), ("sticker", "sticker.webp", "image/webp"),
+        ("document", "lesson.pdf", "application/pdf"),
+    ]:
+        ident = "panel-" + kind
+        content = ("fixture-" + kind).encode()
+        event = {"id": ident, "actor": actor, "chat_id": address, "thread_id": thread,
+                 "channel": channel, "conversation_id": chat_id, "kind": kind, "text": url}
+        if filename:
+            path, _ = gateway.media_path(source, ident)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            event["media"] = {"file_name": filename, "mime_type": mime, "width": 640, "height": 480}
+        with sessions() as db:
+            receive_message(db, source, event, ("telegram", "max"), gateway.media_path)
+            receive_message(db, source, event, ("telegram", "max"), gateway.media_path)
+            row = db.query(Message).order_by(Message.id.desc()).first()
+            message_id = row.id
+            assert row.sender_role == role
+            assert db.query(ConnectorDelivery).filter_by(message_id=message_id).count() == 2
+
+        for party in ("admin", "teacher", "student"):
+            client = clients[party]
+            sync = client.post(base + "/sync", json={"after_id": cursor, "mark_read": False})
+            assert sync.status_code == 200
+            assert [item["id"] for item in sync.json()["messages"]] == [message_id]
+            item = sync.json()["messages"][0]
+            assert item["content_type"] == kind and item["text"] == url
+            assert client.get(f"/api/panel/messages/{message_id}").json()["text"] == url
+            if filename:
+                metadata = item["metadata"]["media"]
+                assert metadata["archive_status"] == "stored"
+                assert metadata["file_name"] == filename
+                assert metadata["width"] == 640 and metadata["height"] == 480
+                result = client.get(f"/api/panel/messages/{message_id}/media")
+                assert result.status_code == 200 and result.content == content
+            if kind == "text":
+                result = client.get(f"/api/panel/messages/{message_id}/link-preview")
+                assert result.status_code == 200 and result.json()["title"] == "Lesson"
+        assert clients["other"].get(f"/api/panel/messages/{message_id}").status_code in (403, 404)
+        if filename:
+            assert clients["other"].get(f"/api/panel/messages/{message_id}/media").status_code in (403, 404)
+        cursor = message_id

@@ -81,7 +81,7 @@ def panel_message_dict(
         if isinstance(media, dict):
             metadata["media"] = {
                 key: media.get(key)
-                for key in ("kind", "file_name", "mime_type", "file_size", "archive_status")
+                for key in ("kind", "file_name", "mime_type", "file_size", "archive_status", "width", "height")
                 if key in media
             }
     return {
@@ -140,7 +140,7 @@ def panel_message_status_dict(item: Message, principal: dict) -> dict:
     if isinstance(media, dict):
         changed_metadata["media"] = {
             key: media[key]
-            for key in ("kind", "file_name", "mime_type", "file_size", "archive_status")
+            for key in ("kind", "file_name", "mime_type", "file_size", "archive_status", "width", "height")
             if key in media
         }
     if principal.get("role") == "admin":

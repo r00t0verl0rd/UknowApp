@@ -421,6 +421,10 @@ def receive_message(db, platform, payload, enabled_platforms, media_path):
         metadata["media"] = {"kind": kind, "file_name": filename[:180],
             "mime_type": safe_media_type(media.get("mime_type")), "file_size": path.stat().st_size,
             "local_path": storage_key, "archive_status": "stored"}
+        for key in ("width", "height"):
+            dimension = media.get(key)
+            if isinstance(dimension, int) and not isinstance(dimension, bool) and 0 < dimension <= 32768:
+                metadata["media"][key] = dimension
     if payload.get("media_unavailable") and not media:
         metadata["media"] = {"kind": kind, "archive_status": "download_failed"}
     reference = payload.get("telegram_file")

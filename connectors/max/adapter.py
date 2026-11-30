@@ -776,6 +776,11 @@ class MaxAdapter:
                     if media:
                         event["media"] = media
                         event["kind"] = max_inbound_kind(kind, media["mime_type"], media["file_name"])
+                        thumbnail = part.get("thumbnail") or payload.get("thumbnail") or {}
+                        for key in ("width", "height"):
+                            dimension = payload.get(key) or part.get(key) or thumbnail.get(key)
+                            if isinstance(dimension, int) and not isinstance(dimension, bool) and 0 < dimension <= 32768:
+                                media[key] = dimension
                     else:
                         event["media_unavailable"] = True
                 elif kind == "contact":

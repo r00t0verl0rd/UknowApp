@@ -260,7 +260,8 @@ function MessageBubble(options) {
         <Show when={mediaUrl() && ["video", "video_note", "animation"].includes(kind())}>
           <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} />
         </Show>
-        {mediaUrl() && ["document", "photo"].includes(kind()) && (
+        {/* Always preserve access to the original, including codecs the browser cannot play. */}
+        {mediaUrl() && (
           <a class="chat-media-download" href={mediaUrl()} download={media()?.file_name || label()}>
             Скачать файл: {media()?.file_name || label()}
           </a>

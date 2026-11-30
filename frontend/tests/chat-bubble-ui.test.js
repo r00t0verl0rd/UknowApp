@@ -58,3 +58,9 @@ test("message links only allow ordinary HTTP(S) URLs, never unsafe schemes or ra
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /href=\{part\.href\} target="_blank" rel="noopener noreferrer"/);
 });
+
+
+test("all archived bot attachments retain a download fallback", () => {
+  const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
+  assert.match(bubble, /\{mediaUrl\(\) && \(\s*<a class="chat-media-download"/);
+});
