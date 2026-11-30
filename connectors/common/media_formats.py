@@ -1,6 +1,8 @@
 """Portable attachment routing. Preserve original bytes; never claim an unsupported native format."""
 from pathlib import PurePath
 
+FILE_KINDS = frozenset({"photo", "document", "audio", "video", "voice", "video_note", "sticker", "animation"})
+
 MEDIA_LABELS = {"voice": "Голосовое сообщение", "video_note": "Видеокружок",
                 "sticker": "Стикер", "animation": "Анимация", "location": "Геолокация",
                 "contact": "Контакт", "poll": "Опрос", "unsupported": "Вложение не поддерживается"}

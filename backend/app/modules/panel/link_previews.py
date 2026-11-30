@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException, Response
 
 from app.core.chat_read_limits import run_chat_read
-from app.infrastructure.storage.link_preview import first_url, preview_for, PreviewBusy
+from app.infrastructure.storage.link_preview import PreviewBusy, first_url, preview_for
 from app.models import Message
 from app.modules.dependencies import Db, PanelUser
 from app.modules.messaging.service import panel_visible_conversation

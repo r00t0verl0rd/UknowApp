@@ -28,7 +28,7 @@ from connectors.common.commands import (
     menu_page,
     recipient_ready,
 )
-from connectors.common.media_formats import telegram_upload_kind, delivery_text
+from connectors.common.media_formats import FILE_KINDS, telegram_upload_kind, delivery_text
 from connectors.common.panel_text import (
     ACCOUNT_NOT_LINKED,
     NO_TEACHER,
@@ -82,7 +82,7 @@ def contains_web_url(text):
 def preserve_link_urls(message, text):
     # Telegram text_link entities contain a URL absent from the visible text.
     # Preserve it in plain text across providers, without trusting user markup.
-    for entity in (*message.get("entities", []), *message.get("caption_entities", [])):
+    for entity in (*(message.get("entities") or []), *(message.get("caption_entities") or [])):
         if entity.get("type") == "text_link":
             url = entity.get("url")
             if is_web_url(url) and url not in text and len(text) + len(url) + 1 <= 12000:
@@ -202,9 +202,10 @@ class TelegramAdapter:
                 kwargs = {"chat_id": int(job["chat_id"])}
                 if job.get("thread_id"):
                     kwargs["message_thread_id"] = int(job["thread_id"])
-                method = (
-                    self.bot.send_video_note if job["kind"] == "video_note" else self.bot.send_sticker
-                )
+                if job["kind"] == "video_note":
+                    method = self.bot.send_video_note
+                else:
+                    method = self.bot.send_sticker
                 try:
                     sent = await method(**kwargs, **{job["kind"]: original})
                 except TelegramBadRequest as exc:
@@ -231,9 +232,14 @@ class TelegramAdapter:
                         ids.append(str(ident))
                         gateway.spool.record_delivery_part(job["id"], ids[-1])
                     return ids
+            missing = job.get("kind") in FILE_KINDS and not (job.get("media") or original)
             parts = split_text(text, 1024 if job.get("media") or original else 4096)
             if len(parts) == 1:
-                return await self._send({**job, "text": text}, gateway)
+                ident = await self._send({**job, "text": text}, gateway)
+                if missing:
+                    gateway.spool.record_delivery_part(job["id"], str(ident))
+                    raise DeliveryRejected("attachment unavailable; text notice delivered")
+                return ident
             ids = []
             for index, part in enumerate(parts):
                 payload = {**job, "text": part}
@@ -243,6 +249,8 @@ class TelegramAdapter:
                 ids.append(str(ident))
                 # Сохраняем подтверждённую копию до следующей отправки.
                 gateway.spool.record_delivery_part(job["id"], str(ident))
+            if missing:
+                raise DeliveryRejected("attachment unavailable; text notice delivered")
             return ids
         except TelegramRetryAfter as exc:
             raise RetryLater(exc.retry_after) from exc
@@ -316,9 +324,31 @@ class TelegramAdapter:
                 timeout=300,
             )
 
+        async def send_uploaded():
+            try:
+                return await send_file(upload())
+            except TelegramBadRequest as exc:
+                error = str(exc).lower()
+                if field == "document" or not any(
+                    part in error
+                    for part in (
+                        "photo_invalid_dimensions",
+                        "image_process_failed",
+                        "photo_content_type_invalid",
+                        "video_content_type_invalid",
+                        "wrong type of the web page content",
+                        "wrong file type",
+                        "can't use file of type",
+                    )
+                ):
+                    raise
+                return await self.bot.send_document(
+                    **kwargs, document=upload(), caption=text, request_timeout=300
+                )
+
         key = (media.get("key"), field)
         if not key[0]:
-            return (await send_file(upload())).message_id
+            return (await send_uploaded()).message_id
         # Кешируем ID Telegram, а не архивные файлы; одна загрузка на файл и тип.
         entry = self.media_locks.setdefault(key, [asyncio.Lock(), 0])
         entry[1] += 1
@@ -338,7 +368,7 @@ class TelegramAdapter:
                         ):
                             raise
                         self.file_ids.pop(key, None)
-                sent = await send_file(upload())
+                sent = await send_uploaded()
                 value = getattr(sent, field, None)
                 if isinstance(value, list):
                     value = value[-1] if value else None
@@ -622,7 +652,7 @@ class TelegramAdapter:
         forum = source["type"] == "supergroup" and (
             source.get("is_forum") or message.get("is_topic_message")
         )
-        text = message.get("text") or message.get("caption") or ""
+        text = preserve_link_urls(message, message.get("text") or message.get("caption") or "")
         words = text.split(maxsplit=1)
         command = words[0].partition("@")[0] if words else ""
         if forum:
@@ -746,6 +776,7 @@ class TelegramAdapter:
             not group
             and account
             and account.get("role") != "teacher"
+            and message.get("text")
             and self.teacher_panel.is_stale_action(actor, text, spool)
         ):
             await self.teacher_panel.refresh(actor, gateway, spool, background=True, view=view)
@@ -790,12 +821,12 @@ class TelegramAdapter:
             await self.bot.send_message(int(chat), NO_TEACHER)
             return
         event.update(external_message_id=str(message["message_id"]), conversation_id=selection)
-        event["text"] = preserve_link_urls(message, event["text"])
         await self._set_message_content(event, message, gateway)
         await gateway.inbound(event)
 
     async def _set_message_content(self, event, message, gateway):
-        for kind in MEDIA_KINDS:
+        # Animated GIF messages may contain both animation and document.
+        for kind in ("animation", *[item for item in MEDIA_KINDS if item != "animation"]):
             if value := message.get(kind):
                 event["kind"] = kind
                 await self._attach_media(

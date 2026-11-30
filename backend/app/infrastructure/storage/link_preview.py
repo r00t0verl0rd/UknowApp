@@ -65,7 +65,7 @@ def validated_url(value):
 
 
 def first_url(text):
-    for match in re.finditer(r'https?://[^\s<>"«»]+', text or "", re.I):
+    for match in re.finditer(r'https?://[^\s<>"«»]+', text or "", re.IGNORECASE):
         candidate = match.group().rstrip(".,!?:;")
         for opening, closing in (("(", ")"), ("[", "]"), ("{", "}")):
             while candidate.endswith(closing) and candidate.count(closing) > candidate.count(opening):
@@ -94,10 +94,10 @@ class PublicResolver(AbstractResolver):
         pass
 
 
-async def fetch_public(session, url, *, image=False):
+async def fetch_public(http_session, url, *, image=False):
     for _ in range(4):
         url = validated_url(url)
-        async with session.get(url, allow_redirects=False, headers={
+        async with http_session.get(url, allow_redirects=False, headers={
             "Accept": "image/jpeg,image/png,image/webp,image/gif" if image else "text/html,application/xhtml+xml",
             "Accept-Encoding": "identity",
         }) as response:

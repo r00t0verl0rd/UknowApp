@@ -13,7 +13,7 @@ from test_message_delivery import login
 @pytest.mark.parametrize("url", [
     "http://127.0.0.1/", "http://169.254.169.254/", "http://10.0.0.2/",
     "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[64:ff9b::a00:1]/",
-    "http://localhost/", "https://example.org:8080/", "http://user:pw@example.org/",
+    "http://localhost/", "https://example.org:8080/", "http://user:pw@example.org/",  # pragma: allowlist secret
     "file:///etc/passwd", "http://service.internal/",
 ])
 def test_private_or_unsafe_preview_url_is_rejected(url):
