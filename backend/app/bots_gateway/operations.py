@@ -1,5 +1,6 @@
 """School business operations exposed through a provider-neutral authenticated transport."""
 
+import hashlib
 import json
 import logging
 from datetime import UTC, datetime, timedelta
@@ -292,6 +293,26 @@ def claim_unlinked_notice(db, platform, actor, explicit):
     return {"send_notice": True}
 
 
+def claim_invalid_code_notice(db, platform, actor, event_id):
+    """Reserve only an error for an account that is still unlinked."""
+    if platform not in {"telegram", "max"}:
+        raise HTTPException(403, "operation unavailable")
+    if get_messenger_user(db, platform, actor) is not None:
+        return {"send_notice": False}
+    _, actor_key = unlinked_notice_key(platform, actor)
+    key = hashlib.sha256(f"{actor_key}:{event_id}".encode()).hexdigest()
+    scope = f"code:{platform}"
+    if db.get(BotEventReceipt, (scope, key)) is not None:
+        return {"send_notice": False}
+    db.add(BotEventReceipt(platform=scope, event_id=key))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return {"send_notice": False}
+    return {"send_notice": True}
+
+
 def rpc(db, platform, operation, payload):
     if operation == "delivery.authorize_batch":
         items = payload.get("jobs")
@@ -328,6 +349,8 @@ def rpc(db, platform, operation, payload):
     actor = identifier(payload.get("actor"))
     if operation == "account.unlinked_notice":
         return claim_unlinked_notice(db, platform, actor, payload.get("explicit") is True)
+    if operation == "account.invalid_code_notice":
+        return claim_invalid_code_notice(db, platform, actor, identifier(payload.get("event_id")))
     user = get_messenger_user(db, platform, actor)
     if operation == "account.bind":
         if not _bind_limit.allow_and_record((platform, actor), 5, 900):
@@ -337,6 +360,13 @@ def rpc(db, platform, operation, payload):
                 db, str(payload.get("code", ""))[:32], platform, actor,
                 identifier(payload.get("chat_id")), str(payload.get("username") or "")[:255] or None)
             if bound_user is None:
+                # The attempted code and the current authenticated account are
+                # separate facts. Preserve genuine conflicts without switching profiles.
+                if result not in {"identity_already_linked", "account_already_linked"}:
+                    current = get_messenger_user(db, platform, actor)
+                    if current is not None:
+                        return {"account": identity(current), "conversations": summaries(db, current),
+                                "reason": "already_linked"}
                 return {"account": None, "reason": result}
             user = bound_user
         if user is None:

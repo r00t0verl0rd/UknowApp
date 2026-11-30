@@ -135,9 +135,9 @@ def test_unlinked_notice_requires_core_permission_and_survives_ambiguous_send(tm
         try:
             # The provider might have sent the message even if its response was lost.
             with pytest.raises(TimeoutError):
-                await notify_unlinked(first, "42", send, gateway=gateway)
-            await notify_unlinked(first, "42", send, gateway=gateway)
-            await notify_unlinked(second, "42", send, gateway=gateway)
+                await notify_unlinked(first, "42", send, gateway=gateway, explicit=True)
+            await notify_unlinked(first, "42", send, gateway=gateway, explicit=True)
+            await notify_unlinked(second, "42", send, gateway=gateway, explicit=True)
             send.assert_awaited_once()
             assert gateway.rpc.await_count == 2
         finally:

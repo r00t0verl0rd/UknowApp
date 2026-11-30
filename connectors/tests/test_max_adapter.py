@@ -17,7 +17,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
         telegram.bot = Mock(send_message=AsyncMock())
         view = {"account": None, "conversations": []}
         gateway = Mock(rpc=AsyncMock(return_value={**view, "send_notice": True}))
-        await telegram.show_menu(42, view, gateway, None)
+        await telegram.show_menu(42, view, gateway, None, force=True)
         expected = telegram.bot.send_message.await_args.args[1]
         self.assertEqual(expected, ACCOUNT_NOT_LINKED)
         with tempfile.TemporaryDirectory() as tmp:
@@ -71,7 +71,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                     "body": {"text": "ABCD2345", "mid": "caption", "attachments": [{"type": "image"}]},
                 }}, gateway, spool)
                 self.assertEqual([call.args[0] for call in gateway.rpc.await_args_list],
-                                 ["conversation.list", "account.resolve", "account.unlinked_notice"])
+                                 ["conversation.list", "account.resolve"])
                 gateway.inbound.assert_not_called()
             finally:
                 spool.close()
@@ -396,5 +396,34 @@ class MaxAccountRegression(unittest.IsolatedAsyncioTestCase):
                 await adapter.refresh_panel("42", gateway, spool, background=True)
                 adapter.message.assert_not_awaited()
                 adapter.api.assert_not_awaited()
+            finally:
+                spool.close()
+
+
+
+    async def test_plain_messages_do_not_emit_account_status_and_failed_bind_is_rechecked(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.message = AsyncMock()
+        unlinked = {"account": None, "conversations": []}
+        linked = {"account": {"role": "student"}, "conversations": [{"id": 4, "name": "Teacher"}]}
+        gateway = Mock(rpc=AsyncMock(), inbound=AsyncMock())
+        with tempfile.TemporaryDirectory() as tmp:
+            spool = EventSpool(f"{tmp}/spool.db", "max")
+            try:
+                def update(text, mid):
+                    return {"update_type": "message_created", "message": {
+                        "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
+                        "body": {"text": text, "mid": mid}}}
+
+                gateway.rpc.side_effect = [unlinked, unlinked]
+                await adapter.handle("plain", update("123", "1"), gateway, spool)
+                adapter.message.assert_not_awaited()
+                gateway.rpc.side_effect = [unlinked, {"account": None, "reason": "invalid"}, {"send_notice": False}]
+                await adapter.handle("code", update("ABCD-2345", "2"), gateway, spool)
+                adapter.message.assert_not_awaited()
+                gateway.rpc.side_effect = [linked, {**linked, "reason": "already_linked"}]
+                await adapter.handle("again", update("ABCD-2345", "3"), gateway, spool)
+                adapter.message.assert_not_awaited()
+                gateway.inbound.assert_not_awaited()
             finally:
                 spool.close()

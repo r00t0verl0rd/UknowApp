@@ -36,10 +36,10 @@ from connectors.common.commands import (
 )
 from connectors.common.media_formats import FILE_KINDS, delivery_text, max_inbound_kind
 from connectors.common.panel_text import (
-    INVALID_CONNECTION_CODE,
     NO_TEACHER,
     WEB_MANAGEMENT,
     binding_conflict,
+    notify_invalid_code,
     notify_unlinked,
     student_panel_text,
     teacher_panel_text,
@@ -599,15 +599,18 @@ class MaxAdapter:
             if conflict := binding_conflict(bound):
                 await self.message(actor, conflict)
                 return
+            if bound and bound.get("reason") == "already_linked":
+                return
             if bound and bound.get("account"):
                 commands.clear(actor)
                 await self.show_account(actor, bound, gateway, spool)
                 return
-            await self.message(actor, INVALID_CONNECTION_CODE)
+            await notify_invalid_code(gateway, actor, event_id, lambda text: self.message(actor, text))
             return
         if not account["account"]:
-            await notify_unlinked(spool, actor, lambda text: self.message(actor, text),
-                                  gateway=gateway, explicit=not has_media and menu_page(raw_text) is not None)
+            if not has_media and menu_page(raw_text) is not None:
+                await notify_unlinked(spool, actor, lambda text: self.message(actor, text),
+                                      gateway=gateway, explicit=True)
             return
         if account["account"].get("role") != "teacher":
             panel = spool.panel(actor)

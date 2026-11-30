@@ -13,7 +13,9 @@ INVALID_CONNECTION_CODE = "Код подключения не подошёл. П
 
 
 async def notify_unlinked(spool, actor, send, *, gateway, explicit=False):
-    """Reserve the notice before the non-idempotent provider call; fail closed."""
+    """Account status notices belong to explicit onboarding commands, not chat traffic."""
+    if not explicit:
+        return
     if spool is not None and not spool.unlinked_notice_due(actor, explicit=explicit):
         return
     permission = await gateway.rpc("account.unlinked_notice", actor=actor, explicit=explicit)
@@ -26,6 +28,16 @@ async def notify_unlinked(spool, actor, send, *, gateway, explicit=False):
         spool.mark_unlinked_notice(actor)
     logger.info("Unlinked notice reserved by Core")
     await send(ACCOUNT_NOT_LINKED)
+
+
+async def notify_invalid_code(gateway, actor, event_id, send):
+    """Recheck the current account and reserve a single error for this input."""
+    permission = await gateway.rpc("account.invalid_code_notice", actor=actor, event_id=event_id)
+    if permission.get("send_notice") is True:
+        logger.info("Invalid-code notice reserved by Core")
+        await send(INVALID_CONNECTION_CODE)
+    else:
+        logger.info("Invalid-code notice suppressed by Core")
 
 
 def binding_conflict(result):

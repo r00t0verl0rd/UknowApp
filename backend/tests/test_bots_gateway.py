@@ -913,7 +913,9 @@ def test_bot_code_corrects_manual_id_and_protects_bot_binding(api, monkeypatch, 
         assert get_messenger_user(db, platform, "111") is None
         assert db.get(ExternalEndpoint, (platform, user_id)) is None
         assert get_messenger_account(db, user_id, other).external_user_id == "444"
-        assert bind("333", "WRNG2345") == {"account": None, "reason": "invalid"}
+        rejected = bind("333", "WRNG2345")
+        assert rejected["reason"] == "already_linked"
+        assert rejected["account"]["id"] == user_id
 
         # Re-saving the same ID through the admin path must not downgrade it.
         sync_messenger_account(db, user_id, platform, "000333")
@@ -1020,3 +1022,23 @@ def test_unlinked_notice_reservation_is_shared_by_independent_sessions(api, plat
         db.commit()
     with sessions() as db:
         assert rpc(db, platform, "account.unlinked_notice", args) == {"send_notice": True}
+
+
+
+@pytest.mark.parametrize("platform", ["telegram", "max"])
+def test_invalid_code_feedback_is_reserved_only_while_unlinked(api, platform):
+    _, users, sessions = api
+    args = {"actor": "42", "event_id": "input-1"}
+    with sessions() as db:
+        chat = prepare(db, users)
+        student_id = chat.student_id
+        assert rpc(db, platform, "account.invalid_code_notice", args) == {"send_notice": True}
+    with sessions() as db:
+        assert rpc(db, platform, "account.invalid_code_notice", args) == {"send_notice": False}
+        sync_messenger_account(db, student_id, platform, "42")
+        db.commit()
+    with sessions() as db:
+        assert rpc(db, platform, "account.invalid_code_notice", {**args, "event_id": "input-2"}) == {
+            "send_notice": False}
+        assert rpc(db, platform, "account.unlinked_notice", {"actor": "42", "explicit": True}) == {
+            "send_notice": False}

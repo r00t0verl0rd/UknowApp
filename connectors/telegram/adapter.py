@@ -33,10 +33,10 @@ from connectors.common.commands import (
 )
 from connectors.common.media_formats import FILE_KINDS, delivery_text, telegram_upload_kind
 from connectors.common.panel_text import (
-    INVALID_CONNECTION_CODE,
     NO_TEACHER,
     WEB_MANAGEMENT,
     binding_conflict,
+    notify_invalid_code,
     notify_unlinked,
 )
 
@@ -392,7 +392,11 @@ class TelegramAdapter:
         account = view.get("account")
         if not account:
             await notify_unlinked(
-                spool, str(chat), lambda text: self.bot.send_message(chat, text), gateway=gateway, explicit=force
+                spool,
+                str(chat),
+                lambda text: self.bot.send_message(chat, text),
+                gateway=gateway,
+                explicit=force,
             )
             return
         if spool is not None:
@@ -807,6 +811,8 @@ class TelegramAdapter:
             if conflict := binding_conflict(bound):
                 await self.bot.send_message(int(chat), conflict)
                 return
+            if bound and bound.get("reason") == "already_linked":
+                return  # Keep the existing account and conversation; no false error.
             if bound and bound.get("account"):
                 commands.clear(actor)
                 if bound["account"].get("role") == "student" and spool:
@@ -816,11 +822,12 @@ class TelegramAdapter:
                             break
                 await self.show_menu(int(chat), bound, gateway, spool, force=True)
             else:
-                await self.bot.send_message(int(chat), INVALID_CONNECTION_CODE)
+                await notify_invalid_code(
+                    gateway, actor, event["id"], lambda text: self.bot.send_message(int(chat), text)
+                )
             return
         if account is None:
-            await self.show_menu(int(chat), view, gateway, spool)
-            return
+            return  # Only explicit /start or /menu may emit onboarding instructions.
         role = account["role"]
         if role not in {"teacher", "student"}:
             return

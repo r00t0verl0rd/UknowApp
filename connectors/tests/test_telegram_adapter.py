@@ -1177,3 +1177,34 @@ def test_unlinked_notice_once_then_binding_and_transient_negative_lookup(tmp_pat
             spool.close()
 
     asyncio.run(run())
+
+
+
+def test_plain_messages_do_not_emit_account_status_and_failed_bind_is_rechecked(tmp_path):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        adapter.teacher_panel = TeacherPanel(adapter.bot)
+        unlinked = {"account": None, "conversations": []}
+        linked = {"account": {"role": "student"}, "conversations": [{"id": 4, "name": "Teacher"}]}
+        gateway = SimpleNamespace(rpc=AsyncMock(), inbound=AsyncMock())
+        spool = EventSpool(tmp_path / "spool.db", "bot")
+        try:
+            def update(text, mid):
+                return {"message": {"from": {"id": 42}, "chat": {"id": 42, "type": "private"},
+                                    "message_id": mid, "text": text}}
+
+            gateway.rpc.side_effect = [unlinked, unlinked]
+            await adapter.handle("plain", update("123", 1), gateway, spool)
+            adapter.bot.send_message.assert_not_awaited()
+            gateway.rpc.side_effect = [unlinked, {"account": None, "reason": "invalid"}, {"send_notice": False}]
+            await adapter.handle("code", update("ABCD-2345", 2), gateway, spool)
+            adapter.bot.send_message.assert_not_awaited()
+            gateway.rpc.side_effect = [linked, {**linked, "reason": "already_linked"}]
+            await adapter.handle("again", update("ABCD-2345", 3), gateway, spool)
+            adapter.bot.send_message.assert_not_awaited()
+            gateway.inbound.assert_not_awaited()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
