@@ -48,6 +48,8 @@ jobs:
       - name: Verify Core does not require aiogram
         run: python -c "import importlib.util; assert importlib.util.find_spec('aiogram') is None; from app.main import app"
       - run: uv pip install --system -r connectors/telegram/requirements.txt
+      - name: Install MAX media conversion tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m pytest -q connectors/tests backend/tests/test_attachment_limits.py infrastructure/tests/test_telegram_mode.py
       - name: Validate Compose configuration
         run: |

@@ -47,14 +47,21 @@ class Response:
 @pytest.mark.parametrize("kind,mime,name,upload_kind", [
     ("photo", "image/png", "photo.png", "image"),
     ("document", "application/pdf", "file.pdf", "file"),
-    ("voice", "audio/ogg", "voice.ogg", "file"),
+    ("voice", "audio/ogg", "voice.ogg", "audio"),
     ("audio", "audio/mpeg", "audio.mp3", "audio"),
     ("video", "video/mp4", "video.mp4", "video"),
     ("video_note", "video/mp4", "circle.mp4", "video"),
-    ("sticker", "image/webp", "sticker.webp", "file"),
+    ("sticker", "image/webp", "sticker.webp", "image"),
+    ("document", "image/webp", "image.webp", "image"),
+    ("document", "audio/ogg", "audio.ogg", "audio"),
     ("animation", "image/gif", "gif.gif", "image"),
 ])
-def test_max_outbound_upload_reuses_token_after_not_ready(kind, mime, name, upload_kind):
+def test_max_outbound_upload_reuses_token_after_not_ready(kind, mime, name, upload_kind, monkeypatch):
+    async def convert(source, target, conversion):
+        target.write(b"converted")
+        target.seek(0)
+        return True
+    monkeypatch.setattr("connectors.max.adapter.convert_media", convert)
     async def run():
         ticket = {"url": "https://iu.oneme.ru/upload"}
         uploaded = {"photos": {"photo": {"token": "token"}}} if upload_kind == "image" else {"token": "token"}

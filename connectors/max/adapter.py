@@ -10,6 +10,7 @@ import tempfile
 import time
 from asyncio import Lock
 from collections import OrderedDict
+from contextlib import ExitStack
 from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
 
@@ -20,7 +21,8 @@ from connectors.common.commands import (
     Commands, BACK, REFRESH, PREVIOUS, NEXT, STALE_PANEL, SELECT_RECIPIENT,
     panel_revision, callback_action, recipient_ready, navigation, menu_page, connection_code,
 )
-from connectors.common.media_formats import max_inbound_kind, max_upload_kind, delivery_text
+from connectors.common.media_formats import max_inbound_kind, delivery_text
+from connectors.max.media_conversion import upload_plan, convert_media, converted_name
 from connectors.common.panel_text import (
     ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, binding_conflict, student_panel_text, teacher_panel_text,
 )
@@ -132,7 +134,7 @@ class MaxAdapter:
         result = await self.api("POST", "/messages", params={"chat_id" if group else "user_id": actor}, body=data)
         return result["message"]["body"]["mid"]
 
-    async def upload_attachment(self, job, gateway, kind):
+    async def upload_attachment(self, job, gateway, kind, *, conversion=None):
         media = job["media"]
         expected = media.get("file_size")
         if isinstance(expected, int) and not 0 < expected <= MAX_UPLOAD_BYTES:
@@ -143,7 +145,8 @@ class MaxAdapter:
                 # Anonymous disk-backed files are closed and reclaimed on success,
                 # exceptions, cancellation or process termination. Never use /tmp
                 # (a 32 MiB tmpfs in the production container).
-                with tempfile.TemporaryFile(mode="w+b", dir=self.staging_dir) as staged:
+                with ExitStack() as stack:
+                    staged = stack.enter_context(tempfile.TemporaryFile(mode="w+b", dir=self.staging_dir))
                     size = 0
                     next_check = MEDIA_DISK_CHECK_INTERVAL
                     async with self.http.get(gateway.media_url(job["id"]), headers=gateway.headers,
@@ -160,13 +163,28 @@ class MaxAdapter:
                     if not size or (isinstance(expected, int) and expected != size):
                         raise DeliveryRejected("MAX source attachment size mismatch")
                     await asyncio.to_thread(staged.seek, 0)
+                    filename = media["file_name"]
+                    mime = media.get("mime_type") or "application/octet-stream"
+                    if conversion:
+                        # Keep the original in its own anonymous file. If conversion
+                        # is impossible, the caller retries with the original bytes.
+                        try:
+                            require_staging_space(self.staging_dir, conversion.limit + 1_000_000)
+                        except RetryLater as exc:
+                            raise UnsupportedAttachment("MAX conversion has insufficient disk space") from exc
+                        converted = stack.enter_context(tempfile.TemporaryFile(mode="w+b", dir=self.staging_dir))
+                        if not await convert_media(staged, converted, conversion):
+                            logger.info("MAX media conversion failed; using original file")
+                            raise UnsupportedAttachment("MAX media conversion failed")
+                        staged = converted
+                        filename = converted_name(filename, conversion)
+                        mime = conversion.mime
                     # Fetch the signed upload ticket only after staging the file.
                     ticket = await self.api("POST", "/uploads", params={"type": kind})
                     if not trusted_media_url(ticket.get("url")):
                         raise DeliveryRejected("MAX returned an untrusted upload URL")
                     form = aiohttp.FormData()
-                    form.add_field("data", staged, filename=media["file_name"],
-                                   content_type=media.get("mime_type") or "application/octet-stream")
+                    form.add_field("data", staged, filename=filename, content_type=mime)
                     async with self.http.post(ticket["url"], data=form, allow_redirects=False,
                                               timeout=MEDIA_HTTP_TIMEOUT) as upload:
                         if upload.status == 415:
@@ -205,10 +223,10 @@ class MaxAdapter:
             not force_file or cached[1]["type"] == "file"
         ):
             return cached[1]
-        kind = "file" if force_file else max_upload_kind(job["kind"], job["media"])
+        kind, conversion = ("file", None) if force_file else upload_plan(job["kind"], job["media"])
         try:
             try:
-                attachment = await self.upload_attachment(job, gateway, kind)
+                attachment = await self.upload_attachment(job, gateway, kind, conversion=conversion) if conversion else await self.upload_attachment(job, gateway, kind)
             except UnsupportedAttachment:
                 if kind == "file":
                     raise

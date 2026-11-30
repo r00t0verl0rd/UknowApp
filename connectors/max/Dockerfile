@@ -1,6 +1,8 @@
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 COPY connectors/max/requirements.txt /app/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r /app/requirements.txt \
     && groupadd --system bot && useradd --system --gid bot --home-dir /app bot \
