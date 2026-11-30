@@ -905,5 +905,9 @@ class TelegramAdapter:
         }
         for key in ("width", "height"):
             dimension = value.get(key) or (value.get("length") if kind == "video_note" else None)
-            if isinstance(dimension, int) and not isinstance(dimension, bool) and 0 < dimension <= 32768:
+            if (
+                isinstance(dimension, int)
+                and not isinstance(dimension, bool)
+                and 0 < dimension <= 32768
+            ):
                 event["media"][key] = dimension
