@@ -562,7 +562,8 @@ class MaxAdapter:
             if account["account"]:
                 await self.show_account(actor, account, gateway, spool)
             else:
-                await notify_unlinked(spool, actor, lambda text: self.message(actor, text), explicit=True)
+                await notify_unlinked(spool, actor, lambda text: self.message(actor, text),
+                                      gateway=gateway, explicit=True)
             return
         body = message["body"]
         text = preserve_body_links(body)
@@ -606,7 +607,7 @@ class MaxAdapter:
             return
         if not account["account"]:
             await notify_unlinked(spool, actor, lambda text: self.message(actor, text),
-                                  explicit=not has_media and menu_page(raw_text) is not None)
+                                  gateway=gateway, explicit=not has_media and menu_page(raw_text) is not None)
             return
         if account["account"].get("role") != "teacher":
             panel = spool.panel(actor)

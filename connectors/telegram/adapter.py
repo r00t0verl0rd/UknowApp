@@ -392,7 +392,7 @@ class TelegramAdapter:
         account = view.get("account")
         if not account:
             await notify_unlinked(
-                spool, str(chat), lambda text: self.bot.send_message(chat, text), explicit=force
+                spool, str(chat), lambda text: self.bot.send_message(chat, text), gateway=gateway, explicit=force
             )
             return
         if spool is not None:

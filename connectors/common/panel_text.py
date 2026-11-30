@@ -1,5 +1,8 @@
 """Teacher panel presentation shared by Telegram and MAX, based on main's UI."""
+import logging
 from html import escape
+
+logger = logging.getLogger(__name__)
 
 ACCOUNT_NOT_LINKED = "Аккаунт ещё не подключён. Попросите администратора UknowSchool подключить Вас"
 IDENTITY_ALREADY_LINKED = "Этот аккаунт уже привязан к другому пользователю. Обратитесь к администратору UknowSchool."
@@ -9,13 +12,20 @@ ACCOUNT_ALREADY_LINKED = "К этому профилю уже подключён
 INVALID_CONNECTION_CODE = "Код подключения не подошёл. Проверьте код."
 
 
-async def notify_unlinked(spool, actor, send, *, explicit=False):
-    """One notice per unlinked episode; allow a deliberate menu retry after a minute."""
+async def notify_unlinked(spool, actor, send, *, gateway, explicit=False):
+    """Reserve the notice before the non-idempotent provider call; fail closed."""
     if spool is not None and not spool.unlinked_notice_due(actor, explicit=explicit):
         return
-    await send(ACCOUNT_NOT_LINKED)
+    permission = await gateway.rpc("account.unlinked_notice", actor=actor, explicit=explicit)
+    if permission.get("send_notice") is not True:
+        logger.info("Unlinked notice suppressed by Core")
+        return
+    # A provider timeout may mean the message was actually sent. Do not retry
+    # this noncritical notice blindly; an explicit /start can ask again later.
     if spool is not None:
         spool.mark_unlinked_notice(actor)
+    logger.info("Unlinked notice reserved by Core")
+    await send(ACCOUNT_NOT_LINKED)
 
 
 def binding_conflict(result):

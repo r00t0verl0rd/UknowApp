@@ -16,7 +16,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
         telegram = object.__new__(TelegramAdapter)
         telegram.bot = Mock(send_message=AsyncMock())
         view = {"account": None, "conversations": []}
-        gateway = Mock(rpc=AsyncMock(return_value=view))
+        gateway = Mock(rpc=AsyncMock(return_value={**view, "send_notice": True}))
         await telegram.show_menu(42, view, gateway, None)
         expected = telegram.bot.send_message.await_args.args[1]
         self.assertEqual(expected, ACCOUNT_NOT_LINKED)
@@ -71,7 +71,7 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                     "body": {"text": "ABCD2345", "mid": "caption", "attachments": [{"type": "image"}]},
                 }}, gateway, spool)
                 self.assertEqual([call.args[0] for call in gateway.rpc.await_args_list],
-                                 ["conversation.list", "account.resolve"])
+                                 ["conversation.list", "account.resolve", "account.unlinked_notice"])
                 gateway.inbound.assert_not_called()
             finally:
                 spool.close()
@@ -374,7 +374,7 @@ class MaxAccountRegression(unittest.IsolatedAsyncioTestCase):
                         "sender": {"user_id": 42}, "recipient": {"chat_type": "dialog"},
                         "body": {"text": text, "mid": mid}}}
 
-                gateway.rpc.return_value = unlinked
+                gateway.rpc.return_value = {**unlinked, "send_notice": True}
                 await adapter.handle("start", update("/start", "1"), gateway, spool)
                 await adapter.handle("another", update("hello", "2"), gateway, spool)
                 adapter.message.assert_awaited_once_with("42", ACCOUNT_NOT_LINKED)

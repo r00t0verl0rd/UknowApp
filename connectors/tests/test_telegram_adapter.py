@@ -1159,7 +1159,7 @@ def test_unlinked_notice_once_then_binding_and_transient_negative_lookup(tmp_pat
                 return {"message": {"from": {"id": 42}, "chat": {"id": 42, "type": "private"},
                                     "message_id": mid, "text": text}}
 
-            gateway.rpc.return_value = unlinked
+            gateway.rpc.return_value = {**unlinked, "send_notice": True}
             await adapter.handle("start", update("/start", 1), gateway, spool)
             await adapter.handle("hello", update("hello", 2), gateway, spool)
             adapter.bot.send_message.assert_awaited_once_with(42, ACCOUNT_NOT_LINKED)

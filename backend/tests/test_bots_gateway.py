@@ -990,3 +990,33 @@ def test_linked_student_send_lookup_does_not_depend_on_history_preview(api, monk
         }, ("alpha", "telegram"), gateway.media_path)
         assert db.query(Message).one().text == "Saturday"
         assert db.query(ConnectorDelivery).one().recipient_id == chat.teacher_id
+
+
+
+@pytest.mark.parametrize("platform", ["telegram", "max"])
+def test_unlinked_notice_reservation_is_shared_by_independent_sessions(api, platform):
+    _, users, sessions = api
+    actor = "0042"
+    args = {"actor": actor}
+    with sessions() as db:
+        chat = prepare(db, users)
+        student_id = chat.student_id
+        assert rpc(db, platform, "account.unlinked_notice", args) == {"send_notice": True}
+    with sessions() as db:
+        # Same actor in a different process and with canonical ID.
+        assert rpc(db, platform, "account.unlinked_notice", {"actor": "42"}) == {"send_notice": False}
+        assert rpc(db, platform, "account.unlinked_notice", {**args, "explicit": True}) == {"send_notice": False}
+        from app.modules.communication.accounts import unlinked_notice_key
+        receipt = db.get(BotEventReceipt, unlinked_notice_key(platform, actor))
+        receipt.created_at = datetime.now(UTC) - timedelta(minutes=2)
+        db.commit()
+    with sessions() as db:
+        assert rpc(db, platform, "account.unlinked_notice", {**args, "explicit": True}) == {"send_notice": True}
+        sync_messenger_account(db, student_id, platform, "42")
+        db.commit()
+    with sessions() as db:
+        assert rpc(db, platform, "account.unlinked_notice", args) == {"send_notice": False}
+        sync_messenger_account(db, student_id, platform, None)
+        db.commit()
+    with sessions() as db:
+        assert rpc(db, platform, "account.unlinked_notice", args) == {"send_notice": True}

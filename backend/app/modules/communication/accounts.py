@@ -11,7 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import ConnectionCode, ExternalEndpoint, MessengerAccount, User
+from app.models import BotEventReceipt, ConnectionCode, ExternalEndpoint, MessengerAccount, User
 
 from .contracts import MessengerPlatform
 
@@ -71,6 +71,12 @@ def normalize_external_user_id(platform, external_user_id):
     if str(platform) in {"telegram", "max"} and ident.isascii() and ident.isdecimal():
         return ident.lstrip("0") or "0"
     return ident
+
+
+def unlinked_notice_key(platform, external_user_id):
+    """Separate control-message receipts from normal provider event IDs."""
+    actor = normalize_external_user_id(platform, external_user_id)
+    return f"notice:{platform}", hashlib.sha256(actor.encode()).hexdigest()
 
 
 def identity_condition(platform, external_user_id):
@@ -177,6 +183,10 @@ def sync_messenger_account(
     if username is not None:
         account.username = username
     account.status = "linked"
+    if platform_value in {"telegram", "max"}:
+        scope, key = unlinked_notice_key(platform_value, normalized_user_id)
+        db.execute(delete(BotEventReceipt).where(BotEventReceipt.platform == scope,
+                                               BotEventReceipt.event_id == key))
     return account
 
 

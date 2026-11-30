@@ -2,7 +2,7 @@
 
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException
 from sqlalchemy import func, select, update
@@ -23,6 +23,7 @@ from app.models import (
 from app.modules.communication.accounts import (
     claim_messenger_connection_code,
     get_messenger_user,
+    unlinked_notice_key,
 )
 from app.modules.communication.outbox import (
     PENDING,
@@ -261,6 +262,36 @@ def authorize_delivery(db, platform, job_id, claim=None):
     return result
 
 
+def claim_unlinked_notice(db, platform, actor, explicit):
+    """Reserve a noncritical notice before sending it, across connector processes."""
+    if platform not in {"telegram", "max"}:
+        raise HTTPException(403, "operation unavailable")
+    if get_messenger_user(db, platform, actor) is not None:
+        return {"send_notice": False}
+    scope, key = unlinked_notice_key(platform, actor)
+    now = datetime.now(UTC)
+    # An explicit menu request may remind the user after a minute.
+    # Atomic conditional update also handles concurrent PostgreSQL requests.
+    if explicit:
+        changed = db.execute(update(BotEventReceipt).where(
+            BotEventReceipt.platform == scope, BotEventReceipt.event_id == key,
+            BotEventReceipt.created_at <= now - timedelta(seconds=60),
+        ).values(created_at=now)).rowcount
+        if changed:
+            db.commit()
+            return {"send_notice": True}
+    if db.get(BotEventReceipt, (scope, key)) is not None:
+        return {"send_notice": False}
+    db.add(BotEventReceipt(platform=scope, event_id=key, created_at=now))
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another process reserved this notice first.
+        db.rollback()
+        return {"send_notice": False}
+    return {"send_notice": True}
+
+
 def rpc(db, platform, operation, payload):
     if operation == "delivery.authorize_batch":
         items = payload.get("jobs")
@@ -295,6 +326,8 @@ def rpc(db, platform, operation, payload):
                 "next": rows[199][0] if len(rows) > 200 else None}
 
     actor = identifier(payload.get("actor"))
+    if operation == "account.unlinked_notice":
+        return claim_unlinked_notice(db, platform, actor, payload.get("explicit") is True)
     user = get_messenger_user(db, platform, actor)
     if operation == "account.bind":
         if not _bind_limit.allow_and_record((platform, actor), 5, 900):
