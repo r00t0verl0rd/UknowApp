@@ -10,6 +10,7 @@ import {
   IconPause as Pause,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
+import { messageTextParts } from "../services/messageTextParts.js";
 import { getDeliveryOverview, getDeliveryParticipantOverview } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
@@ -240,7 +241,9 @@ function MessageBubble(options) {
               })()}
           </div>
         </div>
-        {options.message.text && <p>{options.message.text}</p>}
+        {options.message.text && <p>{messageTextParts(options.message.text).map(part =>
+          part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
+        )}</p>}
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}

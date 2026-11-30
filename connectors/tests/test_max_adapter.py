@@ -255,3 +255,67 @@ class MaxMessaging(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(spool.selected_conversation("42"), 17)
             finally:
                 spool.close()
+
+
+class MaxLinkPreview(unittest.IsolatedAsyncioTestCase):
+    async def test_share_inbound_is_text_not_unavailable_media(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.archive_attachment = AsyncMock()
+        gateway = Mock(inbound=AsyncMock())
+        url = "https://example.org/lesson?q=1"
+        await adapter.forward_parts("evt", "1", "1", "private", 2, {
+            "mid": "m", "text": "Урок " + url,
+            "attachments": [{"type": "share", "payload": {"url": url, "title": "Урок"}}],
+        }, gateway)
+        event = gateway.inbound.await_args.args[0]
+        self.assertEqual(event["kind"], "text")
+        self.assertEqual(event["text"], "Урок " + url)
+        self.assertNotIn("media_unavailable", event)
+        adapter.archive_attachment.assert_not_awaited()
+
+    async def test_share_without_visible_url_keeps_url_and_actual_media_index(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.archive_attachment = AsyncMock(return_value={"mime_type": "image/png", "file_name": "photo.png"})
+        gateway = Mock(inbound=AsyncMock())
+        url = "https://example.org/lesson"
+        photo = {"type": "image", "payload": {"token": "p"}}
+        body = {"mid": "m", "text": "Урок", "attachments": [
+            {"type": "share", "payload": {"url": url}}, photo,
+        ]}
+        await adapter.forward_parts("evt", "1", "1", "private", 2, body, gateway)
+        gateway.inbound.assert_awaited_once()
+        self.assertEqual(gateway.inbound.await_args.args[0]["text"], "Урок\n" + url)
+        self.assertEqual(gateway.inbound.await_args.args[0]["kind"], "photo")
+        adapter.archive_attachment.assert_awaited_once_with(photo, 1, body, "evt.1", gateway)
+
+    async def test_outbound_link_requests_native_preview(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.api = AsyncMock(return_value={"message": {"body": {"mid": "sent"}}})
+        gateway = Mock()
+        url = "https://example.org/lesson?q=1"
+        text = "Урок (" + url + ")."
+        await adapter.send({"id": "j", "recipient": "42", "kind": "text", "text": text}, gateway)
+        adapter.api.assert_awaited_once_with("POST", "/messages",
+            params={"user_id": "42", "disable_link_preview": "false"},
+            body={"text": text, "attachments": [{"type": "share", "payload": {"url": url}}]})
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+
+    async def test_preview_refusal_does_not_prevent_text_delivery(self):
+        from connectors.common.client import DeliveryRejected
+        adapter = MaxAdapter(None, "test")
+        adapter.api = AsyncMock(side_effect=[DeliveryRejected("preview unavailable"),
+                                             {"message": {"body": {"mid": "sent"}}}])
+        gateway = Mock()
+        text = "https://example.org/"
+        await adapter.send({"id": "j", "recipient": "42", "kind": "text", "text": text}, gateway)
+        self.assertEqual(adapter.api.await_args.kwargs["body"], {"text": text})
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+
+    async def test_preview_ambiguous_network_failure_is_not_retried_as_text(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.message = AsyncMock(side_effect=TimeoutError())
+        gateway = Mock()
+        with self.assertRaises(TimeoutError):
+            await adapter.send({"id": "j", "recipient": "42", "kind": "text", "text": "https://example.org/"}, gateway)
+        adapter.message.assert_awaited_once()
+        gateway.spool.record_delivery_part.assert_not_called()

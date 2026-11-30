@@ -338,6 +338,17 @@
   overflow-wrap:anywhere;
 }
 
+.message-content .chat-message-link {
+  color:var(--info);
+  text-decoration:underline;
+  text-underline-offset:2px;
+  overflow-wrap:anywhere;
+}
+.message-content .chat-message-link:focus-visible {
+  outline:2px solid var(--info);
+  outline-offset:2px;
+}
+
 // Нативный popover открывается только по запросу и закрывается кликом снаружи или Escape.
 .message-delivery-popover:popover-open {
   position:fixed;

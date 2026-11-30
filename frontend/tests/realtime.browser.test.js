@@ -388,7 +388,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
         "ordinary upsert must not refetch existing message statuses");
       assert.equal(teacherSyncBodies.at(-1).mark_read, false);
       const syncBeforeDirect = teacherSyncRequests;
-      const directMessage = { ...teacherSyncMessages[0], id: 13, text: "Сообщение прямо из SSE" };
+      const directMessage = { ...teacherSyncMessages[0], id: 13, text: "Сообщение прямо из SSE\nhttps://wordwall.net/resource/123" };
       await teacherPage.evaluate(message => window.__teacherTestStream.dispatchEvent(
         new MessageEvent("update", { data: JSON.stringify({
           event_id: 903, conversation_id: 15, conversation_type: "conversation",
@@ -397,6 +397,10 @@ test("global SSE updates real counters across tabs and replays missed events", {
         }) }),
       ), directMessage);
       await teacherPage.getByText("Сообщение прямо из SSE").waitFor({ state: "visible" });
+      const messageLink = teacherPage.getByRole("link", { name: "https://wordwall.net/resource/123", exact: true });
+      await messageLink.waitFor({ state: "visible" });
+      assert.equal(await messageLink.getAttribute("href"), "https://wordwall.net/resource/123");
+      assert.equal(await messageLink.getAttribute("target"), "_blank");
       assert.equal(teacherSyncRequests, syncBeforeDirect, "complete SSE message renders without /sync");
       await teacherPage.evaluate(() => {
         delete document.hasFocus;

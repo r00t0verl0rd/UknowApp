@@ -65,6 +65,32 @@ def trusted_media_url(url):
         return False
 
 
+def valid_share_url(value):
+    if not isinstance(value, str) or not 1 <= len(value) <= 2048 or any(
+        c.isspace() or ord(c) < 32 or c in '<>"\\' for c in value
+    ):
+        return False
+    try:
+        url = urlsplit(value)
+        return (url.scheme.lower() in {"http", "https"} and bool(url.hostname)
+                and url.username is None and url.password is None
+                and (url.port is None or 1 <= url.port <= 65535))
+    except ValueError:
+        return False
+
+
+def first_share_url(text):
+    for match in re.finditer(r'https?://[^\s<>"«»]+', text, flags=re.IGNORECASE):
+        candidate = match.group().rstrip(".,!?:;")
+        while candidate.endswith(")") and candidate.count(")") > candidate.count("("):
+            candidate = candidate[:-1].rstrip(".,!?:;")
+        while candidate.endswith("]") and candidate.count("]") > candidate.count("["):
+            candidate = candidate[:-1].rstrip(".,!?:;")
+        if valid_share_url(candidate):
+            return candidate
+    return None
+
+
 def upload_payload(kind, ticket, result):
     token = ticket.get("token") or result.get("token")
     if not token and kind == "image":
@@ -131,7 +157,10 @@ class MaxAdapter:
             data["format"] = text_format
         if attachments:
             data["attachments"] = attachments
-        result = await self.api("POST", "/messages", params={"chat_id" if group else "user_id": actor}, body=data)
+        params = {"chat_id" if group else "user_id": actor}
+        if not text_format and first_share_url(text or ""):
+            params["disable_link_preview"] = "false"
+        result = await self.api("POST", "/messages", params=params, body=data)
         return result["message"]["body"]["mid"]
 
     async def upload_attachment(self, job, gateway, kind, *, conversion=None):
@@ -250,6 +279,15 @@ class MaxAdapter:
 
     async def send_first_part(self, job, gateway, address, text, attachments, group):
         if not attachments:
+            url = first_share_url(text)
+            if url:
+                # The provider creates the card; Core never fetches user URLs.
+                try:
+                    return await self.message(address, text, [{"type": "share", "payload": {"url": url}}], group=group)
+                except DeliveryRejected:
+                    # Explicit refusal means no message was created. Preserve the link
+                    # as plain text with automatic provider preview enabled.
+                    logger.info("MAX link preview refused; sending text")
             return await self.message(address, text, None, group=group)
         key = job["id"]
         # The provider explicitly says the attachment is not ready; no message
@@ -682,11 +720,21 @@ class MaxAdapter:
 
     async def forward_parts(self, event_id, actor, chat, channel, selection, body, gateway):
         text = body.get("text") or ""
-        parts = body.get("attachments") or [None]
-        for index, part in enumerate(parts):
+        # A share is a link card, not a downloadable media file. Preserve its URL
+        # if MAX omitted it from the visible text and keep real attachment indices
+        # for archive refreshes and delivery deduplication.
+        parts = []
+        for index, part in enumerate(body.get("attachments") or []):
+            if part.get("type") == "share":
+                url = (part.get("payload") or {}).get("url")
+                if valid_share_url(url) and url not in text:
+                    text = (text + "\n" + url).strip()
+                continue
+            parts.append((index, part))
+        for position, (index, part) in enumerate(parts or [(0, None)]):
             ident = f"{event_id}.{index}"
             event = {"id": ident, "actor": actor, "chat_id": chat, "channel": channel,
-                     "conversation_id": selection, "text": text if index == 0 else "",
+                     "conversation_id": selection, "text": text if position == 0 else "",
                      "external_message_id": body["mid"] + (f".{index}" if index else ""), "kind": "text"}
             if part:
                 kind = part["type"]

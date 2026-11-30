@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const countBadge = readFileSync(path.join(frontend, "src/shared/components/CountBadge.jsx"), "utf8");
@@ -40,4 +41,20 @@ test("delivery popover distinguishes sender and external not-sent styling", () =
   assert.match(styles, /\.message-delivery-popover \.delivery-state\.sender\s*\{\s*color:var\(--info\);\s*\}/);
   assert.match(styles, /\.message-delivery-popover \.delivery-state\.external\.failed\s*\{\s*color:var\(--muted\);\s*\}/);
   assert.match(styles, /\.message-delivery-popover \.delivery-state\.failed\s*\{\s*color:var\(--danger\);\s*\}/);
+});
+
+
+test("message URLs are clickable without changing visible punctuation or whitespace", () => {
+  const input = "Урок (https://wordwall.net/resource/123?a=1&b=2).\nhttp://example.org/path_(a)!";
+  const parts = messageTextParts(input);
+  assert.equal(parts.map(part => part.text).join(""), input);
+  assert.deepEqual(parts.filter(part => part.href).map(part => part.href),
+    ["https://wordwall.net/resource/123?a=1&b=2", "http://example.org/path_(a)"]);
+});
+
+test("message links only allow ordinary HTTP(S) URLs, never unsafe schemes or raw HTML", () => {
+  const input = '<script>alert(1)</script> javascript:alert(1) data:text/html,hi https://user:pass@example.org/ https://';
+  assert.deepEqual(messageTextParts(input), [{ text: input }]);
+  const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
+  assert.match(bubble, /href=\{part\.href\} target="_blank" rel="noopener noreferrer"/);
 });
