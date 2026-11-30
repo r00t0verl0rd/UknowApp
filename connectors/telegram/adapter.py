@@ -73,8 +73,10 @@ def is_web_url(value):
 
 
 def contains_web_url(text):
-    return any(is_web_url(match.group().rstrip(".,!?:;)")) for match in
-               re.finditer(r'https?://[^\s<>"«»]+', text, flags=re.IGNORECASE))
+    return any(
+        is_web_url(match.group().rstrip(".,!?:;)"))
+        for match in re.finditer(r'https?://[^\s<>"«»]+', text, flags=re.IGNORECASE)
+    )
 
 
 def preserve_link_urls(message, text):
@@ -92,10 +94,18 @@ def preserve_link_urls(message, text):
 
 
 def invalid_file_reference(exc):
-    return any(s in str(exc).lower() for s in (
-        "wrong file identifier", "file reference", "file_id", "wrong type of the web page content",
-        "wrong file type", "can't use file of type", "file not found",
-    ))
+    return any(
+        s in str(exc).lower()
+        for s in (
+            "wrong file identifier",
+            "file reference",
+            "file_id",
+            "wrong type of the web page content",
+            "wrong file type",
+            "can't use file of type",
+            "file not found",
+        )
+    )
 
 
 def split_text(text, limit):
@@ -192,7 +202,9 @@ class TelegramAdapter:
                 kwargs = {"chat_id": int(job["chat_id"])}
                 if job.get("thread_id"):
                     kwargs["message_thread_id"] = int(job["thread_id"])
-                method = self.bot.send_video_note if job["kind"] == "video_note" else self.bot.send_sticker
+                method = (
+                    self.bot.send_video_note if job["kind"] == "video_note" else self.bot.send_sticker
+                )
                 try:
                     sent = await method(**kwargs, **{job["kind"]: original})
                 except TelegramBadRequest as exc:
@@ -206,8 +218,16 @@ class TelegramAdapter:
                     for part in split_text(text, 4096):
                         if not part:
                             continue
-                        ident = await self._send({**job, "kind": "text", "media": None,
-                                                   "telegram_file": None, "text": part}, gateway)
+                        ident = await self._send(
+                            {
+                                **job,
+                                "kind": "text",
+                                "media": None,
+                                "telegram_file": None,
+                                "text": part,
+                            },
+                            gateway,
+                        )
                         ids.append(str(ident))
                         gateway.spool.record_delivery_part(job["id"], ids[-1])
                     return ids
@@ -816,6 +836,16 @@ class TelegramAdapter:
             event["media_unavailable"] = True
             return
         try:
+            # Validate the local path before aiohttp starts consuming the generator;
+            # otherwise it can wrap a missing file as a transport failure and retry forever.
+            if getattr(self, "local", False):
+                source = (self.files / remote.file_path).resolve()
+                if not source.is_relative_to(self.files) or not source.is_file():
+                    raise ValueError("invalid local media")
+                if source.stat().st_size > self.max_attachment_bytes:
+                    event.pop("telegram_file", None)
+                    event["media_unavailable"] = True
+                    return
             await gateway.upload(event["id"], self.chunks(remote.file_path))
         except aiohttp.ClientResponseError as exc:
             if exc.status not in {400, 404, 413}:

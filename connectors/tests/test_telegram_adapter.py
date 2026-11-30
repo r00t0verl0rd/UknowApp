@@ -997,3 +997,44 @@ def test_telegram_missing_local_archive_does_not_block_delivery():
         assert event["media_unavailable"]
         assert event["telegram_file"] == {"bot_id": "123", "file_id": "source_file", "kind": "photo"}
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind", ["video_note", "sticker"])
+def test_original_telegram_native_media_and_sender_are_both_recorded(kind):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.token = "123:unused"
+        native = AsyncMock(return_value=SimpleNamespace(message_id=55))
+        adapter.bot = SimpleNamespace(send_video_note=native, send_sticker=native,
+                                      send_message=AsyncMock(return_value=SimpleNamespace(message_id=56)))
+        gateway = Mock()
+        job = {"id": "j", "chat_id": "42", "kind": kind, "text": "Student", "media": None,
+               "telegram_file": {"bot_id": "123", "kind": kind, "file_id": "source_file"}}
+        assert await adapter.send(job, gateway) == ["55", "56"]
+        native.assert_awaited_once_with(chat_id=42, **{kind: "source_file"})
+        assert adapter.bot.send_message.await_args.kwargs["text"] == "Student"
+        assert [call.args for call in gateway.spool.record_delivery_part.call_args_list] == [("j", "55"), ("j", "56")]
+    asyncio.run(run())
+
+
+def test_revoked_original_file_reuploads_archived_photo():
+    from aiogram.exceptions import TelegramBadRequest
+    from aiogram.methods import SendPhoto
+    from aiogram.types import URLInputFile
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.token = "123:unused"
+        adapter.max_attachment_bytes = 20 * 1024**2
+        adapter.bot = SimpleNamespace(send_photo=AsyncMock(side_effect=[
+            TelegramBadRequest(method=SendPhoto(chat_id=42, photo="old"), message="wrong file identifier"),
+            SimpleNamespace(message_id=55),
+        ]), send_video=AsyncMock(), send_voice=AsyncMock(), send_audio=AsyncMock(),
+            send_animation=AsyncMock(), send_document=AsyncMock())
+        gateway = SimpleNamespace(headers={}, media_url=lambda _: "http://core/media")
+        job = {"id": "j", "chat_id": "42", "kind": "photo", "text": "Student",
+               "media": {"file_name": "photo.jpg", "mime_type": "image/jpeg", "file_size": 5},
+               "telegram_file": {"bot_id": "123", "kind": "photo", "file_id": "source_file"}}
+        assert await adapter.send(job, gateway) == 55
+        assert adapter.bot.send_photo.await_args_list[0].kwargs["photo"] == "source_file"
+        assert isinstance(adapter.bot.send_photo.await_args_list[1].kwargs["photo"], URLInputFile)
+    asyncio.run(run())
