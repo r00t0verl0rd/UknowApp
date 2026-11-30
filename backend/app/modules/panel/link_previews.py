@@ -33,7 +33,7 @@ async def response_for(message_id, principal, db, personal):
         result = await preview_for(url)
     except PreviewBusy:
         return Response(status_code=503, headers={"Retry-After": "2"})
-    return result if result else Response(status_code=204)
+    return {**result, "url": url} if result else Response(status_code=204)
 
 
 @router.get("/panel/messages/{message_id}/link-preview")

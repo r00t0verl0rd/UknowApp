@@ -389,7 +389,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
       assert.equal(teacherSyncBodies.at(-1).mark_read, false);
       const syncBeforeDirect = teacherSyncRequests;
       await teacherPage.route("**/api/panel/messages/13/link-preview", route => route.fulfill({
-        json: { site: "Wordwall", title: "Тренировка прилагательных", description: "Match up", image: null },
+        json: { url: "https://wordwall.net/resource/123", site: "Wordwall", title: "Тренировка прилагательных", description: "Match up", image: null },
       }));
       const directMessage = { ...teacherSyncMessages[0], id: 13, text: "Сообщение прямо из SSE\nhttps://wordwall.net/resource/123" };
       await teacherPage.evaluate(message => window.__teacherTestStream.dispatchEvent(

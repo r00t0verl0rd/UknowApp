@@ -25,7 +25,13 @@ export default function MessageLinkPreview(options) {
         }
         if (!response.ok || response.status === 204) return;
         const data = await response.json();
-        if (!controller.signal.aborted && (data.title || data.description || data.image)) setPreview(data);
+        // Match the exact requested URL (ignore only the fragment). The server
+        // may skip a nonpublic URL; never display another site's card under it.
+        const actual = new URL(data.url);
+        const expected = new URL(href);
+        actual.hash = expected.hash = "";
+        if (!controller.signal.aborted && actual.href === expected.href &&
+            (data.title || data.description || data.image)) setPreview(data);
       } catch {
         // The original clickable URL always remains usable.
       }

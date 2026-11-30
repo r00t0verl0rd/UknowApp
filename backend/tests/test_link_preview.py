@@ -70,6 +70,7 @@ def test_preview_uses_stored_message_and_chat_permissions(api, monkeypatch, pers
     result = teacher.get(url + "?url=http://127.0.0.1/")
     assert result.status_code == 200
     assert result.json()["title"] == "Lesson"
+    assert result.json()["url"] == "https://example.org/lesson"
     assert calls == ["https://example.org/lesson"]
 
 
@@ -84,3 +85,20 @@ def test_preview_cache_reuses_result(monkeypatch):
         assert await previews.preview_for("https://example.org/cache") == {"title": "Lesson"}
     asyncio.run(run())
     assert len(calls) == 1
+
+
+def test_thumbnail_is_small_sanitized_jpeg():
+    from io import BytesIO
+    import base64
+    from PIL import Image
+
+    source = BytesIO()
+    Image.new("RGB", (800, 600), "red").save(source, "PNG")
+    result = previews.thumbnail(source.getvalue())
+    assert result.startswith("data:image/jpeg;base64,")
+    data = base64.b64decode(result.split(",", 1)[1])
+    assert len(data) <= previews.THUMB_LIMIT
+    with Image.open(BytesIO(data)) as image:
+        assert image.format == "JPEG"
+        assert image.size == (480, 360)
+    assert previews.thumbnail(b"<svg xmlns='http://www.w3.org/2000/svg'/>") is None

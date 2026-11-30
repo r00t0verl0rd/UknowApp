@@ -203,9 +203,10 @@ async def load_preview(url):
                 image_url = values.get("og:image:secure_url") or values.get("og:image") or values.get("twitter:image") or values.get("twitter:image:src")
                 if image_url:
                     try:
-                        result = await fetch_public(session, urljoin(final_url, image_url), image=True)
-                        if result:
-                            image = await asyncio.to_thread(thumbnail, result[1])
+                        async with asyncio.timeout(3):
+                            result = await fetch_public(session, urljoin(final_url, image_url), image=True)
+                            if result:
+                                image = await asyncio.to_thread(thumbnail, result[1])
                     except (ValueError, OSError, aiohttp.ClientError, TimeoutError):
                         pass
                 if title or description or image:
