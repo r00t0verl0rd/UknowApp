@@ -28,7 +28,6 @@ from connectors.common.commands import (
     Commands,
     callback_action,
     connection_code,
-    explicit_connection_code,
     menu_page,
     navigation,
     panel_revision,
@@ -36,11 +35,10 @@ from connectors.common.commands import (
 )
 from connectors.common.media_formats import FILE_KINDS, delivery_text, max_inbound_kind
 from connectors.common.panel_text import (
+    ACCOUNT_NOT_LINKED,
     NO_TEACHER,
     WEB_MANAGEMENT,
     binding_conflict,
-    notify_invalid_code,
-    notify_unlinked,
     student_panel_text,
     teacher_panel_text,
 )
@@ -427,9 +425,6 @@ class MaxAdapter:
                 text = student_panel_text(items)
             else:
                 text = WEB_MANAGEMENT
-            if (not callback_id and not force and previous.get("mid")
-                    and previous.get("role") == role and previous.get("text") == text):
-                return
             if callback_id:
                 await self._panel_update_delay(actor)
                 await self.api("POST", "/answers", params={"callback_id": callback_id},
@@ -558,24 +553,19 @@ class MaxAdapter:
             return
         commands = Commands(gateway, spool)
         if update["update_type"] == "bot_started":
-            account = await commands.confirm_account(actor, await commands.menu(actor))
-            if account["account"]:
+            account = await commands.menu(actor)
+            if account.get("account"):
                 await self.show_account(actor, account, gateway, spool)
             else:
-                await notify_unlinked(spool, actor, lambda text: self.message(actor, text),
-                                      gateway=gateway, explicit=True)
+                await self.message(actor, ACCOUNT_NOT_LINKED)
             return
         body = message["body"]
         text = preserve_body_links(body)
-        raw_text = (body.get("text") or "").strip()
-        words = raw_text.split(maxsplit=1)
-        start_code = connection_code(words[1]) if len(words) == 2 and words[0] == "/start" else None
         has_media = any(part.get("type") != "share" for part in body.get("attachments") or [])
-        explicit_code = not has_media and (start_code or explicit_connection_code(raw_text))
         recipient = message.get("recipient") or {}
         if recipient.get("chat_type") == "chat" and recipient.get("chat_id") is not None:
             chat = str(recipient["chat_id"])
-            if explicit_code or menu_page(raw_text) is not None:
+            if not has_media and connection_code(text):
                 return
             if text.strip() == "/bind_school_chat":
                 result = await gateway.rpc("endpoint.bind", actor=actor, chat_id=chat)
@@ -589,28 +579,18 @@ class MaxAdapter:
         if recipient.get("chat_type") != "dialog":
             return
         account = await commands.menu(actor)
-        if account["account"] is None and not explicit_code:
-            account = await commands.confirm_account(actor, account)
-        if account["account"] is not None:
-            spool.clear_unlinked_notice(actor)
-        code = (start_code or connection_code(raw_text)) if not has_media else None
-        if code and (explicit_code or account["account"] is None):
-            bound = await commands.bind(actor, actor, code)
+        is_code = not has_media and connection_code(text)
+        if is_code:
+            bound = await commands.bind(actor, actor, text)
             if conflict := binding_conflict(bound):
                 await self.message(actor, conflict)
-                return
-            if bound and bound.get("reason") == "already_linked":
                 return
             if bound and bound.get("account"):
                 commands.clear(actor)
                 await self.show_account(actor, bound, gateway, spool)
                 return
-            await notify_invalid_code(gateway, actor, event_id, lambda text: self.message(actor, text))
-            return
         if not account["account"]:
-            if not has_media and menu_page(raw_text) is not None:
-                await notify_unlinked(spool, actor, lambda text: self.message(actor, text),
-                                      gateway=gateway, explicit=True)
+            await self.message(actor, ACCOUNT_NOT_LINKED)
             return
         if account["account"].get("role") != "teacher":
             panel = spool.panel(actor)
@@ -618,6 +598,9 @@ class MaxAdapter:
                 await self.refresh_panel(actor, gateway, spool)
             if not has_media and self._stale_action(actor, text, spool):
                 return
+        if is_code:
+            await self.show_account(actor, account, gateway, spool)
+            return
         role = account["account"]["role"]
         reset_page = menu_page(text) if not has_media else None
         if reset_page is not None:
@@ -650,7 +633,6 @@ class MaxAdapter:
         await self.forward_parts(event_id, actor, actor, "private", selection, body, gateway)
 
     async def show_account(self, actor, account, gateway, spool):
-        spool.clear_unlinked_notice(actor)
         role = account["account"]["role"]
         if role in {"teacher", "student"}:
             await self.refresh_panel(actor, gateway, spool)

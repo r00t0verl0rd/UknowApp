@@ -92,13 +92,6 @@ def test_webhook_activity_only_after_authenticated_durable_write(tmp_path):
                 assert monitor.last_event == 123
                 assert (await client.post("/hooks/max", json=event, headers=headers)).status == 200
                 assert spool.count() == 1
-                ident, _ = spool.batch()[0]
-                spool.ack(ident)
-                assert (await client.post("/hooks/max", json={**event, "timestamp": 999}, headers=headers)).status == 200
-                assert spool.count() == 0
-                event["message"]["body"]["mid"] = "2"
-                assert (await client.post("/hooks/max", json=event, headers=headers)).status == 200
-                assert spool.count() == 1
                 assert SECRET not in str(monitor.diagnostics())
         finally:
             spool.close()

@@ -27,17 +27,15 @@ from connectors.common.commands import (
     SELECT_RECIPIENT,
     Commands,
     connection_code,
-    explicit_connection_code,
     menu_page,
     recipient_ready,
 )
 from connectors.common.media_formats import FILE_KINDS, delivery_text, telegram_upload_kind
 from connectors.common.panel_text import (
+    ACCOUNT_NOT_LINKED,
     NO_TEACHER,
     WEB_MANAGEMENT,
     binding_conflict,
-    notify_invalid_code,
-    notify_unlinked,
 )
 
 from .teacher_panel import TeacherPanel
@@ -391,17 +389,8 @@ class TelegramAdapter:
     async def show_menu(self, chat, view, gateway, spool, page=0, force=False):
         account = view.get("account")
         if not account:
-            await notify_unlinked(
-                spool,
-                str(chat),
-                lambda text: self.bot.send_message(chat, text),
-                gateway=gateway,
-                explicit=force,
-            )
-            return
-        if spool is not None:
-            spool.clear_unlinked_notice(str(chat))
-        if account["role"] == "student":
+            await self.bot.send_message(chat, ACCOUNT_NOT_LINKED)
+        elif account["role"] == "student":
             await self.teacher_panel.remove_for_non_teacher(str(chat), view, spool)
         elif account["role"] == "teacher":
             await self.teacher_panel.refresh(
@@ -760,8 +749,9 @@ class TelegramAdapter:
             start_code = connection_code(words[1])
         if not group and reset_page is not None and not start_code:
             commands.clear(actor)
-            view = await commands.confirm_account(actor, await commands.menu(actor))
-            await self.show_menu(int(chat), view, gateway, spool, page=reset_page, force=True)
+            await self.show_menu(
+                int(chat), await commands.menu(actor), gateway, spool, page=reset_page, force=True
+            )
             return
         event = {
             "id": event_id,
@@ -785,14 +775,6 @@ class TelegramAdapter:
         if group and view.get("route_allowed") is False:
             return
         account = view.get("account")
-        raw_text = (message.get("text") or "").strip()
-        code = start_code or connection_code(raw_text)
-        explicit_code = start_code or explicit_connection_code(raw_text)
-        if not group and account is None and not explicit_code:
-            view = await commands.confirm_account(actor, view, group=False, **route)
-            account = view["account"]
-        if not group and account is not None and spool is not None:
-            spool.clear_unlinked_notice(actor)
         if group and (account or {}).get("role") != "student":
             return
         if (
@@ -805,14 +787,15 @@ class TelegramAdapter:
             # The lightweight send lookup omits history; load the full menu only here.
             await self.teacher_panel.refresh(actor, gateway, spool, background=True)
             return
-        # Ordinary English words may match the code alphabet; do not eat linked users' messages.
-        if not group and code and (explicit_code or account is None):
+        raw_text = (message.get("text") or "").strip()
+        code = start_code or connection_code(raw_text)
+        # A linked student's ordinary lowercase words can also match the code alphabet.
+        explicit_code = start_code or "-" in raw_text or any(char.isdigit() for char in raw_text)
+        if not group and code and (explicit_code or (account or {}).get("role") != "student"):
             bound = await commands.bind(actor, chat, code, message["from"].get("username"))
             if conflict := binding_conflict(bound):
                 await self.bot.send_message(int(chat), conflict)
                 return
-            if bound and bound.get("reason") == "already_linked":
-                return  # Keep the existing account and conversation; no false error.
             if bound and bound.get("account"):
                 commands.clear(actor)
                 if bound["account"].get("role") == "student" and spool:
@@ -822,12 +805,11 @@ class TelegramAdapter:
                             break
                 await self.show_menu(int(chat), bound, gateway, spool, force=True)
             else:
-                await notify_invalid_code(
-                    gateway, actor, event["id"], lambda text: self.bot.send_message(int(chat), text)
-                )
+                await self.bot.send_message(int(chat), "Код подключения не подошёл. Проверьте код.")
             return
         if account is None:
-            return  # Only explicit /start or /menu may emit onboarding instructions.
+            await self.show_menu(int(chat), view, gateway, spool)
+            return
         role = account["role"]
         if role not in {"teacher", "student"}:
             return

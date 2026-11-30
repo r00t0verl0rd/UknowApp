@@ -115,33 +115,3 @@ def test_shared_connection_code_detection(text, expected):
     (11, "11 сообщений"), (21, "21 сообщение"), (24, "24 сообщения"), (111, "111 сообщений")])
 def test_panel_message_count_grammar(count, expected):
     assert message_count_text(count) == expected
-
-
-
-def test_unlinked_notice_requires_core_permission_and_survives_ambiguous_send(tmp_path):
-    import asyncio
-    from types import SimpleNamespace
-    from unittest.mock import AsyncMock
-
-    from connectors.common.panel_text import notify_unlinked
-
-    async def run():
-        first = EventSpool(tmp_path / "first.db", "bot")
-        second = EventSpool(tmp_path / "second.db", "bot")
-        gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
-            {"send_notice": True}, {"send_notice": False},
-        ]))
-        send = AsyncMock(side_effect=TimeoutError)
-        try:
-            # The provider might have sent the message even if its response was lost.
-            with pytest.raises(TimeoutError):
-                await notify_unlinked(first, "42", send, gateway=gateway, explicit=True)
-            await notify_unlinked(first, "42", send, gateway=gateway, explicit=True)
-            await notify_unlinked(second, "42", send, gateway=gateway, explicit=True)
-            send.assert_awaited_once()
-            assert gateway.rpc.await_count == 2
-        finally:
-            first.close()
-            second.close()
-
-    asyncio.run(run())

@@ -160,8 +160,7 @@ class BotsGateway:
     def _rpc(platform, operation, payload):
         with SessionLocal() as db:
             db.info["gateway_runtime"] = True
-            if operation in {"endpoint.bind", "account.bind", "account.unlinked_notice",
-                             "account.invalid_code_notice"}:
+            if operation in {"endpoint.bind", "account.bind"}:
                 begin_serialized_write(db)
             return rpc(db, platform, operation, payload)
 
