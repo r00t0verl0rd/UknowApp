@@ -1,7 +1,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 import pytest
 from aiogram.exceptions import TelegramForbiddenError
 from aiogram.methods import GetChatMember
@@ -1037,4 +1037,16 @@ def test_revoked_original_file_reuploads_archived_photo():
         assert await adapter.send(job, gateway) == 55
         assert adapter.bot.send_photo.await_args_list[0].kwargs["photo"] == "source_file"
         assert isinstance(adapter.bot.send_photo.await_args_list[1].kwargs["photo"], URLInputFile)
+    asyncio.run(run())
+
+
+def test_missing_telegram_media_notice_is_not_successful_delivery():
+    from connectors.common.client import DeliveryRejected
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock(return_value=SimpleNamespace(message_id=7)))
+        gateway = Mock()
+        with pytest.raises(DeliveryRejected):
+            await adapter.send({"id": "j", "chat_id": "42", "kind": "photo", "text": "Student"}, gateway)
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "7")
     asyncio.run(run())

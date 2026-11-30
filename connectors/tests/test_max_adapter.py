@@ -319,3 +319,36 @@ class MaxLinkPreview(unittest.IsolatedAsyncioTestCase):
             await adapter.send({"id": "j", "recipient": "42", "kind": "text", "text": "https://example.org/"}, gateway)
         adapter.message.assert_awaited_once()
         gateway.spool.record_delivery_part.assert_not_called()
+
+
+class MaxMediaAudit(unittest.IsolatedAsyncioTestCase):
+    async def test_native_reference_survives_archive_failure(self):
+        adapter = MaxAdapter(None, "test")
+        adapter.archive_attachment = AsyncMock(return_value=None)
+        adapter.message = AsyncMock(return_value="sent")
+        gateway = Mock(inbound=AsyncMock())
+        await adapter.forward_parts("event", "42", "42", "private", None, {
+            "mid": "m", "text": "Урок", "attachments": [
+                {"type": "image", "payload": {"token": "sample-media"}}
+            ]
+        }, gateway)
+        event = gateway.inbound.await_args.args[0]
+        self.assertTrue(event["media_unavailable"])
+        await adapter.send({"id": "j", "recipient": "55", "kind": "photo",
+                            "text": "Урок", "max_file": event["max_file"]}, gateway)
+        adapter.message.assert_awaited_once_with("55", "Урок",
+            [{"type": "image", "payload": {"token": "sample-media"}}], group=False)
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "sent")
+
+    async def test_hidden_link_and_missing_media_notice(self):
+        from connectors.common.client import DeliveryRejected
+        adapter = MaxAdapter(None, "test")
+        gateway = Mock(inbound=AsyncMock())
+        url = "https://example.org/lesson"
+        await adapter.forward_parts("event", "42", "42", "private", None,
+            {"mid": "m", "text": "Урок", "markup": [{"type": "link", "url": url}]}, gateway)
+        self.assertEqual(gateway.inbound.await_args.args[0]["text"], "Урок\n" + url)
+        adapter.message = AsyncMock(return_value="notice")
+        with self.assertRaises(DeliveryRejected):
+            await adapter.send({"id": "j", "recipient": "55", "kind": "photo", "text": "Урок"}, gateway)
+        gateway.spool.record_delivery_part.assert_called_once_with("j", "notice")

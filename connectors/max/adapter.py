@@ -1,6 +1,7 @@
 """Local MAX Bot API adapter for private school conversations."""
 import asyncio
 import errno
+import hashlib
 import json
 import logging
 import mimetypes
@@ -21,7 +22,7 @@ from connectors.common.commands import (
     Commands, BACK, REFRESH, PREVIOUS, NEXT, STALE_PANEL, SELECT_RECIPIENT,
     panel_revision, callback_action, recipient_ready, navigation, menu_page, connection_code,
 )
-from connectors.common.media_formats import max_inbound_kind, delivery_text
+from connectors.common.media_formats import FILE_KINDS, max_inbound_kind, delivery_text
 from connectors.max.media_conversion import upload_plan, convert_media, converted_name
 from connectors.common.panel_text import (
     ACCOUNT_NOT_LINKED, NO_TEACHER, WEB_MANAGEMENT, binding_conflict, student_panel_text, teacher_panel_text,
@@ -91,6 +92,17 @@ def first_share_url(text):
     return None
 
 
+def preserve_body_links(body):
+    text = body.get("text") or ""
+    urls = [(part.get("payload") or {}).get("url")
+            for part in body.get("attachments") or [] if part.get("type") == "share"]
+    urls.extend(item.get("url") for item in body.get("markup") or [] if item.get("type") == "link")
+    for url in urls:
+        if valid_share_url(url) and url not in text and len(text) + len(url) + 1 <= 12000:
+            text = (text + "\n" + url).strip()
+    return text
+
+
 def upload_payload(kind, ticket, result):
     token = ticket.get("token") or result.get("token")
     if not token and kind == "image":
@@ -123,6 +135,7 @@ class MaxAdapter:
         # Only one staged file per connector, even when two media routes run.
         self.staging_lock = Lock()
         self.headers = {"Authorization": token}
+        self.bot_fingerprint = hashlib.sha256(token.encode()).hexdigest()
         self.panel_locks = {}
         self.panel_updated = {}
         self.uploaded_media = OrderedDict()
@@ -316,8 +329,15 @@ class MaxAdapter:
                     delay = min(delay * 2, 20)
 
     async def send(self, job, gateway):
+        reference = job.get("max_file") or {}
+        native = (reference.get("bot") == self.bot_fingerprint
+                  and reference.get("type") in {"image", "audio", "video", "file"}
+                  and reference.get("token"))
+        # Reuse a native token if the archive is unavailable. Prefer the
+        # archived copy otherwise, so native-format conversion still works.
+        use_native = bool(native and not job.get("media"))
         attachments = [await self.prepare_attachment(job, gateway)] if job.get("media") else []
-        text = delivery_text(job)
+        text = (job.get("text") or "") if use_native else delivery_text(job)
         ids = []
         for i in range(0, max(1, len(text)), 4000):
             if i:
@@ -327,12 +347,18 @@ class MaxAdapter:
             group = endpoint_type == "group" if endpoint_type else address != job["recipient"]
             if not group:
                 address = job["recipient"]
-            mid = await self.send_first_part(job, gateway, address, text[i:i + 4000],
-                                             attachments if not i else [], group)
+            if not i and use_native:
+                mid = await self.message(address, text[:4000],
+                    [{"type": reference["type"], "payload": {"token": native}}], group=group)
+            else:
+                mid = await self.send_first_part(job, gateway, address, text[i:i + 4000],
+                                                  attachments if not i else [], group)
             gateway.spool.record_delivery_part(job["id"], mid)
             ids.append(mid)
             # Once the first copy exists, never retry it just to send an attachment.
             self.uploaded_media.pop(job["id"], None)
+        if job.get("kind") in FILE_KINDS and not (job.get("media") or use_native):
+            raise DeliveryRejected("attachment unavailable; text notice delivered")
         return ids
 
     async def delete(self, job):
@@ -512,11 +538,12 @@ class MaxAdapter:
                 await self.message(actor, ACCOUNT_NOT_LINKED)
             return
         body = message["body"]
-        text = body.get("text") or ""
+        text = preserve_body_links(body)
+        has_media = any(part.get("type") != "share" for part in body.get("attachments") or [])
         recipient = message.get("recipient") or {}
         if recipient.get("chat_type") == "chat" and recipient.get("chat_id") is not None:
             chat = str(recipient["chat_id"])
-            if connection_code(text):
+            if not has_media and connection_code(text):
                 return
             if text.strip() == "/bind_school_chat":
                 result = await gateway.rpc("endpoint.bind", actor=actor, chat_id=chat)
@@ -530,7 +557,7 @@ class MaxAdapter:
         if recipient.get("chat_type") != "dialog":
             return
         account = await commands.menu(actor)
-        is_code = not body.get("attachments") and connection_code(text)
+        is_code = not has_media and connection_code(text)
         if is_code:
             bound = await commands.bind(actor, actor, text)
             if conflict := binding_conflict(bound):
@@ -547,18 +574,18 @@ class MaxAdapter:
             panel = spool.panel(actor)
             if panel.get("role") != account["account"]["role"]:
                 await self.refresh_panel(actor, gateway, spool)
-            if self._stale_action(actor, text, spool):
+            if not has_media and self._stale_action(actor, text, spool):
                 return
         if is_code:
             await self.show_account(actor, account, gateway, spool)
             return
         role = account["account"]["role"]
-        reset_page = menu_page(text) if not body.get("attachments") else None
+        reset_page = menu_page(text) if not has_media else None
         if reset_page is not None:
             commands.clear(actor)
             await self.refresh_panel(actor, gateway, spool, page=reset_page, force=True)
             return
-        if role == "teacher" and not body.get("attachments"):
+        if role == "teacher" and not has_media:
             current = (spool.panel(actor) or {}).get("page", 0)
             action = await navigation(commands, actor, text, account, current)
             if action is not None:
@@ -669,7 +696,7 @@ class MaxAdapter:
                 try:
                     await gateway.upload(ident, chunks())
                 except aiohttp.ClientResponseError as exc:
-                    if exc.status not in {400, 413}:
+                    if exc.status not in {400, 404, 413}:
                         raise
                     return None
                 suffix = {"image/jpeg": ".jpg", "image/png": ".png", "image/gif": ".gif",
@@ -719,16 +746,13 @@ class MaxAdapter:
                                       new.get("filename") or filename, gateway)
 
     async def forward_parts(self, event_id, actor, chat, channel, selection, body, gateway):
-        text = body.get("text") or ""
+        text = preserve_body_links(body)
         # A share is a link card, not a downloadable media file. Preserve its URL
         # if MAX omitted it from the visible text and keep real attachment indices
         # for archive refreshes and delivery deduplication.
         parts = []
         for index, part in enumerate(body.get("attachments") or []):
             if part.get("type") == "share":
-                url = (part.get("payload") or {}).get("url")
-                if valid_share_url(url) and url not in text:
-                    text = (text + "\n" + url).strip()
                 continue
             parts.append((index, part))
         for position, (index, part) in enumerate(parts or [(0, None)]):
@@ -742,6 +766,12 @@ class MaxAdapter:
                     payload = part.get("payload") or {}
                     filename = payload.get("filename") or part.get("filename") or ""
                     event["kind"] = max_inbound_kind(kind, "", filename)
+                    token = payload.get("token")
+                    size = payload.get("size") or part.get("size") or 0
+                    if (kind in {"image", "video", "audio", "file"} and isinstance(token, str)
+                            and 0 < len(token) <= 2048 and not any(c.isspace() for c in token)
+                            and isinstance(size, int) and 0 <= size <= MAX_UPLOAD_BYTES):
+                        event["max_file"] = {"bot": self.bot_fingerprint, "type": kind, "token": token}
                     media = await self.archive_attachment(part, index, body, ident, gateway)
                     if media:
                         event["media"] = media

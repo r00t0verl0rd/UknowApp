@@ -421,7 +421,7 @@ def receive_message(db, platform, payload, enabled_platforms, media_path):
         metadata["media"] = {"kind": kind, "file_name": filename[:180],
             "mime_type": safe_media_type(media.get("mime_type")), "file_size": path.stat().st_size,
             "local_path": storage_key, "archive_status": "stored"}
-    if payload.get("media_unavailable"):
+    if payload.get("media_unavailable") and not media:
         metadata["media"] = {"kind": kind, "archive_status": "download_failed"}
     reference = payload.get("telegram_file")
     if platform == "telegram" and kind in {"photo", "document", "audio", "video", "voice", "video_note", "sticker", "animation"} and isinstance(reference, dict):
@@ -431,6 +431,13 @@ def receive_message(db, platform, payload, enabled_platforms, media_path):
                 and file_id.isascii() and all(c.isalnum() or c in "_-" for c in file_id)
                 and reference.get("kind") == kind):
             metadata["telegram_file"] = {"bot_id": bot_id, "file_id": file_id, "kind": kind}
+    reference = payload.get("max_file")
+    if platform == "max" and kind in {"photo", "document", "audio", "video", "voice", "animation"} and isinstance(reference, dict):
+        bot, token, native_type = reference.get("bot"), reference.get("token"), reference.get("type")
+        if (isinstance(bot, str) and len(bot) == 64 and all(c in "0123456789abcdef" for c in bot)
+                and isinstance(token, str) and 0 < len(token) <= 2048 and not any(c.isspace() for c in token)
+                and native_type in {"image", "video", "audio", "file"}):
+            metadata["max_file"] = {"bot": bot, "token": token, "type": native_type}
     if kind == "location" and isinstance(payload.get("location"), dict):
         metadata["location"] = payload["location"]
     if kind == "poll" and isinstance(payload.get("poll"), dict):
