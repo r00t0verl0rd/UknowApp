@@ -223,12 +223,20 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
         assert.deepEqual(await geometry(), before, `${width}px: expanding statistics does not resize cards`);
         await summary.click();
       }
-      const mediaAction = await panel.getByRole("button", { name: "Скачать вложения", exact: true }).evaluate(button => {
-        const action = button.getBoundingClientRect();
-        const group = button.parentElement.getBoundingClientRect();
-        return Math.abs(action.left - group.left) <= 1 && Math.abs(action.right - group.right) <= 1;
-      });
-      assert.ok(mediaAction, `${width}px: the sole attachment action fills the action grid`);
+      const downloads = await panel.locator('.data-tool-actions button[aria-label^="Скачать"]').evaluateAll(items =>
+        items.map(button => {
+          const action = button.getBoundingClientRect();
+          const group = button.parentElement.getBoundingClientRect();
+          return { width: action.width, height: action.height, groupWidth: group.width,
+            leftOffset: action.left - group.left };
+        }));
+      assert.equal(downloads.length, 3);
+      assert.ok(downloads.every(button =>
+        Math.abs(button.width - downloads[0].width) <= 1 &&
+        Math.abs(button.height - downloads[0].height) <= 1 &&
+        Math.abs(button.width - Math.min(150, button.groupWidth)) <= 1 &&
+        Math.abs(button.leftOffset) <= 1),
+        `${width}px: all download actions are equally sized, compact and left-aligned`);
       const buttons = await panel.locator(".data-tool-actions .data-action-btn").evaluateAll(items =>
         items.map(button => ({
           height: button.getBoundingClientRect().height,

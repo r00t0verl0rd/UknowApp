@@ -315,8 +315,10 @@
   gap:8px;
   min-width:0;
 }
-.data-tool-actions > :only-child {
-  grid-column:1 / -1;
+// Backup actions use a common compact width instead of stretching across cards.
+.data-tool-actions:not(.data-cleanup-actions) {
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 150px));
+  justify-content:start;
 }
 .additional-panel .data-action-btn {
   display:inline-flex;
