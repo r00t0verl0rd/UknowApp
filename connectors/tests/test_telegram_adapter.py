@@ -928,6 +928,7 @@ def test_occupied_telegram_id_reports_conflict_without_forwarding(tmp_path, role
     async def run():
         adapter = object.__new__(TelegramAdapter)
         adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        adapter.teacher_panel = TeacherPanel(adapter.bot)
         gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
             {"account": {"role": role}, "conversations": []},
             {"account": None, "reason": "identity_already_linked"},

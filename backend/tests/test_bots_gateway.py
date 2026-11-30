@@ -863,9 +863,11 @@ def test_max_private_send_uses_user_id_even_with_old_dialog_address(api):
 
 @pytest.mark.parametrize("platform,other", [("telegram", "max"), ("max", "telegram")])
 @pytest.mark.parametrize("role", ["teacher", "student"])
-def test_bot_code_corrects_manual_id_and_protects_bot_binding(api, platform, other, role):
+def test_bot_code_corrects_manual_id_and_protects_bot_binding(api, monkeypatch, platform, other, role):
+    from app.bots_gateway import operations
     from app.modules.communication.accounts import get_messenger_account, get_messenger_user
 
+    monkeypatch.setattr(operations, "_bind_limit", operations.SlidingWindowLimiter())
     _, users, sessions = api
     with sessions() as db:
         chat = prepare(db, users)
