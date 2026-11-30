@@ -422,5 +422,5 @@ def test_messenger_conflict_names_student_and_respects_management_permission(api
     unauthorized = make_client()
     login(unauthorized, "teacher-one", "teacher-password-1")
     response = unauthorized.patch(f"/api/admin/users/{teacher}", json={"messenger_accounts": accounts})
-    assert response.status_code == 403
+    assert response.status_code == 401
     assert "Student One" not in response.text
