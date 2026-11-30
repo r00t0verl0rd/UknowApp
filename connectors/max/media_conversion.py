@@ -17,11 +17,11 @@ class Conversion:
 
 
 IMAGE = Conversion("image", ".png", "image/png", 50_000_000, (
-    "-map", "0:v:0", "-frames:v", "1", "-vf", "scale=4096:4096:force_original_aspect_ratio=decrease:force_divisible_by=2",
+    "-map", "0:v:0", "-frames:v", "1", "-vf", "scale='min(iw,4096)':'min(ih,4096)':force_original_aspect_ratio=decrease",
     "-c:v", "png", "-f", "image2pipe",
 ))
 GIF = Conversion("image", ".gif", "image/gif", 50_000_000, (
-    "-map", "0:v:0", "-vf", "scale=640:640:force_original_aspect_ratio=decrease:force_divisible_by=2",
+    "-map", "0:v:0", "-vf", "scale='min(iw,640)':'min(ih,640)':force_original_aspect_ratio=decrease",
     "-an", "-f", "gif",
 ))
 AUDIO = Conversion("audio", ".mp3", "audio/mpeg", 256_000_000, (
@@ -29,7 +29,7 @@ AUDIO = Conversion("audio", ".mp3", "audio/mpeg", 256_000_000, (
 ))
 VIDEO = Conversion("video", ".mp4", "video/mp4", 250_000_000, (
     "-map", "0:v:0", "-map", "0:a:0?", "-vf",
-    "scale=1920:1080:force_original_aspect_ratio=decrease:force_divisible_by=2",
+    "scale='min(iw,1920)':'min(ih,1080)':force_original_aspect_ratio=decrease:force_divisible_by=2",
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "-f", "mp4",
 ))
@@ -37,7 +37,7 @@ VIDEO = Conversion("video", ".mp4", "video/mp4", 250_000_000, (
 # Explicitly exclude playlists, network protocols and document demuxers.
 DEMUXERS = (
     "image2,image2pipe,webp_pipe,png_pipe,jpeg_pipe,bmp_pipe,tiff_pipe,gif,"
-    "jpeg2000_pipe,jpegls_pipe,svg_pipe,ico,dds_pipe,targa,xpm_pipe,"
+    "jpeg2000_pipe,jpegls_pipe,ico,dds_pipe,targa,xpm_pipe,"
     "ogg,mp3,wav,flac,aac,ac3,aiff,amr,ape,asf,au,tta,wv,"
     "mov,matroska,avi,mpeg,mpegts,flv,rm,asf"
 )
@@ -93,12 +93,19 @@ async def convert_media(source, target, conversion):
     """Bound CPU time, memory per allocation, output size and network access."""
     source.flush()
     source.seek(0)
+    # Older FFmpeg builds cannot decode animated WebP fully. Preserve it as a
+    # file instead of silently turning an animated attachment into one frame.
+    header = source.read(32)
+    source.seek(0)
+    if conversion in (IMAGE, GIF) and header[:4] == b"RIFF" and header[8:12] == b"WEBP":
+        if header[12:16] == b"VP8X" and len(header) > 20 and header[20] & 0x02:
+            return False
     target.seek(0)
     target.truncate()
     src, dst = source.fileno(), target.fileno()
     try:
         process = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y",
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-xerror", "-y",
             "-max_alloc", "134217728", "-filter_threads", "1", "-threads", "1",
             "-protocol_whitelist", "file", "-format_whitelist", DEMUXERS,
             "-i", f"/proc/self/fd/{src}", "-threads", "1",

@@ -7,7 +7,7 @@ MEDIA_LABELS = {"voice": "Голосовое сообщение", "video_note": 
 
 
 def mime_and_suffix(media):
-    return ((media.get("mime_type") or "").split(";", 1)[0].lower(),
+    return ((media.get("mime_type") or "").split(";", 1)[0].strip().lower(),
             PurePath(media.get("file_name") or "").suffix.lower())
 
 
@@ -33,13 +33,13 @@ def max_upload_kind(kind, media):
         return "file"
     if kind in {"photo", "sticker", "animation"}:
         if mime in {"image/jpeg", "image/png", "image/gif", "image/tiff", "image/bmp", "image/heic"} or (
-                not mime or mime == "application/octet-stream") and suffix in {".jpg", ".jpeg", ".png", ".gif", ".tiff", ".bmp", ".heic"}:
+                not mime or mime == "application/octet-stream") and suffix in {".jpg", ".jpeg", ".png", ".gif", ".tif", ".tiff", ".bmp", ".heic"}:
             return "image"
         if kind == "animation" and (mime.startswith("video/") or suffix in {".mp4", ".webm"}):
             return "video"
         return "file"
     if kind in {"video", "video_note"}:
-        return "video" if suffix in {".mp4", ".mov", ".webm", ".mkv"} else "file"
+        return "video" if suffix in {".mp4", ".mov", ".webm", ".mkv"} or mime in {"video/mp4", "video/quicktime", "video/webm", "video/x-matroska"} else "file"
     if kind in {"voice", "audio"}:
         # MAX documents MP3/M4A; OGG/Opus can always be delivered as a file.
         return "audio" if mime in {"audio/mpeg", "audio/mp3", "audio/mp4", "audio/aac", "audio/x-m4a"} or suffix in {".mp3", ".m4a", ".aac"} else "file"

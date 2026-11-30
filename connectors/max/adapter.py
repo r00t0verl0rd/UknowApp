@@ -114,7 +114,7 @@ class MaxAdapter:
                 error = error if isinstance(error, dict) else {}
                 if error.get("code") == "attachment.not.ready":
                     raise AttachmentNotReady(5)
-                if response.status == 415:
+                if response.status == 415 or (response.status == 400 and "file extension is forbidden" in str(error).lower()):
                     raise UnsupportedAttachment("MAX unsupported attachment format")
                 raise DeliveryRejected(f"MAX HTTP {response.status}")
             response.raise_for_status()
@@ -189,6 +189,9 @@ class MaxAdapter:
                                               timeout=MEDIA_HTTP_TIMEOUT) as upload:
                         if upload.status == 415:
                             raise UnsupportedAttachment("MAX upload refused attachment format")
+                        if upload.status == 400 and kind != "file":
+                            # No chat message exists yet; retrying the original as a file is safe.
+                            raise UnsupportedAttachment("MAX upload refused native attachment")
                         if 300 <= upload.status < 400:
                             raise DeliveryRejected("MAX unexpected upload redirect")
                         upload.raise_for_status()

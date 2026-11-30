@@ -497,3 +497,85 @@ def test_max_upload_accepts_fragmented_xml_acknowledgement(tmp_path):
         assert list(tmp_path.iterdir()) == []
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("kind,mime,name,expected,converted", [
+    ("photo", "image/jpeg", "a.jpg", "image", None),
+    ("document", "image/jpeg", "a.jpeg", "image", None),
+    ("photo", "image/png", "a.png", "image", None),
+    ("animation", "image/gif", "a.gif", "image", None),
+    ("photo", "image/tiff", "a.tiff", "image", None),
+    ("document", "application/octet-stream", "a.tif", "image", None),
+    ("photo", "image/bmp", "a.bmp", "image", None),
+    ("photo", "image/heic", "a.heic", "image", None),
+    ("video", "video/mp4", "a.mp4", "video", None),
+    ("video", "video/quicktime", "a.mov", "video", None),
+    ("video", "video/x-matroska", "a.mkv", "video", None),
+    ("video", "video/webm", "a.webm", "video", None),
+    ("audio", "audio/mpeg", "a.mp3", "audio", None),
+    ("audio", "audio/mp4", "a.m4a", "audio", None),
+    ("photo", "image/webp", "image.webp", "image", ".png"),
+    ("document", "application/octet-stream", "image.webp", "image", ".png"),
+    ("voice", "audio/ogg", "audio.ogg", "audio", ".mp3"),
+    ("document", "audio/flac", "audio.flac", "audio", ".mp3"),
+    ("audio", "audio/wav", "a.wav", "audio", ".mp3"),
+    ("video", "video/x-msvideo", "video.avi", "video", ".mp4"),
+    ("document", "video/x-ms-wmv", "video.wmv", "video", ".mp4"),
+    ("video_note", "video/mp4", "circle.mp4", "video", None),
+    ("document", "application/pdf", "file.pdf", "file", None),
+    ("sticker", "application/octet-stream", "sticker.tgs", "file", None),
+])
+def test_max_native_upload_plan(kind, mime, name, expected, converted):
+    from connectors.max.media_conversion import upload_plan
+    upload_type, conversion = upload_plan(kind, {"mime_type": mime, "file_name": name})
+    assert upload_type == expected
+    assert (conversion.suffix if conversion else None) == converted
+
+
+@pytest.mark.parametrize("extension,kind,mime,fixture_args,signature", [
+    (".webp", "photo", "image/webp",
+     ["-f", "lavfi", "-i", "color=c=red:s=64x48", "-frames:v", "1", "-c:v", "libwebp"], b"\x89PNG\r\n\x1a\n"),
+    (".ogg", "voice", "audio/ogg",
+     ["-f", "lavfi", "-i", "sine=frequency=440:duration=0.25", "-c:a", "libopus"], b"ID3"),
+    (".avi", "video", "video/x-msvideo",
+     ["-f", "lavfi", "-i", "color=c=red:s=64x48:r=10:d=0.3", "-c:v", "mpeg4"], b"ftyp"),
+])
+def test_real_max_media_conversion(extension, kind, mime, fixture_args, signature, tmp_path):
+    import shutil
+    import subprocess
+    import tempfile
+    from connectors.max.media_conversion import upload_plan, convert_media
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("FFmpeg is installed in MAX Docker and gateway CI")
+    fixture = tmp_path / ("sample" + extension)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", *fixture_args, str(fixture)], check=True, timeout=30)
+    original = fixture.read_bytes()
+    _, conversion = upload_plan(kind, {"file_name": fixture.name, "mime_type": mime})
+    with fixture.open("rb") as source, tempfile.TemporaryFile(dir=tmp_path) as target:
+        assert asyncio.run(convert_media(source, target, conversion))
+        assert signature in target.read(16)
+    assert fixture.read_bytes() == original
+
+
+def test_max_conversion_failure_falls_back_to_original_file(monkeypatch, tmp_path):
+    original = b"invalid media fixture"
+    async def fail(*args):
+        return False
+    monkeypatch.setattr("connectors.max.adapter.convert_media", fail)
+
+    async def run():
+        http = Mock(get=Mock(side_effect=[Response(original), Response(original)]),
+                    post=Mock(return_value=Response(result={"token": "original"})))
+        adapter = MaxAdapter(http, "test", staging_dir=tmp_path)
+        adapter.api = AsyncMock(return_value={"url": "https://iu.oneme.ru/upload"})
+        adapter.message = AsyncMock(return_value="sent")
+        gateway = Mock(headers={}, media_url=lambda _: "http://core/media")
+        job = {"id": "j", "recipient": "123", "kind": "photo", "text": "Teacher",
+               "media": {"file_name": "image.webp", "mime_type": "image/webp", "file_size": len(original)}}
+        assert await adapter.send(job, gateway) == ["sent"]
+        adapter.api.assert_awaited_once_with("POST", "/uploads", params={"type": "file"})
+        assert adapter.message.await_args.args[2] == [{"type": "file", "payload": {"token": "original"}}]
+        assert http.get.call_count == 2
+        assert list(tmp_path.iterdir()) == []
+    asyncio.run(run())
