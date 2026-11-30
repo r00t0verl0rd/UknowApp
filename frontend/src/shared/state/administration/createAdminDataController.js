@@ -2,7 +2,7 @@ import { createSignal, createEffect } from "solid-js";
 import { viewPreference, saveViewPreference } from "../../services/viewSession.js";
 import {
   cleanupAdminDialogues,
-  downloadAdminBackup,
+  prepareAdminBackup,
   getAdminDataStats,
   uploadAdminBackup,
 } from "../../../features/administration/services/adminDataApi.js";
@@ -71,10 +71,8 @@ export function createAdminDataController(options) {
   const downloadAdminFile = async (kind) => {
     if (dataBusy()) return;
     setDataBusy(true);
-    let url;
     try {
-      const { blob, skipped } = await downloadAdminBackup(kind);
-      url = URL.createObjectURL(blob);
+      const { url, skipped } = await prepareAdminBackup(kind);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download =
@@ -87,12 +85,13 @@ export function createAdminDataController(options) {
       anchor.click();
       anchor.remove();
       options.notify(kind === "full" && skipped > 0
-        ? "Резервная копия успешно создана. База данных сохранена полностью. Пропущено медиафайлов: " + skipped
-        : "Резервная копия успешно создана.");
+        ? "Резервная копия создана. Скачивание запущено. База данных сохранена полностью. Пропущено медиафайлов: " + skipped
+        : "Резервная копия создана. Скачивание запущено.");
     } catch (error) {
-      options.setError(error.message);
+      options.setError(error.name === "AbortError"
+        ? "Подготовка резервной копии прервана. Повторите попытку."
+        : error.message);
     } finally {
-      if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setDataBusy(false);
     }
   };

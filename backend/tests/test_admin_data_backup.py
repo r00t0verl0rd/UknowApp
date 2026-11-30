@@ -518,3 +518,55 @@ def test_backup_skips_same_size_checksum_mismatch_and_zip_read_error(api, monkey
         }
         assert set(archive.namelist()) == {"data/uknowapp.db", "manifest.json"}
         assert archive.testzip() is None
+
+
+def test_prepared_backup_native_download_requires_admin_and_is_single_use(api, monkeypatch, tmp_path):
+    make_client, _, _ = api
+    root = tmp_path / "data"
+    setup_data_root(monkeypatch, root)
+    create_database(root / "uknowapp.db", media_path="missing.jpg")
+    admin = make_client()
+    login_admin(admin)
+    guest = make_client()
+    assert guest.post("/api/admin/data/prepare/full").status_code == 401
+    prepared = admin.post("/api/admin/data/prepare/full")
+    assert prepared.status_code == 200
+    receipt = prepared.json()
+    assert receipt["skipped"] == 1
+    url = "/api/admin/data/download/full/" + receipt["download_id"]
+    assert guest.get(url).status_code == 401
+    downloaded = admin.get(url)
+    assert downloaded.status_code == 200
+    assert "attachment" in downloaded.headers["content-disposition"]
+    assert downloaded.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(downloaded.content)) as archive:
+        assert archive.testzip() is None
+        assert json.loads(archive.read("manifest.json"))["skipped_media_count"] == 1
+        assert "data/uknowapp.db" in archive.namelist()
+    assert admin.get(url).status_code == 404
+    assert not list(root.glob(".uknowapp-backup-*"))
+    assert not list(root.glob(".uknowapp-prepared-*"))
+
+
+def test_prepared_backup_expiry_and_other_backup_kinds(api, monkeypatch, tmp_path):
+    import os
+    from app.modules.administration import backup
+
+    make_client, _, _ = api
+    root = tmp_path / "data"
+    setup_data_root(monkeypatch, root)
+    create_database(root / "uknowapp.db")
+    admin = make_client()
+    login_admin(admin)
+    expired = admin.post("/api/admin/data/prepare/full").json()["download_id"]
+    old = next(root.glob(backup.PREPARED_PREFIX + "*"))
+    os.utime(old, (1, 1))
+    for kind, content_type in (("database", "application/vnd.sqlite3"), ("media", "application/zip")):
+        result = admin.post("/api/admin/data/prepare/" + kind)
+        assert result.status_code == 200
+        assert result.json()["skipped"] == 0
+        response = admin.get("/api/admin/data/download/" + kind + "/" + result.json()["download_id"])
+        assert response.status_code == 200
+        assert response.headers["content-type"] == content_type
+    assert not old.exists()
+    assert admin.get("/api/admin/data/download/full/" + expired).status_code == 404

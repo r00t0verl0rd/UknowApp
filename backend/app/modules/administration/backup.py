@@ -5,10 +5,13 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import time
 import zipfile
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
@@ -250,66 +253,138 @@ def _add_media_files(archive: zipfile.ZipFile) -> int:
     return count
 
 
-@router.get("/database")
-def download_database(_: Admin):
-    database = common.database_path()
-    if not database.is_file():
-        raise HTTPException(status_code=404, detail="Файл базы данных не найден")
-    backup_path = common.temporary_path(".uknowapp-db-", ".sqlite3", common.DATA_DIR)
-    try:
-        _create_database_snapshot(backup_path)
-        return FileResponse(
-            backup_path,
-            media_type="application/vnd.sqlite3",
-            filename="uknowapp-backup.sqlite3",
-            background=BackgroundTask(common.remove_temp, str(backup_path)),
-        )
-    except Exception:
-        backup_path.unlink(missing_ok=True)
-        raise
+BackupKind = Literal["full", "database", "media"]
+BACKUP_FILENAMES = {
+    "full": "uknowapp-full-backup.zip",
+    "database": "uknowapp-backup.sqlite3",
+    "media": "uknowapp-media.zip",
+}
+BACKUP_MEDIA_TYPES = {
+    "full": "application/zip",
+    "database": "application/vnd.sqlite3",
+    "media": "application/zip",
+}
+PREPARED_PREFIX = ".uknowapp-prepared-"
+PREPARED_TTL_SECONDS = 3600
 
 
-@router.get("/full")
-def download_full_backup(_: Admin):
-    common.database_path()  # ZIP contains SQLite; PostgreSQL requires pg_dump.
-    data_dir = common.DATA_DIR.resolve()
-    if (data_dir / common.PENDING_RESTORE_NAME).exists():
+def _check_full_backup_allowed():
+    common.database_path()  # PostgreSQL requires pg_dump.
+    if (common.DATA_DIR / common.PENDING_RESTORE_NAME).exists():
         raise HTTPException(
             status_code=409,
             detail="Уже подготовлено восстановление. Перезапустите backend для его применения.",
         )
-    staging_root = Path(tempfile.mkdtemp(prefix=".uknowapp-backup-", dir=data_dir))
-    archive_path = staging_root / "uknowapp-full-backup.zip"
+
+
+def _build_media_backup(archive_path: Path):
+    with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("manifest.json", json.dumps({
+            "format": "uknowapp-media-v1",
+            "created_at": datetime.now(UTC).isoformat(),
+        }, ensure_ascii=False))
+        _add_media_files(archive)
+
+
+def _prepare_archive(kind: BackupKind, root: Path) -> int:
+    archive = root / BACKUP_FILENAMES[kind]
+    if kind == "full":
+        manifest = _build_full_backup(archive, root)
+        # Only the final archive is needed for the browser download.
+        shutil.rmtree(root / "data")
+        return manifest["skipped_media_count"]
+    if kind == "database":
+        _create_database_snapshot(archive)
+    else:
+        _build_media_backup(archive)
+    return 0
+
+
+def _archive_response(kind: BackupKind, root: Path, skipped: int | None = None):
+    headers = {"Cache-Control": "no-store"}
+    if skipped is not None:
+        headers["X-Skipped-Media-Count"] = str(skipped)
+    return FileResponse(
+        root / BACKUP_FILENAMES[kind],
+        media_type=BACKUP_MEDIA_TYPES[kind],
+        filename=BACKUP_FILENAMES[kind],
+        headers=headers,
+        background=BackgroundTask(shutil.rmtree, str(root), ignore_errors=True),
+    )
+
+
+def _clean_expired_prepared(root: Path):
+    cutoff = time.time() - PREPARED_TTL_SECONDS
+    for candidate in root.glob(PREPARED_PREFIX + "*"):
+        try:
+            if not candidate.is_symlink() and candidate.is_dir() and candidate.stat().st_mtime < cutoff:
+                shutil.rmtree(candidate, ignore_errors=True)
+        except OSError:
+            continue
+
+
+def _build_download(kind: BackupKind):
+    if kind == "full":
+        _check_full_backup_allowed()
+    root = Path(tempfile.mkdtemp(prefix=".uknowapp-backup-", dir=common.DATA_DIR))
     try:
-        manifest = _build_full_backup(archive_path, staging_root)
-        return FileResponse(
-            archive_path,
-            media_type="application/zip",
-            filename="uknowapp-full-backup.zip",
-            headers={"X-Skipped-Media-Count": str(manifest["skipped_media_count"])},
-            background=BackgroundTask(shutil.rmtree, str(staging_root), ignore_errors=True),
-        )
+        skipped = _prepare_archive(kind, root)
+        return _archive_response(kind, root, skipped if kind == "full" else None)
     except Exception:
-        shutil.rmtree(staging_root, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
         raise
+
+
+@router.post("/prepare/{kind}")
+def prepare_backup(kind: BackupKind, _: Admin):
+    """Return small JSON; the browser downloads the archive through a separate GET."""
+    if kind == "full":
+        _check_full_backup_allowed()
+    data_dir = common.DATA_DIR.resolve()
+    _clean_expired_prepared(data_dir)
+    root = Path(tempfile.mkdtemp(prefix=".uknowapp-backup-", dir=data_dir))
+    download_id = uuid4()
+    ready = data_dir / (PREPARED_PREFIX + kind + "-" + download_id.hex)
+    try:
+        skipped = _prepare_archive(kind, root)
+        # Publish only a complete archive. Expiry is measured from preparation.
+        os.utime(root, None)
+        root.rename(ready)
+        return {"download_id": str(download_id), "skipped": skipped}
+    except Exception:
+        shutil.rmtree(root, ignore_errors=True)
+        raise
+
+
+@router.get("/download/{kind}/{download_id}")
+def download_prepared_backup(kind: BackupKind, download_id: UUID, _: Admin):
+    data_dir = common.DATA_DIR.resolve()
+    ready = data_dir / (PREPARED_PREFIX + kind + "-" + download_id.hex)
+    try:
+        if ready.stat().st_mtime < time.time() - PREPARED_TTL_SECONDS:
+            shutil.rmtree(ready, ignore_errors=True)
+            raise FileNotFoundError(ready)
+        if not (ready / BACKUP_FILENAMES[kind]).is_file():
+            raise FileNotFoundError(ready)
+        # Atomically claim this one-use archive; expiry cleanup cannot remove
+        # an active transfer and simultaneous GETs cannot claim the same file.
+        root = data_dir / (".uknowapp-backup-download-" + uuid4().hex)
+        ready.rename(root)
+    except FileNotFoundError as exc:
+        raise HTTPException(404, "Резервная копия недоступна. Создайте её повторно.") from exc
+    return _archive_response(kind, root)
+
+
+@router.get("/database")
+def download_database(_: Admin):
+    return _build_download("database")
+
+
+@router.get("/full")
+def download_full_backup(_: Admin):
+    return _build_download("full")
 
 
 @router.get("/media")
 def download_media_archive(_: Admin):
-    archive_path = common.temporary_path(".uknowapp-media-", ".zip", common.DATA_DIR)
-    try:
-        with zipfile.ZipFile(archive_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-            archive.writestr("manifest.json", json.dumps({
-                "format": "uknowapp-media-v1",
-                "created_at": datetime.now(UTC).isoformat(),
-            }, ensure_ascii=False))
-            _add_media_files(archive)
-        return FileResponse(
-            archive_path,
-            media_type="application/zip",
-            filename="uknowapp-media.zip",
-            background=BackgroundTask(common.remove_temp, str(archive_path)),
-        )
-    except Exception:
-        archive_path.unlink(missing_ok=True)
-        raise
+    return _build_download("media")
