@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, createUniqueId } from "solid-js";
+import { createSignal, createEffect, createMemo, createUniqueId, Show } from "solid-js";
 import {
   IconTrash2 as Trash2,
   IconInfo as Info,
@@ -157,12 +157,12 @@ function ChatAudioPlayer(options) {
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
   const media = () => options.message.metadata?.media;
-  const mediaUrl = () => media()?.archive_status === "stored"
-    ? messageMediaUrl(options.message.id, options.personalChat) : "";
+  const mediaUrl = createMemo(() => media()?.archive_status === "stored"
+    ? messageMediaUrl(options.message.id, options.personalChat) : "");
   const sourceKind = () => media()?.kind || options.message.content_type;
   const mimeType = () => (media()?.mime_type || "").toLowerCase();
   // Вложения мессенджеров могут содержать воспроизводимое медиа.
-  const kind = () =>
+  const kind = createMemo(() =>
     sourceKind() === "video_note"
       ? "video_note"
       : sourceKind() === "animated_sticker"
@@ -175,7 +175,7 @@ function MessageBubble(options) {
               ? sourceKind() === "voice"
                 ? "voice"
                 : "audio"
-              : sourceKind();
+              : sourceKind());
   const label = () =>
     ({
       voice: "Голосовое сообщение",
@@ -241,16 +241,17 @@ function MessageBubble(options) {
           </div>
         </div>
         {options.message.text && <p>{options.message.text}</p>}
-        {mediaUrl() && kind() === "photo" && (
+        {/* Keep existing media nodes when only read/delivery status changes. */}
+        <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} />
-        )}
-        {mediaUrl() && ["voice", "audio"].includes(kind()) && (
+        </Show>
+        <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
           <DeferredAudioPlayer src={mediaUrl()} label={label()} />
-        )}
-        {mediaUrl() && ["video", "video_note", "animation"].includes(kind()) && (
+        </Show>
+        <Show when={mediaUrl() && ["video", "video_note", "animation"].includes(kind())}>
           <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} />
-        )}
+        </Show>
         {mediaUrl() && ["document", "photo"].includes(kind()) && (
           <a class="chat-media-download" href={mediaUrl()} download={media()?.file_name || label()}>
             Скачать файл: {media()?.file_name || label()}

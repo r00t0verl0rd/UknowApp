@@ -248,14 +248,20 @@ test("global SSE updates real counters across tabs and replays missed events", {
         sender: "Светлана Ивановна",
         sender_role: "teacher",
         text: "Открытый диалог учителя",
-        content_type: "text",
-        metadata: {},
+        content_type: "video",
+        metadata: { media: { kind: "video", mime_type: "video/mp4", archive_status: "stored", width: 640, height: 360 } },
         delivery_status: "delivered",
         panel_read_at: null,
         created_at: "2026-11-23T10:01:00+00:00",
       };
       let teacherSyncRequests = 0;
       let teacherSyncMessages = [];
+      let teacherSyncStatuses = [];
+      let teacherPosterRequests = 0;
+      await teacherPage.route("**/api/panel/messages/11/media?preview=true", route => {
+        teacherPosterRequests++;
+        return route.fulfill({ contentType: "image/jpeg", body: Buffer.from([255, 216, 255, 217]) });
+      });
       const teacherSyncBodies = [];
       await teacherPage.route("**/api/panel/conversations", route => route.fulfill({
         status: 200, contentType: "application/json", body: JSON.stringify([teacherDialog]),
@@ -270,7 +276,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
           status: 200, contentType: "application/json",
           body: JSON.stringify({
             messages: teacherSyncMessages,
-            updated_messages: [],
+            updated_messages: teacherSyncStatuses,
             deleted_message_ids: [],
             summary: { ...teacherDialog, unread_count: teacherSyncMessages.length ? 1 : 0 },
           }),
@@ -314,6 +320,12 @@ test("global SSE updates real counters across tabs and replays missed events", {
         [".chat-head", ".messages", ".chat-composer", ".chat-composer textarea"]
           .every((selector, index) => document.querySelector(selector) === window.__teacherDialogNodes[index]));
       await teacherPage.waitForFunction(() => Boolean(window.__teacherTestStream));
+      await teacherPage.waitForFunction(() => document.querySelector(".chat-media-video")?.poster.startsWith("blob:"));
+      await teacherPage.evaluate(() => {
+        window.__stableVideo = document.querySelector(".chat-media-video");
+        window.__stablePoster = window.__stableVideo.poster;
+      });
+      const posterRequestsBefore = teacherPosterRequests;
       const syncBeforeReceipt = teacherSyncRequests;
       await teacherPage.evaluate(() => window.__teacherTestStream.dispatchEvent(
         new MessageEvent("update", { data: JSON.stringify({
@@ -330,6 +342,18 @@ test("global SSE updates real counters across tabs and replays missed events", {
       await teacherPage.getByLabel("Прочитано в UknowApp").waitFor({ state: "visible" });
       assert.equal(teacherSyncRequests, syncBeforeReceipt, "a read receipt does not refetch teacher messages");
       assert.equal(await teacherNodesAreStable(), true, "read receipt must not remount teacher dialog");
+      // A partial status response is what the periodic recovery receives.
+      teacherSyncStatuses = [{ id: 11, delivery_status: "delivered", panel_read_at: "2026-11-23T10:02:00+00:00",
+        metadata: { media: { kind: "video", mime_type: "video/mp4", archive_status: "stored" } } }];
+      const statusSync = teacherPage.waitForResponse(response => response.url().endsWith("/api/panel/conversations/15/sync"));
+      await teacherPage.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await statusSync;
+      await teacherPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.equal(await teacherPage.evaluate(() => document.querySelector(".chat-media-video") === window.__stableVideo &&
+        window.__stableVideo.poster === window.__stablePoster), true,
+        "read receipts and reconciliation must not recreate video or discard its poster");
+      assert.equal(teacherPosterRequests, posterRequestsBefore, "status reconciliation must not fetch the poster again");
+      teacherSyncStatuses = [];
       teacherSyncMessages = [{
         id: 12,
         sender: "Тестовый ученик",

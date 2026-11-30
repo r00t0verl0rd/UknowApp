@@ -59,12 +59,22 @@ function mergeMessengerSends(previous, incoming) {
   return merged;
 }
 
+// API snapshots are JSON: equal nested data must not replace live UI state.
+function equalJson(left, right) {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
+      Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length &&
+    keys.every(key => Object.hasOwn(right, key) && equalJson(left[key], right[key]));
+}
+
 function preserveMonotonicState(previous, incoming) {
   // Сверка возвращает статусы известных сообщений.
   if (Object.keys(incoming).every(key => (
     key === "metadata"
-      ? Object.keys(incoming.metadata || {}).every(field => previous.metadata?.[field] === incoming.metadata[field])
-      : Object.hasOwn(previous, key) && previous[key] === incoming[key]
+      ? Object.keys(incoming.metadata || {}).every(field => equalJson(previous.metadata?.[field], incoming.metadata[field]))
+      : Object.hasOwn(previous, key) && equalJson(previous[key], incoming[key])
   ))) return previous;
 
   const result = {
@@ -72,6 +82,12 @@ function preserveMonotonicState(previous, incoming) {
     ...incoming,
     metadata: { ...(previous.metadata || {}), ...(incoming.metadata || {}) },
   };
+  // Status sync only supplies part of media metadata. Retain dimensions and
+  // any other fields from the full message so the media frame stays stable.
+  if (previous.metadata?.media && incoming.metadata?.media) {
+    const media = { ...previous.metadata.media, ...incoming.metadata.media };
+    result.metadata.media = equalJson(previous.metadata.media, media) ? previous.metadata.media : media;
+  }
   if (previous.metadata?.messenger_deliveries && incoming.metadata?.messenger_deliveries) {
     result.metadata.messenger_deliveries = mergeMessengerSends(
       previous.metadata.messenger_deliveries, incoming.metadata.messenger_deliveries,
@@ -95,7 +111,7 @@ function preserveMonotonicState(previous, incoming) {
       result.metadata[key] = previous.metadata[key];
     }
   }
-  return result;
+  return equalJson(previous, result) ? previous : result;
 }
 
 export function mergeConversationMessages(previous, incoming, conversationKey = "") {

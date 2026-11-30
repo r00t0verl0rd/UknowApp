@@ -126,3 +126,25 @@ test("late delivery snapshot never erases a sent MAX or Telegram copy", () => {
   assert.deepEqual(updated[0].metadata.messenger_deliveries.max.delivered, [maxCopy]);
   assert.deepEqual(updated[0].metadata.messenger_deliveries.telegram.delivered, [tgCopy]);
 });
+
+test("periodic sync reuses unchanged media messages and keeps omitted dimensions", () => {
+  const media = { kind: "video", mime_type: "video/mp4", archive_status: "stored", width: 640, height: 360 };
+  const deliveries = { telegram: { status: "delivered", delivered: [{ user_id: 2 }] } };
+  const previous = [{ id: 33, delivery_status: "delivered", metadata: { media, messenger_deliveries: deliveries } }];
+  const partial = { id: 33, delivery_status: "delivered", metadata: {
+    media: { kind: "video", mime_type: "video/mp4", archive_status: "stored" },
+    messenger_deliveries: JSON.parse(JSON.stringify(deliveries)),
+  } };
+  assert.equal(mergeConversationMessages(previous, [partial]), previous);
+  const updated = mergeConversationMessages(previous, [{ ...partial, panel_read_at: "2026-11-30T12:00:00Z" }]);
+  assert.equal(updated[0].metadata.media, media);
+  assert.equal(updated[0].panel_read_at, "2026-11-30T12:00:00Z");
+  const changed = mergeConversationMessages(updated, [{ id: 33, metadata: { media: { archive_status: "download_failed" } } }]);
+  assert.equal(changed[0].metadata.media.archive_status, "download_failed");
+  assert.equal(changed[0].metadata.media.width, 640);
+});
+
+test("reconciliation with equal full nested metadata does not replace a message", () => {
+  const rows = [{ id: 34, metadata: { media: { kind: "photo", width: 320 }, messenger_deliveries: { max: { delivered: [] } } } }];
+  assert.equal(mergeConversationMessages(rows, JSON.parse(JSON.stringify(rows))), rows);
+});
