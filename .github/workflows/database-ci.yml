@@ -1,39 +1,44 @@
 name: Database compatibility
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "backend/**"
-      - "alembic.ini"
-      - "docker-compose.yml"
-      - ".github/workflows/database-ci.yml"
+  workflow_call:
   pull_request:
+  push:
+    branches: [main, test]
     paths:
       - "backend/**"
-      - "alembic.ini"
       - "docker-compose.yml"
+      - "compose*.yml"
       - ".github/workflows/database-ci.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   sqlite:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: pip install -r backend/requirements.txt pytest httpx
-      - name: Reviewable baseline on temporary SQLite
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - run: uv pip install --system -r backend/requirements.txt pytest httpx httpx2
+      - name: Canonical startup migrations on temporary SQLite
         env:
           PYTHONPATH: backend
           DATABASE_URL: sqlite:///./ci-test.sqlite3
-          TELEGRAM_BOT_ENABLED: "false"
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
-          alembic -c alembic.ini upgrade head
-          python -c 'from app.migrations import initialize_database; initialize_database()'
-          pytest -q backend/tests/test_database_storage_info.py backend/tests/test_admin_stats.py backend/tests/test_database_dialects.py
+          python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
+          pytest -q backend/tests/test_database_storage_info.py backend/tests/test_admin_stats.py backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py
 
   postgres:
     runs-on: ubuntu-latest
@@ -51,18 +56,21 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
-      - run: pip install -r backend/requirements.txt pytest httpx
-      - name: Reviewable baseline on temporary PostgreSQL
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - run: uv pip install --system -r backend/requirements.txt pytest httpx httpx2
+      - name: Canonical startup migrations on temporary PostgreSQL
         env:
           PYTHONPATH: backend
           DATABASE_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
-          TELEGRAM_BOT_ENABLED: "false"
+          UKNOWAPP_MIGRATION_TEST_DATABASE_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
-          alembic -c alembic.ini upgrade head
-          python -c 'from app.migrations import initialize_database; initialize_database()'
-          pytest -q backend/tests/test_database_storage_info.py backend/tests/test_database_dialects.py
+          python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
+          pytest -q backend/tests/test_database_storage_info.py backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py

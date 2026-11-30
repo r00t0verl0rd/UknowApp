@@ -17,7 +17,20 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.infrastructure.storage.conversation_counters import (
+    ADMIN_OBSERVER_UNREAD,
+    STUDENT_UNREAD,
+    TEACHER_UNREAD,
+    install_on_create,
+)
+from app.infrastructure.storage.personal_counters import (
+    PERSONAL_ADMIN_UNREAD,
+    PERSONAL_PARTICIPANT_UNREAD,
+    install_personal_on_create,
+)
+
 from .core.database import Base
+from .core.runtime_database import RuntimeBase
 from .core.security import normalize_login
 
 
@@ -34,7 +47,7 @@ class User(Base):
     web_username: Mapped[str | None] = mapped_column(String(160), nullable=True)
     web_login_key: Mapped[str | None] = mapped_column(String(320), nullable=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
-    telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, nullable=True, index=True)
+    messenger_accounts: Mapped[list["MessengerAccount"]] = relationship(lazy="select", cascade="all, delete-orphan", passive_deletes=True, back_populates="user")
     web_password_hash: Mapped[str | None] = mapped_column(String(160), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
@@ -46,16 +59,26 @@ def _refresh_login_lookup(_mapper, _connection, user: User) -> None:
     user.web_login_key = normalize_login(user.web_username or user.full_name)
 
 
-class PushSubscription(Base):
+class PushSubscription(RuntimeBase):
     __tablename__ = "push_subscriptions"
+    __table_args__ = (Index("ix_push_role_state", "role", "delivery_state"),
+                      Index("ix_push_session_hash", "session_hash"), {"sqlite_autoincrement": True})
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True)
+    user_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="teacher")
     endpoint: Mapped[str] = mapped_column(String(2048), unique=True, nullable=False)
     p256dh: Mapped[str] = mapped_column(String(256), nullable=False)
     auth: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    session_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    delivery_state: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    last_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
 class PanelSession(Base):
@@ -95,6 +118,16 @@ class Conversation(Base):
     status: Mapped[str] = mapped_column(String(20), default="active", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
+    # Счётчики сообщений обновляют триггеры в той же транзакции.
+    message_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    teacher_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    student_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    admin_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    admin_observer_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    last_message_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    teacher_last_read_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+    student_last_read_id: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
+
     assignment: Mapped[Assignment | None] = relationship(back_populates="conversation")
     teacher: Mapped[User] = relationship(foreign_keys=[teacher_id])
     student: Mapped[User] = relationship(foreign_keys=[student_id])
@@ -106,6 +139,10 @@ class PersonalConversation(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     participant_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+    admin_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    participant_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
+    last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     participant: Mapped[User] = relationship()
 
@@ -121,8 +158,7 @@ class PersonalChatCounter(Base):
 def _allocate_personal_id(_mapper, connection, chat):
     if connection.dialect.name != "sqlite" or chat.id is not None:
         return
-    # Existing SQLite tables lack AUTOINCREMENT. Keep a durable high-water mark
-    # and start the new range above legacy IDs, including recently deleted ones.
+    # Новые ID идут выше старых, в том числе удалённых.
     chat.id = connection.scalar(text("""
         INSERT INTO personal_chat_counter (id, last_id)
         SELECT 1, max(1000000000, coalesce(max(id), 0) + 1)
@@ -143,6 +179,8 @@ class PersonalMessage(Base):
     __table_args__ = (
         Index("ix_personal_messages_conversation_created_id", "conversation_id", "created_at", "id"),
         Index("ix_personal_messages_conversation_id_id", "conversation_id", "id"),
+        Index("ix_personal_admin_unread", "conversation_id", "id", sqlite_where=text(PERSONAL_ADMIN_UNREAD), postgresql_where=text(PERSONAL_ADMIN_UNREAD)),
+        Index("ix_personal_participant_unread", "conversation_id", "id", sqlite_where=text(PERSONAL_PARTICIPANT_UNREAD), postgresql_where=text(PERSONAL_PARTICIPANT_UNREAD)),
         Index(
             "uq_personal_messages_client_message_id",
             "conversation_id",
@@ -165,13 +203,6 @@ class PersonalMessage(Base):
 
     sender: Mapped[User | None] = relationship()
 
-class TeacherSession(Base):
-    __tablename__ = "teacher_sessions"
-
-    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
-
 
 class Message(Base):
     __tablename__ = "messages"
@@ -179,6 +210,9 @@ class Message(Base):
     __table_args__ = (
         Index("ix_messages_conversation_created_id", "conversation_id", "created_at", "id"),
         Index("ix_messages_conversation_id_id", "conversation_id", "id"),
+        Index("ix_messages_teacher_unread", "conversation_id", "id", sqlite_where=text(TEACHER_UNREAD), postgresql_where=text(TEACHER_UNREAD)),
+        Index("ix_messages_student_unread", "conversation_id", "id", sqlite_where=text(STUDENT_UNREAD), postgresql_where=text(STUDENT_UNREAD)),
+        Index("ix_messages_admin_observer_unread", "conversation_id", "id", sqlite_where=text(ADMIN_OBSERVER_UNREAD), postgresql_where=text(ADMIN_OBSERVER_UNREAD)),
         Index(
             "uq_messages_client_message_id",
             "conversation_id",
@@ -202,15 +236,56 @@ class Message(Base):
     content_type: Mapped[str] = mapped_column(String(40), default="text", nullable=False)
     text: Mapped[str] = mapped_column(Text, default="", nullable=False)
     metadata_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
+    # Здесь хранятся точные времена прочтения.
+    teacher_read_at: Mapped[str | None] = mapped_column(Text, nullable=True)
+    student_read_at: Mapped[str | None] = mapped_column(Text, nullable=True)
+    admin_read_at: Mapped[str | None] = mapped_column(Text, nullable=True)
     client_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     delivery_status: Mapped[str] = mapped_column(String(30), default="received", nullable=False)
-    source_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     source_platform: Mapped[str | None] = mapped_column(String(32), nullable=True)
     source_event_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    destination_message_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     sender: Mapped[User] = relationship()
+
+
+class MessageIdCounter(Base):
+    """Durable SQLite high-water marks; normal message IDs must never be reused."""
+    __tablename__ = "message_id_counters"
+
+    table_name: Mapped[str] = mapped_column(String(32), primary_key=True)
+    last_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+@event.listens_for(Message, "before_insert")
+@event.listens_for(PersonalMessage, "before_insert")
+def _allocate_message_id(mapper, connection, message):
+    if connection.dialect.name != "sqlite":
+        return
+    table = mapper.local_table
+    # Пропускаем ID, которые ещё могут быть у старых клиентов.
+    if table.name == "messages":
+        source = "messages"
+    elif table.name == "personal_messages":
+        source = "personal_messages"
+    else:
+        raise ValueError("Unknown message table")
+    if message.id is not None:
+        connection.execute(text("""
+            INSERT INTO message_id_counters (table_name, last_id)
+            VALUES (:table_name, :message_id)
+            ON CONFLICT (table_name) DO UPDATE SET last_id = max(last_id, excluded.last_id)
+        """), {"table_name": source, "message_id": message.id})
+        return
+    # Источник выбирается только из двух таблиц ORM выше.
+    sql = (
+        "INSERT INTO message_id_counters (table_name, last_id) "  # nosec B608
+        "SELECT :table_name, max(1000000000, coalesce(max(id), 0) + 1) "
+        f"FROM {source} WHERE true "
+        "ON CONFLICT (table_name) DO UPDATE SET last_id = max(last_id + 1, excluded.last_id) "
+        "RETURNING last_id"
+    )
+    message.id = connection.scalar(text(sql), {"table_name": source})
 
 
 class ConnectionCode(Base):
@@ -225,34 +300,6 @@ class ConnectionCode(Base):
 
     user: Mapped[User] = relationship()
 
-
-class TeacherPanel(Base):
-    __tablename__ = "teacher_panels"
-
-    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    message_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    chat_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    keyboard_version: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    keyboard_signature: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    page_index: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
-
-
-class StudentTelegramGroup(Base):
-    """Тема Telegram, привязанная к переписке ученика."""
-
-    __tablename__ = "student_telegram_groups"
-    __table_args__ = (
-        UniqueConstraint("chat_id", "thread_id", name="uq_student_telegram_group_topic"),
-    )
-
-    student_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    chat_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
-    thread_id: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    group_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    bound_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
-
-    student: Mapped[User] = relationship()
 
 
 
@@ -284,6 +331,8 @@ class MessengerAccount(Base):
     external_chat_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     username: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="linked")
+    # Old records do not establish whether the ID was supplied by the bot.
+    binding_source: Mapped[str] = mapped_column(String(16), nullable=False, default="legacy", server_default="legacy")
     linked_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True, default=utcnow,
     )
@@ -291,20 +340,85 @@ class MessengerAccount(Base):
         DateTime(timezone=True), nullable=True,
     )
 
-    user: Mapped[User] = relationship()
+    user: Mapped[User] = relationship(back_populates="messenger_accounts")
 
 
-class RealtimeEvent(Base):
-    """Журнал событий сообщений и прочтения."""
+class BotEventReceipt(Base):
+    """Receipt for a completed connector event; survives Core restart."""
 
-    __tablename__ = "realtime_events"
-    __table_args__ = (
-        Index("ix_realtime_events_created_at", "created_at"),
-        {"sqlite_autoincrement": True},
-    )
+    __tablename__ = "bot_event_receipts"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    conversation_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    conversation_type: Mapped[str] = mapped_column(String(20), nullable=False, default="conversation")
-    payload_json: Mapped[str] = mapped_column(Text, nullable=False)
+    platform: Mapped[str] = mapped_column(String(32), primary_key=True)
+    event_id: Mapped[str] = mapped_column(String(200), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
+
+class ExternalEndpoint(Base):
+    """An optional conversation endpoint for an account, independent of provider."""
+    __tablename__ = "external_endpoints"
+    __table_args__ = (UniqueConstraint("platform", "chat_id", "thread_id"),)
+
+    platform: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    chat_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    thread_id: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    preferred: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+
+class ConnectorDelivery(Base):
+    """Durable business delivery intent and claim fence; transport state lives in Runtime DB."""
+    __tablename__ = "connector_deliveries"
+    __table_args__ = (UniqueConstraint("message_id", "platform", "recipient_id", "chat_id", "thread_id", name="uq_connector_delivery_route"),
+                      Index("ix_connector_delivery_queue", "platform", "status", "created_at", "id"),
+                      Index("ix_connector_delivery_route_order", "platform", "chat_id", "thread_id", "status", "created_at", "id"))
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    message_id: Mapped[int | None] = mapped_column(ForeignKey("messages.id", ondelete="CASCADE"), index=True, nullable=True)
+    recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    external_user_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    chat_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    thread_id: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
+    external_message_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class ConnectorDeletion(Base):
+    """Durable external-copy deletion, independent of the deleted message row."""
+    __tablename__ = "connector_deletions"
+    __table_args__ = (Index("ix_connector_deletion_queue", "platform", "status", "created_at", "id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    chat_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    external_message_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claim_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class TransportJob(RuntimeBase):
+    """Operational publication state, reconstructible from durable business intents."""
+    __tablename__ = "transport_jobs"
+    __table_args__ = (Index("ix_transport_jobs_pending", "platform", "state", "published_at"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    platform: Mapped[str] = mapped_column(String(32), nullable=False)
+    chat_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    thread_id: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    heavy: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    state: Mapped[str] = mapped_column(String(20), nullable=False, default="queued")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utcnow)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    broker_seq: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+
+# Устанавливаем триггеры и для новых схем через metadata.create_all.
+event.listen(Message.__table__, "after_create", install_on_create)
+
+event.listen(PersonalMessage.__table__, "after_create", install_personal_on_create)

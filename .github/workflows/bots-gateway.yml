@@ -1,0 +1,111 @@
+name: NATS Gateway checks
+on:
+  workflow_call:
+    inputs:
+      full_validation:
+        type: boolean
+        default: false
+  pull_request:
+  push:
+    branches: [main, test]
+    paths:
+      - "backend/**"
+      - "connectors/**"
+      - ".env.example"
+      - ".dockerignore"
+      - "infrastructure/nats/**"
+      - "infrastructure/telegram-mode.py"
+      - "infrastructure/tests/**"
+      - "docker-compose.yml"
+      - "compose*.yml"
+      - ".github/workflows/bots-gateway.yml"
+      - "ruff.toml"
+permissions:
+  contents: read
+concurrency:
+  group: gateway-checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gateway:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: backend:.
+      BOTS_PLATFORMS: ""
+      ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - run: uv pip install --system -r backend/requirements.txt pytest httpx httpx2 ruff
+      - name: Check formatting for the refactored connector modules
+        run: ruff format --check connectors/common/client.py connectors/telegram/adapter.py
+      - run: python -m compileall -q backend/app connectors infrastructure/telegram-mode.py
+      - name: Verify Core does not require aiogram
+        run: python -c "import importlib.util; assert importlib.util.find_spec('aiogram') is None; from app.main import app"
+      - run: uv pip install --system -r connectors/telegram/requirements.txt
+      - name: Install MAX media conversion tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m pytest -q connectors/tests backend/tests/test_attachment_limits.py infrastructure/tests/test_telegram_mode.py
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose --profile gateway --profile bots config --quiet
+      - name: Validate local MAX and Telegram services together
+        env:
+          MAX_BOT_TOKEN: ci-placeholder # pragma: allowlist secret
+          MAX_WEBHOOK_SECRET: ci-placeholder # pragma: allowlist secret
+          BOTS_NATS_MAX_PASSWORD: ci-placeholder # pragma: allowlist secret
+          BOTS_MEDIA_SECRET_MAX: ci-placeholder # pragma: allowlist secret
+          DOMAIN: school.example
+        run: docker compose -f docker-compose.yml --profile gateway --profile bots --profile max config --quiet
+      - name: Exercise authenticated NATS RPC and JetStream
+        env:
+          BOTS_NATS_CORE_PASSWORD: ci-core-password-12345678901234567890 # pragma: allowlist secret
+          BOTS_NATS_TELEGRAM_PASSWORD: ci-connector-password-12345678901234567890 # pragma: allowlist secret
+          BOTS_MEDIA_SECRET_TELEGRAM: ci-media-secret-12345678901234567890 # pragma: allowlist secret
+        run: |
+          docker run -d --rm --name gateway-ci -p 127.0.0.1:4222:4222 \
+            -e CORE_PASSWORD="$BOTS_NATS_CORE_PASSWORD" -e TELEGRAM_PASSWORD="$BOTS_NATS_TELEGRAM_PASSWORD" \
+            -v "$PWD/infrastructure/nats/nats.conf:/etc/nats/nats.conf:ro" nats:2.11-alpine -c /etc/nats/nats.conf
+          trap 'docker logs gateway-ci; docker rm -f gateway-ci' EXIT
+          BOTS_PLATFORMS=telegram BOTS_NATS_URL=nats://127.0.0.1:4222 BOTS_NATS_USER=core BOTS_NATS_PASSWORD="$BOTS_NATS_CORE_PASSWORD" python backend/tests/nats_smoke.py
+
+  performance:
+    if: ${{ github.event_name != 'push' || inputs.full_validation }}
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: backend:.
+      BOTS_PLATFORMS: ""
+      ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
+      UKNOWAPP_FULL_PERFORMANCE: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/requirements.txt
+      - run: uv pip install --system -r backend/requirements.txt pytest httpx httpx2
+      - name: Verify 100k-message query invariant
+        run: python -m pytest -q backend/tests/test_conversation_counters.py -k summary_no_history_scan
+      - name: Synthetic Core benchmark (100k messages)
+        run: python backend/tests/benchmark_core.py --messages 100000 --clients 10 50 100 --rounds 1
+
+  images:
+    if: ${{ github.event_name != 'push' || inputs.full_validation }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build release images
+        run: |
+          cp .env.example .env
+          docker compose --profile gateway --profile bots config --quiet
+          docker compose --profile gateway --profile bots build core web_panel tg_bot
+          docker build -f connectors/max/Dockerfile .

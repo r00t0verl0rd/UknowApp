@@ -4,7 +4,7 @@ import { subscribePanelEvents } from "../../../shared/services/panelEventStream.
 import { acknowledgeChatMessages, syncChatState } from "../services/conversationsApi.js";
 import { markConversationMessageDeleted, mergeConversationMessages } from "../services/messageState.js";
 import { mergeInboxSnapshot } from "../../../shared/services/inboxState.js";
-import { hasSummaryChanges, requiresMessageSync } from "../services/conversationEventPolicy.js";
+import { applyDeliveryStatus, applyReadReceipt, hasSummaryChanges, requiresMessageSync } from "../services/conversationEventPolicy.js";
 const maxMessageId = (rows) => rows.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0);
 const isSameChat = (chat, id, type) =>
   Number(chat?.id) === Number(id) && (chat?.type === "personal") === (type === "personal");
@@ -19,14 +19,15 @@ export function createConversationSync(options) {
       let active = true;
       let lastMessageCursor = { chatKey: "", id: 0 };
       let lastEventId = 0;
-      const pending = new Map();
-      let processing = false;
-      let flushTimer = 0;
       let syncing = false;
       let syncQueued = false;
+      let reconcileKnown = false;
+      let rewind = null;
+      let inFlight = null;
       const eventRevision = new Map();
       let inboxRequestRevision = 0;
       let recoveryPending = false;
+      let streamUnavailable = false;
       const applySummary = (type, id, summary) => {
         if (!summary || !active) return;
         const rowKey = conversationKey(id, type);
@@ -62,8 +63,23 @@ export function createConversationSync(options) {
         const revision = options.inboxRowRevision.get(key) || 0;
         try {
           const summary = await acknowledgeChatMessages(options.request, chat, ids);
-          if (revision === (options.inboxRowRevision.get(key) || 0) && summary?.id === chat.id) {
+          if (!active || summary?.id !== chat.id) return;
+          if (revision === (options.inboxRowRevision.get(key) || 0)) {
             applySummary(chat.type, chat.id, summary);
+          } else {
+            // Сохраняем квитанцию и не затираем более новые сообщения.
+            const current = options.selectedChat;
+            if (isSameChat(current, chat.id, chat.type)) {
+              if (hasSummaryChanges(current, summary)) {
+                if (isSameChat(options.selectedDialog, chat.id, chat.type)) {
+                  void syncSelected({ full: false, force: true }).catch(requestRecovery);
+                } else {
+                  requestRecovery();
+                }
+              }
+            } else {
+              requestRecovery();
+            }
           }
         } catch (error) {
           for (const id of ids) requested.delete(id);
@@ -76,15 +92,16 @@ export function createConversationSync(options) {
         const [conversations, personal] = await getInboxData(options.request);
         if (!active || requestRevision !== inboxRequestRevision) return;
         const selected = options.selectedChat;
-        if (selected && !(selected.type === "personal" ? personal : conversations).some(row => row.id === selected.id)) {
-          options.setSelectedChat(null);
-          options.setMessages([]);
-        }
         const changedRows = new Set(
           [...options.inboxRowRevision]
             .filter(([key, revision]) => revision > (revisionsAtStart.get(key) || 0))
             .map(([key]) => key),
         );
+        if (selected && !changedRows.has(conversationKey(selected.id, selected.type)) &&
+            !(selected.type === "personal" ? personal : conversations).some(row => row.id === selected.id)) {
+          options.setSelectedChat(null);
+          options.setMessages([]);
+        }
         const changedConversations = new Set(
           [...changedRows]
             .filter((key) => key.startsWith("conversation:"))
@@ -98,44 +115,78 @@ export function createConversationSync(options) {
         options.setChats((items) => mergeInboxSnapshot(conversations, items, changedConversations));
         options.setPersonalChats((items) => mergeInboxSnapshot(personal, items, changedPersonal));
       };
-      const syncSelected = async () => {
-        if (!options.foregroundChat) return;
+      const syncSelected = async ({ full = true, force = false, beforeGap = null } = {}) => {
+        const selected = options.selectedDialog;
+        if (!selected) return;
+        const requestedKey = conversationKey(selected.id, selected.type);
+        if (beforeGap !== null) {
+          rewind = {
+            key: requestedKey,
+            id: rewind?.key === requestedKey ? Math.min(rewind.id, beforeGap) : beforeGap,
+          };
+          force = true;
+        }
         if (syncing) {
-          syncQueued = true;
+          // Один запрос обрабатывает повторные события той же версии.
+          if (force || (full && !inFlight?.full) || inFlight?.key !== requestedKey ||
+              inFlight.revision !== (eventRevision.get(requestedKey) || 0)) {
+            syncQueued = true;
+            reconcileKnown ||= full;
+          }
           return;
         }
+        reconcileKnown ||= full;
         syncing = true;
         try {
           do {
             syncQueued = false;
-            const chat = options.foregroundChat;
+            const chat = options.selectedDialog;
             if (!chat) break;
             const chatKey = conversationKey(chat.id, chat.type);
+            const checkKnown = reconcileKnown;
+            reconcileKnown = false;
             const knownIds = [];
             let afterId = lastMessageCursor.chatKey === chatKey ? lastMessageCursor.id : 0;
             for (const message of options.messages) {
               const id = Number(message.id);
               if (Number.isSafeInteger(id) && id > 0) {
-                knownIds.push(id);
+                if (checkKnown) knownIds.push(id);
                 afterId = Math.max(afterId, id);
               }
+            }
+            if (rewind?.key === chatKey) {
+              afterId = Math.min(afterId, rewind.id);
+              rewind = null;
             }
             lastMessageCursor = {
               chatKey,
               id: afterId,
             };
             const revisionAtStart = eventRevision.get(chatKey) || 0;
+            inFlight = { key: chatKey, revision: revisionAtStart, full: checkKnown, afterId };
             const summaryRevision = options.inboxRowRevision.get(chatKey) || 0;
             const result = await syncChatState(options.request, chat, afterId, knownIds);
             if (!active) break;
-            if (!isSameChat(options.foregroundChat, chat.id, chat.type)) {
+            if (!isSameChat(options.selectedDialog, chat.id, chat.type)) {
               syncQueued = true;
+              reconcileKnown = true;
               continue;
             }
 
-            // Новое событие уже пришло: старый ответ запроса игнорируем.
-            if (revisionAtStart !== (eventRevision.get(chatKey) || 0)) {
+            // Не затираем новые статусы старым ответом; учитываем удаления.
+            const changedDuringRequest = revisionAtStart !== (eventRevision.get(chatKey) || 0);
+            if (changedDuringRequest) {
+              const fresh = result.messages || [];
+              if (fresh.length) {
+                options.setMessages(previous => {
+                  const existing = new Set(previous.map(row => String(row.id)));
+                  return mergeConversationMessages(previous, fresh.filter(row => !existing.has(String(row.id))), chatKey);
+                });
+              }
               syncQueued = true;
+              reconcileKnown ||= checkKnown;
+              // Повторно загружаем историю, если курсор сместился назад.
+              rewind = { key: chatKey, id: rewind?.key === chatKey ? Math.min(rewind.id, afterId) : afterId };
               continue;
             }
             if (result.deleted_message_ids?.length) {
@@ -151,74 +202,52 @@ export function createConversationSync(options) {
               lastMessageCursor.id = Math.max(afterId, maxMessageId(updated));
               options.setMessages((previous) => mergeConversationMessages(previous, updated, chatKey));
             }
-            if (result.has_more) syncQueued = true;
+            if (result.has_more) {
+              syncQueued = true;
+              const pageCursor = Math.max(afterId, maxMessageId(result.messages || []));
+              rewind = { key: chatKey, id: rewind?.key === chatKey ? Math.min(rewind.id, pageCursor) : pageCursor };
+            }
             if (summaryRevision === (options.inboxRowRevision.get(chatKey) || 0)) {
               applySummary(chat.type, chat.id, result.summary);
             }
           } while (syncQueued && active);
+        } catch (error) {
+          // При ошибке синхронизации сохраняем незакрытый разрыв.
+          if (inFlight) {
+            const { key, afterId } = inFlight;
+            rewind = { key, id: rewind?.key === key ? Math.min(rewind.id, afterId) : afterId };
+          }
+          throw error;
         } finally {
           syncing = false;
-          if (syncQueued && active && options.foregroundChat) {
-            void syncSelected().catch(() => {});
+          inFlight = null;
+          if (syncQueued && active && options.selectedDialog) {
+            void syncSelected({ full: reconcileKnown }).catch(() => { recoveryPending = true; });
           }
         }
       };
-      const recover = async ({ refreshInbox: refresh = false } = {}) => {
-        try {
-          if (refresh) await refreshInbox();
-          await syncSelected();
-          recoveryPending = false;
-        } catch (error) {
-          recoveryPending = true;
-          throw error;
-        }
-      };
-      const requestRecovery = () => {
+      let recovery = null;
+      const recover = () => {
+        if (!active) return Promise.resolve();
         recoveryPending = true;
-        void recover({ refreshInbox: true }).catch(() => {});
-      };
-      const flush = async () => {
-        if (processing || !active) return;
-        processing = true;
-        try {
-          while (pending.size && active) {
-            const events = [...pending.values()];
-            pending.clear();
-            await Promise.all(
-              events.map(async (event) => {
-                const {
-                  conversation_id: id,
-                  conversation_type: type,
-                  conversation_key: key,
-                  deleted_message_ids: deletedIds,
-                  refresh_messages: refreshMessages,
-                } = event;
-                const chat = options.selectedChat;
-                if (isSameChat(chat, id, type)) {
-                  if (deletedIds.size) {
-                    for (const messageId of deletedIds) markConversationMessageDeleted(key, messageId);
-                    options.setMessages((rows) => rows.filter((row) => !deletedIds.has(Number(row.id))));
-                  }
-                  if (refreshMessages) await syncSelected();
-                }
-              }),
-            );
+        if (recovery) return recovery;
+        recovery = (async () => {
+          try {
+            while (active && recoveryPending) {
+              recoveryPending = false;
+              await refreshInbox();
+              if (active) await syncSelected({ force: true });
+            }
+          } catch (error) {
+            recoveryPending = true;
+            throw error;
+          } finally {
+            recovery = null;
           }
-        } catch {
-          // Курсор сдвинулся: запрашиваем сверку с сервером.
-          requestRecovery();
-        } finally {
-          processing = false;
-          if (pending.size && active) void flush();
-        }
+        })();
+        return recovery;
       };
-      const scheduleFlush = () => {
-        if (flushTimer || !active) return;
-        flushTimer = setTimeout(() => {
-          flushTimer = 0;
-          void flush();
-        }, 35);
-      };
+      const requestRecovery = () => { void recover().catch(() => {}); };
       const handleEvent = (event) => {
         let payload;
         try {
@@ -230,6 +259,7 @@ export function createConversationSync(options) {
         }
         const eventId = Number(payload.event_id || event.lastEventId || 0);
         if (Number.isSafeInteger(eventId) && eventId > 0) {
+          // После перезапуска Core курсор может уменьшиться; явная синхронизация главнее.
           if (!payload.resync && eventId <= lastEventId) return;
           lastEventId = eventId;
         }
@@ -250,115 +280,92 @@ export function createConversationSync(options) {
         const id = Number(payload.conversation_id);
         const type = payload.conversation_type || "conversation";
         const key = conversationKey(id, type);
+        // Статус доставки невидим участнику и не сбрасывает синхронизацию.
+        if (payload.action === "delivery" && options.role !== "admin") return;
         eventRevision.set(key, (eventRevision.get(key) || 0) + 1);
         if (payload.summary) applySummary(type, id, payload.summary);
-        else {
+        else if (payload.action !== "delivery") {
           requestRecovery();
         }
         const selected = options.selectedChat;
         const viewerRole = options.role;
-        const expectedReader =
-          selected?.type === "personal"
-            ? viewerRole === "admin"
-              ? selected.participant?.role
-              : "admin"
-            : viewerRole === "teacher"
-              ? "student"
-              : viewerRole === "student"
-                ? "teacher"
-                : null;
-        if (
-          payload.action === "read" &&
-          isSameChat(selected, id, type) &&
-          Array.isArray(payload.message_ids) &&
-          payload.message_ids.length
-        ) {
-          if (viewerRole === "admin" && type !== "personal") {
-            // Администратор видит статусы обоих участников.
-          } else if (expectedReader === payload.actor_role || viewerRole === payload.actor_role) {
-            const readIds = new Set(payload.message_ids.map(Number));
-            const readAt = payload.read_at || new Date().toISOString();
-            options.setMessages((rows) => {
-              let changed = false;
-              const next = rows.map((row) => {
-                if (!readIds.has(Number(row.id))) return row;
-                if (type !== "personal" && row.sender_role === "admin") {
-                  const field = payload.actor_role + "_read_at";
-                  if (row.metadata?.[field]) return row;
-                  const metadata = { ...row.metadata, [field]: readAt };
-                  changed = true;
-                  return { ...row, metadata, panel_read_at: metadata.teacher_read_at && metadata.student_read_at || null };
-                }
-                if (row.panel_read_at) return row;
-                changed = true;
-                return { ...row, panel_read_at: readAt };
-              });
-              return changed ? next : rows;
-            });
+        if (payload.action === "read" && isSameChat(selected, id, type)) {
+          options.setMessages(rows => applyReadReceipt(rows, payload, type));
+        }
+        if (payload.action === "delete" && payload.message_id) {
+          const messageId = Number(payload.message_id);
+          markConversationMessageDeleted(key, messageId);
+          options.cache.removeMessage(key, messageId);
+          if (isSameChat(selected, id, type)) {
+            options.setMessages(rows => rows.filter(row => Number(row.id) !== messageId));
           }
+          return;
         }
-        // Read receipts are already reflected in the summary and outgoing bubbles.
-        // Only the admin participant view needs a full status refresh.
-        if (payload.action === "delete" && payload.message_id) {
-          markConversationMessageDeleted(key, Number(payload.message_id));
-          options.cache.removeMessage(key, Number(payload.message_id));
+        if (payload.action === "delivery" && payload.message_status && isSameChat(selected, id, type)) {
+          options.setMessages(rows => applyDeliveryStatus(rows, payload.message_status,
+            (previous, updates) => mergeConversationMessages(previous, updates, key)));
         }
-        if (!isSameChat(selected, id, type) || !requiresMessageSync(payload.action, viewerRole, type)) return;
-        const state = pending.get(key) || {
-          conversation_id: id,
-          conversation_type: type,
-          conversation_key: key,
-          deleted_message_ids: new Set(),
-          refresh_messages: false,
-        };
-        if (payload.action === "delete" && payload.message_id) {
-          state.deleted_message_ids.add(Number(payload.message_id));
+        if (!isSameChat(selected, id, type)) return;
+        // Сообщение показывается сразу, не ожидая HTTP-синхронизации.
+        const message = payload.message;
+        if (payload.action === "upsert" && message && Number(message.id) === Number(payload.message_id) &&
+            isSameChat(options.selectedDialog, id, type)) {
+          const previousId = Number(payload.previous_message_id) || 0;
+          const rows = options.messages;
+          const hasPredecessor = !previousId || rows.some(row => Number(row.id) === previousId);
+          const beforeGap = hasPredecessor ? null : rows.reduce((cursor, row) => {
+            const id = Number(row.id);
+            return id > 0 && id < previousId ? Math.max(cursor, id) : cursor;
+          }, 0);
+          options.setMessages(previous => mergeConversationMessages(previous, [message], key));
+          if (beforeGap !== null) {
+            void syncSelected({ full: false, beforeGap }).catch(requestRecovery);
+          }
+          return;
         }
-        if (payload.action !== "delete") state.refresh_messages = true;
-        pending.set(key, state);
-        if (syncing && isSameChat(options.selectedChat, id, type)) {
-          syncQueued = true;
-        }
-        scheduleFlush();
+        if (!requiresMessageSync(payload.action, viewerRole, type, payload.message_status)) return;
+        // Загружаем события прямо из SSE; запросы синхронизируются и объединяются.
+        void syncSelected({ full: payload.action !== "upsert" }).catch(requestRecovery);
+      };
+      const reconcileSelected = () => {
+        void syncSelected().catch(() => { recoveryPending = true; });
       };
       const unsubscribe = subscribePanelEvents(handleEvent, () => {
-        if (recoveryPending) {
-          void recover({
-            refreshInbox: true,
-          }).catch(() => {});
-        } else {
-          void syncSelected().catch(() => {});
-        }
+        const needsRecovery = streamUnavailable || recoveryPending;
+        streamUnavailable = false;
+        if (needsRecovery) requestRecovery();
+        else reconcileSelected();
       }, () => {
+        const firstError = !streamUnavailable;
+        streamUnavailable = true;
         recoveryPending = true;
-        void Promise.resolve(options.verifySession?.()).catch(() => {});
+        if (firstError) void Promise.resolve(options.verifySession?.()).catch(() => {});
       });
-      if (!unsubscribe) requestRecovery();
-      // Reconcile even if an apparently healthy stream silently loses a hint.
-      // No automatic read receipts; no full history reload.
-      let checking = false;
-      const fallback = setInterval(async () => {
-        if (!active || checking || document.visibilityState !== "visible") return;
-        checking = true;
-        try { await recover({ refreshInbox: true }); } catch { /* retry next interval */ }
-        finally { checking = false; }
-      }, 30000);
+      if (!unsubscribe) {
+        streamUnavailable = true;
+        requestRecovery();
+      }
+      // Периодическая сверка восстанавливает пропущенные события SSE.
+      let lastReconciliation = Date.now();
+      const fallback = setInterval(() => {
+        if (!active) return;
+        // При сбое SSE сверяемся чаще; иначе выполняем редкую проверку.
+        if (streamUnavailable || recoveryPending || Date.now() - lastReconciliation >= 60000) {
+          lastReconciliation = Date.now();
+          requestRecovery();
+        }
+      }, 5000);
       resumeSelected = () => {
         if (document.visibilityState !== "visible") return;
-        if (recoveryPending)
-          void recover({
-            refreshInbox: true,
-          }).catch(() => {});
-        else void syncSelected().catch(() => {});
+        if (recoveryPending) requestRecovery();
+        else reconcileSelected();
       };
       const onForeground = () => resumeSelected();
       document.addEventListener("visibilitychange", onForeground);
       window.addEventListener("focus", onForeground);
       return () => {
         active = false;
-        clearTimeout(flushTimer);
         clearInterval(fallback);
-        pending.clear();
         unsubscribe?.();
         document.removeEventListener("visibilitychange", onForeground);
         window.removeEventListener("focus", onForeground);

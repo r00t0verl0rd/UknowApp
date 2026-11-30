@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  isUnreadIncoming,
   markConversationMessageDeleted,
   mergeConversationMessages,
 } from "./messageState.js";
@@ -59,19 +60,21 @@ test("duplicate updates are collapsed and messages remain chronological", () => 
 
 test("server echo replaces optimistic client message without duplication", () => {
   const result = mergeConversationMessages(
-    [{ id: "local-1", metadata: { client_message_id: "client-1" }, text: "hello" }],
-    [{ id: 15, metadata: { client_message_id: "client-1" }, text: "hello" }],
+    [
+      { id: 14, sender_role: "student", metadata: { client_message_id: "client-1" } },
+      { id: "local-1", sender_role: "teacher", metadata: { client_message_id: "client-1" }, text: "hello" },
+    ],
+    [{ id: 15, sender_role: "teacher", metadata: { client_message_id: "client-1" }, text: "hello" }],
     "conversation:15",
   );
-  assert.equal(result.length, 1);
-  assert.equal(result[0].id, 15);
+  assert.deepEqual(result.map(item => item.id), [14, 15]);
 });
 
 test("terminal delivery and metadata read markers never move backwards", () => {
   const result = mergeConversationMessages(
     [{
       id: 21,
-      delivery_status: "blocked_contact",
+      delivery_status: "failed",
       metadata: { teacher_read_at: "2026-11-21T10:05:00Z" },
     }],
     [{
@@ -81,7 +84,7 @@ test("terminal delivery and metadata read markers never move backwards", () => {
     }],
     "conversation:21",
   );
-  assert.equal(result[0].delivery_status, "blocked_contact");
+  assert.equal(result[0].delivery_status, "failed");
   assert.equal(result[0].metadata.teacher_read_at, "2026-11-21T10:05:00Z");
 });
 
@@ -96,4 +99,52 @@ test("a repeated server echo with a client ID preserves confirmed read state", (
   const previous = [{ id: 9, metadata, panel_read_at: "2026-11-21T10:03:00Z" }];
   const updated = mergeConversationMessages(previous, [{ id: 9, metadata, panel_read_at: null }]);
   assert.equal(updated[0].panel_read_at, previous[0].panel_read_at);
+});
+
+test("admin observer unread state is independent of participant read receipts", () => {
+  const chat = { id: 5 };
+  const msg = { id: 1, sender_role: "teacher", admin_read_at: null, panel_read_at: "2026-11-26T10:00:00Z" };
+  assert.equal(isUnreadIncoming(msg, chat, "admin"), true);
+  assert.equal(isUnreadIncoming(msg, chat, "student"), false);
+  assert.equal(isUnreadIncoming({ ...msg, sender_role: "admin" }, chat, "admin"), false);
+  const read = { ...msg, admin_read_at: "2026-11-26T10:01:00Z" };
+  assert.equal(isUnreadIncoming(read, chat, "admin"), false);
+  assert.equal(mergeConversationMessages([read], [msg])[0].admin_read_at, read.admin_read_at);
+});
+
+
+test("late delivery snapshot never erases a sent MAX or Telegram copy", () => {
+  const maxCopy = { user_id: 2, external_chat_id: "222", external_message_id: "mid" };
+  const tgCopy = { user_id: 3, external_chat_id: "333", external_message_id: "12" };
+  const previous = [{ id: 8, metadata: { messenger_deliveries: {
+    max: { status: "delivered", delivered: [maxCopy] },
+    telegram: { status: "delivered", delivered: [tgCopy] },
+  } } }];
+  const updated = mergeConversationMessages(previous, [{ id: 8, metadata: {
+    messenger_deliveries: { max: { status: "queued", delivered: [] } },
+  } }]);
+  assert.deepEqual(updated[0].metadata.messenger_deliveries.max.delivered, [maxCopy]);
+  assert.deepEqual(updated[0].metadata.messenger_deliveries.telegram.delivered, [tgCopy]);
+});
+
+test("periodic sync reuses unchanged media messages and keeps omitted dimensions", () => {
+  const media = { kind: "video", mime_type: "video/mp4", archive_status: "stored", width: 640, height: 360 };
+  const deliveries = { telegram: { status: "delivered", delivered: [{ user_id: 2 }] } };
+  const previous = [{ id: 33, delivery_status: "delivered", metadata: { media, messenger_deliveries: deliveries } }];
+  const partial = { id: 33, delivery_status: "delivered", metadata: {
+    media: { kind: "video", mime_type: "video/mp4", archive_status: "stored" },
+    messenger_deliveries: JSON.parse(JSON.stringify(deliveries)),
+  } };
+  assert.equal(mergeConversationMessages(previous, [partial]), previous);
+  const updated = mergeConversationMessages(previous, [{ ...partial, panel_read_at: "2026-11-30T12:00:00Z" }]);
+  assert.equal(updated[0].metadata.media, media);
+  assert.equal(updated[0].panel_read_at, "2026-11-30T12:00:00Z");
+  const changed = mergeConversationMessages(updated, [{ id: 33, metadata: { media: { archive_status: "download_failed" } } }]);
+  assert.equal(changed[0].metadata.media.archive_status, "download_failed");
+  assert.equal(changed[0].metadata.media.width, 640);
+});
+
+test("reconciliation with equal full nested metadata does not replace a message", () => {
+  const rows = [{ id: 34, metadata: { media: { kind: "photo", width: 320 }, messenger_deliveries: { max: { delivered: [] } } } }];
+  assert.equal(mergeConversationMessages(rows, JSON.parse(JSON.stringify(rows))), rows);
 });

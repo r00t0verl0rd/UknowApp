@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, createUniqueId } from "solid-js";
+import { createSignal, createEffect, createMemo, createUniqueId, Show } from "solid-js";
 import {
   IconTrash2 as Trash2,
   IconInfo as Info,
@@ -10,11 +10,14 @@ import {
   IconPause as Pause,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
-import { getDeliveryDetails } from "../services/deliveryPresentation.js";
+import { messageTextParts } from "../services/messageTextParts.js";
+import { getDeliveryOverview, getDeliveryParticipantOverview } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
+import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
+import MessageLinkPreview from "./MessageLinkPreview.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
 const AUDIO_WAVE_BARS = [
@@ -29,7 +32,7 @@ function formatAudioTime(value) {
     .padStart(2, "0");
   return minutes + ":" + seconds;
 }
-// Mount expensive native players and waveform controls shortly before they enter view.
+// Создаём аудиоплеер незадолго до появления на экране.
 const pendingPlayers = new WeakMap();
 let playerObserver;
 function DeferredAudioPlayer(options) {
@@ -155,13 +158,20 @@ function ChatAudioPlayer(options) {
 }
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
+  const textParts = createMemo(() => messageTextParts(options.message.text || ""));
+  const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
-  const mediaUrl = () => media()?.archive_status === "stored"
-    ? messageMediaUrl(options.message.id, options.personalChat) : "";
+  const mediaUrl = createMemo(() => media()?.archive_status === "stored" && media()?.available !== false
+    ? messageMediaUrl(options.message.id, options.personalChat) : "");
+  const hasAttachment = () => Boolean(media()) || [
+    "photo", "video", "audio", "voice", "document", "animation", "sticker",
+    "video_note", "animated_sticker", "video_sticker",
+  ].includes(options.message.content_type);
+  const unavailable = () => hasAttachment() && !mediaUrl();
   const sourceKind = () => media()?.kind || options.message.content_type;
-  const mimeType = () => (media()?.mime_type || "").toLowerCase();
-  // Документы Telegram могут содержать воспроизводимое медиа.
-  const kind = () =>
+  const mimeType = () => typeof media()?.mime_type === "string" ? media().mime_type.toLowerCase() : "";
+  // Вложения мессенджеров могут содержать воспроизводимое медиа.
+  const kind = createMemo(() =>
     sourceKind() === "video_note"
       ? "video_note"
       : sourceKind() === "animated_sticker"
@@ -174,7 +184,7 @@ function MessageBubble(options) {
               ? sourceKind() === "voice"
                 ? "voice"
                 : "audio"
-              : sourceKind();
+              : sourceKind());
   const label = () =>
     ({
       voice: "Голосовое сообщение",
@@ -193,8 +203,18 @@ function MessageBubble(options) {
       video_sticker: "Видео-стикер",
       animation: "Анимация",
     })[sourceKind()] || "Вложение";
-  const deliveryDetails = createMemo(() => options.viewerRole === "admin"
-    ? getDeliveryDetails(options.message.metadata, true, options.deliveryRecipients || []) : []);
+  const deliveryDetails = createMemo(() => {
+    if (options.viewerRole !== "admin") return [];
+    const metadata = options.message.metadata;
+    // Internal personal chats have no external routes unless historical data records one.
+    if (options.personalChat && !Object.keys(metadata?.messenger_deliveries || {}).length &&
+      !metadata?.telegram_deliveries?.length && !metadata?.telegram_delivery_errors?.length) return [];
+    return getDeliveryOverview(metadata);
+  });
+  const deliveryPeople = createMemo(() => deliveryDetails().length ? getDeliveryParticipantOverview(
+    options.message.metadata, options.deliveryRecipients || [], options.message.sender_role,
+    options.personalChat,
+  ) : []);
   return (
     <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
       <div class="message-content">
@@ -212,43 +232,42 @@ function MessageBubble(options) {
                 const status = options.message.delivery_status || "unknown";
                 const read = Boolean(options.message.panel_read_at);
                 const pending = status === "pending";
-                const blocked = status === "blocked_contact";
+                const failed = status === "failed";
                 const title = read
                   ? "Прочитано в UknowApp"
-                  : blocked
-                    ? "Сообщение заблокировано системой"
+                  : failed
+                    ? "Сообщение не доставлено"
                     : pending
                       ? "Отправлено из UknowApp"
                       : "Доставлено в UknowApp";
-                const statusClass = read ? " is-read" : blocked ? " is-failed" : "";
+                const statusClass = read ? " is-read" : failed ? " is-failed" : "";
                 return (
                   <span class={"message-read-status" + statusClass} title={title} aria-label={title}>
-                    {blocked ? <CircleX size={15} /> : pending ? <Check size={14} /> : <CheckCheck size={15} />}
+                    {failed ? <CircleX size={15} /> : pending ? <Check size={14} /> : <CheckCheck size={15} />}
                   </span>
                 );
               })()}
           </div>
         </div>
-        {options.message.text && <p>{options.message.text}</p>}
-        {mediaUrl() && kind() === "photo" && (
+        {options.message.text && <p>{textParts().map(part =>
+          part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
+        )}</p>}
+        <Show when={firstLink() && Number(options.message.id) > 0}>
+          <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
+        </Show>
+        {/* Keep existing media nodes when only read/delivery status changes. */}
+        <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} />
-        )}
-        {mediaUrl() && ["voice", "audio"].includes(kind()) && (
+        </Show>
+        <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
           <DeferredAudioPlayer src={mediaUrl()} label={label()} />
-        )}
-        {mediaUrl() && ["video", "video_note", "animation"].includes(kind()) && (
-          <video
-            class={"chat-media-video" + (kind() === "video_note" ? " chat-media-video-note" : "")}
-            loading="lazy"
-            controls
-            playsInline
-            preload="none"
-            aria-label={label()}
-            src={mediaUrl()}
-          />
-        )}
-        {mediaUrl() && ["document", "photo"].includes(kind()) && (
+        </Show>
+        <Show when={mediaUrl() && ["video", "video_note", "animation"].includes(kind())}>
+          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} />
+        </Show>
+        {/* Always preserve access to the original, including codecs the browser cannot play. */}
+        {mediaUrl() && (
           <a class="chat-media-download" href={mediaUrl()} download={media()?.file_name || label()}>
             Скачать файл: {media()?.file_name || label()}
           </a>
@@ -258,10 +277,10 @@ function MessageBubble(options) {
             <small class="chat-media-status">
               {media().archive_status === "too_large_for_telegram_download"
                 ? "Файл больше 20 МБ: Telegram не позволяет сохранить копию для веб-панели. Оригинал остаётся в исходном чате Telegram."
-                : "Не удалось сохранить копию вложения. Проверьте оригинал в Telegram."}
+                : "Не удалось сохранить копию вложения. Проверьте оригинал в исходном чате."}
             </small>
           )}
-        {!media() && !options.message.text && <p>Вложение: {options.message.content_type}</p>}
+        {unavailable() && <small class="chat-media-status">Вложение недоступно</small>}
       </div>
       {(options.message.can_delete || (options.viewerRole === "admin" && deliveryDetails().length > 0)) && (
         <div class="message-actions">
@@ -270,7 +289,9 @@ function MessageBubble(options) {
               type="button"
               size="compact"
               class="message-detail-btn"
-              data-delivery-complete={deliveryDetails().every(detail => detail.delivered) ? "true" : "false"}
+              data-delivery-complete={(deliveryPeople().length
+                ? deliveryPeople().flatMap(person => person.rows)
+                : deliveryDetails()).every(detail => detail.state === "delivered") ? "true" : "false"}
               popovertarget={deliveryPopoverId}
               aria-controls={deliveryPopoverId}
               aria-haspopup="dialog"
@@ -303,7 +324,7 @@ function MessageBubble(options) {
           aria-label="Подробности внешней доставки"
         >
           <div class="message-delivery-popover-heading">
-            <h3><Check size={19} aria-hidden="true" /> Сообщение доставлено в UknowApp</h3>
+            <h3>Статус отправки</h3>
             <button
               type="button"
               class="message-delivery-popover-close"
@@ -314,12 +335,33 @@ function MessageBubble(options) {
               <X size={16} aria-hidden="true" />
             </button>
           </div>
-          <p class="message-delivery-subtitle">Доставка через мессенджеры</p>
-          <ul>
-            {deliveryDetails().map((detail) => (
-              <li class={detail.delivered ? "is-delivered" : ""}>
-                <strong>{detail.namedRecipient ? <>{detail.channel} · <b data-chat-name-role={detail.role}>{detail.namedRecipient}</b></> : detail.title}</strong>
-                <span>{detail.description}</span>
+          <ul class="message-delivery-summary">
+            <li>
+              <strong>UknowApp</strong>
+              <span class={"delivery-state " + (options.message.delivery_status === "delivered" ? "delivered" :
+                options.message.delivery_status === "failed" ? "failed" : "neutral")}>
+                {options.message.delivery_status === "delivered" ? "Доставлено" :
+                  options.message.delivery_status === "failed" ? "Не доставлено" :
+                  options.message.delivery_status === "pending" ? "Отправляется" : "Сохранено"}
+              </span>
+            </li>
+            {deliveryPeople().length ? deliveryPeople().map(person => (
+              <>
+                <li class="message-delivery-person">
+                  <strong data-chat-name-role={person.role}>{person.name}</strong>
+                  {person.sender && <span class="delivery-state sender">Отправитель</span>}
+                </li>
+                {person.rows.map(group => (
+                  <li>
+                    <strong>{group.channel}</strong>
+                    <span class={"delivery-state external " + group.state}>{group.label}</span>
+                  </li>
+                ))}
+              </>
+            )) : deliveryDetails().map(group => (
+              <li>
+                <strong>{group.channel}</strong>
+                <span class={"delivery-state external " + group.state}>{group.label}</span>
               </li>
             ))}
           </ul>

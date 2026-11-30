@@ -2,7 +2,7 @@ import { createSignal, createEffect } from "solid-js";
 import { viewPreference, saveViewPreference } from "../../services/viewSession.js";
 import {
   cleanupAdminDialogues,
-  adminBackupUrl,
+  downloadAdminBackup,
   getAdminDataStats,
   uploadAdminBackup,
 } from "../../../features/administration/services/adminDataApi.js";
@@ -48,7 +48,7 @@ export function createAdminDataController(options) {
     }
   };
   const loginForStats = () => {
-    // Navigation is initiated only by the user's explicit click.
+    // Переходим только после явного действия пользователя.
     localStorage.removeItem("uknowapp-auth");
     sessionStorage.removeItem("uknowapp-auth");
     window.location.assign("/");
@@ -60,8 +60,7 @@ export function createAdminDataController(options) {
         void loadDataStats();
     },
   );
-  // The restore tracker lives above the page, survives role changes and requires
-  // an explicit user action before sending them to the login screen.
+  // Статус восстановления сохраняется при смене страницы и роли.
   createEffect(
     () => [options.restoreFlow.phase, options.auth, options.page],
     () => {
@@ -70,8 +69,12 @@ export function createAdminDataController(options) {
     },
   );
   const downloadAdminFile = async (kind) => {
+    if (dataBusy()) return;
+    setDataBusy(true);
+    let url;
     try {
-      const url = adminBackupUrl(kind);
+      const { blob, skipped } = await downloadAdminBackup(kind);
+      url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download =
@@ -83,8 +86,14 @@ export function createAdminDataController(options) {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
+      options.notify(kind === "full" && skipped > 0
+        ? "Резервная копия успешно создана. База данных сохранена полностью. Пропущено медиафайлов: " + skipped
+        : "Резервная копия успешно создана.");
     } catch (error) {
       options.setError(error.message);
+    } finally {
+      if (url) setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setDataBusy(false);
     }
   };
   const performUploadAdminFile = async (kind, file) => {
@@ -120,8 +129,8 @@ export function createAdminDataController(options) {
     }
   };
 
-  // Browser-native <dialog> показывает единое подтверждение для опасных операций.
-  // File остаётся в памяти до согласия; отмена ничего не загружает.
+  // Нативный <dialog> подтверждает опасные действия.
+  // Файл загружается только после подтверждения.
   const uploadAdminFile = (kind, file) => {
     if (file)
       setPendingConfirmation({

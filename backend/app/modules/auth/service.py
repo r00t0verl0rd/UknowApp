@@ -6,10 +6,11 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import HTTPException, Request, Response, status
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
-from app.core import security
+from app.core import runtime_database, security
 from app.core.database import SessionLocal
-from app.models import PanelSession, User
+from app.models import PanelSession, PushSubscription, User
 from app.modules.auth.permissions import permits
 from app.rate_limit import SlidingWindowLimiter
 
@@ -102,7 +103,7 @@ def create_panel_session(
         raise HTTPException(status_code=401, detail="Учётная запись недоступна")
 
     # Новый вход отзывает предыдущую браузерную сессию.
-    revoke_panel_session(request, db)
+    revoke_panel_session(request, db, detach_push=False)
     now = datetime.now(UTC)
     db.query(PanelSession).filter(PanelSession.expires_at < now).delete(synchronize_session=False)
     token = secrets.token_urlsafe(32)
@@ -153,9 +154,10 @@ def _token_digest(token: str | None) -> str | None:
     return hashlib.sha256(token_bytes).hexdigest()
 
 
-def revoke_panel_session(request: Request, db) -> None:
+def revoke_panel_session(request: Request, db, *, detach_push: bool = True) -> None:
     # При выходе отзываем оба варианта cookie.
     revoked = False
+    detach = []
     tokens = {
         request.cookies.get(SECURE_SESSION_COOKIE),
         request.cookies.get(SESSION_COOKIE),
@@ -166,10 +168,20 @@ def revoke_panel_session(request: Request, db) -> None:
             continue
         session = db.scalar(select(PanelSession).where(PanelSession.token_hash == token_hash))
         if session:
+            if detach_push:
+                detach.append(token_hash)
             db.delete(session)
             revoked = True
     if revoked:
         db.commit()
+    if detach:
+        try:
+            with runtime_database.RuntimeSessionLocal() as runtime:
+                runtime.query(PushSubscription).filter(PushSubscription.session_hash.in_(detach)).delete(synchronize_session=False)
+                runtime.commit()
+        except SQLAlchemyError:
+            # Отозванная сессия недействительна, даже если очистка не удалась.
+            pass
 
 
 def clear_panel_cookies(request: Request, response: Response) -> None:
@@ -184,14 +196,19 @@ def clear_panel_cookies(request: Request, response: Response) -> None:
         )
 
 
-def _load_panel_identity(request: Request) -> dict | None:
+def load_panel_identity(request: Request) -> dict | None:
     token_hash = _token_digest(_request_token(request))
     if not token_hash:
         return None
     with SessionLocal() as db:
-        session = db.scalar(select(PanelSession).where(PanelSession.token_hash == token_hash))
-        if not session:
+        result = db.execute(
+            select(PanelSession, User.role, User.full_name, User.web_password_hash)
+            .outerjoin(User, User.id == PanelSession.user_id)
+            .where(PanelSession.token_hash == token_hash)
+        ).one_or_none()
+        if result is None:
             return None
+        session, user_role, full_name, password_hash = result
 
         expires_at = session.expires_at
         if expires_at.tzinfo is None:
@@ -205,20 +222,17 @@ def _load_panel_identity(request: Request) -> dict | None:
             )
             identity = {"role": "admin", "user_id": None, "full_name": "Администратор"}
         elif session.role in {"teacher", "student"} and session.user_id is not None:
-            user = db.get(User, session.user_id)
-            expected_fingerprint = _credential_fingerprint(db, session.role, session.user_id)
+            expected_fingerprint = (
+                hashlib.sha256(password_hash.encode("utf-8")).hexdigest()
+                if user_role == session.role and password_hash else None
+            )
             valid = (
-                valid
-                and user is not None
-                and user.role == session.role
-                and expected_fingerprint is not None
-                and secrets.compare_digest(
-                    session.credential_fingerprint, expected_fingerprint or "",
-                )
+                valid and expected_fingerprint is not None
+                and secrets.compare_digest(session.credential_fingerprint, expected_fingerprint)
             )
             identity = (
-                {"role": user.role, "user_id": user.id, "full_name": user.full_name}
-                if valid and user else None
+                {"role": user_role, "user_id": session.user_id, "full_name": full_name}
+                if valid else None
             )
         else:
             valid = False
@@ -233,7 +247,7 @@ def _load_panel_identity(request: Request) -> dict | None:
 
 def require_panel_user(request: Request) -> dict:
     security.verify_request_origin(request)
-    identity = _load_panel_identity(request)
+    identity = load_panel_identity(request)
     if not identity:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -244,7 +258,7 @@ def require_panel_user(request: Request) -> dict:
 
 def require_admin(request: Request) -> str:
     security.verify_request_origin(request)
-    identity = _load_panel_identity(request)
+    identity = load_panel_identity(request)
     if not permits(identity, "school.manage"):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

@@ -1,11 +1,10 @@
 """Тесты поиска логинов с учётом Unicode."""
 
-from fastapi import HTTPException, status
-from sqlalchemy import select
-
 from app.core.security import hash_web_password
 from app.models import User
 from app.modules.users.service import validate_panel_username
+from fastapi import HTTPException, status
+from sqlalchemy import select
 
 
 def test_unicode_panel_login_tracks_rename(api):

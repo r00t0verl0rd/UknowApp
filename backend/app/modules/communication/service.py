@@ -1,89 +1,7 @@
-"""Отправка сообщений через подключённые мессенджеры."""
-
-from __future__ import annotations
-
+"""Record external delivery results independently from internal message state."""
 from collections.abc import Iterable
-from typing import Protocol
 
-from .contracts import (
-    DeliveryResult,
-    MessengerCapabilities,
-    MessengerPlatform,
-    OutboundMessage,
-)
-
-
-class OutboundMessengerAdapter(Protocol):
-    """Интерфейс отправки через адаптер."""
-
-    @property
-    def platform(self) -> MessengerPlatform:
-        ...
-
-    @property
-    def capabilities(self) -> MessengerCapabilities:
-        ...
-
-    async def send(self, message: OutboundMessage) -> DeliveryResult:
-        ...
-
-
-class CommunicationService:
-    """Реестр активных адаптеров."""
-
-    def __init__(
-        self, adapters: Iterable[OutboundMessengerAdapter] = (),
-    ) -> None:
-        self._adapters: dict[MessengerPlatform, OutboundMessengerAdapter] = {}
-        for adapter in adapters:
-            self.register(adapter)
-
-    @property
-    def platforms(self) -> tuple[MessengerPlatform, ...]:
-        """Получить активные каналы."""
-        return tuple(self._adapters)
-
-    def register(self, adapter: OutboundMessengerAdapter) -> None:
-        """Добавить независимый адаптер мессенджера."""
-        platform = adapter.platform
-        if platform in self._adapters:
-            raise ValueError(f"Duplicate messenger adapter: {platform.value}")
-        self._adapters[platform] = adapter
-
-    def has_adapter(self, platform: MessengerPlatform) -> bool:
-        return platform in self._adapters
-
-    def _adapter(self, platform: MessengerPlatform) -> OutboundMessengerAdapter:
-        adapter = self._adapters.get(platform)
-        if adapter is None:
-            raise RuntimeError(f"No adapter configured for {platform.value}")
-        return adapter
-
-    async def send(self, message: OutboundMessage) -> DeliveryResult:
-        adapter = self._adapter(message.platform)
-        if message.media and not adapter.capabilities.attachments:
-            raise NotImplementedError(
-                f"{message.platform.value} does not support attachments",
-            )
-        if not message.media and not adapter.capabilities.text:
-            raise NotImplementedError(
-                f"{message.platform.value} does not support text messages",
-            )
-        return await adapter.send(message)
-
-    async def delete_message(
-        self,
-        platform: MessengerPlatform,
-        external_chat_id: str,
-        external_message_id: str,
-    ) -> None:
-        adapter = self._adapter(platform)
-        delete = getattr(adapter, "delete_message", None)
-        if not adapter.capabilities.delete_messages or delete is None:
-            raise NotImplementedError(
-                f"{platform.value} does not support message deletion",
-            )
-        await delete(external_chat_id, external_message_id)
+from .contracts import MessengerPlatform
 
 
 def record_messenger_delivery(
@@ -92,6 +10,8 @@ def record_messenger_delivery(
     delivered: Iterable[dict] = (),
     errors: Iterable[dict] = (),
     status: str | None = None,
+    *,
+    pending: Iterable[dict] = (),
 ) -> None:
     """Сохранить результат внешней отправки отдельно."""
     platform_value = platform.value if isinstance(platform, MessengerPlatform) else str(platform)
@@ -112,7 +32,5 @@ def record_messenger_delivery(
         "status": status,
         "delivered": delivered_items,
         "errors": error_items,
+        "pending": [dict(item) for item in pending],
     }
-    if platform_value == MessengerPlatform.TELEGRAM.value:
-        metadata.pop("telegram_deliveries", None)
-        metadata.pop("telegram_delivery_errors", None)

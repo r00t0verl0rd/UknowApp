@@ -68,15 +68,11 @@
     border-color:#665980;
     background:#39334c;
   }
-  & .user-info-line,
   & .user-info-login > span {
     color:#bbc4d3;
   }
   & .user-info-login {
     border-top-color:#414e62;
-  }
-  & .user-info-login > b {
-    color:var(--app-foreground);
   }
   & .user-row:hover {
     background:#262f3d;
@@ -165,7 +161,6 @@
   background:var(--button-bg);
 }
 .user-action-btn.user-delete {
-  margin-left:3px;
   color:#c66f7a;
   border-color:#efd4d8;
   background:#fff5f6;
@@ -201,11 +196,14 @@
   min-height:25px;
   color:var(--muted);
 }
+.user-info-line.is-connected {
+  color:var(--success);
+}
 .user-info-line > svg {
   width:14px;
   height:14px;
   flex:0 0 14px;
-  color:var(--muted);
+  color:inherit;
 }
 .user-info-login {
   display:grid;
@@ -221,6 +219,9 @@
     color:var(--ink);
     font-size:12px;
     overflow-wrap:anywhere;
+  }
+  > b.is-unconnected {
+    color:var(--muted);
   }
 }
 
@@ -284,19 +285,6 @@
   min-width:0;
   overflow-wrap:anywhere;
 }
-@media (max-width: 1024px) {
-  .user-list > .user-row {
-    display:grid;
-    grid-template-columns:auto minmax(0, 1fr) auto;
-  }
-  .user-list .user-actions {
-    display:flex;
-    gap:2px;
-    padding:0;
-    margin:0;
-    border:0;
-  }
-}
 
 :root:not([data-theme="dark-soft"]) {
   & .user-row {
@@ -312,4 +300,17 @@
 .user-row .role-tag.student {
   background:var(--role-student-soft);
   color:var(--role-student);
+}
+
+.user-messenger-btn > svg {
+  width:17px;
+  height:17px;
+}
+:root .user-row > .user-actions > .user-messenger-btn.is-connected {
+  color:var(--success);
+  border-color:color-mix(in srgb, var(--success) 45%, var(--ui-border));
+  background:color-mix(in srgb, var(--success) 10%, var(--ui-control-bg));
+}
+:root .user-row > .user-actions > .user-messenger-btn.is-connected:hover {
+  background:color-mix(in srgb, var(--success) 20%, var(--ui-control-bg));
 }

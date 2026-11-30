@@ -1,17 +1,17 @@
 """Проверяем штатный lifespan на отдельной установке и временном каталоге data."""
 
 import os
-from pathlib import Path
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 def test_transfer_and_startup_rollback(tmp_path):
     source = Path(__file__).resolve().parents[1] / "app"
     shutil.copytree(source, tmp_path / "backend/app", ignore=shutil.ignore_patterns("__pycache__"))
     env = dict(os.environ, PYTHONPATH=str(tmp_path / "backend"), DATABASE_URL="",
-               TELEGRAM_BOT_ENABLED="false", SEED_DEMO_DATA="true",
+               SEED_DEMO_DATA="true",
                UKNOWAPP_AUTO_RESTART_ON_RESTORE="false", ADMIN_USERNAME="test-admin",
                ADMIN_PASSWORD="local-restore-test-password")  # pragma: allowlist secret - fixed test-only credential
     subprocess.run([sys.executable, __file__], cwd=tmp_path, env=env, check=True, timeout=90)
@@ -19,9 +19,10 @@ def test_transfer_and_startup_rollback(tmp_path):
 
 def exercise_transfer():
     import sqlite3
-    from fastapi.testclient import TestClient
+
     from app.main import app
-    from app.modules.administration import data
+    from app.modules.administration import common as data
+    from fastapi.testclient import TestClient
 
     def login(client):
         client.post("/api/auth/login", json={
@@ -47,10 +48,18 @@ def exercise_transfer():
         db = client.get("/api/admin/data/database")
         db.raise_for_status()
         (data.DATA_DIR / "after-export").touch()
-        # A restore on a new host must supply the actual attachment bytes.
+        # A standalone SQLite backup remains restorable without any local media.
         shutil.rmtree(data.MEDIA_DIR)
-        refused = client.post("/api/admin/data/database", files={"file": ("old.db", db.content)})
-        assert refused.status_code == 409
+        assert client.post("/api/admin/data/database", files={"file": ("old.db", db.content)}).status_code == 202
+
+    with TestClient(app) as client:
+        login(client)
+        assert client.get("/api/admin/data/restore-status").json()["restore"]["status"] == "completed"
+        assert (data.DATA_DIR / "after-export").exists()
+        for path in media:
+            assert client.get(path).status_code == 404
+        assert client.get(f"/api/panel/conversations/{chat['id']}/messages").status_code == 200
+        assert client.get(f"/api/panel/personal-conversations/{personal['id']}/messages").status_code == 200
         assert client.post("/api/admin/data/full", files={"file": ("backup.zip", backup.content)}).status_code == 202
 
     with TestClient(app) as client:
@@ -68,7 +77,7 @@ def exercise_transfer():
         login(client)
         assert client.get("/api/admin/data/restore-status").json()["restore"]["status"] == "completed"
         assert (data.DATA_DIR / "keep-during-db-restore").exists()
-        # SQLite integrity succeeds, but application migrations cannot use this database.
+        # Целостность SQLite не гарантирует совместимость схемы приложения.
         broken = Path("incompatible.db")
         with sqlite3.connect(broken) as connection:
             connection.executescript("CREATE TABLE users(id INTEGER); CREATE TABLE messages(id INTEGER); CREATE TABLE conversations(id INTEGER);")

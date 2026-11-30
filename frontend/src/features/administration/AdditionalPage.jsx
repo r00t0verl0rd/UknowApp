@@ -1,18 +1,20 @@
+import { createUniqueId } from "solid-js";
 import {
   IconArchive as ArchiveIcon,
-  IconCheck as Check,
   IconChevronDown as ChevronDown,
   IconClock3 as Clock3,
   IconDatabase as DatabaseIcon,
   IconDownload as Download,
-  IconInfo as Info,
   IconUpload as Upload,
   IconRefreshCw as RefreshCw,
   IconTrash2 as Trash2,
+  IconInfo as Info,
+  IconX as X,
 } from "../../shared/components/Icons.jsx";
 import Panel from "../../shared/components/Panel.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import Button from "../../shared/components/Button.jsx";
+import IconButton from "../../shared/components/IconButton.jsx";
 function formatBytes(bytes) {
   if (!bytes) return "0 Б";
   const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
@@ -23,6 +25,33 @@ function formatBytes(bytes) {
     }) +
     " " +
     units[index]
+  );
+}
+function DataInfo(options) {
+  const id = createUniqueId();
+  return (
+    <>
+      <IconButton
+        class="data-info-btn"
+        size="compact"
+        popovertarget={id}
+        aria-controls={id}
+        aria-haspopup="dialog"
+        title={options.title}
+        aria-label={options.title}
+      >
+        <Info size={16} aria-hidden="true" />
+      </IconButton>
+      <section id={id} popover="auto" class="message-delivery-popover data-info-popover" role="dialog" aria-label={options.title}>
+        <div class="message-delivery-popover-heading">
+          <h3>{options.title}</h3>
+          <button type="button" class="message-delivery-popover-close" popovertarget={id} popovertargetaction="hide" aria-label="Закрыть подсказку">
+            <X size={16} aria-hidden="true" />
+          </button>
+        </div>
+        <ul>{options.children}</ul>
+      </section>
+    </>
   );
 }
 export default function AdditionalPage(options) {
@@ -41,24 +70,23 @@ export default function AdditionalPage(options) {
     <>
       <Panel class="additional-panel">
         <div class="additional-heading">
-          <div>
-            <div class="eyebrow">Данные и резервные копии</div>
-            <h2>Дополнительно</h2>
-            <p>Посмотрите, что хранится в UknowApp, и сохраните важные данные.</p>
+          <h2>Дополнительно</h2>
+          <div class="data-refresh">
+            <p class="data-stats-loading" role="status">
+              <span class={options.statsLoading ? "is-loading" : ""}>Обновляем данные…</span>
+            </p>
+            <Button
+              variant="outline"
+              class="data-action-btn"
+              onClick={options.loadDataStats}
+              disabled={options.dataBusy || options.statsLoading}
+              aria-busy={options.statsLoading ? "true" : "false"}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              Обновить
+            </Button>
           </div>
-          <Button
-            variant="outline"
-            class="data-action-btn"
-            onClick={options.loadDataStats}
-            disabled={options.dataBusy || options.statsLoading}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-            Обновить
-          </Button>
         </div>
-        {options.statsLoading && !options.dataStats && (
-          <p class="data-stats-loading" role="status">Собираем сведения о данных…</p>
-        )}
         {options.statsError && (
           <div class="data-stats-feedback" role="alert">
             <div class="data-stats-feedback-copy">
@@ -83,88 +111,50 @@ export default function AdditionalPage(options) {
           </div>
         )}
         <div class="data-stats-grid">
-          <article class="data-stat-card">
-            <div class="data-stat-heading">
+          <details class="data-stat-card">
+            <summary class="data-stat-heading">
               <span class="data-tool-icon" aria-hidden="true"><DatabaseIcon /></span>
               <span>База данных <small>{isPostgres() ? "PostgreSQL" : "SQLite"}</small></span>
+              <span class="data-stat-metric">
+                <b class="data-stat-value">{options.dataStats?.database_bytes != null ? formatBytes(options.dataStats.database_bytes) : "—"}</b>
+                <small>{options.dataStats?.users ?? "—"} пользователей</small>
+              </span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div class="data-stat-details">
+              <span>Учителя <b>{options.dataStats?.teachers ?? "—"}</b></span>
+              <span>Ученики <b>{options.dataStats?.students ?? "—"}</b></span>
+              <span>Назначения <b>{options.dataStats?.assignments ?? "—"}</b></span>
+              <span>Учебные диалоги <b>{options.dataStats?.conversations ?? "—"}</b></span>
+              <span>Личные диалоги <b>{options.dataStats?.personal_conversations ?? "—"}</b></span>
+              <span>Всего сообщений <b>{options.dataStats?.total_messages ?? "—"}</b></span>
+              <span>В учебных диалогах <b>{options.dataStats?.messages ?? "—"}</b></span>
+              <span>В личных диалогах <b>{options.dataStats?.personal_messages ?? "—"}</b></span>
+              <span>Внешние каналы <b>{options.dataStats?.external_endpoints ?? "—"}</b></span>
+              <span>Коды подключения <b>{options.dataStats?.connection_codes ?? "—"}</b></span>
             </div>
-            <b class="data-stat-value">{options.dataStats?.database_bytes != null ? formatBytes(options.dataStats.database_bytes) : "—"}</b>
-            <small>{options.dataStats?.users ?? "—"} пользователей</small>
-            <p class="data-stat-hint">В размере учтены таблицы и служебные данные.</p>
-            <details class="data-info-details">
-              <summary>Что хранится в базе <ChevronDown size={15} aria-hidden="true" /></summary>
-              <div class="data-stat-details">
-                <span>Учителя <b>{options.dataStats?.teachers ?? "—"}</b></span>
-                <span>Ученики <b>{options.dataStats?.students ?? "—"}</b></span>
-                <span>Назначения <b>{options.dataStats?.assignments ?? "—"}</b></span>
-                <span>Учебные диалоги <b>{options.dataStats?.conversations ?? "—"}</b></span>
-                <span>Личные диалоги <b>{options.dataStats?.personal_conversations ?? "—"}</b></span>
-                <span>Всего сообщений <b>{options.dataStats?.total_messages ?? "—"}</b></span>
-                <span>В учебных диалогах <b>{options.dataStats?.messages ?? "—"}</b></span>
-                <span>В личных диалогах <b>{options.dataStats?.personal_messages ?? "—"}</b></span>
-                <span>Telegram-группы <b>{options.dataStats?.telegram_groups ?? "—"}</b></span>
-                <span>Коды подключения <b>{options.dataStats?.connection_codes ?? "—"}</b></span>
-              </div>
-            </details>
-          </article>
-          <article class="data-stat-card">
-            <div class="data-stat-heading">
+          </details>
+          <details class="data-stat-card">
+            <summary class="data-stat-heading">
               <span class="data-tool-icon" aria-hidden="true"><ArchiveIcon /></span>
               <span>Вложения из переписок</span>
+              <span class="data-stat-metric">
+                <b class="data-stat-value">{options.dataStats ? formatBytes(options.dataStats.media_bytes) : "—"}</b>
+                <small>{options.dataStats?.media_files ?? "—"} файлов</small>
+              </span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </summary>
+            <div class="data-stat-details">
+              <span>Изображения <b>{options.dataStats?.media_images ?? "—"}</b></span>
+              <span>Аудио <b>{options.dataStats?.media_audio ?? "—"}</b></span>
+              <span>Видео <b>{options.dataStats?.media_videos ?? "—"}</b></span>
+              <span>Другие файлы <b>{options.dataStats?.media_other ?? "—"}</b></span>
             </div>
-            <b class="data-stat-value">{options.dataStats ? formatBytes(options.dataStats.media_bytes) : "—"}</b>
-            <small>{options.dataStats?.media_files ?? "—"} файлов</small>
-            <p class="data-stat-hint">Фото, голосовые сообщения и документы на сервере.</p>
-            <details class="data-info-details">
-              <summary>Посмотреть по типам <ChevronDown size={15} aria-hidden="true" /></summary>
-              <div class="data-stat-details">
-                <span>Изображения <b>{options.dataStats?.media_images ?? "—"}</b></span>
-                <span>Аудио <b>{options.dataStats?.media_audio ?? "—"}</b></span>
-                <span>Видео <b>{options.dataStats?.media_videos ?? "—"}</b></span>
-                <span>Другие файлы <b>{options.dataStats?.media_other ?? "—"}</b></span>
-              </div>
-            </details>
-          </article>
+          </details>
         </div>
-        <div class="data-tools-grid">
-          <article class="data-tool-card data-tool-primary">
-            <span class="data-tool-icon" aria-hidden="true"><ArchiveIcon /></span>
-            <div class="data-tool-copy">
-              <div class="data-tool-kicker">Резервная копия · ZIP</div>
-              <h3>Весь UknowApp в одном архиве</h3>
-              <p>Сохраните данные и файлы вместе, чтобы при необходимости восстановить приложение.</p>
-              <details class="data-info-details data-includes">
-                <summary><Check size={15} aria-hidden="true" /> Что входит в архив <ChevronDown size={15} aria-hidden="true" /></summary>
-                <ul>
-                  <li>Пользователи, назначения и переписки</li>
-                  <li>Фотографии, аудио, видео и документы</li>
-                  <li>Ключ Web Push и другие файлы из каталога data</li>
-                </ul>
-              </details>
-            </div>
-            <div class="data-tool-actions">
-              <Button
-                variant="primary"
-                class="data-action-btn"
-                onClick={() => options.downloadAdminFile("full")}
-                disabled={options.dataBusy || !sqliteBackupsAvailable()}
-              >
-                <Download size={16} aria-hidden="true" /> Скачать полную копию
-              </Button>
-              <label class="btn outline data-action-btn data-upload-label">
-                <Upload size={16} aria-hidden="true" />
-                {options.dataBusy ? "Обработка…" : "Восстановить из архива"}
-                <input
-                  type="file"
-                  accept=".zip"
-                  disabled={options.dataBusy || !sqliteBackupsAvailable()}
-                  onInput={(e) => {
-                    options.uploadAdminFile("full", e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            </div>
+        <section class="data-tools-grid" aria-labelledby="data-backups-title">
+          <div class="data-tools-heading">
+            <h3 id="data-backups-title">Резервные копии и очистка</h3>
             {options.restore && (
               <p role="status" class={"data-operation-status" + (options.restore.status === "completed" ? " is-complete" : "")}>
                 {options.restore.status === "completed"
@@ -178,39 +168,75 @@ export default function AdditionalPage(options) {
             )}
             {isPostgres() && (
               <p role="status" class="data-important-note">
-                Для PostgreSQL сохраните базу через pg_dump, а файлы скачайте отдельно.
+                PostgreSQL: сохраните базу через pg_dump, вложения — отдельно.
               </p>
             )}
-            <p class="data-important-note">При восстановлении текущие данные заменятся содержимым архива.</p>
-            <details class="data-info-details">
-              <summary>Что важно знать перед восстановлением <ChevronDown size={15} aria-hidden="true" /></summary>
-              <p class="data-note-copy">
-                В Docker сервер перезапустится автоматически, при локальном запуске нужен ручной перезапуск backend.
-                Настройки .env и Telegram сохраняйте отдельно. Для полной копии все вложения должны быть доступны.
-              </p>
-            </details>
-          </article>
+          </div>
           <article class="data-tool-card">
-            <span class="data-tool-icon" aria-hidden="true"><DatabaseIcon /></span>
+            <span class="data-tool-icon" aria-hidden="true"><ArchiveIcon /></span>
             <div class="data-tool-copy">
-              <div class="data-tool-kicker">Отдельная копия · SQLite</div>
-              <h3>Только база данных</h3>
-              <p>Пользователи, назначения и переписки без фотографий и других вложений.</p>
+              <h4>Полная копия <small>ZIP</small></h4>
+              <p>База, вложения и файлы приложения</p>
             </div>
+            <DataInfo title="О полной копии">
+              <li><strong>Состав ZIP</strong><span>Пользователи, назначения, переписки, доступные вложения, ключ Web Push и остальные файлы каталога data. Отсутствующие вложения не попадут в архив.</span></li>
+              <li><strong>Восстановление</strong><span>Текущая база и файлы будут заменены. В Docker backend перезапустится автоматически, при локальном запуске — вручную. Может потребоваться повторный вход.</span></li>
+              <li><strong>Настройки</strong><span>Файл .env и настройки Telegram и MAX сохраняйте отдельно.</span></li>
+              {isPostgres() && <li><strong>PostgreSQL</strong><span>Сохраните базу через pg_dump, вложения скачайте отдельно.</span></li>}
+            </DataInfo>
             <div class="data-tool-actions">
               <Button
                 variant="outline"
                 class="data-action-btn"
-                onClick={() => options.downloadAdminFile("database")}
+                aria-label="Скачать полную копию"
+                onClick={() => options.downloadAdminFile("full")}
                 disabled={options.dataBusy || !sqliteBackupsAvailable()}
               >
-                <Download size={16} aria-hidden="true" /> Скачать базу
+                <Download size={16} aria-hidden="true" /> Скачать
               </Button>
               <label class="btn outline data-action-btn data-upload-label">
                 <Upload size={16} aria-hidden="true" />
-                {options.dataBusy ? "Обработка…" : "Восстановить базу"}
+                {options.dataBusy ? "Обработка…" : "Восстановить"}
                 <input
                   type="file"
+                  aria-label="Восстановить из ZIP"
+                  accept=".zip,application/zip"
+                  disabled={options.dataBusy || !sqliteBackupsAvailable()}
+                  onInput={(e) => {
+                    options.uploadAdminFile("full", e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+          </article>
+          <article class="data-tool-card">
+            <span class="data-tool-icon" aria-hidden="true"><DatabaseIcon /></span>
+            <div class="data-tool-copy">
+              <h4>База данных <small>SQLite</small></h4>
+              <p>Данные и переписки без вложений</p>
+            </div>
+            <DataInfo title="О копии базы данных">
+              <li><strong>Состав SQLite</strong><span>Пользователи, назначения и переписки без файлов вложений.</span></li>
+              <li><strong>Восстановление</strong><span>Поддерживаются .db, .sqlite и .sqlite3. Текущая база будет заменена; файлы вложений должны быть доступны на сервере. Backend перезапустится в Docker автоматически, при локальном запуске — вручную. При ошибке исходная база будет восстановлена.</span></li>
+              {isPostgres() && <li><strong>PostgreSQL</strong><span>Используйте pg_dump вместо SQLite.</span></li>}
+            </DataInfo>
+            <div class="data-tool-actions">
+              <Button
+                variant="outline"
+                class="data-action-btn"
+                aria-label="Скачать базу"
+                onClick={() => options.downloadAdminFile("database")}
+                disabled={options.dataBusy || !sqliteBackupsAvailable()}
+              >
+                <Download size={16} aria-hidden="true" /> Скачать
+              </Button>
+              <label class="btn outline data-action-btn data-upload-label">
+                <Upload size={16} aria-hidden="true" />
+                {options.dataBusy ? "Обработка…" : "Восстановить"}
+                <input
+                  type="file"
+                  aria-label="Восстановить SQLite"
                   accept=".db,.sqlite,.sqlite3"
                   disabled={options.dataBusy || !sqliteBackupsAvailable()}
                   onInput={(e) => {
@@ -220,76 +246,68 @@ export default function AdditionalPage(options) {
                 />
               </label>
             </div>
-            <p class="data-important-note">Восстановление заменит текущую базу. Для переноса всех файлов используйте полную копию.</p>
           </article>
           <article class="data-tool-card">
             <span class="data-tool-icon" aria-hidden="true"><ArchiveIcon /></span>
             <div class="data-tool-copy">
-              <div class="data-tool-kicker">Отдельная копия · ZIP</div>
-              <h3>Только вложения</h3>
-              <p>Фотографии, голосовые сообщения, видео и документы — без базы и текстов переписки.</p>
+              <h4>Вложения <small>ZIP</small></h4>
+              <p>Фото, аудио, видео и документы</p>
             </div>
+            <DataInfo title="Об архиве вложений">
+              <li><strong>Состав ZIP</strong><span>Фото, голосовые сообщения, аудио, видео и документы без базы и текстов переписки.</span></li>
+              <li><strong>Только скачивание</strong><span>Отдельное восстановление этого ZIP через панель не поддерживается.</span></li>
+            </DataInfo>
             <div class="data-tool-actions">
               <Button
                 variant="outline"
                 class="data-action-btn"
+                aria-label="Скачать вложения"
                 onClick={() => options.downloadAdminFile("media")}
                 disabled={options.dataBusy}
               >
-                <Download size={16} aria-hidden="true" /> Скачать вложения
+                <Download size={16} aria-hidden="true" /> Скачать
               </Button>
             </div>
           </article>
-        </div>
-        <div class="data-backup-hint">
-          <Info size={18} aria-hidden="true" />
-          <div>
-            <b>{isPostgres()
-              ? "Хотите сохранить все данные UknowApp? Подготовьте копии данных и файлов."
-              : "Хотите сохранить все данные UknowApp? Выберите полную резервную копию."}</b>
-            <span>{isPostgres()
-              ? "Сохраните данные школы, переписки и прикреплённые файлы."
-              : "В неё войдут данные школы, переписки и прикреплённые файлы."}</span>
-          </div>
-        </div>
-        <article class="data-cleanup-card">
-          <div class="data-cleanup-copy">
+          <article class="data-tool-card data-cleanup-card">
             <span class="data-tool-icon" aria-hidden="true"><Trash2 /></span>
-            <div>
-              <div class="data-tool-kicker">Уход за переписками</div>
-              <h3>Очистить старые сообщения</h3>
-              <p>Удалите старые сообщения и вложения. Пользователи, назначения и диалоги сохранятся.</p>
+            <div class="data-tool-copy">
+              <h4>Очистка сообщений</h4>
+              <p><label for="data-retention-days">Удалить старше</label> выбранного срока</p>
             </div>
-          </div>
-          <div class="data-cleanup-actions">
-            <div class="data-retention-field">
-              <label for="data-retention-days">Удалить старше</label>
+            <DataInfo title="Об очистке сообщений">
+              <li><strong>Что удаляется</strong><span>Сообщения и вложения старше выбранного срока в учебных и личных переписках.</span></li>
+              <li><strong>Что остаётся</strong><span>Пользователи, назначения и диалоги сохраняются.</span></li>
+              <li><strong>Важно</strong><span>Отменить удаление нельзя. Перед очисткой можно скачать резервную копию.</span></li>
+            </DataInfo>
+            <div class="data-tool-actions data-cleanup-actions">
               <div class="data-retention-select">
-                <Clock3 size={16} aria-hidden="true" />
-                <select
-                  id="data-retention-days"
-                  value={options.retentionDays}
-                  onChange={(e) => options.setRetentionDays(e.target.value)}
-                  disabled={options.dataBusy}
-                >
-                  <option value="30">30 дней</option>
-                  <option value="60">60 дней</option>
-                  <option value="180">180 дней</option>
-                  <option value="360">360 дней</option>
-                </select>
-                <ChevronDown size={16} aria-hidden="true" />
+                  <Clock3 size={16} aria-hidden="true" />
+                  <select
+                    id="data-retention-days"
+                    value={options.retentionDays}
+                    onChange={(e) => options.setRetentionDays(e.target.value)}
+                    disabled={options.dataBusy}
+                  >
+                    <option value="30">30 дней</option>
+                    <option value="60">60 дней</option>
+                    <option value="180">180 дней</option>
+                    <option value="360">360 дней</option>
+                  </select>
+                  <ChevronDown size={16} aria-hidden="true" />
               </div>
+              <Button
+                variant="outline"
+                aria-label="Очистить данные"
+                class="data-action-btn data-action-danger"
+                onClick={options.cleanupOldDialogues}
+                disabled={options.dataBusy}
+              >
+                <Trash2 size={16} aria-hidden="true" /> Очистить
+              </Button>
             </div>
-            <Button
-              variant="outline"
-              class="data-action-btn data-action-danger"
-              onClick={options.cleanupOldDialogues}
-              disabled={options.dataBusy}
-            >
-              <Trash2 size={16} aria-hidden="true" /> Очистить данные
-            </Button>
-          </div>
-        </article>
+          </article>
+        </section>
       </Panel>
       {options.pendingConfirmation && (
         <ConfirmDialog

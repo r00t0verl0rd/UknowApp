@@ -1,6 +1,7 @@
 import { createSignal, createMemo, createEffect } from "solid-js";
 import { createChatActionState } from "./createChatActionState.js";
-import { viewAccountKey, persistentViewValue, savePersistentViewValue, readScrollPositions, saveViewPreference, viewPreference } from "../../../shared/services/viewSession.js";
+import { createMessageViewport } from "./createMessageViewport.js";
+import { viewAccountKey, saveViewPreference, viewPreference } from "../../../shared/services/viewSession.js";
 import { markConversationMessageDeleted, mergeConversationMessages } from "../services/messageState.js";
 import {
   createPersonalConversation,
@@ -27,8 +28,6 @@ export function createChatsController(options) {
   let pendingClientMessage = null;
   let openingChatRequest = null;
   let attemptedRestoreForUser = null;
-  const [positionedKey, setPositionedKey] = createSignal("");
-  const [showLatest, setShowLatest] = createSignal(false);
   createEffect(
     () => [],
     () => () => openingChatRequest?.controller.abort(),
@@ -60,9 +59,7 @@ export function createChatsController(options) {
       void openChat(chat);
     },
   );
-  // Обновляем кэш уже показанной переписки при ответе сервера и SSE.
-  // Это важно на телефоне: кнопка «Назад» очищает открытый чат, но
-  // возвращение к нему не должно ждать повторной загрузки истории.
+  // Обновляем кеш диалога из ответа сервера и событий SSE.
   createEffect(
     () => [activeChatKey(), options.chatState.messages, options.chatState.messagesLoading, olderCursor()],
     ([key, messages, loading, cursor]) => {
@@ -125,216 +122,15 @@ export function createChatsController(options) {
         b.id - a.id,
     );
   });
-  let unreadAnchor = null;
-  let capturePosition = () => {};
-  let schedulePosition = () => {};
-  let requestLatestScroll = () => {};
-  const positionName = (key, filter) => `messages:${key}${filter === "all" ? "" : ":" + filter}`;
-  const savedPosition = (key, filter) => {
-    const name = positionName(key, filter);
-    return persistentViewValue(viewAccountKey(options.profile), name, readScrollPositions(viewAccountKey(options.profile), "chats")[name]);
-  };
-  createEffect(
-    () => [
-      options.chatState.selectedChat?.id,
-      options.chatState.selectedChat?.type,
-      options.chatState.messageFilter,
-      options.chatState.messagesViewportRef.current,
-    ],
-    () => {
-      const history = options.chatState.messagesViewportRef.current;
-      const key = activeChatKey();
-      if (!history || !key) return;
-      const filter = options.chatState.messageFilter;
-      const name = positionName(key, filter);
-      const userId = viewAccountKey(options.profile);
-      const saved = savedPosition(key, filter);
-      let position = saved;
-      let initialized = false;
-      let followBottom = false;
-      let forced = false;
-      let frame = 0;
-      let captureTimer = 0;
-      let appliedTop = null;
-      const current = () => history.isConnected && history.clientHeight > 0 &&
-        history.dataset.viewScrollKey === key && activeChatKey() === key &&
-        options.chatState.messageFilter === filter;
-      const distanceToLatest = () => Math.max(0,
-        history.scrollHeight - history.scrollTop - history.clientHeight);
-      const findRow = id => /^message:\d+$/.test(id || "") &&
-        history.querySelector(`[data-view-anchor="${id}"]`);
-      const readPosition = () => {
-        const bounds = history.getBoundingClientRect();
-        const rows = history.children;
-        let low = 0;
-        let high = rows.length;
-        while (low < high) {
-          const mid = (low + high) >>> 1;
-          if (rows[mid].getBoundingClientRect().bottom <= bounds.top) low = mid + 1;
-          else high = mid;
-        }
-        const row = rows[low]?.dataset.viewAnchor ? rows[low] : rows[low + 1];
-        const id = row?.dataset.viewAnchor;
-        if (!/^message:\d+$/.test(id || "")) return null;
-        return {
-          top: Math.max(0, history.scrollTop),
-          bottom: followBottom,
-          anchor: { id, offset: row.getBoundingClientRect().top - bounds.top },
-        };
-      };
-      const persist = () => {
-        if (initialized && position) savePersistentViewValue(userId, name, position);
-      };
-      const capture = () => {
-        if (initialized && current()) {
-          // Do not replace the stable anchor with a temporary geometry change.
-          // Scroll events update it when the user actually moves.
-          if (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1) {
-            followBottom = distanceToLatest() <= 24;
-            position = readPosition() || position;
-            appliedTop = history.scrollTop;
-          }
-        }
-        persist();
-      };
-      const apply = () => {
-        frame = 0;
-        if (!current()) return;
-        if (!initialized) {
-          const request = openingChatRequest?.key === key ? openingChatRequest : null;
-          const row = findRow(saved?.anchor?.id);
-          // A validated cache containing the saved anchor (or the latest page)
-          // may render immediately. Otherwise wait for the requested window.
-          const cachedPositionReady = request?.hasCache &&
-            (!saved || saved.bottom === true || row);
-          if (request && !request.windowReady && !cachedPositionReady) return;
-          if (options.chatState.messagesLoading && !request) return;
-          const unreadRow = unreadAnchor?.key === key &&
-            findRow("message:" + unreadAnchor.id);
-          if (forced || saved?.bottom === true || (!saved && !unreadRow)) {
-            followBottom = true;
-            history.scrollTop = history.scrollHeight;
-          } else if (saved) {
-            history.scrollTop = row ? history.scrollTop + row.getBoundingClientRect().top -
-              history.getBoundingClientRect().top - (saved.anchor.offset || 0) : saved.top;
-            // Older persisted positions did not have an explicit bottom flag.
-            followBottom = saved.bottom == null && distanceToLatest() <= 2;
-          } else if (unreadRow) {
-            history.scrollTop += unreadRow.getBoundingClientRect().top -
-              history.getBoundingClientRect().top;
-          }
-          if (unreadAnchor?.key === key) unreadAnchor = null;
-          initialized = true;
-          forced = false;
-          appliedTop = history.scrollTop;
-          position = !followBottom && row && saved?.anchor
-            ? { ...saved, top: history.scrollTop, bottom: false }
-            : readPosition() || position;
-          setPositionedKey(name);
-        } else if (forced || followBottom) {
-          history.scrollTop = history.scrollHeight;
-          followBottom = true;
-          forced = false;
-          appliedTop = history.scrollTop;
-          position = readPosition() || position;
-        } else {
-          const row = findRow(position?.anchor?.id);
-          if (row) {
-            const delta = row.getBoundingClientRect().top -
-              history.getBoundingClientRect().top - position.anchor.offset;
-            if (Math.abs(delta) > 0.5) history.scrollTop += delta;
-          } else {
-            position = readPosition() || position;
-          }
-          appliedTop = history.scrollTop;
-        }
-        setShowLatest(distanceToLatest() > 24);
-      };
-      const scheduleLatest = (force = false) => {
-        if (force) {
-          forced = true;
-          followBottom = true;
-        }
-        if (!frame) frame = window.requestAnimationFrame(apply);
-      };
-      const handleScroll = () => {
-        if (!initialized || !current()) return;
-        if (!forced && (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1)) {
-          followBottom = distanceToLatest() <= 24;
-          position = readPosition() || position;
-          appliedTop = history.scrollTop;
-        }
-        setShowLatest(distanceToLatest() > 24);
-        if (!captureTimer) captureTimer = window.setTimeout(() => {
-          captureTimer = 0;
-          persist();
-        }, 100);
-      };
-      // Every message can resize after an image loads or content-visibility
-      // reveals it. Observe all rows, not just the last one.
-      const resizeObserver = typeof ResizeObserver === "function"
-        ? new ResizeObserver(() => scheduleLatest())
-        : null;
-      const observed = new Set();
-      const observeRows = () => {
-        const rows = new Set(history.children);
-        for (const row of observed) {
-          if (!rows.has(row)) {
-            resizeObserver?.unobserve(row);
-            observed.delete(row);
-          }
-        }
-        for (const row of rows) {
-          if (!observed.has(row)) {
-            resizeObserver?.observe(row);
-            observed.add(row);
-          }
-        }
-      };
-      const mutationObserver = typeof MutationObserver === "function"
-        ? new MutationObserver(() => {
-            observeRows();
-            scheduleLatest();
-          })
-        : null;
-      history.addEventListener("scroll", handleScroll, { passive: true });
-      resizeObserver?.observe(history);
-      mutationObserver?.observe(history, { childList: true });
-      observeRows();
-      capturePosition = capture;
-      schedulePosition = scheduleLatest;
-      requestLatestScroll = () => scheduleLatest(true);
-      const onVisibilityChange = () => {
-        if (document.hidden) capture();
-      };
-      document.addEventListener("visibilitychange", onVisibilityChange);
-      window.addEventListener("pagehide", capture);
-      scheduleLatest();
-      return () => {
-        if (frame) window.cancelAnimationFrame(frame);
-        window.clearTimeout(captureTimer);
-        capture();
-        setPositionedKey("");
-        setShowLatest(false);
-        document.removeEventListener("visibilitychange", onVisibilityChange);
-        window.removeEventListener("pagehide", capture);
-        history.removeEventListener("scroll", handleScroll);
-        resizeObserver?.disconnect();
-        mutationObserver?.disconnect();
-        capturePosition = () => {};
-        schedulePosition = () => {};
-        requestLatestScroll = () => {};
-      };
-    },
-  );
+  const viewport = createMessageViewport(options, activeChatKey, () => openingChatRequest);
   const openChat = async (chat, { restoring = false } = {}) => {
     const chatKey = (chat.type === "personal" ? "personal:" : "conversation:") + chat.id;
     saveViewPreference(viewAccountKey(options.profile), "chats.active", chatKey);
     const previousRequest = openingChatRequest;
     if (activeChatKey() === chatKey && (previousRequest?.key === chatKey ||
       !options.chatState.messagesLoading)) return;
-    capturePosition();
-    unreadAnchor = null;
+    viewport.capture();
+    viewport.setUnreadAnchor(null);
     previousRequest?.controller.abort();
     olderRequest?.abort();
     setLoadingOlder(false);
@@ -343,17 +139,16 @@ export function createChatsController(options) {
       cache.saveHistory(previousKey, options.chatState.messages, olderCursor());
     }
     const role = options.profile?.role;
-    const position = savedPosition(chatKey, restoring ? options.chatState.messageFilter : "all");
-    const unreadCount = !position &&
-      (role !== "admin" || chat.type === "personal") ? Number(chat.unread_count) || 0 : 0;
+    const position = viewport.savedPosition(chatKey, restoring ? options.chatState.messageFilter : "all");
+    const unreadCount = !position ? Number(role === "admin" && chat.type !== "personal"
+      ? chat.admin_unread_count : chat.unread_count) || 0 : 0;
     const candidate = unreadCount ? null : cache.getHistory(chatKey);
     const cached = candidate && (!position?.anchor || position.bottom === true ||
       candidate.messages.some(item => "message:" + item.id === position.anchor.id)) ? candidate : null;
     const cachedMessages = cached?.messages || null;
     const controller = new AbortController();
     openingChatRequest = { key: chatKey, controller, hasCache: Boolean(cachedMessages) };
-    // Блокируем запись старой истории под ключом нового чата на время
-    // синхронного переключения сигналов.
+    // Не записываем старую историю после переключения диалога.
     options.chatState.setMessagesLoading(true);
     setOlderCursor(cached?.olderCursor || 0);
     options.chatState.setSelectedChat(chat);
@@ -361,12 +156,11 @@ export function createChatsController(options) {
     options.chatState.setMessagesLoading(!cachedMessages);
     options.setPage("chats");
     options.chatState.setDraft("");
-    options.chatState.setAttachment(null);
+    options.chatState.setAttachments([]);
     if (!restoring) options.chatState.setMessageFilter("all");
     try {
       if (cached) {
-        // A warm chat is rendered from its complete cached window. Reconcile
-        // known IDs and append new messages without replacing its scroll geometry.
+        // Обновляем кешированный диалог без сброса прокрутки.
         let afterId = cachedMessages.reduce((max, row) => Math.max(max, Number(row.id) || 0), 0);
         let knownIds = cachedMessages.map(row => Number(row.id)).filter(id => Number.isSafeInteger(id) && id > 0);
         for (;;) {
@@ -386,7 +180,7 @@ export function createChatsController(options) {
           knownIds = [];
         }
         openingChatRequest.windowReady = true;
-        schedulePosition();
+        viewport.schedule();
         return;
       }
       const anchor = position?.anchor?.id;
@@ -399,21 +193,20 @@ export function createChatsController(options) {
         loadedMessages = window.messages;
         hasOlder = window.has_older;
         newerPage = window.has_newer ? loadedMessages.slice(-HISTORY_PAGE_SIZE) : null;
-        if (!targetId && window.anchor_id) unreadAnchor = { key: chatKey, id: window.anchor_id };
+        if (!targetId && window.anchor_id) viewport.setUnreadAnchor({ key: chatKey, id: window.anchor_id });
       } else {
         loadedMessages = await getChatMessages(options.request, chat, controller.signal);
         hasOlder = loadedMessages.length === HISTORY_PAGE_SIZE;
       }
       if (controller.signal.aborted || activeChatKey() !== chatKey) return;
       setOlderCursor(hasOlder ? loadedMessages[0].id : 0);
-      // Сервер — источник истины: удалённые в другом окне сообщения не
-      // остаются в кэше. Одновременно сохраняем изменения SSE за время запроса.
+      // Обновляем кеш с учётом удаления и событий SSE во время запроса.
       options.chatState.setMessages((previous) => {
         return mergeConversationMessages(loadedMessages, previous, chatKey);
       });
       openingChatRequest.windowReady = true;
-      schedulePosition();
-      // The first screen is ready; append newer history without delaying it.
+      viewport.schedule();
+      // Показываем первую страницу сразу, затем догружаем новые сообщения.
       while (newerPage?.length === HISTORY_PAGE_SIZE) {
         const after = Number(newerPage[newerPage.length - 1].id);
         newerPage = await getChatMessages(options.request, chat, controller.signal, null, after);
@@ -435,12 +228,12 @@ export function createChatsController(options) {
     } finally {
       if (!controller.signal.aborted && activeChatKey() === chatKey) {
         options.chatState.setMessagesLoading(false);
-        schedulePosition();
+        viewport.schedule();
       }
       if (openingChatRequest?.controller === controller) openingChatRequest = null;
     }
   };
-  // Reopen the same conversation once its list has been loaded.
+  // Открываем выбранный диалог после загрузки списка.
   createEffect(
     () => [
       viewAccountKey(options.profile),
@@ -461,8 +254,7 @@ export function createChatsController(options) {
       const [type, idText] = key.split(":");
       const chat = (type === "personal" ? personals : conversations)
         .find(item => String(item.id) === idText);
-      // Participant and personal inboxes arrive independently. Open as soon as
-      // the selected conversation is available, even if the other list is slow.
+      // Открываем диалог сразу после загрузки нужного списка.
       if (!chat && loading) return;
       attemptedRestoreForUser = userId;
       if (!chat) {
@@ -483,10 +275,10 @@ export function createChatsController(options) {
     try {
       const page = await getChatMessages(options.request, chat, controller.signal, olderCursor());
       if (controller.signal.aborted || key !== activeChatKey()) return;
-      capturePosition();
+      viewport.capture();
       options.chatState.setMessages(rows => mergeConversationMessages(page, rows, key));
       setOlderCursor(page.length >= HISTORY_PAGE_SIZE ? page[0].id : 0);
-      schedulePosition();
+      viewport.schedule();
     } catch (error) {
       if (!controller.signal.aborted && key === activeChatKey()) options.setError(error.message);
     } finally {
@@ -538,7 +330,7 @@ export function createChatsController(options) {
         options.chatState.setMessages([]);
         options.chatState.setMessagesLoading(false);
         options.chatState.setDraft("");
-        options.chatState.setAttachment(null);
+        options.chatState.setAttachments([]);
       }
       actions.setDeletePersonalChatCandidate(null);
       options.notify(result.media_cleanup_pending
@@ -566,13 +358,16 @@ export function createChatsController(options) {
       }
       actions.setDeleteMessageCandidate(null);
       const messengerFailed = Number(result.messenger_failed ?? result.telegram_failed ?? 0);
-      if (messengerFailed > 0) {
+      const messengerQueued = Number(result.messenger_delete_queued ?? 0);
+      if (messengerQueued > 0) {
+        options.notify("Сообщение удалено из UknowApp. Внешние копии поставлены в очередь удаления (" + messengerQueued + ")." + (messengerFailed ? " Неизвестных результатов отправки: " + messengerFailed + "." : ""));
+      } else if (messengerFailed > 0) {
         options.notify(
           "Сообщение удалено из UknowApp. " +
             "Часть копий в мессенджерах удалить не удалось (" + messengerFailed + ").",
         );
       } else {
-        options.notify("Сообщение удалено из UknowApp и подключённых мессенджеров");
+        options.notify("Сообщение удалено из UknowApp");
       }
     } catch (error) {
       options.setError(error.message || "Не удалось удалить сообщение");
@@ -580,22 +375,67 @@ export function createChatsController(options) {
       actions.setDeletingMessage(false);
     }
   };
+  const sendAttachments = async (chat, chatKey, text, entries) => {
+    const senderAccount = viewAccountKey(options.profile);
+    options.chatState.setSendingAttachments(true);
+    let caption = text;
+    let sent = 0;
+    try {
+      for (const entry of entries) {
+        if (!options.auth || viewAccountKey(options.profile) !== senderAccount) break;
+        try {
+          const message = await sendConversationAttachment(
+            chat.id, entry.file, caption, entry.id, chat.type === "personal",
+          );
+          sent++;
+          if (!options.auth || viewAccountKey(options.profile) !== senderAccount) break;
+          if (activeChatKey() === chatKey) {
+            options.chatState.setMessages(current => mergeConversationMessages(current, [message], chatKey));
+            // Не меняем черновик нового диалога.
+            if (options.chatState.attachments.some(item => item.id === entry.id)) {
+              options.chatState.setAttachments(current => current.filter(item => item.id !== entry.id));
+              if (caption) options.chatState.setDraft(current => current.trim() === caption ? "" : current);
+            }
+            viewport.scrollToLatest();
+          }
+          caption = "";
+        } catch (error) {
+          options.setError(`Не удалось отправить «${entry.file.name}»: ${error.message || "Ошибка запроса"}. Отправлено ${sent} из ${entries.length}.`);
+          break;
+        }
+      }
+    } finally {
+      options.chatState.setSendingAttachments(false);
+    }
+  };
   const sendChatMessage = async (event) => {
     event.preventDefault();
     const chat = options.chatState.selectedChat;
     const chatKey = chat ? (chat.type === "personal" ? "personal:" : "conversation:") + chat.id : "";
     const text = options.chatState.draft.trim();
-    const file = options.chatState.attachment;
-    if (!chat || (!text && !file) || sendingMessage) return;
+    const entries = options.chatState.attachments;
+    if (!chat || (!text && !entries.length) || sendingMessage || options.chatState.sendingAttachments) return;
+    if (entries.length) {
+      if ([...text].length > 3900) {
+        options.setError("Текст к вложению слишком длинный (максимум 3900 символов)");
+        return;
+      }
+      const limit = options.profile?.max_attachment_bytes;
+      const oversized = limit && entries.find(entry => entry.file.size > limit);
+      if (oversized) {
+        options.setError("«" + oversized.file.name + "»: максимальный размер вложения — " + limit / 1024 ** 2 + " МиБ");
+        return;
+      }
+      await sendAttachments(chat, chatKey, text, entries);
+      return;
+    }
     sendingMessage = true;
-    const optimistic = chat.type !== "personal" && !file && Boolean(text);
+    const optimistic = chat.type !== "personal" && Boolean(text);
+    const senderRole = options.profile?.role;
     const signature = [
       chat.type,
       chat.id,
       text,
-      file?.name || "",
-      file?.size || 0,
-      file?.lastModified || 0,
     ].join(":");
     const pending = pendingClientMessage;
     const clientMessageId =
@@ -614,7 +454,7 @@ export function createChatsController(options) {
         {
           id: optimisticId,
           sender: options.profile?.full_name || "",
-          sender_role: options.profile?.role || "",
+          sender_role: senderRole || "",
           can_delete: false,
           content_type: "text",
           text,
@@ -630,29 +470,26 @@ export function createChatsController(options) {
     try {
       let sentMessage;
       if (chat.type === "personal") {
-        sentMessage = file
-          ? await sendConversationAttachment(chat.id, file, text, clientMessageId, true)
-          : await sendPersonalMessage(options.request, chat.id, text, clientMessageId);
-      } else if (file) {
-        sentMessage = await sendConversationAttachment(chat.id, file, text, clientMessageId);
+        sentMessage = await sendPersonalMessage(options.request, chat.id, text, clientMessageId);
       } else {
         sentMessage = await sendConversationText(options.request, chat.id, text, clientMessageId);
       }
       pendingClientMessage = null;
       if (activeChatKey() !== chatKey) return;
-      if (!optimistic) {
-        options.chatState.setDraft("");
-        options.chatState.setAttachment(null);
-      }
+      if (!optimistic) options.chatState.setDraft(current => current.trim() === text ? "" : current);
       options.chatState.setMessages((current) => mergeConversationMessages(current, [sentMessage], chatKey));
-      requestLatestScroll();
+      viewport.scrollToLatest();
     } catch (error) {
       if (clientMessageId && activeChatKey() === chatKey) {
-        options.chatState.setMessages((current) =>
-          current.filter(
-            (item) => item.id !== optimisticId && item.metadata?.client_message_id !== clientMessageId,
-          ),
-        );
+        // Событие может подтвердить отправку раньше ответа HTTP.
+        if (optimistic && options.chatState.messages.some(item =>
+          Number(item.id) > 0 && item.sender_role === senderRole &&
+          item.metadata?.client_message_id === clientMessageId
+        )) {
+          pendingClientMessage = null;
+          return;
+        }
+        options.chatState.setMessages(current => current.filter(item => item.id !== optimisticId));
         options.chatState.setDraft((current) => current || text);
       }
       options.setError(error.message);
@@ -670,10 +507,10 @@ export function createChatsController(options) {
     get visibleMessages() {
       return visibleMessages();
     },
-    capturePosition: () => capturePosition(),
-    get showLatest() { return showLatest(); },
-    scrollToLatest: () => requestLatestScroll(),
-    get positionReady() { return positionedKey() === positionName(activeChatKey(), options.chatState.messageFilter); },
+    capturePosition: () => viewport.capture(),
+    get showLatest() { return viewport.showLatest; },
+    scrollToLatest: () => viewport.scrollToLatest(),
+    get positionReady() { return viewport.positionReady; },
     get hasOlder() { return olderCursor() > 0; },
     get loadingOlder() { return loadingOlder(); },
     loadOlder,

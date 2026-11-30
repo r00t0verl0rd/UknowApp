@@ -35,12 +35,46 @@ function compareMessages(left, right) {
   return Number.isFinite(leftId) && Number.isFinite(rightId) ? leftId - rightId : 0;
 }
 
+// API snapshots and live events can arrive out of order. An already recorded
+// successful external send is immutable for a message, recipient and route.
+function mergeMessengerSends(previous, incoming) {
+  const merged = { ...previous, ...incoming };
+  for (const [platform, old] of Object.entries(previous || {})) {
+    const next = incoming?.[platform];
+    if (!next || !old || typeof old !== "object") continue;
+    const sent = [...(Array.isArray(next.delivered) ? next.delivered : [])];
+    const key = item => JSON.stringify([item?.user_id ?? null, item?.name ?? null,
+      item?.role ?? null, item?.external_chat_id ?? null, item?.external_thread_id ?? null,
+      item?.external_message_id ?? null]);
+    const seen = new Set(sent.map(key));
+    for (const item of Array.isArray(old.delivered) ? old.delivered : []) {
+      if (!seen.has(key(item))) {
+        sent.push(item);
+        seen.add(key(item));
+      }
+    }
+    const status = old.status === "delivered" && !sent.length ? "delivered" : next.status;
+    merged[platform] = { ...next, delivered: sent, status };
+  }
+  return merged;
+}
+
+// API snapshots are JSON: equal nested data must not replace live UI state.
+function equalJson(left, right) {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" ||
+      Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length &&
+    keys.every(key => Object.hasOwn(right, key) && equalJson(left[key], right[key]));
+}
+
 function preserveMonotonicState(previous, incoming) {
   // Сверка возвращает статусы известных сообщений.
   if (Object.keys(incoming).every(key => (
     key === "metadata"
-      ? Object.keys(incoming.metadata || {}).every(field => previous.metadata?.[field] === incoming.metadata[field])
-      : Object.hasOwn(previous, key) && previous[key] === incoming[key]
+      ? Object.keys(incoming.metadata || {}).every(field => equalJson(previous.metadata?.[field], incoming.metadata[field]))
+      : Object.hasOwn(previous, key) && equalJson(previous[key], incoming[key])
   ))) return previous;
 
   const result = {
@@ -48,11 +82,23 @@ function preserveMonotonicState(previous, incoming) {
     ...incoming,
     metadata: { ...(previous.metadata || {}), ...(incoming.metadata || {}) },
   };
+  // Status sync only supplies part of media metadata. Retain dimensions and
+  // any other fields from the full message so the media frame stays stable.
+  if (previous.metadata?.media && incoming.metadata?.media) {
+    const media = { ...previous.metadata.media, ...incoming.metadata.media };
+    result.metadata.media = equalJson(previous.metadata.media, media) ? previous.metadata.media : media;
+  }
+  if (previous.metadata?.messenger_deliveries && incoming.metadata?.messenger_deliveries) {
+    result.metadata.messenger_deliveries = mergeMessengerSends(
+      previous.metadata.messenger_deliveries, incoming.metadata.messenger_deliveries,
+    );
+  }
   const previousRead = Date.parse(previous.panel_read_at || "");
   const incomingRead = Date.parse(incoming.panel_read_at || "");
   if (Number.isFinite(previousRead) && (!Number.isFinite(incomingRead) || previousRead > incomingRead)) {
     result.panel_read_at = previous.panel_read_at;
   }
+  if (previous.admin_read_at && !incoming.admin_read_at) result.admin_read_at = previous.admin_read_at;
   const previousStatus = previous.delivery_status;
   if (previousStatus && previousStatus !== "pending" && incoming.delivery_status !== previousStatus) {
     result.delivery_status = previousStatus;
@@ -65,7 +111,7 @@ function preserveMonotonicState(previous, incoming) {
       result.metadata[key] = previous.metadata[key];
     }
   }
-  return result;
+  return equalJson(previous, result) ? previous : result;
 }
 
 export function mergeConversationMessages(previous, incoming, conversationKey = "") {
@@ -80,14 +126,18 @@ export function mergeConversationMessages(previous, incoming, conversationKey = 
 
   const incomingById = new Map();
   for (const item of visibleIncoming) incomingById.set(messageId(item), item);
-  const clientIds = new Set(
-    [...incomingById.values()].map(item => item.metadata?.client_message_id).filter(Boolean),
-  );
+  const confirmed = new Set();
+  for (const item of incomingById.values()) {
+    if (Number(item.id) > 0 && item.metadata?.client_message_id) {
+      confirmed.add(item.sender_role + ":" + item.metadata.client_message_id);
+    }
+  }
   const mergedById = new Map();
 
   for (const item of visiblePrevious) {
     const update = incomingById.get(messageId(item));
-    if (!update && clientIds.has(item.metadata?.client_message_id)) continue;
+    if (!update && messageId(item).startsWith("local-") && item.metadata?.client_message_id &&
+        confirmed.has(item.sender_role + ":" + item.metadata.client_message_id)) continue;
     mergedById.set(messageId(item), update ? preserveMonotonicState(item, update) : item);
   }
   for (const item of incomingById.values()) {
@@ -102,7 +152,10 @@ export function mergeConversationMessages(previous, incoming, conversationKey = 
 }
 
 export function isUnreadIncoming(message, chat, role) {
-  if (!role || message.sender_role === role || (role === "admin" && chat.type !== "personal")) return false;
+  if (!role || message.sender_role === role) return false;
+  if (role === "admin" && chat.type !== "personal") {
+    return ["teacher", "student"].includes(message.sender_role) && Object.hasOwn(message, "admin_read_at") && !message.admin_read_at;
+  }
   return chat.type === "personal" || message.sender_role !== "admin"
     ? !message.panel_read_at
     : !message.metadata?.[role + "_read_at"];

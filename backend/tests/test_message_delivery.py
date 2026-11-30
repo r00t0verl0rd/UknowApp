@@ -1,27 +1,14 @@
-import asyncio
+"""Web messaging and provider-independent delivery tests."""
 import json
 
 import pytest
-
-"""Тесты доставки и статусов прочтения UknowApp."""
-
-from app.models import Assignment, Conversation, Message, User
+from app.bots_gateway.gateway import media_path
+from app.bots_gateway.operations import receive_message
+from app.models import ConnectorDelivery, Message
 from app.modules.communication.accounts import get_messenger_pair, sync_messenger_account
-from app.modules.communication.contracts import (
-    DeliveryResult,
-    InboundMessage,
-    MessageKind,
-    MessengerCapabilities,
-    MessengerPlatform,
-    OutboundMedia,
-    OutboundMessage,
-)
-from app.modules.messaging.inbound import process_inbound_message, set_teacher_session
-from app.modules.panel.delivery import deliver_panel_message, save_panel_messenger_results
-from app.modules.communication.service import (
-    CommunicationService,
-    record_messenger_delivery,
-)
+from app.modules.communication.contracts import MessengerPlatform
+from app.modules.communication.outbox import enqueue_web_delivery, job_payload, record_result
+from helpers import create_conversation
 
 
 def login(client, username, password):
@@ -33,7 +20,8 @@ def login(client, username, password):
     return response.json()
 
 
-def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api):
+@pytest.mark.parametrize("body", ["Ответ доступен в UknowApp", "student@example.test", "@sample_user", "https://t.me/sample_user", "+1 202 555 0100"])
+def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api, body):
     make_client, users, _ = api
     admin = make_client()
     login(admin, "test-admin", "a-long-test-password-123")
@@ -54,7 +42,7 @@ def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api):
 
     sent = teacher.post(
         f"/api/panel/conversations/{conversation_id}/messages",
-        json={"text": "Ответ доступен в UknowApp"},
+        json={"text": body},
     )
     assert sent.status_code == 201
     assert sent.json()["delivery_status"] == "delivered"
@@ -70,7 +58,7 @@ def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api):
         f"/api/panel/conversations/{conversation_id}/messages",
     )
     assert received.status_code == 200
-    assert received.json()[0]["text"] == "Ответ доступен в UknowApp"
+    assert received.json()[0]["text"] == body
     student_inbox_after_read = student.get("/api/panel/conversations")
     assert student_inbox_after_read.status_code == 200
     assert student_inbox_after_read.json()[0]["unread_count"] == 0
@@ -96,7 +84,7 @@ def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api):
     # Обратное направление использует те же счётчики.
     student_reply = student.post(
         f"/api/panel/conversations/{conversation_id}/messages",
-        json={"text": "Ответ ученика"},
+        json={"text": body},
     )
     assert student_reply.status_code == 201
     teacher_inbox_before_read = teacher.get("/api/panel/conversations")
@@ -209,9 +197,18 @@ def test_background_fetch_preserves_unread_until_explicit_receipt(api, personal)
     assert statuses[1]["panel_read_at"] is None
 
     if not personal:
-        # Наблюдатель видит, что одно сообщение уже прочитал получатель.
-        assert admin.get(collection).json()[0]["unread_count"] == 1
-        assert admin.post(f"{path}/read", json={"message_ids": [second_id]}).json()["unread_count"] == 1
+        # Квитанции наблюдателя не меняют прочтение участника.
+        observed = admin.get(collection).json()[0]
+        assert observed["unread_count"] == 1
+        assert observed["admin_unread_count"] == 2
+        assert "admin_unread_count" not in reader.get(collection).json()[0]
+        history = admin.get(f"{path}/messages").json()
+        assert all(row["admin_read_at"] is None for row in history)
+        assert admin.post(f"{path}/sync", json={"paged": True}).json()["summary"]["admin_unread_count"] == 2
+        receipt = admin.post(f"{path}/read", json={"message_ids": [second_id]}).json()
+        assert receipt["unread_count"] == 1
+        assert receipt["admin_unread_count"] == 1
+        assert "admin_read_at" not in teacher.get(f"{path}/messages", params={"mark_read": "false"}).json()[0]
     assert reader.post(f"{path}/read", json={"message_ids": [second_id]}).json()["unread_count"] == 0
     assert admin.get(collection).json()[0]["unread_count"] == 0
 
@@ -269,103 +266,74 @@ def test_personal_attachments_are_private_downloadable_and_idempotent(api):
 
 
 
-class FakeMessengerAdapter:
-    def __init__(self, platform):
-        self.platform = platform
-        self.capabilities = MessengerCapabilities(text=True, attachments=True)
-        self.sent = []
+def test_missing_personal_attachment_keeps_history_available(api, monkeypatch, tmp_path):
+    from app.infrastructure.storage import uploads
+    from app.modules.personal_chat import operations
 
-    async def send(self, message: OutboundMessage) -> DeliveryResult:
-        self.sent.append(message)
-        return DeliveryResult(
-            platform=self.platform,
-            external_chat_id=message.external_chat_id,
-            external_message_id=f"{self.platform.value}-message",
-        )
-
-
-def test_communication_service_registers_multiple_independent_channels():
-    import asyncio
-
-    telegram = FakeMessengerAdapter(MessengerPlatform.TELEGRAM)
-    max_adapter = FakeMessengerAdapter(MessengerPlatform.MAX)
-    communication = CommunicationService([telegram, max_adapter])
-
-    assert communication.platforms == (
-        MessengerPlatform.TELEGRAM,
-        MessengerPlatform.MAX,
+    media_root = tmp_path / "test-media"
+    for module in (uploads, operations):
+        monkeypatch.setattr(module, "MEDIA_DIR", media_root)
+    make_client, users, _ = api
+    admin = make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    teacher = make_client()
+    login(teacher, "teacher-one", "teacher-password-1")
+    chat_id = admin.post("/api/panel/personal-conversations", json={
+        "user_id": users["teacher-one"],
+    }).json()["id"]
+    uploaded = teacher.post(
+        f"/api/panel/personal-conversations/{chat_id}/attachments",
+        files={"file": ("missing.txt", b"test file", "text/plain")},
     )
-
-    for platform, adapter in (
-        (MessengerPlatform.TELEGRAM, telegram),
-        (MessengerPlatform.MAX, max_adapter),
-    ):
-        result = asyncio.run(communication.send(OutboundMessage(
-            platform=platform,
-            external_chat_id="recipient",
-            content_type=MessageKind.TEXT,
-            text="Independent transport",
-        )))
-        assert result.platform == platform
-        assert len(adapter.sent) == 1
+    assert uploaded.status_code == 201
+    message_id = uploaded.json()["id"]
+    assert uploaded.json()["metadata"]["media"]["available"] is True
+    for path in media_root.rglob("*"):
+        if path.is_file():
+            path.unlink()
+    history = admin.get(f"/api/panel/personal-conversations/{chat_id}/messages")
+    assert history.status_code == 200
+    assert history.json()[0]["metadata"]["media"]["available"] is False
+    assert "local_path" not in history.json()[0]["metadata"]["media"]
+    assert admin.get(f"/api/panel/personal-messages/{message_id}/media").status_code == 404
 
 
-def test_messenger_delivery_ledger_does_not_change_uknowapp_message_state():
-    metadata = {"source_mode": "web"}
-    record_messenger_delivery(
-        metadata,
-        MessengerPlatform.TELEGRAM,
-        errors=[{
-            "name": "Student One",
-            "role": "student",
-            "reason": "Telegram не подключён",
-        }],
-        status="not_connected",
-    )
-    record_messenger_delivery(
-        metadata,
-        MessengerPlatform.MAX,
-        delivered=[{
-            "user_id": 7,
-            "external_message_id": "max-message-1",
-            "external_chat_id": "max-chat-1",
-        }],
-    )
+def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeypatch, tmp_path):
+    from app.infrastructure.storage import uploads
 
-    channels = metadata["messenger_deliveries"]
-    assert channels["telegram"]["status"] == "not_connected"
-    assert channels["max"]["status"] == "delivered"
-    assert metadata["messenger_deliveries"]["telegram"]["errors"][0]["reason"] == "Telegram не подключён"
-    assert "telegram_deliveries" not in metadata
-    assert "telegram_delivery_errors" not in metadata
+    root = tmp_path / "attachments"
+    monkeypatch.setattr(uploads, "MEDIA_DIR", root)
+    make_client, users, _ = api
+    admin = make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    created = admin.post("/api/admin/assignments", json={
+        "teacher_id": users["teacher-one"], "student_id": users["student-one"],
+    })
+    assert created.status_code == 201
+    chat_id = created.json()["id"]
+    teacher = make_client()
+    login(teacher, "teacher-one", "teacher-password-1")
+    student = make_client()
+    login(student, "student-one", "student-password-1")
+    base = f"/api/panel/conversations/{chat_id}"
+    sent_ids = []
+    for index, content in enumerate((b"first", b"second", b"third")):
+        fields = {"client_message_id": f"attachment-batch-{index}", "text": "Материалы" if index == 0 else ""}
+        files = {"file": (f"file-{index}.txt", content, "text/plain")}
+        sent = teacher.post(base + "/attachments", data=fields, files=files)
+        assert sent.status_code == 201, sent.text
+        retried = teacher.post(base + "/attachments", data=fields, files=files)
+        assert retried.status_code == 201, retried.text
+        assert retried.json()["id"] == sent.json()["id"]
+        sent_ids.append(sent.json()["id"])
 
-
-class FakeInboundGateway:
-    platform = MessengerPlatform.TELEGRAM
-
-    def __init__(self):
-        self.sent_texts = []
-        self.deleted_messages = []
-
-    async def send_text(self, external_chat_id, text, thread_id=None):
-        self.sent_texts.append((external_chat_id, text, thread_id))
-        return "confirmation-message"
-
-    async def copy_message(
-        self,
-        source_chat_id,
-        source_message_id,
-        target_chat_id,
-        target_thread_id=None,
-        caption=None,
-    ):
-        raise AssertionError("No Telegram copy should be attempted for an unlinked student")
-
-    async def archive_media(self, inbound, row):
-        return None
-
-    async def delete_message(self, external_chat_id, external_message_id):
-        self.deleted_messages.append((external_chat_id, external_message_id))
+    assert len(set(sent_ids)) == 3
+    assert len(list(root.rglob("*.txt"))) == 3
+    received = student.get(base + "/messages", params={"mark_read": "false"})
+    assert received.status_code == 200
+    assert [row["id"] for row in received.json()] == sent_ids
+    assert [row["text"] for row in received.json()] == ["Материалы", "", ""]
+    assert student.get("/api/panel/conversations").json()[0]["unread_count"] == 3
 
 
 def test_messenger_pair_requires_both_participants_on_same_platform(api):
@@ -400,257 +368,6 @@ def test_messenger_pair_requires_both_participants_on_same_platform(api):
         ) == (None, None)
 
 
-def test_teacher_telegram_reply_without_student_telegram_is_delivered_in_uknowapp(api):
-    _, users, sessions = api
-    gateway = FakeInboundGateway()
-
-    with sessions() as db:
-        teacher = db.get(User, users["teacher-one"])
-        student = db.get(User, users["student-one"])
-        assignment = Assignment(
-            teacher_id=teacher.id,
-            student_id=student.id,
-            active=True,
-        )
-        db.add(assignment)
-        db.flush()
-        conversation = Conversation(
-            assignment_id=assignment.id,
-            teacher_id=teacher.id,
-            student_id=student.id,
-            status="active",
-        )
-        db.add(conversation)
-        db.commit()
-        db.refresh(conversation)
-
-        # Telegram подключён только у преподавателя.
-        sync_messenger_account(
-            db,
-            teacher.id,
-            MessengerPlatform.TELEGRAM,
-            external_user_id="teacher-telegram-user",
-            external_chat_id="teacher-telegram-chat",
-        )
-        db.commit()
-        set_teacher_session(db, teacher, conversation)
-
-        inbound = InboundMessage(
-            platform=MessengerPlatform.TELEGRAM,
-            event_id="telegram:teacher:101",
-            external_user_id="teacher-telegram-user",
-            external_chat_id="teacher-telegram-chat",
-            external_message_id="101",
-            content_type=MessageKind.TEXT,
-            text="Ответ преподавателя без Telegram у ученика",
-        )
-        result = asyncio.run(
-            process_inbound_message(db, inbound, gateway),
-        )
-        duplicate_result = asyncio.run(
-            process_inbound_message(db, inbound, gateway),
-        )
-
-        row = db.query(Message).filter(
-            Message.conversation_id == conversation.id,
-        ).one()
-        metadata = json.loads(row.metadata_json or "{}")
-
-        assert result.refresh_teacher_id == teacher.id
-        assert duplicate_result.refresh_teacher_id == teacher.id
-        assert db.query(Message).filter(
-            Message.conversation_id == conversation.id,
-        ).count() == 1
-        assert row.delivery_status == "delivered"
-        assert row.text == inbound.text
-        assert metadata["messenger_deliveries"]["telegram"]["status"] == "not_connected"
-        assert metadata["messenger_deliveries"]["telegram"]["errors"][0]["reason"] == (
-            "Аккаунт получателя не подключён к TELEGRAM"
-        )
-        # Если получатель не подключён, во внешний чат ничего не отправляется.
-        assert gateway.sent_texts == []
-        assert gateway.deleted_messages == []
-
-
-
-@pytest.mark.parametrize(
-    ("sender_role", "linked_roles", "expected_chats", "expected_status"),
-    [
-        ("teacher", ("student",), ["student-chat"], "delivered"),
-        ("student", ("teacher",), ["teacher-chat"], "delivered"),
-        ("admin", ("student",), ["student-chat"], "partial"),
-        ("admin", ("teacher",), ["teacher-chat"], "partial"),
-        ("admin", ("student", "teacher"), ["student-chat", "teacher-chat"], "delivered"),
-        ("teacher", ("teacher",), [], "not_connected"),
-        ("student", ("student",), [], "not_connected"),
-        ("admin", (), [], "not_connected"),
-    ],
-)
-def test_panel_delivery_uses_recipient_connection_only(
-    api, sender_role, linked_roles, expected_chats, expected_status,
-):
-    _, users, sessions = api
-    adapter = FakeMessengerAdapter(MessengerPlatform.TELEGRAM)
-    communication = CommunicationService([adapter])
-
-    with sessions() as db:
-        teacher = db.get(User, users["teacher-one"])
-        student = db.get(User, users["student-one"])
-        assignment = Assignment(
-            teacher_id=teacher.id, student_id=student.id, active=True,
-        )
-        db.add(assignment)
-        db.flush()
-        conversation = Conversation(
-            assignment_id=assignment.id,
-            teacher_id=teacher.id,
-            student_id=student.id,
-            status="active",
-        )
-        db.add(conversation)
-        db.flush()
-        for role, user, chat_id in (
-            ("teacher", teacher, "teacher-chat"),
-            ("student", student, "student-chat"),
-        ):
-            if role in linked_roles:
-                sync_messenger_account(
-                    db, user.id, MessengerPlatform.TELEGRAM,
-                    external_user_id=chat_id, external_chat_id=chat_id,
-                )
-
-        recipients = (
-            [(student, "student")] if sender_role == "teacher"
-            else [(teacher, "teacher")] if sender_role == "student"
-            else [(student, "student"), (teacher, "teacher")]
-        )
-        row = Message(
-            conversation_id=conversation.id,
-            sender_id=student.id if sender_role == "student" else teacher.id,
-            sender_role=sender_role,
-            text="Сообщение из приложения",
-            delivery_status="delivered",
-        )
-        db.add(row)
-        db.commit()
-
-        result = asyncio.run(deliver_panel_message(
-            db, communication, row, conversation, recipients,
-            sender_role, student, row.text, MessageKind.TEXT,
-        ))
-        save_panel_messenger_results(db, row, conversation, result)
-
-        assert [message.external_chat_id for message in adapter.sent] == expected_chats
-        assert all(message.text for message in adapter.sent)
-        sender_name = (
-            student.full_name if sender_role == "student"
-            else teacher.full_name if sender_role == "teacher"
-            else "Администратор"
-        )
-        assert [message.text for message in adapter.sent] == [
-            sender_name + "\nСообщение из приложения"
-        ] * len(expected_chats)
-        refreshed = db.get(Message, row.id)
-        ledger = json.loads(refreshed.metadata_json)["messenger_deliveries"]["telegram"]
-        assert ledger["status"] == expected_status
-        assert len(ledger["delivered"]) == len(expected_chats)
-        assert refreshed.delivery_status == "delivered"
-        assert all(entry["external_chat_id"] in expected_chats for entry in ledger["delivered"])
-
-
-def test_single_connected_student_receives_attachment_without_teacher_connection(api):
-    _, users, sessions = api
-    adapter = FakeMessengerAdapter(MessengerPlatform.TELEGRAM)
-    with sessions() as db:
-        teacher = db.get(User, users["teacher-one"])
-        student = db.get(User, users["student-one"])
-        assignment = Assignment(
-            teacher_id=teacher.id, student_id=student.id, active=True,
-        )
-        db.add(assignment)
-        db.flush()
-        conversation = Conversation(
-            assignment_id=assignment.id,
-            teacher_id=teacher.id,
-            student_id=student.id,
-            status="active",
-        )
-        db.add(conversation)
-        db.flush()
-        sync_messenger_account(
-            db, student.id, MessengerPlatform.TELEGRAM,
-            external_user_id="student-id", external_chat_id="student-chat",
-        )
-        row = Message(
-            conversation_id=conversation.id, sender_id=teacher.id,
-            sender_role="teacher", content_type="document",
-            text="Файл для ученика", delivery_status="delivered",
-        )
-        db.add(row)
-        db.commit()
-        media = OutboundMedia(
-            storage_key="documents/lesson.pdf",
-            file_name="lesson.pdf",
-            mime_type="application/pdf",
-        )
-        result = asyncio.run(deliver_panel_message(
-            db, CommunicationService([adapter]), row, conversation,
-            [(student, "student")], "teacher", student,
-            row.text, MessageKind.DOCUMENT, media=media,
-        ))
-        assert result["telegram"]["delivered"][0]["user_id"] == student.id
-        assert len(adapter.sent) == 1
-        assert adapter.sent[0].media == media
-        assert adapter.sent[0].external_chat_id == "student-chat"
-        assert adapter.sent[0].text == teacher.full_name + ": Файл для ученика"
-
-
-def test_independent_routing_across_multiple_messengers(api):
-    _, users, sessions = api
-    telegram = FakeMessengerAdapter(MessengerPlatform.TELEGRAM)
-    max_adapter = FakeMessengerAdapter(MessengerPlatform.MAX)
-    communication = CommunicationService([telegram, max_adapter])
-
-    with sessions() as db:
-        teacher = db.get(User, users["teacher-one"])
-        student = db.get(User, users["student-one"])
-        assignment = Assignment(
-            teacher_id=teacher.id, student_id=student.id, active=True,
-        )
-        db.add(assignment)
-        db.flush()
-        conversation = Conversation(
-            assignment_id=assignment.id, teacher_id=teacher.id,
-            student_id=student.id, status="active",
-        )
-        db.add(conversation)
-        db.flush()
-        sync_messenger_account(
-            db, student.id, MessengerPlatform.TELEGRAM,
-            external_user_id="student-telegram", external_chat_id="student-tg-chat",
-        )
-        sync_messenger_account(
-            db, teacher.id, MessengerPlatform.MAX,
-            external_user_id="teacher-max", external_chat_id="teacher-max-chat",
-        )
-        row = Message(
-            conversation_id=conversation.id, sender_id=teacher.id,
-            sender_role="admin", text="Сообщение всем", delivery_status="delivered",
-        )
-        db.add(row)
-        db.commit()
-        results = asyncio.run(deliver_panel_message(
-            db, communication, row, conversation,
-            [(student, "student"), (teacher, "teacher")],
-            "admin", student, row.text, MessageKind.TEXT,
-        ))
-        save_panel_messenger_results(db, row, conversation, results)
-        assert [m.external_chat_id for m in telegram.sent] == ["student-tg-chat"]
-        assert [m.external_chat_id for m in max_adapter.sent] == ["teacher-max-chat"]
-        metadata = json.loads(db.get(Message, row.id).metadata_json)
-        assert metadata["messenger_deliveries"]["telegram"]["status"] == "partial"
-        assert metadata["messenger_deliveries"]["max"]["status"] == "partial"
-
 def test_panel_message_client_id_prevents_duplicate_persistence(api):
     make_client, users, _ = api
     admin = make_client()
@@ -676,3 +393,331 @@ def test_panel_message_client_id_prevents_duplicate_persistence(api):
     assert first.json()["id"] == second.json()["id"]
     rows = teacher.get(f"/api/panel/conversations/{conversation_id}/messages")
     assert len(rows.json()) == 1
+
+
+@pytest.mark.parametrize("role,linked,targets", [
+    ("teacher", ("student",), {"student-chat"}),
+    ("student", ("teacher",), {"teacher-chat"}),
+    ("admin", ("student", "teacher"), {"student-chat", "teacher-chat"}),
+    ("admin", ("student",), {"student-chat"}),
+    ("teacher", ("teacher",), set()),
+    ("student", ("student",), set()),
+    ("admin", (), set()),
+])
+def test_panel_delivery_uses_recipient_connection_only(api, role, linked, targets):
+    _, users, sessions = api
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        for party in linked:
+            sync_messenger_account(db, users[party + "-one"], "alpha", party, party + "-chat")
+        db.commit()
+        row = Message(conversation_id=chat.id, sender_id=chat.student_id if role == "student" else chat.teacher_id,
+                      sender_role=role, text="Reply", delivery_status="delivered")
+        db.add(row)
+        db.flush()
+        enqueue_web_delivery(db, row, ("alpha",))
+        db.commit()
+        jobs = db.query(ConnectorDelivery).all()
+        assert {job.chat_id for job in jobs} == targets
+        for job in jobs:
+            assert job_payload(db, job)["text"].endswith("Reply")
+            record_result(db, job, "delivered", "provider-id")
+        assert row.delivery_status == "delivered"
+
+
+def test_reply_without_linked_student_is_still_saved(api):
+    _, users, sessions = api
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        sync_messenger_account(db, chat.teacher_id, "alpha", "teacher", "100")
+        db.commit()
+        receive_message(db, "alpha", {"id":"one", "actor":"teacher", "channel":"private",
+            "chat_id":"100", "conversation_id":chat.id, "kind":"text", "text":"Reply"}, ("alpha",), media_path)
+        assert db.query(Message).one().text == "Reply"
+        assert db.query(ConnectorDelivery).count() == 0
+
+
+@pytest.mark.parametrize("personal", [False, True])
+def test_deleted_last_message_id_cannot_be_reused(api, personal):
+    make_client, users, _ = api
+    admin = make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    student = make_client()
+    login(student, "student-one", "student-password-1")
+    if personal:
+        created = admin.post("/api/panel/personal-conversations",
+                             json={"user_id": users["student-one"]})
+        reader = admin
+        collection = "personal-conversations"
+        resource = "personal-messages"
+    else:
+        created = admin.post("/api/admin/assignments", json={
+            "teacher_id": users["teacher-one"], "student_id": users["student-one"]})
+        reader = make_client()
+        login(reader, "teacher-one", "teacher-password-1")
+        collection = "conversations"
+        resource = "messages"
+    assert created.status_code == 201
+    path = f"/api/panel/{collection}/{created.json()['id']}"
+    sent = student.post(path + "/messages", json={"text": "first"})
+    assert sent.status_code == 201
+    old = sent.json()["id"]
+    assert student.delete(f"/api/panel/{resource}/{old}").status_code == 200
+    sent = student.post(path + "/messages", json={"text": "second"})
+    assert sent.status_code == 201
+    assert sent.json()["id"] > old
+    sync = reader.post(path + "/sync", json={
+        "after_id": old, "known_message_ids": [old], "paged": True, "mark_read": False})
+    assert sync.status_code == 200
+    assert sync.json()["deleted_message_ids"] == [old]
+    assert [row["text"] for row in sync.json()["messages"]] == ["second"]
+
+@pytest.mark.parametrize("role,source", [
+    ("admin", "web"), ("teacher", "web"), ("student", "web"),
+    ("teacher", "telegram"), ("student", "telegram"),
+    ("teacher", "max"), ("student", "max"),
+])
+@pytest.mark.parametrize("kind,name,mime", [
+    ("photo", "image.png", "image/png"), ("document", "lesson.pdf", "application/pdf"),
+    ("audio", "music.mp3", "audio/mpeg"), ("voice", "voice.ogg", "audio/ogg"),
+    ("video", "lesson.mp4", "video/mp4"), ("video_note", "circle.mp4", "video/mp4"),
+    ("animation", "gif.gif", "image/gif"), ("sticker", "sticker.webp", "image/webp"),
+])
+def test_media_fanout_preserves_archive_for_all_roles_and_sources(api, tmp_path, role, source, kind, name, mime):
+    from app.models import User
+
+    _, users, sessions = api
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        for platform in ("telegram", "max"):
+            sync_messenger_account(db, chat.teacher_id, platform, "123", "123")
+            sync_messenger_account(db, chat.student_id, platform, "456", "456")
+        db.commit()
+        path = tmp_path / name
+        path.write_bytes(b"test media bytes")
+        media = {"kind": kind, "file_name": name, "mime_type": mime,
+                 "file_size": path.stat().st_size, "local_path": name, "archive_status": "stored"}
+        sender = chat.student_id if role == "student" else chat.teacher_id
+        if source == "web":
+            if role == "admin":
+                admin = User(role="admin", full_name="Admin")
+                db.add(admin)
+                db.flush()
+                sender = admin.id
+            row = Message(conversation_id=chat.id, sender_id=sender, sender_role=role,
+                          text="caption", content_type=kind, delivery_status="delivered",
+                          metadata_json=json.dumps({"media": media}))
+            db.add(row)
+            db.flush()
+            enqueue_web_delivery(db, row, ("telegram", "max"))
+            db.commit()
+        else:
+            actor = "123" if role == "teacher" else "456"
+            receive_message(db, source, {"id": "test-media", "actor": actor,
+                "chat_id": actor, "channel": "private", "conversation_id": chat.id,
+                "kind": kind, "text": "caption", "media": media},
+                ("telegram", "max"), lambda platform, event: (path, name))
+            row = db.query(Message).one()
+        assert row.sender_role == role
+        assert json.loads(row.metadata_json)["media"]["archive_status"] == "stored"
+        targets = {chat.student_id, chat.teacher_id} if role == "admin" else {
+            chat.student_id if role == "teacher" else chat.teacher_id}
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=row.id).all()
+        assert {(job.platform, job.recipient_id) for job in jobs} == {
+            (platform, uid) for platform in ("telegram", "max") for uid in targets}
+        for job in jobs:
+            payload = job_payload(db, job)
+            assert payload["kind"] == kind
+            assert payload["media"]["file_name"] == name
+            assert payload["media"]["mime_type"] == mime
+            assert payload["media"]["file_size"] == path.stat().st_size
+            assert payload["text"].endswith("caption")
+            record_result(db, job, "delivered", "sent-" + job.id)
+        assert path.read_bytes() == b"test media bytes"
+
+@pytest.mark.parametrize("role", ["admin", "teacher", "student"])
+@pytest.mark.parametrize("name,mime,kind", [
+    ("image.png", "image/png", "photo"), ("lesson.pdf", "application/pdf", "document"),
+    ("voice.ogg", "audio/ogg", "voice"), ("music.mp3", "audio/mpeg", "audio"),
+    ("video.mp4", "video/mp4", "video"), ("animation.gif", "image/gif", "animation"),
+])
+def test_web_attachment_api_archives_and_fans_out_to_private_and_group_routes(api, monkeypatch, tmp_path, role, name, mime, kind):
+    from types import SimpleNamespace
+
+    from app.bots_gateway import gateway
+    from app.infrastructure.storage import uploads
+    from app.main import app
+    from app.models import ExternalEndpoint
+    from app.modules.panel import conversations
+
+    for module in (uploads, conversations, gateway):
+        monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(app.state, "bots_gateway", SimpleNamespace(
+        platforms=("telegram", "max"), wake_outbox=lambda: None), raising=False)
+    make_client, users, sessions = api
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        chat_id, teacher_id, student_id = chat.id, chat.teacher_id, chat.student_id
+        for platform in ("telegram", "max"):
+            sync_messenger_account(db, teacher_id, platform, "123", "123")
+            sync_messenger_account(db, student_id, platform, "456", "456")
+            db.add(ExternalEndpoint(platform=platform, user_id=student_id,
+                                    chat_id="-1001" if platform == "telegram" else "-2002",
+                                    thread_id="47" if platform == "telegram" else ""))
+        db.commit()
+    clients = {}
+    for party, username, password in [
+        ("admin", "test-admin", "a-long-test-password-123"),
+        ("teacher", "teacher-one", "teacher-password-1"),
+        ("student", "student-one", "student-password-1"),
+    ]:
+        clients[party] = make_client()
+        login(clients[party], username, password)
+    url = f"/api/panel/conversations/{chat_id}/attachments"
+    file = {"file": (name, b"attachment bytes", mime)}
+    fields = {"text": "caption", "client_message_id": "web-media-test"}
+    response = clients[role].post(url, files=file, data=fields)
+    assert response.status_code == 201, response.text
+    message = response.json()
+    assert message["content_type"] == kind
+    assert message["metadata"]["media"]["archive_status"] == "stored"
+    assert clients[role].post(url, files=file, data=fields).json()["id"] == message["id"]
+    for client in clients.values():
+        stored = client.get(f"/api/panel/messages/{message['id']}/media")
+        assert stored.status_code == 200
+        assert stored.content == b"attachment bytes"
+    with sessions() as db:
+        jobs = db.query(ConnectorDelivery).filter_by(message_id=message["id"]).all()
+        expected = set()
+        for platform, group, thread in (("telegram", "-1001", "47"), ("max", "-2002", "")):
+            if role != "student":
+                expected.update({(platform, student_id, "456", ""), (platform, student_id, group, thread)})
+            if role != "teacher":
+                expected.add((platform, teacher_id, "123", ""))
+        assert {(job.platform, job.recipient_id, job.chat_id, job.thread_id) for job in jobs} == expected
+        for job in jobs:
+            payload = job_payload(db, job)
+            assert payload["media"]["file_name"] == name
+            assert payload["media"]["mime_type"] == mime
+            assert payload["media"]["file_size"] == len(b"attachment bytes")
+
+
+@pytest.mark.parametrize("platform,chat,thread", [("telegram", "-1001", "47"), ("max", "-2002", "")])
+@pytest.mark.parametrize("kind,mime,name", [("voice", "audio/ogg", "voice.ogg"), ("video", "video/mp4", "video.mp4"),
+                                             ("photo", "image/png", "photo.png"), ("document", "application/pdf", "file.pdf")])
+def test_student_group_media_reaches_teacher_in_both_bots(api, tmp_path, platform, chat, thread, kind, mime, name):
+    from app.models import ExternalEndpoint
+
+    _, users, sessions = api
+    with sessions() as db:
+        conversation = create_conversation(db, users["teacher-one"], users["student-one"])
+        for provider in ("telegram", "max"):
+            sync_messenger_account(db, conversation.teacher_id, provider, "123", "123")
+            sync_messenger_account(db, conversation.student_id, provider, "456", "456")
+        db.add(ExternalEndpoint(platform=platform, user_id=conversation.student_id,
+                                chat_id=chat, thread_id=thread))
+        db.commit()
+        path = tmp_path / name
+        path.write_bytes(b"media bytes")
+        receive_message(db, platform, {"id": "group-media", "actor": "456", "chat_id": chat,
+            "thread_id": thread, "channel": "group", "kind": kind, "text": "",
+            "media": {"file_name": name, "mime_type": mime}},
+            ("telegram", "max"), lambda _platform, _event: (path, name))
+        row = db.query(Message).one()
+        assert row.sender_id == conversation.student_id
+        assert json.loads(row.metadata_json)["media"]["archive_status"] == "stored"
+        jobs = db.query(ConnectorDelivery).all()
+        assert {(job.platform, job.recipient_id) for job in jobs} == {
+            ("telegram", conversation.teacher_id), ("max", conversation.teacher_id)}
+        assert all(job_payload(db, job)["media"]["file_name"] == name for job in jobs)
+
+
+@pytest.mark.parametrize("source,role,channel", [
+    ("telegram", "student", "private"), ("telegram", "teacher", "private"),
+    ("max", "student", "private"), ("max", "teacher", "private"),
+    ("telegram", "student", "group"), ("max", "student", "group"),
+])
+def test_bot_messages_reach_panel_history_sync_and_original_media(api, monkeypatch, tmp_path, source, role, channel):
+    from app.bots_gateway import gateway
+    from app.models import ExternalEndpoint
+    from app.modules.panel import conversations, link_previews
+
+    for module in (gateway, conversations):
+        monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
+    make_client, users, sessions = api
+    clients = {}
+    for party, username, password in [
+        ("admin", "test-admin", "a-long-test-password-123"),
+        ("teacher", "teacher-one", "teacher-password-1"),
+        ("student", "student-one", "student-password-1"),
+        ("other", "teacher-two", "teacher-password-2"),
+    ]:
+        clients[party] = make_client()
+        login(clients[party], username, password)
+    with sessions() as db:
+        chat = create_conversation(db, users["teacher-one"], users["student-one"])
+        chat_id = chat.id
+        for platform in ("telegram", "max"):
+            sync_messenger_account(db, chat.teacher_id, platform, "123", "123")
+            sync_messenger_account(db, chat.student_id, platform, "456", "456")
+        actor = "123" if role == "teacher" else "456"
+        address, thread = actor, ""
+        if channel == "group":
+            address, thread = ("-1001", "47") if source == "telegram" else ("-2002", "")
+            db.add(ExternalEndpoint(platform=source, user_id=chat.student_id,
+                                    chat_id=address, thread_id=thread))
+        db.commit()
+
+    base = f"/api/panel/conversations/{chat_id}"
+    url = "https://example.org/lesson?q=1"
+    async def preview(value):
+        assert value == url
+        return {"site": "Example", "title": "Lesson", "description": "", "image": None}
+    monkeypatch.setattr(link_previews, "preview_for", preview)
+    cursor = 0
+    for kind, filename, mime in [
+        ("text", "", ""), ("photo", "image.webp", "image/webp"),
+        ("voice", "voice.ogg", "audio/ogg"), ("audio", "song.mp3", "audio/mpeg"),
+        ("video", "clip.mp4", "video/mp4"), ("video_note", "circle.mp4", "video/mp4"),
+        ("animation", "gif.gif", "image/gif"), ("sticker", "sticker.webp", "image/webp"),
+        ("document", "lesson.pdf", "application/pdf"),
+    ]:
+        ident = "panel-" + kind
+        content = ("fixture-" + kind).encode()
+        event = {"id": ident, "actor": actor, "chat_id": address, "thread_id": thread,
+                 "channel": channel, "conversation_id": chat_id, "kind": kind, "text": url}
+        if filename:
+            path, _ = gateway.media_path(source, ident)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+            event["media"] = {"file_name": filename, "mime_type": mime, "width": 640, "height": 480}
+        with sessions() as db:
+            receive_message(db, source, event, ("telegram", "max"), gateway.media_path)
+            receive_message(db, source, event, ("telegram", "max"), gateway.media_path)
+            row = db.query(Message).order_by(Message.id.desc()).first()
+            message_id = row.id
+            assert row.sender_role == role
+            assert db.query(ConnectorDelivery).filter_by(message_id=message_id).count() == 2
+
+        for party in ("admin", "teacher", "student"):
+            client = clients[party]
+            sync = client.post(base + "/sync", json={"after_id": cursor, "mark_read": False})
+            assert sync.status_code == 200
+            assert [item["id"] for item in sync.json()["messages"]] == [message_id]
+            item = sync.json()["messages"][0]
+            assert item["content_type"] == kind and item["text"] == url
+            assert client.get(f"/api/panel/messages/{message_id}").json()["text"] == url
+            if filename:
+                metadata = item["metadata"]["media"]
+                assert metadata["archive_status"] == "stored"
+                assert metadata["file_name"] == filename
+                assert metadata["width"] == 640 and metadata["height"] == 480
+                result = client.get(f"/api/panel/messages/{message_id}/media")
+                assert result.status_code == 200 and result.content == content
+            if kind == "text":
+                result = client.get(f"/api/panel/messages/{message_id}/link-preview")
+                assert result.status_code == 200 and result.json()["title"] == "Lesson"
+        assert clients["other"].get(f"/api/panel/messages/{message_id}").status_code in (403, 404)
+        if filename:
+            assert clients["other"].get(f"/api/panel/messages/{message_id}/media").status_code in (403, 404)
+        cursor = message_id

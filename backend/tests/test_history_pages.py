@@ -1,9 +1,8 @@
 import pytest
-from sqlalchemy import insert
-
 from app.models import Message, PersonalConversation, PersonalMessage
+from helpers import create_conversation
+from sqlalchemy import insert
 from test_message_delivery import login
-from test_telegram_bot import create_conversation
 
 
 @pytest.mark.parametrize("personal", [False, True])
@@ -20,11 +19,16 @@ def test_large_history_pages_and_sync(api, personal):
             chat = create_conversation(db, teacher, users["student-one"])
             model, collection = Message, "conversations"
         base = f"/api/panel/{collection}/{chat.id}"
-        db.execute(insert(model), [dict(conversation_id=chat.id, sender_role="teacher",
-                                       sender_id=teacher, text=str(i)) for i in range(10000)])
+        db.execute(insert(model), [{"conversation_id": chat.id, "sender_role": "teacher",
+                                       "sender_id": teacher, "text": str(i)} for i in range(10000)])
         db.commit()
     client = make_client()
     login(client, "test-admin", "a-long-test-password-123")
+    default_page = client.get(base + "/messages?mark_read=false").json()
+    assert len(default_page) == 100
+    assert [int(row["text"]) for row in default_page] == list(range(9900, 10000))
+    default_sync = client.post(base + "/sync", json={"mark_read": False}).json()
+    assert len(default_sync["messages"]) == 100
     latest = client.get(base + "/messages?limit=50&mark_read=false").json()
     older = client.get(base + "/messages", params={"limit": 50, "before_id": latest[0]["id"], "mark_read": "false"}).json()
     assert [int(row["text"]) for row in older + latest] == list(range(9900, 10000))

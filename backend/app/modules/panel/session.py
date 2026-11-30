@@ -10,47 +10,70 @@ from fastapi import (
     Request,
 )
 from fastapi.responses import StreamingResponse
+from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload
 
+from app.core.chat_read_limits import run_chat_read
 from app.core.database import SessionLocal
 from app.event_hub import (
-    replay_chat_updates,
+    current_event_id,
+    replay_ram_updates,
     subscribe_chat_updates,
     unsubscribe_chat_updates,
 )
-from app.models import User
+from app.infrastructure.storage.media import panel_attachment_limit
+from app.models import Message, PersonalMessage, User
 from app.modules.auth.permissions import ROLE_PERMISSIONS
-from app.modules.auth.service import _load_panel_identity
-from app.modules.dependencies import Db, PanelUser
-from app.modules.messaging.service import _panel_visible_conversation
-from app.modules.personal_chat.service import _personal_conversation
+from app.modules.auth.service import load_panel_identity
+from app.modules.dependencies import PanelUser
+from app.modules.messaging.service import panel_message_dict, panel_visible_conversation
+from app.modules.personal_chat.operations import personal_message_dict
+from app.modules.personal_chat.service import personal_conversation
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
 @router.get("/panel/me")
-def panel_me(principal: PanelUser, db: Db):
+def panel_me(principal: PanelUser):
     permissions = sorted(ROLE_PERMISSIONS[principal["role"]])
+    max_attachment_bytes = panel_attachment_limit()
     if principal["role"] == "admin":
-        return {"permissions": permissions, "role": "admin", "full_name": "Администратор"}
-    user = db.get(User, principal["user_id"])
-    if (
-        not user
-        or user.role != principal["role"]
-        or user.role not in {"teacher", "student"}
-    ):
-        raise HTTPException(status_code=401, detail="Учётная запись недоступна")
-    return {"permissions": permissions, "role": user.role, "id": user.id, "full_name": user.full_name}
+        return {"permissions": permissions, "role": "admin", "full_name": "Администратор",
+                "max_attachment_bytes": max_attachment_bytes}
+    # Роль, пароль и имя уже проверены при входе.
+    return {"permissions": permissions, "role": principal["role"],
+            "id": principal["user_id"], "full_name": principal["full_name"],
+            "max_attachment_bytes": max_attachment_bytes}
 
 
 def visible_payload(db, principal, payload):
     event = json.loads(payload)
     if event.get("resync"):
         return json.dumps({"resync": True})
-    lookup = {"conversation": _panel_visible_conversation, "personal": _personal_conversation}.get(event.get("conversation_type"))
+    lookup = {"conversation": panel_visible_conversation, "personal": personal_conversation}.get(event.get("conversation_type"))
     if lookup:
         try:
             lookup(db, principal, event["conversation_id"])
+            # Проверяем доступ перед отправкой снимка; в RAM хранятся только подсказки.
+            if event.get("action") == "upsert" and event.get("message_id"):
+                model = PersonalMessage if event["conversation_type"] == "personal" else Message
+                chat_id, message_id = event["conversation_id"], event["message_id"]
+                previous = select(func.max(model.id)).where(
+                    model.conversation_id == chat_id, model.id < message_id,
+                ).correlate(None).scalar_subquery()
+                result = db.execute(
+                    select(model, previous).options(joinedload(model.sender).load_only(User.id, User.full_name))
+                    .where(model.conversation_id == chat_id, model.id == message_id)
+                ).one_or_none()
+                if result:
+                    row, event["previous_message_id"] = result
+                    event["message"] = (
+                        personal_message_dict(row, principal) if model is PersonalMessage else
+                        panel_message_dict(row, expose_internal_metadata=principal["role"] == "admin",
+                                           principal=principal)
+                    )
+                    return json.dumps(event, ensure_ascii=False, separators=(",", ":"))
             return payload
         except HTTPException as exc:
             if exc.status_code != 404:
@@ -59,51 +82,57 @@ def visible_payload(db, principal, payload):
 
 
 @router.get("/panel/events")
-async def panel_events(request: Request, principal: PanelUser, db: Db):
+async def panel_events(request: Request, principal: PanelUser):
     """Передавать события и восстанавливать пропущенные."""
     queue = subscribe_chat_updates(principal)
     try:
         cursor = int(request.headers.get("last-event-id", "0") or 0)
     except ValueError:
         cursor = 0
-    replay = replay_chat_updates(db, principal, cursor) if cursor else []
-    # Не удерживаем соединение с БД во время SSE-подписки.
-    db.rollback()
+    # Сначала подписываемся, затем читаем снимок; дубликаты отфильтрует клиент.
+    checkpoint = current_event_id()
+    replay = replay_ram_updates(principal, cursor)
 
-    def filter_event(payload):
+    def authorized_payload(payload=None):
+        current = load_panel_identity(request)
+        if not current or (current["role"], current["user_id"]) != (principal["role"], principal["user_id"]):
+            return None
+        if payload is None:
+            return True
+        if json.loads(payload).get("resync"):
+            return json.dumps({"resync": True})
         with SessionLocal() as session:
             return visible_payload(session, principal, payload)
-
-    async def still_authorized():
-        current = await asyncio.to_thread(_load_panel_identity, request)
-        return current and (current["role"], current["user_id"]) == (principal["role"], principal["user_id"])
 
     async def event_stream():
         try:
             yield "retry: 1500\n\n"
+            if not cursor:
+                yield f"id: {checkpoint}\nevent: checkpoint\ndata: {{}}\n\n"
             for event_id, payload in replay:
-                if not await still_authorized():
+                payload = await run_chat_read(authorized_payload, payload)
+                if payload is None:
                     return
-                payload = await asyncio.to_thread(filter_event, payload)
                 yield f"id: {event_id}\nevent: update\ndata: {payload}\n\n"
             while not await request.is_disconnected():
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=15)
                 except TimeoutError:
-                    if not await still_authorized():
+                    if not await run_chat_read(authorized_payload):
                         return
-                    yield ": keep-alive\n\n"
+                    # Heartbeat не меняет курсор событий.
+                    yield "event: heartbeat\ndata: {}\n\n"
                     continue
-                if not await still_authorized():
-                    return
                 try:
                     event_id = json.loads(payload).get("event_id")
                 except (TypeError, ValueError):
                     event_id = None
-                if event_id is not None:
-                    yield f"id: {event_id}\n"
-                payload = await asyncio.to_thread(filter_event, payload)
-                yield "event: update\ndata: " + payload + "\n\n"
+                payload = await run_chat_read(authorized_payload, payload)
+                if payload is None:
+                    return
+                # Отправляем каждый SSE-кадр одним блоком.
+                prefix = f"id: {event_id}\n" if event_id is not None else ""
+                yield prefix + "event: update\ndata: " + payload + "\n\n"
         finally:
             unsubscribe_chat_updates(queue)
 
@@ -111,7 +140,7 @@ async def panel_events(request: Request, principal: PanelUser, db: Db):
         event_stream(),
         media_type="text/event-stream",
         headers={
-            "Cache-Control": "no-cache, no-transform",
+            "Cache-Control": "no-store, no-transform",
             "Connection": "keep-alive",
             "X-Accel-Buffering": "no",
         },

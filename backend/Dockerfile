@@ -2,9 +2,14 @@ FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app/backend
+    PYTHONPATH=/app/backend \
+    FORWARDED_ALLOW_IPS=172.31.255.2
 
 WORKDIR /app
+
+# Decode a single small video poster; no persistent FFmpeg worker.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN --mount=type=cache,target=/root/.cache/pip pip install -r /app/backend/requirements.txt
@@ -14,13 +19,12 @@ RUN groupadd --system app \
     && mkdir -p /app/data \
     && chown app:app /app /app/data
 
-COPY --chown=app:app backend /app/backend
-COPY --chown=app:app alembic.ini /app/alembic.ini
+COPY --chown=app:app backend/app /app/backend/app
 
 USER app
 
 EXPOSE 8000
 
 # Доверяем прокси-заголовкам только от Caddy.
-# Один worker: один процесс Telegram polling на токен.
-CMD ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "20", "--proxy-headers", "--forwarded-allow-ips", "172.31.255.2"]
+# Один worker: единый реестр коннекторов, SSE и очередь доставки.
+CMD ["python", "-m", "uvicorn", "app.main:app", "--app-dir", "/app/backend", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "20", "--proxy-headers"]

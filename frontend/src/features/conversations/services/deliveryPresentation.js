@@ -1,97 +1,70 @@
-/** Friendly, user-facing summaries of optional messenger delivery. */
-const names = { telegram: "Telegram", max: "Max", whatsapp: "WhatsApp" };
+/** Show only recorded sends; never infer a send from an account connection. */
+const names = { telegram: "Telegram", max: "MAX", whatsapp: "WhatsApp" };
 export function messengerName(platform) {
   return names[platform] || (platform ? platform[0].toUpperCase() + platform.slice(1).toLowerCase() : "Мессенджер");
 }
-function recipient(error, participants = []) {
-  if (typeof error === "object" && error !== null) {
-    if (typeof error.name === "string" && error.name.trim()) return error.name.trim();
-    const match = participants.find(person => Number(person.id) === Number(error.user_id) && person.id != null);
-    if (typeof match?.full_name === "string" && match.full_name.trim()) return match.full_name.trim();
-    return { teacher: "Преподаватель", student: "Ученик", admin: "Администратор" }[error.role] || "Получатель";
-  }
-  return "Получатель";
+
+function entries(source, key) {
+  return Array.isArray(source?.[key]) ? source[key] : [];
 }
-function deliveredEntries(channel, delivered, includeRecipient, participants) {
-  if (!includeRecipient) return [{
-    title: channel,
-    description: delivered.length === 1 ? "Копия отправлена." : `Отправлено копий: ${delivered.length}.`,
-    delivered: true,
-  }];
-  return delivered.map(entry => {
-    const name = recipient(entry, participants);
-    const person = participants.find(p => p.id != null && Number(p.id) === Number(entry?.user_id));
-    const role = entry?.role || person?.role;
-    return {
-      title: `${channel} · ${name}`,
-      ...(name !== "Получатель" ? { namedRecipient: name, role, channel } : {}),
-      description: "Копия отправлена.",
-      delivered: true,
-    };
+
+function platforms(data) {
+  return [...new Set(["telegram", "max", ...Object.keys(data.messenger_deliveries || {})])];
+}
+
+function channelData(data, platform) {
+  return data.messenger_deliveries?.[platform] || (platform === "telegram" ? {
+    delivered: data.telegram_deliveries || [],
+    errors: data.telegram_delivery_errors || [],
+  } : {});
+}
+
+function sendRow(platform, sent) {
+  return {
+    channel: messengerName(platform),
+    label: sent ? "Отправлено" : "Не отправлено",
+    state: sent ? "delivered" : "failed",
+  };
+}
+
+export function getDeliveryOverview(metadata) {
+  const data = metadata || {};
+  return platforms(data).map(platform => {
+    const source = channelData(data, platform);
+    return sendRow(platform, entries(source, "delivered").length > 0 || source.status === "delivered");
   });
 }
-function friendlyReason(error, channel) {
-  const reason = typeof error === "string" ? error : String(error?.reason || "");
-  if (/не подключ|not.connected|not linked|not_connected/i.test(reason)) {
-    return channel === "Telegram"
-      ? "Получатель не подключил телеграм-бота."
-      : `Получатель пока не подключил ${channel}.`;
+
+// A successful send belongs to its recipient. Legacy aggregate-only statuses
+// may be attributed only when there is exactly one possible recipient.
+export function getDeliveryParticipantOverview(metadata, participants = [], senderRole, personalChat = false) {
+  const data = metadata || {};
+  const people = participants.filter(Boolean);
+  const isSender = person => personalChat ? senderRole !== "admin" : person.role === senderRole;
+  const singleRecipient = people.filter(person => !isSender(person)).length === 1;
+  const channels = platforms(data).map(platform => {
+    const source = channelData(data, platform);
+    return {
+      platform,
+      sent: entries(source, "delivered"),
+      aggregateSent: source.status === "delivered" &&
+        !["delivered", "errors", "pending"].some(key => entries(source, key).length),
+    };
+  });
+
+  function matches(entry, person) {
+    if (entry?.user_id != null) return person.id != null && String(entry.user_id) === String(person.id);
+    if (entry?.name) return entry.name.trim() === person.full_name?.trim();
+    if (entry?.role) return entry.role === person.role;
+    return singleRecipient;
   }
-  if (/не удалось определить адресата|chat not found|чат не найден/i.test(reason)) {
-    return `Чат получателя в ${channel} пока не найден.`;
-  }
-  return `Копию в ${channel} пока не удалось отправить.`;
-}
-export function getDeliveryDetails(metadata, includeRecipient = false, participants = []) {
-  if (!metadata || typeof metadata !== "object") return [];
-  const details = [];
-  const deliveries = metadata.messenger_deliveries || {};
-  for (const [platform, result] of Object.entries(deliveries)) {
-    if (!result || typeof result !== "object") continue;
-    const channel = messengerName(platform);
-    const delivered = Array.isArray(result.delivered) ? result.delivered : [];
-    const errors = Array.isArray(result.errors) ? result.errors : [];
-    if (delivered.length) {
-      details.push(...deliveredEntries(channel, delivered, includeRecipient, participants));
-    }
-    for (const error of errors) {
-      details.push({
-        title: `${channel} · ${recipient(error, participants)}`,
-        ...(includeRecipient && recipient(error, participants) !== "Получатель" ? {
-          namedRecipient: recipient(error, participants),
-          role: error.role || participants.find(person => Number(person.id) === Number(error?.user_id))?.role,
-          channel,
-        } : {}),
-        description: friendlyReason(error, channel),
-        delivered: false,
-      });
-    }
-    if (!delivered.length && !errors.length && result.status === "not_connected") {
-      details.push({
-        title: channel,
-        description: channel === "Telegram" ? "Получатель не подключил телеграм-бота." : "Получатель пока не подключён.",
-        delivered: false,
-      });
-    }
-  }
-  if (!Object.hasOwn(deliveries, "telegram")) {
-    const sent = Array.isArray(metadata.telegram_deliveries) ? metadata.telegram_deliveries : [];
-    const errors = Array.isArray(metadata.telegram_delivery_errors) ? metadata.telegram_delivery_errors : [];
-    if (sent.length) {
-      details.push(...deliveredEntries("Telegram", sent, includeRecipient, participants));
-    }
-    for (const error of errors) {
-      details.push({
-        title: `Telegram · ${recipient(error, participants)}`,
-        ...(includeRecipient && recipient(error, participants) !== "Получатель" ? {
-          namedRecipient: recipient(error, participants),
-          role: error.role || participants.find(person => Number(person.id) === Number(error?.user_id))?.role,
-          channel: "Telegram",
-        } : {}),
-        description: friendlyReason(error, "Telegram"),
-        delivered: false,
-      });
-    }
-  }
-  return details;
+
+  return people.map(person => {
+    const sender = isSender(person);
+    const name = person.full_name || person.name ||
+      ({ teacher: "Преподаватель", student: "Ученик", admin: "Администратор" })[person.role] || "Получатель";
+    const rows = sender ? [] : channels.map(({ platform, sent, aggregateSent }) =>
+      sendRow(platform, sent.some(entry => matches(entry, person)) || (singleRecipient && aggregateSent)));
+    return { name, role: person.role, sender, rows };
+  });
 }

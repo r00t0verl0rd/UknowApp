@@ -1,35 +1,18 @@
 name: Project checks
 
-# Only the newest run for a branch matters; never cancel a different PR or main.
+# Для ветки оставляем последний запуск; проверки других веток не отменяем.
 concurrency:
-  group: project-checks-${{ github.ref }}
+  group: project-checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 on:
+  workflow_call:
   pull_request:
-    paths:
-      - "frontend/**"
-      - "backend/**"
-      - "docker-compose.yml"
-      - "alembic.ini"
-      - ".env.example"
-      - ".github/workflows/database-ci.yml"
-      - ".stylelintrc.json"
-      - ".github/workflows/frontend.yml"
   push:
-    branches: [main]
-    paths:
-      - "frontend/**"
-      - "backend/**"
-      - "docker-compose.yml"
-      - "alembic.ini"
-      - ".env.example"
-      - ".github/workflows/database-ci.yml"
-      - ".stylelintrc.json"
-      - ".github/workflows/frontend.yml"
+    branches: [main, test]
 
 jobs:
   frontend:
@@ -52,38 +35,11 @@ jobs:
       - name: Audit CSS selectors against SolidJS sources
         run: node scripts/audit-css.mjs
 
-  frontend-browser:
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: frontend
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
-      # Serve the compiled app in browser tests instead of transforming modules on every request.
-      - run: npm run build
-      - name: Install browser test runtime
-        run: npm install --no-save playwright@1.56.1
-      - name: Restore cached Chromium headless shell
-        id: browser-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: chromium-headless-shell-1.56.1-${{ runner.os }}
-      - name: Install Chromium headless shell on cache miss
-        if: steps.browser-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --only-shell chromium
-      - name: Run UI and realtime browser integration tests
-        run: npm run test:browser
-
   backup-function:
     name: backup-function
     runs-on: ubuntu-latest
+    env:
+      ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
     timeout-minutes: 5
     defaults:
       run:
@@ -98,12 +54,14 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/requirements.txt
       - name: Install backup test dependencies
-        run: uv pip install --system -r requirements.txt pytest httpx
+        run: uv pip install --system -r requirements.txt pytest httpx httpx2
       - name: Verify backup export, restore and rollback
         run: python -m pytest -q tests/test_admin_data_backup.py tests/test_restore_startup.py
 
   backend:
     runs-on: ubuntu-latest
+    env:
+      ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
     defaults:
       run:
         working-directory: backend
@@ -116,13 +74,21 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/requirements.txt
-      - run: uv pip install --system -r requirements.txt ruff vulture bandit detect-secrets pytest httpx
+      - run: uv pip install --system -r requirements.txt ruff vulture bandit detect-secrets pytest httpx httpx2
+        id: backend_dependencies
+      - name: Install FFmpeg for video preview tests
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: ruff check app --extend-select BLE001,SIM115,B008
       - run: vulture app --min-confidence 80
+        if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
       - run: bandit -r . -ll
+        if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
       - name: Block newly introduced secrets
+        if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
         run: git ls-files -z -- ':!.secrets.baseline' | xargs -0 detect-secrets-hook --baseline .secrets.baseline
         working-directory: .
-      # Backup tests run once in the dedicated backup-function job.
-      - run: python -m pytest -q tests --ignore=tests/test_admin_data_backup.py --ignore=tests/test_restore_startup.py
+      # Проверки базы и резервных копий выполняются в отдельных сценариях.
+      - run: python -m pytest -q --durations=10 tests --ignore=tests/test_admin_data_backup.py --ignore=tests/test_restore_startup.py --ignore=tests/test_database_storage_info.py --ignore=tests/test_admin_stats.py --ignore=tests/test_database_dialects.py --ignore=tests/test_legacy_database_upgrade.py
+        if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
       - run: python -m compileall -q app
+        if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}

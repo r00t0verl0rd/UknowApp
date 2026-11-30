@@ -1,0 +1,35 @@
+name: Python 3.12 compatibility
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, test]
+    paths:
+      - "**/*.py"
+      - "**/requirements.txt"
+      - "pytest.ini"
+      - ".github/workflows/python-compatibility.yml"
+  pull_request:
+    paths:
+      - "**/*.py"
+      - "**/requirements.txt"
+      - "pytest.ini"
+      - ".github/workflows/python-compatibility.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    env:
+      PYTHONPATH: backend:.
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: uv pip install --system -r backend/requirements.txt -r connectors/max/requirements.txt -r connectors/telegram/requirements.txt pytest httpx httpx2
+      - run: python -m pytest -q backend/tests connectors/tests infrastructure/tests

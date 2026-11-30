@@ -11,8 +11,7 @@ export function createPanelDataState(options) {
   const [inboxLoading, setInboxLoading] = createSignal(false);
   const [adminDataLoading, setAdminDataLoading] = createSignal(false);
   function closeWorkspace() {
-    // The restored database may invalidate the old session. Keep the
-    // confirmation dialog visible instead of silently reloading to login.
+    // После восстановления БД сессия может завершиться; сохраняем диалог статуса.
     if (options.restoreFlow?.suppressUnexpectedLogout()) return;
     localStorage.removeItem("uknowapp-auth");
     sessionStorage.removeItem("uknowapp-auth");
@@ -27,7 +26,10 @@ export function createPanelDataState(options) {
       const current = await getCurrentProfile(request);
       if (profile !== options.profile) return;
       if (current.id === profile.id && current.role === profile.role &&
-          JSON.stringify(current.permissions) === JSON.stringify(profile.permissions)) return;
+          JSON.stringify(current.permissions) === JSON.stringify(profile.permissions)) {
+        if (current.max_attachment_bytes !== profile.max_attachment_bytes) options.setProfile(current);
+        return;
+      }
     } catch (error) {
       if (profile !== options.profile) return;
       if (error.status !== 401 && error.status !== 403) return;
@@ -115,8 +117,7 @@ export function createPanelDataState(options) {
         }
       }
 
-      // Background layers settle independently; one optional failure must not
-      // display a global warning over an otherwise usable workspace.
+      // Ошибка необязательной загрузки не блокирует кабинет.
       await Promise.allSettled([inboxTask, adminTask]);
     })();
     refreshTask = task;
@@ -147,6 +148,32 @@ export function createPanelDataState(options) {
     () => [options.auth],
     () => {
       void refresh();
+    },
+  );
+  createEffect(
+    () => Boolean(options.auth && options.page === "users" &&
+      options.profile?.permissions?.includes("users.manage")),
+    (canManageUsers) => {
+      if (!canManageUsers) return;
+      let active = true;
+      let task = null;
+      const updateUsers = () => {
+        if (!active || document.visibilityState !== "visible" || task) return;
+        task = request("/api/admin/users")
+          .then((users) => {
+            if (active && Array.isArray(users)) options.setUsers(users);
+          })
+          .catch(() => {})
+          .finally(() => { task = null; });
+      };
+      updateUsers();
+      const timer = window.setInterval(updateUsers, 8000);
+      document.addEventListener("visibilitychange", updateUsers);
+      return () => {
+        active = false;
+        window.clearInterval(timer);
+        document.removeEventListener("visibilitychange", updateUsers);
+      };
     },
   );
   return {

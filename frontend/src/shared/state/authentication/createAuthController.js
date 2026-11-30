@@ -1,6 +1,6 @@
 import {
   detachPushSubscription,
-  enablePushNotifications,
+  syncPushNotifications,
   getPushNotificationState,
 } from "../../../features/notifications/pushNotifications.js";
 import { signInRequest, signOutRequest } from "../../../app/authentication/services/authApi.js";
@@ -19,8 +19,7 @@ export function createAuthController(options) {
     try {
       await signInRequest(options.authState.login.trim(), options.authState.password);
       localStorage.setItem("uknowapp-session-change", String(Date.now()));
-      // Authentication is complete: show the workspace before the optional
-      // push permission/subscription flow, which can take several seconds.
+      // Показываем кабинет до запроса разрешения на push.
       options.setPushBusy(true);
       localStorage.setItem("uknowapp-auth", "1");
       sessionStorage.removeItem("uknowapp-auth");
@@ -29,7 +28,7 @@ export function createAuthController(options) {
       options.authState.setPassword("");
       void (async () => {
         try {
-          await enablePushNotifications();
+          await syncPushNotifications({ requestPermission: true, login: true });
           const state = await getPushNotificationState();
           if (options.authState.auth) options.setPushState(state);
         } catch {
@@ -49,6 +48,7 @@ export function createAuthController(options) {
   const signOut = async () => {
     const userId = viewAccountKey(options.authState.profile);
     options.authState.setProfile(null);
+    options.setPushBusy(true);
     try {
       await detachPushSubscription().catch(() => {});
       await signOutRequest();
@@ -67,7 +67,7 @@ export function createAuthController(options) {
     options.setMessages([]);
     options.setSelectedChat(null);
     options.setDraft("");
-    options.setAttachment(null);
+    options.setAttachments([]);
     window.location.reload();
   };
   return {

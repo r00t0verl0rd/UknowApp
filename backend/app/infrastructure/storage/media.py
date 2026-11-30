@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import os
 from pathlib import Path
 
 from fastapi import Request, Response
@@ -14,12 +15,36 @@ from app.core.config import ROOT_DIR
 logger = logging.getLogger(__name__)
 MEDIA_DIR = ROOT_DIR / "data" / "media"
 
-MAX_ATTACHMENT_BYTES = 1024 ** 3
-ATTACHMENT_SIZE_ERROR = "Максимальный размер вложения — 1024 МиБ"
+MAX_ATTACHMENT_BYTES = 888 * 1024 ** 2
+ATTACHMENT_SIZE_ERROR = "Максимальный размер вложения — 888 МиБ"
+
+TELEGRAM_ATTACHMENT_LIMITS = {"cloud": 20 * 1024 ** 2, "local": 888 * 1024 ** 2}
+MAX_MESSENGER_ATTACHMENT_BYTES = MAX_ATTACHMENT_BYTES
+
+
+def provider_attachment_limit(platform: str) -> int:
+    if platform == "max":
+        return MAX_MESSENGER_ATTACHMENT_BYTES
+    if platform != "telegram":
+        return MAX_ATTACHMENT_BYTES
+    mode = os.getenv("TELEGRAM_API_MODE", "cloud")
+    if mode not in TELEGRAM_ATTACHMENT_LIMITS:
+        raise ValueError("invalid Telegram API mode")
+    return TELEGRAM_ATTACHMENT_LIMITS[mode]
+
+
+def panel_attachment_limit() -> int:
+    # Без ботов действует общий лимит веб-приложения.
+    enabled = {item.strip() for item in os.getenv("BOTS_PLATFORMS", "").split(",")}
+    return min((provider_attachment_limit(p) for p in enabled), default=MAX_ATTACHMENT_BYTES)
+
+
+def attachment_size_error(limit: int) -> str:
+    return f"Максимальный размер вложения — {limit // 1024 ** 2} МиБ"
 
 SAFE_MEDIA_TYPES = {
     "image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp",
-    "audio/mpeg", "audio/mp3", "audio/ogg", "audio/opus", "audio/wav",
+    "audio/mpeg", "audio/mp3", "audio/ogg", "audio/opus", "audio/wav", "audio/x-m4a",
     "audio/x-wav", "audio/mp4", "audio/aac", "audio/flac", "audio/webm",
     "video/mp4", "video/webm", "video/ogg", "video/quicktime",
     "application/pdf",
@@ -53,11 +78,57 @@ def media_content_disposition(kind: str | None, value: str | None) -> str:
     return "attachment"
 
 
+def video_preview_path(source: Path) -> Path:
+    return source.with_name(source.name + ".preview-v1.jpg")
+
+
+def decode_attachment_metadata(raw: str | None) -> dict:
+    """Legacy or malformed metadata must not prevent a chat from opening."""
+    try:
+        metadata = json.loads(raw or "{}")
+    except (ValueError, TypeError):
+        return {"media": {"archive_status": "unavailable"}}
+    if not isinstance(metadata, dict):
+        return {"media": {"archive_status": "unavailable"}}
+    if "media" in metadata and not isinstance(metadata["media"], dict):
+        metadata["media"] = {"archive_status": "unavailable"}
+    return metadata
+
+
+def stored_media_path(media: dict, directory: Path | None = None) -> Path | None:
+    """Resolve a readable, correctly sized attachment without following unsafe paths."""
+    relative = media.get("local_path")
+    if media.get("archive_status") != "stored" or not isinstance(relative, str) or not relative:
+        return None
+    try:
+        root = (directory or MEDIA_DIR).resolve()
+        candidate = root / relative
+        target = candidate.resolve()
+        if root not in target.parents or candidate.is_symlink() or not target.is_file():
+            return None
+        size = media.get("file_size")
+        if size is not None and (type(size) is not int or size < 0 or target.stat().st_size != size):
+            return None
+        with target.open("rb") as source:
+            source.read(1)
+        return target
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
+def annotate_media_availability(metadata: dict, directory: Path | None = None) -> dict:
+    media = metadata.get("media")
+    if isinstance(media, dict):
+        media["available"] = stored_media_path(media, directory) is not None
+    return metadata
+
+
 def delete_message_media(metadata_json: str | None) -> None:
     try:
         metadata = json.loads(metadata_json or "{}")
-        relative = metadata.get("media", {}).get("local_path")
-        if not relative:
+        media = metadata.get("media") if isinstance(metadata, dict) else None
+        relative = media.get("local_path") if isinstance(media, dict) else None
+        if not isinstance(relative, str) or not relative:
             return
         root = MEDIA_DIR.resolve()
         target = (root / relative).resolve()
@@ -65,9 +136,11 @@ def delete_message_media(metadata_json: str | None) -> None:
             logger.warning("Skipping unsafe media path during cleanup")
             return
         target.unlink(missing_ok=True)
+        video_preview_path(target).unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             target.parent.rmdir()
-    except Exception:
+    except (OSError, ValueError, RuntimeError):
+    # RuntimeError также возникает при цикле символических ссылок.
         logger.exception("Could not delete archived message media")
 
 def attachment_response(request: Request, path: Path, media: dict) -> Response:

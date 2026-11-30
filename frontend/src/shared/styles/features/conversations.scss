@@ -30,25 +30,6 @@
   flex-wrap:wrap;
   max-width:100%;
 }
-.chat-items > .chat-item {
-  display:flex;
-  flex:0 0 auto;
-  align-items:center;
-  gap:10px;
-  width:100%;
-  min-width:0;
-  cursor:pointer;
-}
-.chat-item > .person-main {
-  > .avatar {
-    flex:0 0 36px;
-  }
-  > .person-info {
-    flex:1 1 auto;
-    min-width:0;
-    overflow:hidden;
-  }
-}
 .chat-item.has-unread:not(.selected) > .person-main > .person-info b {
   font-weight:800;
   color:var(--ink);
@@ -76,6 +57,7 @@
   flex-direction:column;
   gap:4px;
   min-width:0;
+  overflow:hidden;
   b,
   small {
     @include primitives.truncate;
@@ -88,7 +70,7 @@
     font-size:11px;
   }
 }
-/* Names remain on one line. The inner text fits the real available width. */
+/* Имена остаются в одной строке. */
 .chat-head-person > .participant-dialog-title {
   display:block;
   width:100%;
@@ -105,7 +87,7 @@
 }
 .chat-head-tools {
   display:flex;
-  flex:0 1 auto;
+  flex:0 0 auto;
   align-items:center;
   justify-content:flex-end;
   gap:8px;
@@ -146,7 +128,7 @@
   background:var(--surface);
 }
 .messages {
-  /* The controller preserves a message anchor on all browsers, including Safari. */
+  /* Сохраняем якорь сообщения при прокрутке. */
   overflow-anchor:none;
   display:flex;
   flex:1 0 auto;
@@ -157,8 +139,7 @@
   background:transparent;
 }
 .message {
-  /* A message must have its real height before scroll restoration. Keep
-     images lazy and audio deferred instead of estimating whole row heights. */
+  /* Высоту сообщения определяет загруженное содержимое. */
   width:fit-content;
   max-width:min(92%, 760px);
   min-width:0;
@@ -331,9 +312,7 @@
   background:rgba(255, 255, 255, 0.09);
   opacity:1;
 }
-/* An incomplete Telegram delivery or a missing recipient gets a quiet
-   blue info icon. Completed deliveries retain the ordinary neutral gray.
-   This state is independent of screen width and the user's theme. */
+/* Неполная доставка через мессенджер отмечается синей иконкой. */
 :root .message .ui-icon-button.message-detail-btn[data-delivery-complete="false"] {
   color:color-mix(in srgb, var(--info) 68%, var(--muted));
   opacity:0.9;
@@ -359,17 +338,72 @@
   overflow-wrap:anywhere;
 }
 
+.message-content .chat-message-link {
+  color:var(--info);
+  text-decoration:underline;
+  text-underline-offset:2px;
+  overflow-wrap:anywhere;
+}
+.message-content .chat-message-link:focus-visible {
+  outline:2px solid var(--info);
+  outline-offset:2px;
+}
+
+.chat-link-preview-anchor {
+  min-width:0;
+}
+.chat-link-preview {
+  box-sizing:border-box;
+  display:grid;
+  gap:4px;
+  max-width:min(100%, 360px);
+  margin-top:7px;
+  padding:10px 12px;
+  border-inline-start:3px solid var(--info);
+  border-radius:8px;
+  background:var(--ui-control-bg);
+  color:var(--ink);
+  text-decoration:none;
+  overflow-wrap:anywhere;
+}
+.chat-link-preview-site {
+  font-size:12px;
+  font-weight:650;
+  color:var(--info);
+}
+.chat-link-preview strong {
+  font-size:14px;
+}
+.chat-link-preview-description {
+  font-size:13px;
+  line-height:1.45;
+  color:var(--muted);
+}
+.chat-link-preview img {
+  display:block;
+  width:100%;
+  aspect-ratio:4 / 3;
+  object-fit:contain;
+  border-radius:5px;
+  margin-top:4px;
+}
+.chat-link-preview:focus-visible {
+  outline:2px solid var(--info);
+  outline-offset:2px;
+}
+
 // Нативный popover открывается только по запросу и закрывается кликом снаружи или Escape.
 .message-delivery-popover:popover-open {
   position:fixed;
   inset:0;
-  width:min(420px, calc(100vw - 32px));
+  width:min(340px, calc(100vw - 32px));
   max-width:calc(100vw - 32px);
-  max-height:min(70dvh, 500px);
+  max-height:70dvh;
+  box-sizing:border-box;
   margin:auto;
-  padding:17px 19px;
+  padding:15px 19px;
   overflow-y:auto;
-  border:1px solid var(--ui-border-strong);
+  border:1px solid #d6a64d;
   border-radius:16px;
   background:var(--surface);
   color:var(--ink);
@@ -381,64 +415,60 @@
 }
 .message-delivery-popover-heading {
   display:flex;
-  align-items:flex-start;
+  align-items:center;
   justify-content:space-between;
   gap:12px;
 }
 .message-delivery-popover h3 {
-  display:flex;
-  align-items:center;
-  gap:9px;
   margin:0;
-  color:var(--success);
+  color:var(--ink);
   font-size:16px;
   font-weight:600;
   line-height:1.45;
 }
-.message-delivery-popover h3 svg {
-  flex:none;
-  padding:3px;
-  border:1px solid currentColor;
-  border-radius:50%;
-  width:24px;
-  height:24px;
-  stroke-width:2.2;
-}
-.message-delivery-popover .message-delivery-subtitle {
-  margin:15px 0 9px;
-  color:var(--muted);
-  font-size:12px;
-  font-weight:500;
-  line-height:1.5;
-}
-.message-delivery-popover ul {
+.message-delivery-popover .message-delivery-summary {
   display:grid;
-  gap:9px;
-  margin:0;
+  margin:10px 0 0;
   padding:0;
   list-style:none;
 }
-.message-delivery-popover li {
-  display:grid;
-  gap:3px;
-  padding:10px 12px;
-  border-radius:9px;
-  background:var(--ui-control-bg);
-  overflow-wrap:anywhere;
+.message-delivery-popover .message-delivery-summary li {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  padding:9px 0;
+  border-bottom:1px solid var(--ui-border-strong);
 }
-.message-delivery-popover li strong {
-  font-size:12px;
+.message-delivery-popover .message-delivery-summary li:last-child {
+  border-bottom:0;
+}
+.message-delivery-popover .message-delivery-summary strong {
   font-weight:550;
 }
-.message-delivery-popover li span {
+.message-delivery-popover .message-delivery-summary .message-delivery-person {
+  border-bottom:0;
+  padding:12px 0 2px;
+  align-items:baseline;
+}
+.message-delivery-popover .message-delivery-person strong {
+  font-weight:650;
+  overflow-wrap:anywhere;
+  min-width:0;
+}
+.message-delivery-popover .message-delivery-person + li {
+  padding-top:5px;
+}
+.message-delivery-popover .delivery-state {
   color:var(--muted);
   font-size:12px;
-  font-weight:400;
-  line-height:1.6;
+  font-weight:600;
+  text-align:right;
 }
-.message-delivery-popover li.is-delivered span {
-  color:var(--success);
-}
+.message-delivery-popover .delivery-state.delivered { color:var(--success); }
+.message-delivery-popover .delivery-state.failed { color:var(--danger); }
+.message-delivery-popover .delivery-state.sender { color:var(--info); }
+.message-delivery-popover .delivery-state.external.failed { color:var(--muted); }
 .message-delivery-popover-close {
   display:grid;
   place-items:center;
@@ -596,7 +626,7 @@
 .chat-composer:focus-within {
   @include primitives.field-focus;
 }
-/* One comfortable 84px input height across desktop, tablet and mobile. */
+/* Единая высота поля ввода на всех экранах. */
 .chat-composer textarea {
   display:block;
   width:100%;
@@ -622,6 +652,10 @@
 .chat-composer textarea:focus {
   border-color:var(--ui-border-strong);
   box-shadow:none;
+}
+.chat-composer.is-file-drag textarea {
+  border-color:var(--ui-selected-border);
+  background:var(--ui-control-hover);
 }
 .chat-composer textarea::placeholder {
   color:var(--muted);
@@ -688,7 +722,17 @@
   white-space:nowrap;
   clip-path:inset(50%);
 }
+.composer-attachments {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  max-height:96px;
+  overflow:auto;
+  min-width:0;
+}
 .selected-file {
+  flex:0 1 auto;
   min-width:0;
   border:1px solid var(--button-border);
   line-height:1.3;
@@ -768,9 +812,7 @@
   .content > .workspace-content > .chat-detail {
     align-self:stretch;
   }
-  .content > .workspace-content:has(> .chat-list):not(:has(.mobile-chat-back)) > .chat-detail {
-    display:none;
-  }
+  .content > .workspace-content:has(> .chat-list):not(:has(.mobile-chat-back)) > .chat-detail,
   .content > .workspace-content:has(> .chat-list):has(.mobile-chat-back) > .chat-list {
     display:none;
   }
@@ -788,7 +830,6 @@
     height:48px;
     min-height:48px;
     padding:0;
-    border-radius:12px;
     gap:4px;
   }
   .mobile-chat-back svg {
@@ -893,6 +934,9 @@
   color:#f0d28a;
   box-shadow:0 0 6px rgba(224, 183, 91, 0.11);
 }
+.chat-item > .chat-tab-count + .chat-tab-count--unread {
+  margin-left:-6px;
+}
 .chat-filter {
   @include primitives.spread;
   gap:var(--workspace-control-gap);
@@ -911,6 +955,13 @@
   padding:2px;
 }
 .chat-items > .chat-item {
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  min-width:0;
+  cursor:pointer;
   text-align:left;
   min-height:54px;
   padding:8px 9px;
@@ -929,8 +980,13 @@
   > .avatar {
     width:32px;
     height:32px;
-    flex-basis:32px;
+    flex:0 0 32px;
     border-radius:10px;
+  }
+  > .person-info {
+    flex:1 1 auto;
+    min-width:0;
+    overflow:hidden;
   }
   > .chat-avatar {
     background:var(--button-bg);
@@ -942,6 +998,7 @@
 }
 .chat-item.has-unread:not(.selected) {
   background:color-mix(in srgb, var(--purple) 7%, transparent);
+  border-left:2px solid var(--purple);
 }
 @media (max-width: 760px) {
   .chat-list-filters > .search {
@@ -978,7 +1035,6 @@
     max-width:min(48vw, 220px);
   }
   .chat-detail {
-    border-radius:10px;
     border:0;
     padding:0;
   }
@@ -1095,12 +1151,8 @@
     min-height:0;
   }
 }
-.chat-item.has-unread:not(.selected) {
-  border-left:2px solid var(--purple);
-}
 
-/* 84px input on all devices; the send control is compact on mobile.
-   Consistent touch targets for admin, teacher and student. */
+/* Единая высота поля и удобная область нажатия на всех экранах. */
 @media (max-width: 1024px) {
   .workspace-shell .chat-detail .chat-composer {
     gap:6px;
@@ -1121,23 +1173,13 @@
     padding:0;
     flex:0 0 44px;
     margin-left:auto;
-    border-radius:10px;
   }
   .workspace-shell .chat-detail .chat-composer .composer-send > span {
     display:none;
   }
-  .workspace-shell .chat-detail .chat-composer:focus-within {
-    box-shadow:none;
-  }
 }
 
-/* Open chat: reserve a fixed, small footprint for the native message filter.
-   The transparent select keeps keyboard, screen reader and mobile picker behavior. */
-.chat-head-tools {
-  flex:0 0 auto;
-}
-/* The filter's native select remains an invisible accessible control.
-   Size, colors, focus and icons live in the shared icon-actions.scss rule. */
+/* Нативный список остаётся доступным; внешний вид задан общими стилями. */
 .chat-head-tools .chat-message-filter-control {
   position:relative;
 }
@@ -1153,10 +1195,7 @@
   opacity:0;
   cursor:pointer;
 }
-/* The name occupies one row while keeping a comfortable font size. */
-.chat-head-person {
-  overflow:hidden;
-}
+/* Имя остаётся в одной строке. */
 .chat-head-person > b:not(.participant-dialog-title) {
   display:block;
   width:100%;
@@ -1169,7 +1208,7 @@
   line-height:1.35;
 }
 @media (max-width:760px) {
-  /* Fixed back and filter targets leave the remaining row for fitted names. */
+  /* Для имени остаётся место между кнопками. */
   .chat-detail > .chat-head {
     grid-template-columns:52px minmax(0,1fr) 40px;
     grid-template-rows:auto;
@@ -1207,7 +1246,7 @@
   }
 }
 
-/* Dialog list keeps each complete name on exactly one readable line. */
+/* Имя участника в списке не переносится. */
 .workspace-shell .chat-items > .chat-item.student-card {
   height:auto;
   min-height:62px;
@@ -1241,7 +1280,7 @@
   font-size:12px;
   line-height:1.4;
 }
-/* Shared fitting logic for dialog cards, message senders and the header. */
+/* Подгонка имени общая для списка, сообщения и заголовка. */
 .chat-name-fit {
   display:block;
   box-sizing:border-box;

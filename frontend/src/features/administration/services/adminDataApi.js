@@ -1,8 +1,6 @@
-import { apiUrl, fetchApi, request } from "../../../shared/services/api.js";
+import { fetchApi, request } from "../../../shared/services/api.js";
 
-// Unlike a generic request, statistics must distinguish an expired session,
-// an unavailable backend and a malformed response. The admin page can then
-// explain what happened and offer an explicit retry instead of a generic modal.
+// Статистика различает истёкшую сессию, недоступный сервер и неверный ответ.
 export async function getAdminDataStats() {
   let response;
   try {
@@ -44,8 +42,17 @@ export async function getRestoreStatus(signal) {
   return (await response.json()).restore;
 }
 
-export function adminBackupUrl(kind) {
-  return apiUrl("/api/admin/data/" + kind);
+export async function downloadAdminBackup(kind) {
+  const response = await fetchApi("/api/admin/data/" + kind);
+  const expectedType = kind === "database" ? "application/vnd.sqlite3" : "application/zip";
+  if (!response.ok || response.headers.get("content-type")?.split(";")[0] !== expectedType) {
+    const data = await response.json().catch(() => null);
+    throw new Error(typeof data?.detail === "string" ? data.detail : "Не удалось создать резервную копию.");
+  }
+  return {
+    blob: await response.blob(),
+    skipped: Number(response.headers.get("X-Skipped-Media-Count") || 0),
+  };
 }
 
 export async function uploadAdminBackup(kind, file) {

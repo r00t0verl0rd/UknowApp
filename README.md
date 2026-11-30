@@ -1,104 +1,53 @@
 # UknowApp
 
-Приложение онлайн-школы **UknowSchool**: личные кабинеты, чаты, обмен файлами, уведомления и интеграция с Telegram.
+Приложение онлайн-школы: веб-кабинет, чаты, файлы и уведомления. Telegram и MAX подключаются отдельными контейнерами. Веб-кабинет работает и без ботов.
 
-## Запуск на сервере
+## Новая установка
 
-Подключитесь к серверу Debian по SSH. Если Docker ещё не установлен, выполните от `root`:
-
-```bash
-apt update
-apt install -y git nano docker.io docker-compose docker-buildx
-systemctl enable --now docker
-```
-
-Скачайте проект:
+На сервере Debian установите Docker и Git, затем выполните:
 
 ```bash
-git clone https://github.com/r00t0verl0rd/UknowApp.git
+git clone --branch test https://github.com/r00t0verl0rd/UknowApp.git
 cd UknowApp
-cp -n .env.example .env
+cp .env.example .env
 chmod 600 .env
 nano .env
 ```
 
-Укажите в `.env`:
+Задайте `ADMIN_PASSWORD` (не менее 16 символов) и `DOMAIN` (домен без `https://`). Для веб-кабинета без ботов оставьте настройки ботов пустыми.
 
-- `ADMIN_PASSWORD` — свой пароль (от 16 символов).
-- `DOMAIN` — домен без https://.
-- `VAPID_SUBJECT` — контактный email в формате `mailto:you@example.com`.
-- `TELEGRAM_BOT_ENABLED=false` — если бот не нужен. Для подключения бота установите `true` и заполните `TELEGRAM_BOT_TOKEN` токеном от [BotFather](https://t.me/BotFather).
-
-Запустите приложение:
+Запустите веб-кабинет:
 
 ```bash
+docker compose config --quiet
 docker compose up -d --build
 docker compose ps
 ```
 
-## Локальный запуск
+## Подключение ботов
 
-Нужны Git, Python 3.11+ и Node.js 22.12+ (Linux/macOS).
+Инструкции по Telegram, MAX и секретам — в [руководстве по ботам](docs/bots-gateway.md). Оба бота запускаются на том же сервере, что Core.
 
-```bash
-git clone https://github.com/r00t0verl0rd/UknowApp.git
-cd UknowApp
-cp -n .env.example .env
-```
-
-В `.env` задайте свой `ADMIN_PASSWORD`, оставьте `DOMAIN=localhost` и отключите Telegram: `TELEGRAM_BOT_ENABLED=false`.
-
-**Backend:**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt
-python -m uvicorn app.main:app --app-dir backend --reload
-```
-
-**Frontend** (в другом терминале, из папки проекта):
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-- Приложение: http://127.0.0.1:22222
-- API: http://127.0.0.1:8000/docs
-
-## Обновление на сервере
+## Обновление
 
 Из папки проекта:
 
 ```bash
-git pull --ff-only origin main
+git pull --ff-only origin test
 docker compose up -d --build
 ```
 
-Перед обновлением сделайте резервную копию. Не перезаписывайте рабочий `.env` и не удаляйте тома Docker (`docker compose down -v`).
+Для Telegram и MAX сохраните в рабочем `.env` `COMPOSE_PROFILES=gateway,bots,max`. После этого обновление всегда состоит из этих двух команд. `git pull` не заменяет рабочий `.env`. Не копируйте шаблон поверх настроек сервера.
 
-## Полезные команды
+## Резервная копия
 
-```bash
-docker compose ps
-docker compose logs --tail=100 backend
-docker compose logs --tail=100 frontend
-docker compose restart
-docker compose stop
-```
-
-## Резервные копии
-
-Для SQLite: админ-панель → «Дополнительно» → полная резервная копия (ZIP). Архив включает базу и файлы приложения. Сохраните `.env` отдельно в защищённом месте; не добавляйте его в Git.
+В админ-панели откройте «Дополнительно» и создайте полную резервную копию. Храните `.env` отдельно и защищённо. Не удаляйте Docker-тома при обновлении.
 
 ## Документация
 
-- [Настройки приложения](.env.example)
+- [Настройки `.env`](.env.example)
+- [Запуск и обслуживание ботов](docs/bots-gateway.md)
+- [Режимы Telegram API](docs/telegram-service-architecture.md)
+- [База данных и миграции](docs/database-migrations.md)
 - [Архитектура](docs/architecture.md)
-- [Сообщения и права доступа](docs/communication-architecture.md)
-- [PostgreSQL и миграции](docs/database-migrations.md)
-- [Telegram API](docs/telegram-service-architecture.md)
-- [Развёртывание на двух VPS](infrastructure/README.md)
 - [Тестирование](docs/ci-testing.md)

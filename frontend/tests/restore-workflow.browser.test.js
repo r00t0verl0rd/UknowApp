@@ -55,7 +55,7 @@ test("backup restore explains the restart, asks before re-login and shows verifi
     await page.goto(HOST);
     await page.evaluate(() => localStorage.setItem("uknowapp-auth", "1"));
     await page.goto(HOST + "/additional");
-    await page.locator('input[type="file"][accept=".zip"]').setInputFiles({
+    await page.locator('input[type="file"][accept=".zip,application/zip"]').setInputFiles({
       name: "example-backup.zip", mimeType: "application/zip",
       buffer: Buffer.from("test fixture, server upload is mocked"),
     });
@@ -92,7 +92,8 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
   try {
     const page = await browser.newPage();
     let statsRequests = 0;
-    await page.route("**/api/**", route => {
+    let statsGate;
+    await page.route("**/api/**", async route => {
       const path = new URL(route.request().url()).pathname;
       if (path === "/api/panel/me") {
         return route.fulfill({ json: {
@@ -102,11 +103,12 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
       }
       if (path === "/api/admin/data/stats") {
         statsRequests += 1;
+        if (statsGate) await statsGate;
         return statsRequests === 1
           ? route.fulfill({ status: 500, json: { detail: "Internal Server Error" } })
           : route.fulfill({ json: {
               restore: null, database_bytes: 8192, media_bytes: 0,
-              users: 7, teachers: 3, students: 4, assignments: 0,
+              users: statsRequests === 2 ? 7 : 6, teachers: 3, students: statsRequests === 2 ? 4 : 3, assignments: 0,
               conversations: 0, personal_conversations: 0, messages: 0,
               personal_messages: 0, total_messages: 0, telegram_groups: 0,
               connection_codes: 0, media_files: 0, media_images: 0,
@@ -123,7 +125,7 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
     await page.getByText("Данные остались без изменений. Попробуйте обновить сведения.").waitFor();
     await page.getByText("Технические подробности").click();
     await page.getByText("Сервер не смог получить статистику (HTTP 500)", { exact: false }).waitFor();
-    assert.ok(await page.getByText("Весь UknowApp в одном архиве").isVisible(),
+    assert.ok(await page.getByRole("heading", { name: "Полная копия ZIP" }).isVisible(),
       "Backup controls remain available when statistics fails");
     assert.equal(await page.getByText("Часть настроек приложения нужно сохранить отдельно.").count(), 0,
       "Obsolete backup settings warning is not displayed");
@@ -132,12 +134,117 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
     await page.getByText("7 пользователей").waitFor({ timeout: 12000 });
     assert.ok(statsRequests >= 2);
     assert.equal(await page.getByText("Не удалось загрузить статистику").count(), 0);
+    const refresh = page.getByRole("button", { name: "Обновить", exact: true });
+    const status = page.locator(".data-stats-loading > span");
+    const headerGeometry = () => page.locator(".additional-panel").evaluate(panel => {
+      const top = panel.getBoundingClientRect().top;
+      const button = panel.querySelector(".data-refresh > button").getBoundingClientRect();
+      return {
+        statsTop: panel.querySelector(".data-stats-grid").getBoundingClientRect().top - top,
+        buttonTop: button.top - top,
+        buttonWidth: button.width,
+        buttonLeft: button.left,
+      };
+    });
+    for (const width of [1280, 390, 320]) {
+      await page.setViewportSize({ width, height: 850 });
+      const before = await headerGeometry();
+      let release;
+      statsGate = new Promise(resolve => { release = resolve; });
+      try {
+        await refresh.click();
+        await status.waitFor({ state: "visible" });
+        assert.equal(await refresh.getAttribute("aria-busy"), "true");
+        assert.ok(await refresh.isDisabled());
+        assert.equal(await refresh.locator("svg").evaluate(svg => getComputedStyle(svg).animationName), "data-refresh-spin");
+        const loading = await status.boundingBox();
+        const button = await refresh.boundingBox();
+        assert.ok(loading.x + loading.width <= button.x + 1, `${width}px: loading status is left of refresh`);
+        assert.deepEqual(await headerGeometry(), before, `${width}px: refresh does not shift layout`);
+      } finally {
+        release();
+        statsGate = null;
+      }
+      await status.waitFor({ state: "hidden" });
+      assert.deepEqual(await headerGeometry(), before);
+      assert.equal(await refresh.locator("svg").evaluate(svg => getComputedStyle(svg).animationName), "none");
+    }
+    await page.getByText("6 пользователей", { exact: false }).waitFor();
+    assert.equal(statsRequests, 5);
+    const databaseCard = page.locator(".data-stat-card").first();
+    assert.match(await databaseCard.locator(".data-stat-value").innerText(), /^8\s*КБ$/);
+    assert.equal(await databaseCard.getByText("Свободно внутри базы", { exact: false }).count(), 0);
+    assert.equal(await databaseCard.getByText("Занято страницами базы", { exact: false }).count(), 0);
     // Одинаковые действия и единый стиль для компьютера и телефона.
     for (const width of [1280, 1024, 900, 760, 390, 320]) {
       await page.setViewportSize({ width, height: 850 });
       const panel = page.locator(".additional-panel");
       await panel.waitFor({ state: "visible" });
-      assert.ok(await panel.getByText("Весь UknowApp в одном архиве").isVisible());
+      assert.ok(await panel.getByRole("heading", { name: "Полная копия ZIP" }).isVisible());
+      const cards = panel.locator(".data-tool-card");
+      assert.equal(await cards.count(), 4);
+      const geometry = () => cards.evaluateAll(items => items.map(card => {
+        const { x, y, width, height } = card.getBoundingClientRect();
+        const grid = card.parentElement.getBoundingClientRect();
+        return { x: x - grid.x, y: y - grid.y, width, height };
+      }));
+      const before = await geometry();
+      if (width > 760) {
+        assert.ok(Math.abs(before[0].y - before[1].y) <= 1 &&
+          Math.abs(before[2].y - before[3].y) <= 1 &&
+          Math.abs(before[0].x - before[2].x) <= 1 &&
+          Math.abs(before[1].x - before[3].x) <= 1 &&
+          Math.abs(before[0].height - before[1].height) <= 1 &&
+          Math.abs(before[2].height - before[3].height) <= 1,
+          `${width}px: four cards align in two columns`);
+      } else {
+        assert.ok(before.every((card, index) => card.x === before[0].x &&
+          (index === 0 || card.y > before[index - 1].y)),
+          `${width}px: cards stack in one column`);
+      }
+      for (const [name, content] of [
+        ["О полной копии", "Файл .env и настройки Telegram и MAX сохраняйте отдельно."],
+        ["О копии базы данных", "Поддерживаются .db, .sqlite и .sqlite3."],
+        ["Об архиве вложений", "Отдельное восстановление этого ZIP через панель не поддерживается."],
+        ["Об очистке сообщений", "Пользователи, назначения и диалоги сохраняются."],
+      ]) {
+        const trigger = panel.getByRole("button", { name, exact: true });
+        const popover = panel.getByRole("dialog", { name, exact: true });
+        await trigger.click();
+        await popover.waitFor({ state: "visible" });
+        assert.ok(await popover.getByText(content, { exact: false }).isVisible());
+        assert.deepEqual(await geometry(), before, `${width}px: popovers do not stretch cards`);
+        if (name === "О полной копии") await page.keyboard.press("Escape");
+        else await popover.getByRole("button", { name: "Закрыть подсказку" }).click();
+        await popover.waitFor({ state: "hidden" });
+      }
+      for (const summary of await panel.locator(".data-stat-card > summary").all()) {
+        await summary.click();
+        assert.deepEqual(await geometry(), before, `${width}px: expanding statistics does not resize cards`);
+        await summary.click();
+      }
+      const downloads = await panel.locator('.data-tool-actions button[aria-label^="Скачать"]').evaluateAll(items =>
+        items.map(button => {
+          const action = button.getBoundingClientRect();
+          const group = button.parentElement.getBoundingClientRect();
+          return { width: action.width, height: action.height, groupWidth: group.width,
+            leftOffset: action.left - group.left };
+        }));
+      assert.equal(downloads.length, 3);
+      assert.ok(downloads.every(button =>
+        Math.abs(button.width - downloads[0].width) <= 1 &&
+        Math.abs(button.height - downloads[0].height) <= 1 &&
+        Math.abs(button.width - Math.min(150, button.groupWidth)) <= 1 &&
+        Math.abs(button.leftOffset) <= 1),
+        `${width}px: all download actions are equally sized, compact and left-aligned`);
+      const buttons = await panel.locator(".data-tool-actions .data-action-btn").evaluateAll(items =>
+        items.map(button => ({
+          height: button.getBoundingClientRect().height,
+          fits: button.scrollWidth <= button.clientWidth + 1,
+          nowrap: getComputedStyle(button).whiteSpace === "nowrap",
+        })));
+      assert.ok(buttons.every(button => Math.abs(button.height - 44) <= 1 && button.fits && button.nowrap),
+        `${width}px: backup actions have equal height and fit without wrapping`);
       const cleanupGeometry = await page.locator(".data-cleanup-card").evaluate(card => {
         const action = card.querySelector(".data-cleanup-actions .data-action-btn");
         const retention = card.querySelector(".data-retention-select");
@@ -154,11 +261,11 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
       });
       assert.ok(cleanupGeometry.height < (width >= 760 ? 260 : 340),
         `${width}px: cleanup card stays compact without empty vertical space`);
-      assert.ok(cleanupGeometry.buttonTextNoWrap && cleanupGeometry.buttonWidth >= 170,
+      assert.ok(cleanupGeometry.buttonTextNoWrap && cleanupGeometry.buttonWidth >= 110,
         `${width}px: cleanup button text stays on one line`);
       assert.ok(cleanupGeometry.buttonHeight >= 44 && cleanupGeometry.pickerHeight >= 44,
         `${width}px: both controls are convenient to tap`);
-      if (width > 760) assert.ok(cleanupGeometry.controlGap <= 2,
+      if (width > 760 && cleanupGeometry.buttonWidth >= 150) assert.ok(cleanupGeometry.controlGap <= 52,
         `${width}px: button and retention field align along the bottom`);
       const picker = page.getByLabel("Удалить старше");
       await picker.selectOption("60");

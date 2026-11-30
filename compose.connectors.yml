@@ -1,0 +1,2 @@
+# Compatibility for old Compose invocations only; NATS uses the base compose file.
+services: {}

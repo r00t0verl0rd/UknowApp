@@ -1,5 +1,7 @@
+import { telegramId, maxId } from "./services/usersApi.js";
 import { For } from "solid-js";
 import {
+  IconCheck as Check,
   IconGraduationCap as GraduationCap,
   IconInfo as Info,
   IconLink2 as Link2,
@@ -8,7 +10,6 @@ import {
   IconSearch as Search,
   IconSmile as Smile,
   IconTrash2 as Trash2,
-  IconUnlink as Unlink,
   IconUsers as Users,
   IconX as X,
 } from "../../shared/components/Icons.jsx";
@@ -17,6 +18,11 @@ import Button from "../../shared/components/Button.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
+const messengers = [
+  { platform: "telegram", label: "Telegram", accountId: telegramId },
+  { platform: "max", label: "MAX", accountId: maxId },
+];
+
 export default function UsersPage(options) {
   return (
     <section class="workspace-panel users-panel">
@@ -77,23 +83,33 @@ export default function UsersPage(options) {
                 >
                   <Pencil />
                 </IconButton>
-                {user.telegram_id ? (
-                  <IconButton
-                    onClick={() => options.disconnectTelegram(user)}
-                    title="Отключить Telegram"
-                    aria-label="Отключить Telegram"
-                  >
-                    <Unlink />
-                  </IconButton>
-                ) : (
-                  <IconButton
-                    onClick={() => options.openTelegram(user)}
-                    title="Выбрать способ подключения Telegram"
-                    aria-label="Подключить Telegram"
-                  >
-                    <Link2 />
-                  </IconButton>
-                )}
+                <For each={messengers}>
+                  {({ platform, label, accountId }) => {
+                    const connected = () => Boolean(accountId(user));
+                    const action = () => connected()
+                      ? `${label} подключён. Отключить ${label}`
+                      : `${label} не подключён. Подключить ${label}`;
+                    return (
+                      <IconButton
+                        class={"user-action-btn user-messenger-btn" + (connected() ? " is-connected" : "")}
+                        onClick={() => connected()
+                          ? options.disconnectTelegram(user, false, platform)
+                          : options.openTelegram(user, platform)}
+                        title={action()}
+                        aria-label={`${action()} · ${user.full_name}`}
+                        aria-haspopup="dialog"
+                      >
+                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                          {platform === "telegram" ? (
+                            <path d="M21.4 3.8 2.8 11c-.8.3-.8 1.1 0 1.4l4.8 1.5L18 7.4l-8.4 8.1-.3 4 2.4-2.3 4.8 3.5c.6.4 1.2.2 1.4-.6l4-15.5c.2-.7-.1-1.1-.5-.8Z" />
+                          ) : (
+                            <path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 0 0-9.5 9.5v8.8l4.4-1.2A9.5 9.5 0 1 0 12 2.5Zm0 3a6.5 6.5 0 0 0-6.5 6.5v4.9l2-.6A6.5 6.5 0 1 0 12 5.5Z" />
+                          )}
+                        </svg>
+                      </IconButton>
+                    );
+                  }}
+                </For>
                 <div class="user-info-wrap">
                   <IconButton
                     class={
@@ -120,14 +136,25 @@ export default function UsersPage(options) {
                           <X size={14} />
                         </IconButton>
                       </div>
-                      <div class="user-info-line">
-                        <Link2 size={14} />
-                        <span>{user.telegram_id ? "Telegram подключён" : "Telegram не подключён"}</span>
+                      <div class={"user-info-line" + (telegramId(user) ? " is-connected" : "")}>
+                        {telegramId(user) ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
+                        <span>{telegramId(user) ? "Telegram подключён" : "Telegram не подключён"}</span>
                       </div>
                       <div class="user-info-login">
                         <span>Telegram ID</span>
-                        <b>{user.telegram_id || "Не подключён"}</b>
+                        <b class={telegramId(user) ? "" : "is-unconnected"}>{telegramId(user) || "Не подключён"}</b>
                       </div>
+                      <div class="user-info-login">
+                        <span>MAX ID</span>
+                        <b class={maxId(user) ? "" : "is-unconnected"}>{maxId(user) || "Не подключён"}</b>
+                      </div>
+                      {user.role === "student" && telegramId(user) && (
+                        <div class="user-info-login">
+                          <Button variant="ghost" onClick={() => options.disconnectTelegram(user, true)}>
+                            Сбросить тему Telegram
+                          </Button>
+                        </div>
+                      )}
                       {["teacher", "student"].includes(user.role) && (
                         <div class="user-info-login">
                           <span>Логин</span>

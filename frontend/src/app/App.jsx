@@ -11,7 +11,7 @@ import { createPersonalChatState } from "../features/conversations/state/createP
 import { createConversationSync } from "../features/conversations/state/createConversationSync.js";
 import AppToast from "../shared/components/AppToast.jsx";
 import { installViewportEnvironment } from "../shared/services/viewportEnvironment.js";
-import { viewAccountKey, viewPreference, saveViewPreference } from "../shared/services/viewSession.js";
+import { viewAccountKey, readViewState, saveViewPreferences } from "../shared/services/viewSession.js";
 import { readUserSortPreference, saveUserSortPreference } from "../shared/services/userSortPreference.js";
 import IconButton from "../shared/components/IconButton.jsx";
 import LoginPage from "./authentication/LoginPage.jsx";
@@ -75,7 +75,7 @@ function Application(options) {
   const settings = createSettingsState();
   const chatState = createChatState();
   const personalState = createPersonalChatState();
-  // The cache belongs to the authenticated application, not a mounted workspace page.
+  // Кеш живёт на уровне приложения после входа.
   createEffect(
     () => [authState.auth, authState.profile, chatState.chats, personalState.personalChats],
     ([auth, profile, chats, personalChats]) => {
@@ -88,8 +88,7 @@ function Application(options) {
   );
   const navigation = createUiState();
   const directory = createDirectoryState();
-  // Restore view-only preferences after the authenticated user has been identified.
-  // Do not persist credentials, private messages, files or destructive dialogs.
+  // После входа восстанавливаем только настройки вида.
   const viewPreferences = [
     ["users.search", () => directory.search, directory.setSearch],
     ["users.sort", () => directory.userSort, directory.setUserSort],
@@ -104,8 +103,9 @@ function Application(options) {
     ([id]) => {
       preferencesReadyFor = null;
       if (id == null) return;
+      const preferences = readViewState(id).preferences || {};
       for (const [name, , setter] of viewPreferences) {
-        const sessionValue = viewPreference(id, name, undefined);
+        const sessionValue = preferences[name];
         const saved = name === "users.sort" && authState.profile?.role === "admin"
           ? readUserSortPreference(id, sessionValue ?? "students")
           : sessionValue;
@@ -118,13 +118,9 @@ function Application(options) {
     () => [viewAccountKey(authState.profile), ...viewPreferences.map(([, read]) => read())],
     ([id, ...values]) => {
       if (id == null || preferencesReadyFor !== id) return;
-      for (let i = 0; i < viewPreferences.length; i++) {
-        const name = viewPreferences[i][0];
-        saveViewPreference(id, name, values[i]);
-        if (name === "users.sort" && authState.profile?.role === "admin") {
-          saveUserSortPreference(id, values[i]);
-        }
-      }
+      const patch = Object.fromEntries(viewPreferences.map(([name], i) => [name, values[i]]));
+      saveViewPreferences(id, patch);
+      if (authState.profile?.role === "admin") saveUserSortPreference(id, patch["users.sort"]);
     },
   );
   const workspace = createMemo(() => workspaceFor(authState.profile));
@@ -134,6 +130,7 @@ function Application(options) {
       return authState.auth;
     },
     get profile() { return authState.profile; },
+    get page() { return navigation.page; },
     setAuth: authState.setAuth,
     setProfile: authState.setProfile,
     setError: options.setError,
@@ -148,19 +145,18 @@ function Application(options) {
   const workspacePage = () =>
     workspace()?.pages.includes(navigation.page) ? navigation.page : workspace()?.pages[0];
   const inDialogs = () => authState.auth && workspacePage() === "chats";
-  const foregroundChat = () =>
-    inDialogs() ? chatState.selectedChat : null;
-  // Fetching data is independent from whether the user actually sees it.
+  // Получение сообщений не меняет их статус прочтения.
+  const selectedDialog = () => inDialogs() ? chatState.selectedChat : null;
   const activeChat = () =>
     document.visibilityState === "visible" && document.hasFocus() &&
-    chatState.messagesViewportRef.current?.isConnected ? foregroundChat() : null;
+    chatState.messagesViewportRef.current?.isConnected ? selectedDialog() : null;
   const acknowledgeVisible = createConversationSync({
     cache: chatState.cache,
     get auth() {
       return workspace() && authState.auth;
     },
     get inDialogs() { return inDialogs(); },
-    get foregroundChat() { return foregroundChat(); },
+    get selectedDialog() { return selectedDialog(); },
     get activeChat() { return activeChat(); },
     get role() {
       return authState.profile?.role;
@@ -215,7 +211,7 @@ function Application(options) {
     setMessages: chatState.setMessages,
     setSelectedChat: chatState.setSelectedChat,
     setDraft: chatState.setDraft,
-    setAttachment: chatState.setAttachment,
+    setAttachments: chatState.setAttachments,
     notify: options.notify,
   });
   const context = {

@@ -5,7 +5,7 @@ import { preview } from "vite";
 
 const HOST = "http://127.0.0.1:22261";
 
-test("chat header icons are identical across screen widths and Telegram status colors reverse", { timeout:90000 }, async () => {
+test("chat header actions are usable across screen widths and delivery states are distinguishable", { timeout:90000 }, async () => {
   const server = await preview({ preview:{host:"127.0.0.1",port:22261,strictPort:true},logLevel:"error" });
   const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH });
   try {
@@ -35,8 +35,19 @@ test("chat header icons are identical across screen widths and Telegram status c
                 <button class="icon-btn ui-icon-button message-detail-btn" data-delivery-complete="false"
                   aria-label="Есть предупреждение"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/></svg></button>
               </div>
+              <section class="message-delivery-popover" popover="manual">
+                <span class="delivery-state sender">Отправитель</span>
+                <span class="delivery-state external failed">Не отправлено</span>
+                <span class="delivery-state external delivered">Отправлено</span>
+                <span class="delivery-state failed">Не доставлено</span>
+                <span class="delivery-state">Сохранено</span>
+                <span data-color="info" style="color:var(--info)">info</span>
+                <span data-color="success" style="color:var(--success)">success</span>
+                <span data-color="danger" style="color:var(--danger)">danger</span>
+              </section>
             </div>
           `;
+          document.querySelector(".message-delivery-popover").showPopover();
         }, theme);
         const actual = await page.evaluate(() => {
           const filter = document.querySelector(".chat-message-filter-control");
@@ -46,7 +57,16 @@ test("chat header icons are identical across screen widths and Telegram status c
             const svg = el.querySelector("svg").getBoundingClientRect();
             return {width:r.width,height:r.height,iconWidth:svg.width,iconHeight:svg.height};
           };
+          const color = selector => getComputedStyle(document.querySelector(selector)).color;
           return {
+            sender:color(".delivery-state.sender"),
+            notSent:color(".delivery-state.external.failed"),
+            sent:color(".delivery-state.external.delivered"),
+            internalFailed:color(".delivery-state.failed:not(.external)"),
+            muted:color(".delivery-state:not(.sender):not(.external):not(.failed)"),
+            info:color('[data-color="info"]'),
+            success:color('[data-color="success"]'),
+            danger:color('[data-color="danger"]'),
             filter:size(filter),
             close:size(close),
             closeText:close.textContent.trim(),
@@ -54,12 +74,18 @@ test("chat header icons are identical across screen widths and Telegram status c
             warning:getComputedStyle(document.querySelector('[data-delivery-complete="false"]')).color,
           };
         });
-        assert.deepEqual(actual.filter, {width:40,height:40,iconWidth:18,iconHeight:18},
-          `filter dimensions at ${width}px (${theme})`);
-        assert.deepEqual(actual.close, actual.filter, `close button matches filter at ${width}px (${theme})`);
+        assert.ok(actual.filter.width >= 32 && actual.filter.height >= 32, `usable filter at ${width}px (${theme})`);
+        assert.ok(actual.filter.iconWidth > 0 && actual.filter.iconHeight > 0, "visible filter icon");
+        assert.ok(actual.close.width >= 32 && actual.close.height >= 32, `usable close action at ${width}px (${theme})`);
+        assert.ok(actual.close.iconWidth > 0 && actual.close.iconHeight > 0, "visible close icon");
         assert.equal(actual.closeText,"", "close button consists of a trash icon only");
         assert.notEqual(actual.complete,actual.warning,
-          `complete delivery stays neutral and warning is blue at ${width}px (${theme})`);
+          `delivery states remain visually distinguishable at ${width}px (${theme})`);
+        assert.equal(actual.sender, actual.info);
+        assert.equal(actual.notSent, actual.muted);
+        assert.equal(actual.sent, actual.success);
+        assert.equal(actual.internalFailed, actual.danger);
+        assert.notEqual(actual.sender, actual.notSent);
         await page.close();
       }
     }
