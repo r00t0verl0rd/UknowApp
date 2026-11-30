@@ -921,14 +921,15 @@ def test_background_history_recreates_deleted_panel_with_same_recipient(tmp_path
 
     asyncio.run(run())
 
-def test_occupied_telegram_id_reports_conflict_without_forwarding(tmp_path):
+@pytest.mark.parametrize("role", ["teacher", "student"])
+def test_occupied_telegram_id_reports_conflict_without_forwarding(tmp_path, role):
     from connectors.common.panel_text import IDENTITY_ALREADY_LINKED
 
     async def run():
         adapter = object.__new__(TelegramAdapter)
         adapter.bot = SimpleNamespace(send_message=AsyncMock())
         gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
-            {"account": {"role": "teacher"}, "conversations": []},
+            {"account": {"role": role}, "conversations": []},
             {"account": None, "reason": "identity_already_linked"},
         ]), inbound=AsyncMock())
         spool = EventSpool(tmp_path / "conflict.db", "bot")
@@ -937,6 +938,38 @@ def test_occupied_telegram_id_reports_conflict_without_forwarding(tmp_path):
                 "chat": {"id": 42, "type": "private"}, "message_id": 9,
                 "text": "ABCD2345"}}, gateway, spool)
             adapter.bot.send_message.assert_awaited_once_with(42, IDENTITY_ALREADY_LINKED)
+            gateway.inbound.assert_not_awaited()
+        finally:
+            spool.close()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(("account", "text"), [
+    (None, "abcd2345"),
+    ({"role": "student"}, "abcd-2345"),
+    ({"role": "student"}, "ABCD2345"),
+    ({"role": "student"}, "/start abcd2345"),
+])
+def test_student_connection_code_is_bound_without_forwarding(tmp_path, account, text):
+    async def run():
+        adapter = object.__new__(TelegramAdapter)
+        adapter.bot = SimpleNamespace(send_message=AsyncMock())
+        adapter.teacher_panel = TeacherPanel(adapter.bot)
+        adapter.show_menu = AsyncMock()
+        bound = {"account": {"role": "student"}, "conversations": []}
+        gateway = SimpleNamespace(rpc=AsyncMock(side_effect=[
+            {"account": account, "conversations": []}, bound,
+        ]), inbound=AsyncMock())
+        spool = EventSpool(tmp_path / "bind.db", "bot")
+        try:
+            await adapter.handle("code", {"message": {"from": {"id": 42, "username": "student"},
+                "chat": {"id": 42, "type": "private"}, "message_id": 9,
+                "text": text}}, gateway, spool)
+            gateway.rpc.assert_awaited_with(
+                "account.bind", actor="42", chat_id="42", code="ABCD2345", username="student",
+            )
+            adapter.show_menu.assert_awaited_once_with(42, bound, gateway, spool, force=True)
             gateway.inbound.assert_not_awaited()
         finally:
             spool.close()
@@ -1084,7 +1117,7 @@ def test_failed_archive_cannot_block_following_student_text(tmp_path, channel):
                 return {"message": message}
             spool.append([
                 ("media", update(1, photo=[{"file_id": "original_photo", "file_size": 5}])),
-                ("text", update(2, text="Saturday")),
+                ("text", update(2, text="saturday")),
                 ("link", update(3, text="https://example.org/lesson")),
             ], 4)
             async with asyncio.timeout(3):
@@ -1094,7 +1127,7 @@ def test_failed_archive_cannot_block_following_student_text(tmp_path, channel):
             assert [event["id"] for event in events] == ["media", "text", "link"]
             assert events[0]["media_unavailable"] is True
             assert events[0]["telegram_file"]["file_id"] == "original_photo"
-            assert events[1]["text"] == "Saturday"
+            assert events[1]["text"] == "saturday"
             assert events[2]["text"] == "https://example.org/lesson"
             assert gateway.upload.await_count == 2
             assert all(call.args[0] == "account.resolve" for call in gateway.rpc.await_args_list)

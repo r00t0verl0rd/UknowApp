@@ -302,10 +302,9 @@ def rpc(db, platform, operation, payload):
             bound_user, result = claim_messenger_connection_code(
                 db, str(payload.get("code", ""))[:32], platform, actor,
                 identifier(payload.get("chat_id")), str(payload.get("username") or "")[:255] or None)
-            if bound_user is not None:
-                user = bound_user
-            elif user is None or result in {"identity_already_linked", "account_already_linked"}:
+            if bound_user is None:
                 return {"account": None, "reason": result}
+            user = bound_user
         if user is None:
             return {"account": None, "conversations": []}
     if operation in {"account.resolve", "account.bind", "conversation.list"}:

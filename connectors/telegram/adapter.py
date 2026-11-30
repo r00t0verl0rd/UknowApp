@@ -744,7 +744,10 @@ class TelegramAdapter:
 
         commands = Commands(gateway, spool)
         reset_page = menu_page(text) if message.get("text") else None
-        if not group and reset_page is not None:
+        start_code = None
+        if message.get("text") and command == "/start" and len(words) == 2:
+            start_code = connection_code(words[1])
+        if not group and reset_page is not None and not start_code:
             commands.clear(actor)
             await self.show_menu(
                 int(chat), await commands.menu(actor), gateway, spool, page=reset_page, force=True
@@ -761,9 +764,9 @@ class TelegramAdapter:
         }
         if invited:
             event["pending_topic"] = True
-        await self._forward_message(event, message, gateway, spool, commands)
+        await self._forward_message(event, message, gateway, spool, commands, start_code=start_code)
 
-    async def _forward_message(self, event, message, gateway, spool, commands):
+    async def _forward_message(self, event, message, gateway, spool, commands, *, start_code):
         actor, chat, text = event["actor"], event["chat_id"], event["text"]
         group = event["channel"] == "group"
         thread = event["thread_id"]
@@ -784,13 +787,17 @@ class TelegramAdapter:
             # The lightweight send lookup omits history; load the full menu only here.
             await self.teacher_panel.refresh(actor, gateway, spool, background=True)
             return
-        if (
-            not group
-            and message.get("text")
-            and (account or {}).get("role") != "student"
-            and connection_code(text)
-        ):
-            bound = await commands.bind(actor, chat, text, message["from"].get("username"))
+        raw_text = (message.get("text") or "").strip()
+        code = start_code or connection_code(raw_text)
+        # A linked student's ordinary lowercase words can also match the code alphabet.
+        explicit_code = (
+            start_code
+            or "-" in raw_text
+            or raw_text == raw_text.upper()
+            or any(char.isdigit() for char in raw_text)
+        )
+        if not group and code and (explicit_code or (account or {}).get("role") != "student"):
+            bound = await commands.bind(actor, chat, code, message["from"].get("username"))
             if conflict := binding_conflict(bound):
                 await self.bot.send_message(int(chat), conflict)
                 return
@@ -803,7 +810,7 @@ class TelegramAdapter:
                             break
                 await self.show_menu(int(chat), bound, gateway, spool, force=True)
             else:
-                await self.show_menu(int(chat), view, gateway, spool)
+                await self.bot.send_message(int(chat), "Код подключения не подошёл. Проверьте код.")
             return
         if account is None:
             await self.show_menu(int(chat), view, gateway, spool)

@@ -895,6 +895,7 @@ def test_bot_code_corrects_manual_id_and_protects_bot_binding(api, platform, oth
         assert get_messenger_user(db, platform, "111") is None
         assert db.get(ExternalEndpoint, (platform, user_id)) is None
         assert get_messenger_account(db, user_id, other).external_user_id == "444"
+        assert bind("333", "WRNG2345") == {"account": None, "reason": "invalid"}
 
         # Re-saving the same ID through the admin path must not downgrade it.
         sync_messenger_account(db, user_id, platform, "000333")
