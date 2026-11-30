@@ -2,8 +2,8 @@
 
 from fastapi import APIRouter
 
-from . import conversations, outbound, personal, session, sync
+from . import conversations, link_previews, outbound, personal, session, sync
 
 router = APIRouter(prefix="/api")
-for _module in (session, conversations, personal, sync, outbound):
+for _module in (session, conversations, personal, sync, outbound, link_previews):
     router.include_router(_module.router)

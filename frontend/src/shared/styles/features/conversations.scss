@@ -349,6 +349,49 @@
   outline-offset:2px;
 }
 
+.chat-link-preview-anchor {
+  min-width:0;
+}
+.chat-link-preview {
+  box-sizing:border-box;
+  display:grid;
+  gap:4px;
+  max-width:min(100%, 360px);
+  margin-top:7px;
+  padding:10px 12px;
+  border-inline-start:3px solid var(--info);
+  border-radius:8px;
+  background:var(--ui-control-bg);
+  color:var(--ink);
+  text-decoration:none;
+  overflow-wrap:anywhere;
+}
+.chat-link-preview-site {
+  font-size:12px;
+  font-weight:650;
+  color:var(--info);
+}
+.chat-link-preview strong {
+  font-size:14px;
+}
+.chat-link-preview-description {
+  font-size:13px;
+  line-height:1.45;
+  color:var(--muted);
+}
+.chat-link-preview img {
+  display:block;
+  width:100%;
+  aspect-ratio:4 / 3;
+  object-fit:contain;
+  border-radius:5px;
+  margin-top:4px;
+}
+.chat-link-preview:focus-visible {
+  outline:2px solid var(--info);
+  outline-offset:2px;
+}
+
 // Нативный popover открывается только по запросу и закрывается кликом снаружи или Escape.
 .message-delivery-popover:popover-open {
   position:fixed;

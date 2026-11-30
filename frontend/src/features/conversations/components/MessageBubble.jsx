@@ -17,6 +17,7 @@ import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
+import MessageLinkPreview from "./MessageLinkPreview.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
 const AUDIO_WAVE_BARS = [
@@ -157,6 +158,7 @@ function ChatAudioPlayer(options) {
 }
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
+  const firstLink = createMemo(() => messageTextParts(options.message.text || "").find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
   const mediaUrl = createMemo(() => media()?.archive_status === "stored"
     ? messageMediaUrl(options.message.id, options.personalChat) : "");
@@ -244,6 +246,9 @@ function MessageBubble(options) {
         {options.message.text && <p>{messageTextParts(options.message.text).map(part =>
           part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
         )}</p>}
+        <Show when={firstLink() && Number(options.message.id) > 0}>
+          <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
+        </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
