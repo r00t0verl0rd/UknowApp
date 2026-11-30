@@ -44,7 +44,7 @@ export async function getRestoreStatus(signal) {
 
 export async function prepareAdminBackup(kind) {
   const data = await request("/api/admin/data/prepare/" + kind, { method: "POST" });
-  if (typeof data.download_id !== "string" ||
+  if (typeof data?.download_id !== "string" ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.download_id) ||
       !Number.isSafeInteger(data.skipped) || data.skipped < 0) {
     throw new Error("Сервер не подтвердил создание резервной копии.");

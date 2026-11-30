@@ -287,3 +287,71 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("full backup uses a native browser download and shows skipped media", { timeout: 40000 }, async () => {
+  const server = await preview({
+    preview: { host: "127.0.0.1", port: 22225, strictPort: true },
+    logLevel: "error",
+  });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage({ acceptDownloads: true });
+    const id = "94d82efa-8cc2-4c61-a481-777e257346a1";
+    let preparationFailed = true;
+    let archiveRequests = 0;
+    await page.route("**/api/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      if (path === "/api/panel/me") {
+        return route.fulfill({ json: {
+          id: 1, full_name: "Администратор", role: "admin",
+          permissions: ["structure.view", "dialogs.own", "users.manage", "boards.view", "school.manage", "dialogs.observe"],
+        } });
+      }
+      if (path === "/api/admin/data/stats") {
+        return route.fulfill({ json: { restore: null, database_bytes: 4096, media_bytes: 0, users: 0, teachers: 0, students: 0 } });
+      }
+      if (path === "/api/admin/data/prepare/full") {
+        assert.equal(route.request().method(), "POST");
+        return preparationFailed
+          ? route.fulfill({ status: 507, json: { detail: "Недостаточно места для архива" } })
+          : route.fulfill({ json: { download_id: id, skipped: 2 } });
+      }
+      if (path === "/api/admin/data/download/full/" + id) {
+        archiveRequests += 1;
+        assert.equal(route.request().method(), "GET");
+        return route.fulfill({
+          status: 200,
+          headers: {
+            "content-type": "application/zip",
+            "content-disposition": 'attachment; filename="uknowapp-full-backup.zip"',
+          },
+          body: "test archive",
+        });
+      }
+      if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [] } });
+      return route.fulfill({ json: [] });
+    });
+    await page.goto(HOST);
+    await page.evaluate(() => localStorage.setItem("uknowapp-auth", "1"));
+    await page.goto(HOST + "/additional");
+    const button = page.getByRole("button", { name: "Скачать полную копию" });
+    await button.click();
+    await page.getByText("Недостаточно места для архива", { exact: true }).waitFor();
+    assert.equal(archiveRequests, 0);
+    // Dismiss the error, then retry with a prepared archive.
+    await page.getByRole("button", { name: "Закрыть уведомление об ошибке", exact: true }).click();
+    preparationFailed = false;
+    const downloadPromise = page.waitForEvent("download");
+    await button.click();
+    const download = await downloadPromise;
+    assert.equal(download.suggestedFilename(), "uknowapp-full-backup.zip");
+    assert.equal(await download.failure(), null);
+    assert.equal(archiveRequests, 1);
+    await page.getByText("Пропущено медиафайлов: 2", { exact: false }).waitFor();
+    assert.ok(page.url().endsWith("/additional"));
+  } finally {
+    await browser.close();
+    await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+  }
+});
