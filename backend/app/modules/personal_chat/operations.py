@@ -10,7 +10,10 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import SessionLocal
 from app.event_hub import publish_chat_update
-from app.infrastructure.storage.attachment_groups import attachment_group_metadata, group_zip_response
+from app.infrastructure.storage.attachment_groups import (
+    attachment_group_metadata,
+    group_zip_response,
+)
 from app.infrastructure.storage.media import (
     MEDIA_DIR,
     annotate_media_availability,
