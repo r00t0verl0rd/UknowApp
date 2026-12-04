@@ -5,7 +5,7 @@
     }
 }
 
-uknowschool.ru, www.uknowschool.ru {
+{$CADDY_SITE_ADDRESS:uknowschool.ru,www.uknowschool.ru} {
     @compressible not path /api/panel/events
     encode @compressible zstd gzip
 

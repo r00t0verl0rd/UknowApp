@@ -177,6 +177,8 @@ services:
       dockerfile: Dockerfile
       args:
         VITE_API_BASE_URL: ""
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-uknowschool.ru,www.uknowschool.ru}
     ports:
       - "80:80"
       - "443:443"

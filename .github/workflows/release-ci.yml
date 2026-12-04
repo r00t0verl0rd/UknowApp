@@ -4,6 +4,7 @@ name: Release validation
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags:
       - "release-check-*"
 
@@ -21,3 +22,5 @@ jobs:
     uses: ./.github/workflows/bots-gateway.yml
     with:
       full_validation: true
+  python:
+    uses: ./.github/workflows/python-compatibility.yml

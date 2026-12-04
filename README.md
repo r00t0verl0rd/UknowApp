@@ -7,7 +7,7 @@
 На сервере Debian установите Docker и Git, затем выполните:
 
 ```bash
-git clone --branch test https://github.com/r00t0verl0rd/UknowApp.git
+git clone --branch main https://github.com/r00t0verl0rd/UknowApp.git
 cd UknowApp
 cp .env.example .env
 chmod 600 .env
@@ -28,12 +28,14 @@ docker compose ps
 
 Инструкции по Telegram, MAX и секретам — в [руководстве по ботам](docs/bots-gateway.md). Оба бота запускаются на том же сервере, что Core.
 
+Для тестового VPS задайте в рабочем `.env` также `CADDY_SITE_ADDRESS=test.uknowschool.ru` и соответствующий `DOMAIN`. Не редактируйте отслеживаемый Caddyfile на сервере.
+
 ## Обновление
 
 Из папки проекта:
 
 ```bash
-git pull --ff-only origin test
+git pull --ff-only origin main
 docker compose up -d --build
 ```
 
