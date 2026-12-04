@@ -34,6 +34,7 @@ UknowApp — самостоятельная образовательная пл�
 | `modules/administration/` | Управление школой, `backup.py`, `restore.py`, `stats.py` |
 | `modules/notifications/` | Web Push |
 | `infrastructure/storage/` | Хранение вложений |
+| `observability/` | Неактивный фундамент мониторинга и внутренней статистики |
 | `event_hub.py` | События для обновления интерфейса |
 
 Telegram-коннектор работает отдельным процессом в `connectors/telegram/`. Core не запускает polling и не обращается к Bot API.
@@ -85,6 +86,6 @@ Core автоматически обновляет схему при запус�
 - Новые роли и учебные модули подключаются независимо.
 - Секреты не хранятся в Git, тома Docker не удаляются при обновлении.
 
-[Bots Gateway](bots-gateway.md) · [Main DB и Runtime DB](runtime-storage.md) · [Сообщения и права доступа](communication-architecture.md) · [База данных](database-migrations.md) · [Запуск приложения](../README.md)
+[Мониторинг и статистика](observability.md) · [Bots Gateway](bots-gateway.md) · [Main DB и Runtime DB](runtime-storage.md) · [Сообщения и права доступа](communication-architecture.md) · [База данных](database-migrations.md) · [Запуск приложения](../README.md)
 
 При первом обновлении со старых имён остановите и удалите только существующие контейнеры со старыми именами `backend`, `frontend` или `web-panel`, `tgbot` и `maxbot`. Затем запустите Compose с теми же файлами, профилями и именем проекта. Это освобождает фиксированные адреса и порты и исключает одновременный запуск двух экземпляров одного бота. Именованные тома сохраняются.
