@@ -34,13 +34,15 @@ def test_activity_rejects_invalid_actor(actor_id):
         ActivityEvent(actor_id, ActivityAction.LOGIN, ActivitySource.WEB)
 
 
-def test_activity_rejects_naive_time_and_unknown_action():
+def test_activity_rejects_naive_time_and_invalid_types():
     with pytest.raises(ValueError):
         ActivityEvent(1, ActivityAction.LOGIN, ActivitySource.WEB, datetime(2026, 12, 4))
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         ActivityEvent(1, "arbitrary.action", ActivitySource.WEB)
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         ActivityEvent(1, ActivityAction.LOGIN, "arbitrary.source")
+    with pytest.raises(TypeError):
+        ActivityEvent(1, ActivityAction.LOGIN, ActivitySource.WEB, event_id="not-a-uuid")
 
 
 def test_activity_buffer_is_bounded_fifo_and_drains_in_batches():

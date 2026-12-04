@@ -40,11 +40,11 @@ class ActivityEvent:
         if type(self.actor_id) is not int or self.actor_id <= 0:
             raise ValueError("actor_id must be a positive internal user ID")
         if not isinstance(self.action, ActivityAction):
-            raise ValueError("Unknown activity action")
+            raise TypeError("Unknown activity action")
         if not isinstance(self.source, ActivitySource):
-            raise ValueError("Unknown activity source")
+            raise TypeError("Unknown activity source")
         if not isinstance(self.event_id, UUID):
-            raise ValueError("event_id must be a UUID")
+            raise TypeError("event_id must be a UUID")
         if not isinstance(self.occurred_at, datetime) or self.occurred_at.utcoffset() is None:
             raise ValueError("occurred_at must be timezone-aware")
         object.__setattr__(self, "occurred_at", self.occurred_at.astimezone(UTC))
