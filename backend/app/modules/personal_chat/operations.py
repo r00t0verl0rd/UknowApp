@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import SessionLocal
 from app.event_hub import publish_chat_update
+from app.infrastructure.storage.attachment_groups import attachment_group_metadata, group_zip_response
 from app.infrastructure.storage.media import (
     MEDIA_DIR,
     annotate_media_availability,
@@ -361,7 +362,10 @@ def send_personal_attachment(
         "local_path": relative.as_posix(),
         "archive_status": "stored",
     }
-    metadata_json = encode_message_metadata({"media": media})
+    metadata_json = encode_message_metadata({
+        "media": media,
+        **attachment_group_metadata(client_message_id, conversation_id, sender_id, principal["role"]),
+    })
     row = PersonalMessage(
         conversation_id=item.id,
         sender_id=sender_id,
@@ -395,3 +399,10 @@ def delete_personal_message(message_id: int, principal: dict, db: Session):
     delete_message_media(media_metadata)
     publish_personal_update(db, item, message_id=message_id, action="delete")
     return {"ok": True, "deleted_message_id": message_id}
+
+def personal_attachment_group(message_id: int, principal: dict, db: Session):
+    row = db.get(PersonalMessage, message_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Сообщение не найдено")
+    personal_conversation(db, principal, row.conversation_id)
+    return group_zip_response(db, row, PersonalMessage)

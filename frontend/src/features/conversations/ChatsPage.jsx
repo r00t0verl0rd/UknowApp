@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { MAX_ATTACHMENTS, sortAddedFiles } from "./services/attachmentSelection.js";
+import { MAX_ATTACHMENTS, sortAddedFiles, groupVisibleMessages } from "./services/attachmentSelection.js";
 import { createSignal, createEffect } from "solid-js";
 import {
   IconArrowLeft as ArrowLeft,
@@ -14,6 +14,8 @@ import {
 } from "../../shared/components/Icons.jsx";
 import { isUnreadIncoming } from "./services/messageState.js";
 import MessageBubble from "./components/MessageBubble.jsx";
+import AttachmentDownload from "./components/AttachmentDownload.jsx";
+import { messageMediaUrl } from "./services/conversationsApi.js";
 import { MESSAGE_DAY_MS, parseMessageDate } from "./services/formatMessageTime.js";
 import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
@@ -141,6 +143,27 @@ export default function ChatsPage(options) {
       );
       return () => window.clearTimeout(timeout);
     },
+  );
+  const renderBubble = (message, grouped = false, groupMessages, omitAnchor) => (
+                  <MessageBubble
+                    onError={options.setError}
+                    message={message()}
+                    cache={options.cache}
+                    chatKey={selectedChatKey()}
+                    onDelete={options.setDeleteMessageCandidate}
+                    viewerRole={options.profile?.role}
+                    personalChat={options.selectedChat.type === "personal"}
+                    deliveryRecipients={options.selectedChat.type === "personal"
+                      ? [options.selectedChat.participant].filter(Boolean)
+                      : [
+                        options.selectedChat.student && { ...options.selectedChat.student, role: "student" },
+                        options.selectedChat.teacher && { ...options.selectedChat.teacher, role: "teacher" },
+                      ].filter(Boolean)}
+                    nowMs={messageNowMs()}
+                     grouped={grouped}
+                     groupMessages={groupMessages}
+                     omitAnchor={omitAnchor?.()}
+                  />
   );
   function titleRole(chat) {
     if (chat.type === "personal") return options.profile?.role === "admin" ? chat.participant?.role : "admin";
@@ -456,24 +479,27 @@ export default function ChatsPage(options) {
             >
               {options.hasOlder && <button type="button" class="btn" disabled={options.loadingOlder}
                 onClick={options.loadOlder}>{options.loadingOlder ? "Загружаем…" : "Показать предыдущие сообщения"}</button>}
-              <For each={options.visibleMessages} keyed={(message) => message.id}>
-                {(message) => (
-                  <MessageBubble
-                    onError={options.setError}
-                    message={message()}
-                    cache={options.cache}
-                    chatKey={selectedChatKey()}
-                    onDelete={options.setDeleteMessageCandidate}
-                    viewerRole={options.profile?.role}
-                    personalChat={options.selectedChat.type === "personal"}
-                    deliveryRecipients={options.selectedChat.type === "personal"
-                      ? [options.selectedChat.participant].filter(Boolean)
-                      : [
-                        options.selectedChat.student && { ...options.selectedChat.student, role: "student" },
-                        options.selectedChat.teacher && { ...options.selectedChat.teacher, role: "teacher" },
-                      ].filter(Boolean)}
-                    nowMs={messageNowMs()}
-                  />
+              <For each={groupVisibleMessages(options.visibleMessages)} keyed={item => item.key}>
+                {item => (
+                  <Show when={item().grouped} fallback={renderBubble(() => item().messages[0])}>
+                    <div class={"message chat-attachment-group " + item().messages[0].sender_role}
+                      data-view-anchor={"message:" + item().messages[0].id}>
+                      <div class="chat-attachment-group-heading">
+                        <b>{item().messages[0].sender}</b>
+                        <span>{item().messages.length} вложений</span>
+                      </div>
+                      <div class="chat-attachment-carousel" aria-label="Вложения сообщения">
+                        <For each={item().messages} keyed={message => message.id}>
+                          {message => renderBubble(message, true, () => item().messages,
+                            () => message().id === item().messages[0].id)}
+                        </For>
+                      </div>
+                      <AttachmentDownload src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
+                        fileName="attachments.zip" size={item().messages.reduce((total, message) =>
+                          total + (message.metadata?.media?.file_size || 0) + 512, 0)}
+                        label="Скачать все" onError={options.setError} />
+                    </div>
+                  </Show>
                 )}
               </For>
               {!options.messagesLoading && !options.messages.length && (

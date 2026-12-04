@@ -56,7 +56,9 @@ def send_personal_message(
 
 
 @router.get("/panel/personal-messages/{message_id}/media")
-def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False):
+def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False):
+    if group:
+        return operations.personal_attachment_group(message_id, principal, db)
     path, media = operations.personal_message_media(message_id, principal, db)
     if preview:
         db.rollback()

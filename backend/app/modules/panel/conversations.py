@@ -13,6 +13,7 @@ from sqlalchemy.orm import joinedload
 
 from app.core.chat_read_limits import ChatReadRoute
 from app.core.database import begin_serialized_write
+from app.infrastructure.storage.attachment_groups import group_zip_response
 from app.infrastructure.storage.media import (
     MEDIA_DIR,
     attachment_response,
@@ -150,11 +151,13 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
 
 
 @router.get("/panel/messages/{message_id}/media")
-def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False):
+def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False):
     item = db.get(Message, message_id)
     if not item:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     panel_visible_conversation(db, principal, item.conversation_id)
+    if group:
+        return group_zip_response(db, item, Message)
     metadata = decode_attachment_metadata(item.metadata_json)
     media = metadata.get("media") or {}
     path = stored_media_path(media, MEDIA_DIR)

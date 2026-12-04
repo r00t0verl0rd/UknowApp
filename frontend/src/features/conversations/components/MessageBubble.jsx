@@ -219,7 +219,7 @@ function MessageBubble(options) {
     options.personalChat,
   ) : []);
   return (
-    <div class={"message " + options.message.sender_role} data-view-anchor={"message:" + options.message.id}>
+    <div class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
       <div class="message-content">
         <div class="message-topline">
           <b data-chat-name-role={options.message.sender_role}>
@@ -277,7 +277,12 @@ function MessageBubble(options) {
         )}
         <Show when={viewerOpen() && mediaUrl() && kind() === "photo"}>
           <ImageViewer src={mediaUrl()} fileName={media()?.file_name || label()}
-            size={media()?.file_size} onError={options.onError} onClose={() => setViewerOpen(false)} />
+            size={media()?.file_size} onError={options.onError} onClose={() => setViewerOpen(false)}
+            images={options.groupMessages?.().filter(message => message.metadata?.media?.mime_type?.startsWith("image/") &&
+              message.metadata.media.archive_status === "stored" && message.metadata.media.available !== false).map(message => ({
+                src: messageMediaUrl(message.id, options.personalChat), fileName: message.metadata.media.file_name || "Изображение",
+                size: message.metadata.media.file_size,
+              }))} />
         </Show>
         {!mediaUrl() &&
           ["too_large_for_telegram_download", "download_failed"].includes(media()?.archive_status) && (

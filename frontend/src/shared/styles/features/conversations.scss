@@ -1351,3 +1351,50 @@
   max-width:100%;
   overflow-wrap:anywhere;
 }
+
+.chat-attachment-group {
+  width:min(100%, 620px);
+}
+.chat-attachment-group-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  font-size:12px;
+}
+.chat-attachment-carousel {
+  display:flex;
+  gap:8px;
+  overflow-x:auto;
+  scroll-snap-type:x proximity;
+  margin-top:6px;
+  padding-bottom:4px;
+}
+.chat-attachment-carousel > .message.chat-attachment-item {
+  flex:0 0 min(260px, 72vw);
+  min-width:0;
+  max-width:none;
+  align-self:stretch;
+  scroll-snap-align:start;
+  box-shadow:none;
+}
+.chat-attachment-item .chat-media-frame {
+  max-width:100%;
+  max-height:190px;
+}
+.chat-attachment-item .chat-media-video {
+  max-height:190px;
+}
+.chat-image-viewer-body {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.chat-image-viewer-body > img {
+  flex:0 1 auto;
+  min-width:0;
+}
+.chat-image-viewer-body > button {
+  flex:0 0 auto;
+}

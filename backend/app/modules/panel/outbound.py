@@ -14,6 +14,7 @@ from fastapi import (
 from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
+from app.infrastructure.storage.attachment_groups import attachment_group_metadata
 from app.infrastructure.storage.media import (
     delete_message_media,
 )
@@ -211,6 +212,7 @@ def send_panel_attachment(
         metadata_json=encode_message_metadata({
             "source_mode": "web",
             "media": media,
+            **attachment_group_metadata(client_message_id, conversation.id, sender.id, principal["role"]),
         }),
         client_message_id=client_message_id,
         delivery_status="delivered",

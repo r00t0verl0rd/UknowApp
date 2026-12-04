@@ -1,4 +1,5 @@
 import { createSignal, createMemo, createEffect } from "solid-js";
+import { MAX_ATTACHMENTS, assignAttachmentGroups } from "../services/attachmentSelection.js";
 import { createChatActionState } from "./createChatActionState.js";
 import { createMessageViewport } from "./createMessageViewport.js";
 import { viewAccountKey, saveViewPreference, viewPreference } from "../../../shared/services/viewSession.js";
@@ -413,9 +414,13 @@ export function createChatsController(options) {
     const chat = options.chatState.selectedChat;
     const chatKey = chat ? (chat.type === "personal" ? "personal:" : "conversation:") + chat.id : "";
     const text = options.chatState.draft.trim();
-    const entries = options.chatState.attachments;
+    let entries = options.chatState.attachments;
     if (!chat || (!text && !entries.length) || sendingMessage || options.chatState.sendingAttachments) return;
     if (entries.length) {
+      if (entries.length > MAX_ATTACHMENTS) {
+        options.setError("До 13 файлов в сообщении");
+        return;
+      }
       if ([...text].length > 3900) {
         options.setError("Текст к вложению слишком длинный (максимум 3900 символов)");
         return;
@@ -426,6 +431,8 @@ export function createChatsController(options) {
         options.setError("«" + oversized.file.name + "»: максимальный размер вложения — " + limit / 1024 ** 2 + " МиБ");
         return;
       }
+      entries = assignAttachmentGroups(entries);
+      options.chatState.setAttachments(entries);
       await sendAttachments(chat, chatKey, text, entries);
       return;
     }
