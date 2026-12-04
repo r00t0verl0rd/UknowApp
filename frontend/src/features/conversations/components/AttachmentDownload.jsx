@@ -44,6 +44,7 @@ export default function AttachmentDownload(options) {
       return;
     }
     const active = controller;
+    const wasPrepared = Boolean(prepared());
     setBusy(true);
     try {
       let file = prepared();
@@ -75,7 +76,7 @@ export default function AttachmentDownload(options) {
         await navigator.share({ files: [file] });
         if (!active.signal.aborted) setPrepared(null);
       } catch (error) {
-        if (error.name === "NotAllowedError" && !navigator.userActivation?.isActive) return;
+        if (error.name === "NotAllowedError" && !wasPrepared) return;
         if (error.name === "AbortError") { if (!active.signal.aborted) setPrepared(null); return; }
         throw error;
       }

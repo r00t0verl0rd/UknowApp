@@ -352,6 +352,8 @@ def send_personal_attachment(
             return personal_message_dict(existing, principal)
 
     group_metadata = attachment_group_metadata(client_message_id, conversation_id, sender_id, principal["role"])
+    if group_metadata and group_metadata["attachment_group"]["index"] and (text or "").strip():
+        raise HTTPException(status_code=400, detail="Подпись указывается только у первого вложения")
     size, name, relative, mime_type, kind = store_panel_attachment(
         file, conversation_id, personal=True,
     )

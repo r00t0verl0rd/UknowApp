@@ -254,6 +254,10 @@ def test_personal_attachments_are_private_downloadable_and_idempotent(api):
         assert reused.status_code == 304 and reused.content == b""
         received_by_sender = member.get(media_url)
         assert received_by_sender.status_code == 200
+        forced = member.get(media_url, params={"download": "true"})
+        assert forced.status_code == 200
+        assert forced.headers["content-disposition"].startswith("attachment")
+        assert forced.content == received.content
         unrelated = student if name == "teacher" else teacher
         assert unrelated.get(media_url, headers=cached).status_code == 404
         summary = admin.get(f"/api/panel/personal-conversations/{chat_id}/messages")
@@ -740,3 +744,33 @@ def test_bot_messages_reach_panel_history_sync_and_original_media(api, monkeypat
         if filename:
             assert clients["other"].get(f"/api/panel/messages/{message_id}/media").status_code in (403, 404)
         cursor = message_id
+
+def test_personal_group_zip_uses_private_chat_access(api, monkeypatch, tmp_path):
+    import io
+    from zipfile import ZipFile
+
+    from app.infrastructure.storage import media, uploads
+    from app.modules.personal_chat import operations
+
+    for module in (media, uploads, operations):
+        monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
+    make_client, users, _ = api
+    admin, teacher, student = make_client(), make_client(), make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    login(teacher, "teacher-one", "teacher-password-1")
+    login(student, "student-one", "student-password-1")
+    chat_id = admin.post("/api/panel/personal-conversations", json={"user_id": users["teacher-one"]}).json()["id"]
+    base = f"/api/panel/personal-conversations/{chat_id}/attachments"
+    first_id = None
+    for index, content in enumerate((b"one", b"two")):
+        response = teacher.post(base, data={"client_message_id": "ag:" + "c" * 32 + f":{index:02d}"},
+                                files={"file": ("file.txt", content, "text/plain")})
+        assert response.status_code == 201, response.text
+        first_id = first_id or response.json()["id"]
+    url = f"/api/panel/personal-messages/{first_id}/media?group=true"
+    assert student.get(url).status_code == 404
+    response = admin.get(url)
+    assert response.status_code == 200
+    with ZipFile(io.BytesIO(response.content)) as archive:
+        assert archive.namelist() == ["01_file.txt", "02_file.txt"]
+        assert [archive.read(name) for name in archive.namelist()] == [b"one", b"two"]

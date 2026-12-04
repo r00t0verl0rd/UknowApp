@@ -115,6 +115,15 @@ test("warm chats restore the same photo without waiting for network or downloadi
     await page.waitForFunction(() => document.querySelector(".chat-media-image") === window.firstImage &&
       getComputedStyle(document.querySelector(".messages")).visibility === "visible");
     assert.equal(mediaRequests, 1, "mobile reopen must reuse the same image");
+    await page.locator(".chat-media-frame").click();
+    const viewer = page.locator("dialog.chat-image-viewer[open]");
+    await viewer.waitFor();
+    await viewer.locator("img").waitFor();
+    assert.equal(await viewer.locator("img").evaluate(img =>
+      img.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))), true);
+    await page.getByRole("button", { name: "Закрыть изображение" }).click();
+    await viewer.waitFor({ state: "detached" });
+    assert.equal(await page.evaluate(() => document.querySelector(".chat-media-image") === window.firstImage), true);
   } finally {
     releaseSync();
     await browser?.close();

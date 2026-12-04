@@ -108,7 +108,8 @@ def enqueue_web_delivery(db, row, platforms):
             ):
                 continue
             existing.add(key)
-            db.add(ConnectorDelivery(id=uuid4().hex, message_id=row.id,
+            # Message id breaks timestamp ties in the existing FIFO transport ordering.
+            db.add(ConnectorDelivery(id=f"{row.id:016x}" + uuid4().hex[:16], message_id=row.id,
                 recipient_id=user_id, platform=platform,
                 external_user_id=external_id, chat_id=chat_id,
                 thread_id=thread_id, status="queued"))
