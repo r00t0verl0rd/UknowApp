@@ -13,3 +13,16 @@ export function mergeInboxSnapshot(snapshot, current, preserveIds) {
   }
   return merged;
 }
+
+// The admin participant list is an observer inbox, not the participants' unread inbox.
+export function chatUnreadCount(chat, role) {
+  const count = role === "admin" && chat.type !== "personal"
+    ? chat.admin_unread_count : chat.unread_count;
+  return Math.max(0, Number(count) || 0);
+}
+
+export function compareInboxChats(a, b, role) {
+  return Number(chatUnreadCount(b, role) > 0) - Number(chatUnreadCount(a, role) > 0) ||
+    (b.last_message_at || b.created_at || "").localeCompare(a.last_message_at || a.created_at || "") ||
+    b.id - a.id;
+}

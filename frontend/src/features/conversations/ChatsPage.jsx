@@ -12,6 +12,7 @@ import {
   IconTrash2 as Trash2,
   IconX as X,
 } from "../../shared/components/Icons.jsx";
+import { chatUnreadCount } from "../../shared/services/inboxState.js";
 import { isUnreadIncoming } from "./services/messageState.js";
 import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble from "./components/MessageBubble.jsx";
@@ -278,8 +279,7 @@ export default function ChatsPage(options) {
               const personal = () => row().type === "personal";
               const showMessageCount = () =>
                 options.profile?.role === "admin" && options.chatSection === "participants" && !personal();
-              const unreadCount = () => Number(row().unread_count) || 0;
-              const adminUnreadCount = () => Number(row().admin_unread_count) || 0;
+              const unreadCount = () => chatUnreadCount(row(), options.profile?.role);
               const displayedCount = () =>
                 showMessageCount() ? Number(row().message_count) || 0 : unreadCount();
               const isSelected = () =>
@@ -343,9 +343,9 @@ export default function ChatsPage(options) {
                       label={showMessageCount() ? "сообщений всего" : "непрочитанных сообщений"}
                     />
                   )}
-                  {showMessageCount() && adminUnreadCount() > 0 && (
+                  {showMessageCount() && unreadCount() > 0 && (
                     <CountBadge
-                      value={adminUnreadCount()}
+                      value={unreadCount()}
                       prefix="+"
                       unread
                       title="Непрочитанные администратором сообщения"

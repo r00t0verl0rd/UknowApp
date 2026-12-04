@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeInboxSnapshot } from "./inboxState.js";
+import { mergeInboxSnapshot, chatUnreadCount, compareInboxChats } from "./inboxState.js";
 
 test("keeps an SSE-updated row when an older inbox snapshot resolves", () => {
   const snapshot = [
@@ -47,4 +47,19 @@ test("an authoritative snapshot removes stale rows when no live event changed th
   const stale = [{ id: 1, unread_count: 5 }, { id: 8, unread_count: 2 }];
 
   assert.deepEqual(mergeInboxSnapshot(snapshot, stale, new Set()), snapshot);
+});
+
+test("observer unread is independent from participant unread and personal inbox", () => {
+  const older = { id: 1, unread_count: 0, admin_unread_count: 1, last_message_at: "2026-12-01" };
+  const newer = { id: 2, unread_count: 8, admin_unread_count: 0, last_message_at: "2026-12-02" };
+  assert.equal(chatUnreadCount(older, "admin"), 1);
+  assert.equal(chatUnreadCount(newer, "admin"), 0);
+  assert.equal(chatUnreadCount({ unread_count: 8 }, "admin"), 0);
+  assert.equal(chatUnreadCount({ type: "personal", unread_count: 2, admin_unread_count: 0 }, "admin"), 2);
+  assert.equal(chatUnreadCount(older, "teacher"), 0);
+  assert.equal(chatUnreadCount(newer, "student"), 8);
+  assert.deepEqual([newer, older].sort((a,b) => compareInboxChats(a,b,"admin")).map(row => row.id), [1,2]);
+  assert.deepEqual([older, newer].sort((a,b) => compareInboxChats(a,b,"teacher")).map(row => row.id), [2,1]);
+  assert.deepEqual([{ ...older, admin_unread_count: 0 }, newer]
+    .sort((a,b) => compareInboxChats(a,b,"admin")).map(row => row.id), [2,1]);
 });

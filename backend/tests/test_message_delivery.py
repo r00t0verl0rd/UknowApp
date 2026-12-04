@@ -209,8 +209,17 @@ def test_background_fetch_preserves_unread_until_explicit_receipt(api, personal)
         assert receipt["unread_count"] == 1
         assert receipt["admin_unread_count"] == 1
         assert "admin_read_at" not in teacher.get(f"{path}/messages", params={"mark_read": "false"}).json()[0]
+        other_admin_session = make_client()
+        login(other_admin_session, "test-admin", "a-long-test-password-123")
+        assert other_admin_session.get(collection).json()[0]["admin_unread_count"] == 1
+        assert other_admin_session.post(f"{path}/read", json={"message_ids": [second_id]}).json()["admin_unread_count"] == 1
     assert reader.post(f"{path}/read", json={"message_ids": [second_id]}).json()["unread_count"] == 0
     assert admin.get(collection).json()[0]["unread_count"] == 0
+    if not personal:
+        assert admin.get(collection).json()[0]["admin_unread_count"] == 1
+        assert other_admin_session.post(f"{path}/read", json={"message_ids": [first_id]}).json()["admin_unread_count"] == 0
+        assert admin.get(collection).json()[0]["admin_unread_count"] == 0
+        assert reader.get(collection).json()[0]["unread_count"] == 0
 
 
 def test_personal_attachments_are_private_downloadable_and_idempotent(api):

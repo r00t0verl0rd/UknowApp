@@ -1,5 +1,6 @@
 import { createSignal, createMemo, createEffect } from "solid-js";
 import { MAX_ATTACHMENTS, assignAttachmentGroups } from "../services/attachmentSelection.js";
+import { chatUnreadCount, compareInboxChats } from "../../../shared/services/inboxState.js";
 import { createChatActionState } from "./createChatActionState.js";
 import { createMessageViewport } from "./createMessageViewport.js";
 import { viewAccountKey, saveViewPreference, viewPreference } from "../../../shared/services/viewSession.js";
@@ -89,11 +90,12 @@ export function createChatsController(options) {
     });
   });
   const visibleChats = createMemo(() => {
+    const role = options.profile?.role;
     const query = options.chatState.chatSearch.trim().toLocaleLowerCase("ru");
     const personal = options.personalState.personalChats.filter(
       (chat) =>
         (!query || chat.title.toLocaleLowerCase("ru").includes(query)) &&
-        (options.chatState.chatFilter === "all" || Number(chat.unread_count || 0) > 0),
+        (options.chatState.chatFilter === "all" || chatUnreadCount(chat, role) > 0),
     );
     const regular =
       options.profile?.role === "student"
@@ -107,7 +109,7 @@ export function createChatsController(options) {
             const matchesFilter =
               options.profile?.role !== "teacher" ||
               options.chatState.chatFilter === "all" ||
-              Number(chat.unread_count || 0) > 0;
+              chatUnreadCount(chat, role) > 0;
             return matchesSearch && matchesFilter;
           });
     const rows =
@@ -116,12 +118,7 @@ export function createChatsController(options) {
           ? personal
           : regular
         : [...regular, ...personal];
-    return rows.sort(
-      (a, b) =>
-        Number(b.unread_count > 0) - Number(a.unread_count > 0) ||
-        (b.last_message_at || b.created_at || "").localeCompare(a.last_message_at || a.created_at || "") ||
-        b.id - a.id,
-    );
+    return rows.sort((a, b) => compareInboxChats(a, b, role));
   });
   const viewport = createMessageViewport(options, activeChatKey, () => openingChatRequest);
   const openChat = async (chat, { restoring = false } = {}) => {
@@ -141,8 +138,7 @@ export function createChatsController(options) {
     }
     const role = options.profile?.role;
     const position = viewport.savedPosition(chatKey, restoring ? options.chatState.messageFilter : "all");
-    const unreadCount = !position ? Number(role === "admin" && chat.type !== "personal"
-      ? chat.admin_unread_count : chat.unread_count) || 0 : 0;
+    const unreadCount = !position ? chatUnreadCount(chat, role) : 0;
     const candidate = unreadCount ? null : cache.getHistory(chatKey);
     const cached = candidate && (!position?.anchor || position.bottom === true ||
       candidate.messages.some(item => "message:" + item.id === position.anchor.id)) ? candidate : null;

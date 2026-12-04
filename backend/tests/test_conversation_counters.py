@@ -152,6 +152,8 @@ def test_sql_trigger_references_reject_arbitrary_expressions():
 
 
 def test_admin_observer_receipts_are_independent_and_private(api):
+    import json
+
     from app.event_hub import current_event_id, replay_chat_updates
     from app.modules.messaging.service import panel_message_dict
 
@@ -180,7 +182,10 @@ def test_admin_observer_receipts_are_independent_and_private(api):
         assert (summary("teacher")["unread_count"], summary("student")["unread_count"]) == before
         assert not replay_chat_updates(db, {"role": "teacher", "user_id": chat.teacher_id}, cursor)
         assert not replay_chat_updates(db, {"role": "student", "user_id": chat.student_id}, cursor)
-        assert replay_chat_updates(db, {"role": "admin"}, cursor)
+        event_a = replay_chat_updates(db, {"role": "admin"}, cursor)
+        event_b = replay_chat_updates(db, {"role": "admin"}, cursor)
+        assert event_a == event_b
+        assert json.loads(event_a[-1][1])["summary"]["admin_unread_count"] == 1
         row = db.get(Message, ids[1])
         assert panel_message_dict(row, principal={"role": "admin"})["admin_read_at"]
         assert "admin_read_at" not in panel_message_dict(row, principal={"role": "student", "user_id": chat.student_id})
