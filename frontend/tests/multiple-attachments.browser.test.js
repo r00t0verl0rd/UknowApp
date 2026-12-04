@@ -65,8 +65,11 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
                 return await route.fulfill({ status: 503, json: { detail: "Временная ошибка" } });
               }
               json = { id: messages.length + 100, sender: "Администратор", sender_role: "admin",
-                content_type: "text", text: caption || name, created_at: new Date().toISOString(),
-                metadata: { client_message_id: id }, delivery_status: "delivered" };
+                content_type: "document", text: caption || "", created_at: new Date().toISOString(),
+                metadata: { client_message_id: id,
+                  attachment_group: id?.startsWith("ag:") ? { id: id.split(":")[1], index: Number(id.split(":")[2]) } : undefined,
+                  media: { kind: "document", file_name: name, mime_type: "text/plain",
+                    archive_status: "stored", file_size: 8 } }, delivery_status: "delivered" };
               messages.push(json);
               return await route.fulfill({ status: 201, json });
             } finally { active--; }
@@ -112,6 +115,11 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(new Set(attempts.map(item => item.id)).size, 3);
         assert.equal(peak, 1);
         assert.equal(messages.length, 3);
+        await page.locator(".chat-attachment-group").waitFor();
+        assert.equal(await page.locator(".chat-attachment-group").count(), 1);
+        assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
+        assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
+        assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
         assert.equal(await textarea.inputValue(), "");
         await input.setInputFiles([file("oversize.txt", 1025), file("empty.txt", 0), file("valid.txt")]);
         await page.getByText("valid.txt", { exact: true }).waitFor();

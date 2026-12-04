@@ -46,7 +46,7 @@ def iter_zip(files):
     with ZipFile(sink, "w", compression=ZIP_STORED, allowZip64=True) as archive:
         for index, path, original_name in files:
             name = original_name.replace("\\", "/").rsplit("/", 1)[-1]
-            name = "".join(char for char in name if ord(char) >= 32) or "attachment"
+            name = "".join(char for char in name if ord(char) >= 32 and char not in '<>:"|?*').rstrip(" .") or "attachment"
             # Prefix both preserves ordering and prevents collisions.
             with path.open("rb") as source, archive.open(f"{index + 1:02d}_{name}", "w", force_zip64=True) as member:
                 while chunk := source.read(1024 * 1024):
@@ -60,7 +60,7 @@ def group_zip_response(db, row, model):
     """Call only after checking access to row.conversation_id."""
     match = _GROUP_ID.fullmatch(row.client_message_id or "")
     group = decode_attachment_metadata(row.metadata_json).get("attachment_group")
-    if not match or not group:
+    if not match or not isinstance(group, dict) or not group.get("id"):
         raise HTTPException(status_code=404, detail="Группа вложений не найдена")
     ids = [f"ag:{match[1]}:{index:02d}" for index in range(MAX_GROUP_FILES)]
     rows = db.scalars(select(model).where(
@@ -73,7 +73,7 @@ def group_zip_response(db, row, model):
     for item in rows:
         metadata = decode_attachment_metadata(item.metadata_json)
         part = metadata.get("attachment_group") or {}
-        if part.get("id") != group.get("id"):
+        if not isinstance(part, dict) or part.get("id") != group.get("id"):
             continue
         media = metadata.get("media") or {}
         path = stored_media_path(media)

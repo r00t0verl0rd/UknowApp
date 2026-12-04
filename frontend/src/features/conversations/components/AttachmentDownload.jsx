@@ -1,4 +1,5 @@
-import { createSignal, createEffect } from "solid-js";
+import { createSignal, createEffect, Show } from "solid-js";
+import { IconDownload as Download } from "../../../shared/components/Icons.jsx";
 
 const SHARE_LIMIT = 32 * 1024 * 1024;
 const iosStandalone = () => navigator.standalone === true ||
@@ -9,22 +10,45 @@ const iosStandalone = () => navigator.standalone === true ||
 export default function AttachmentDownload(options) {
   const [busy, setBusy] = createSignal(false);
   const [prepared, setPrepared] = createSignal(null);
-  const controller = new AbortController();
-  createEffect(() => [], () => () => controller.abort());
+  const [fallback, setFallback] = createSignal(false);
+  const [copied, setCopied] = createSignal(false);
+  let controller = new AbortController();
+  createEffect(() => [options.src, options.version], () => {
+    controller.abort();
+    const active = controller = new AbortController();
+    setPrepared(null);
+    setBusy(false);
+    setFallback(false);
+    setCopied(false);
+    return () => active.abort();
+  });
   const buttonLabel = () => options.label || "Скачать файл: " + options.fileName;
   const downloadUrl = () => options.src + (options.src.includes("?") ? "&" : "?") + "download=true";
   const showError = message => options.onError?.(message);
+  const useSafari = message => {
+    setFallback(true);
+    showError(message + ". Скопируйте ссылку и откройте её в Safari. Для фото также доступно долгое нажатие.");
+  };
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(downloadUrl(), location.href).href);
+      setCopied(true);
+    } catch {
+      showError("Не удалось скопировать ссылку. Откройте UknowApp в Safari и скачайте файл из чата.");
+    }
+  };
   const share = async () => {
     if (busy()) return;
-    if (!navigator.share || !navigator.canShare || !(options.size > 0 && options.size <= SHARE_LIMIT)) {
-      showError("Откройте UknowApp в Safari для скачивания файла. Для фото также доступно долгое нажатие.");
+    if (!navigator.share || !navigator.canShare || options.size > SHARE_LIMIT) {
+      useSafari("Скачивание этого файла через системное меню недоступно");
       return;
     }
+    const active = controller;
     setBusy(true);
     try {
       let file = prepared();
       if (!file) {
-        const response = await fetch(downloadUrl(), { credentials: "include", signal: controller.signal });
+        const response = await fetch(downloadUrl(), { credentials: "include", signal: active.signal });
         if (!response.ok) throw new Error("Не удалось получить файл");
         const reader = response.body?.getReader();
         if (!reader) throw new Error("Не удалось прочитать файл");
@@ -40,33 +64,45 @@ export default function AttachmentDownload(options) {
           }
         } finally { await reader.cancel().catch(() => {}); }
         const blob = new Blob(chunks, { type: response.headers.get("content-type") || "application/octet-stream" });
+        if (active.signal.aborted) return;
         file = new File([blob], options.fileName, { type: blob.type });
-        if (controller.signal.aborted) return;
         setPrepared(file);
       }
       if (!navigator.canShare({ files: [file] })) throw new Error("Формат не поддерживается системным меню");
-      // A slow fetch may consume the transient activation. The next tap shares the prepared file.
+      // A slow fetch may consume activation. The next tap uses the prepared file.
       if (navigator.userActivation && !navigator.userActivation.isActive) return;
       try {
         await navigator.share({ files: [file] });
-        setPrepared(null);
+        if (!active.signal.aborted) setPrepared(null);
       } catch (error) {
-        if (error.name === "NotAllowedError") return;
-        if (error.name === "AbortError") { setPrepared(null); return; }
+        if (error.name === "NotAllowedError" && !navigator.userActivation?.isActive) return;
+        if (error.name === "AbortError") { if (!active.signal.aborted) setPrepared(null); return; }
         throw error;
       }
     } catch (error) {
-      setPrepared(null);
-      if (!controller.signal.aborted) showError(error.message + ". Откройте UknowApp в Safari для скачивания.");
+      if (!active.signal.aborted) {
+        setPrepared(null);
+        useSafari(error.message);
+      }
     } finally {
-      if (!controller.signal.aborted) setBusy(false);
+      if (!active.signal.aborted) setBusy(false);
     }
   };
   return iosStandalone()
-    ? <button class="btn chat-media-download" type="button" disabled={busy()} onClick={share}>
-        {busy() ? "Подготовка…" : prepared() ? "Сохранить / поделиться" : buttonLabel()}
-      </button>
-    : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}>
-        {buttonLabel()}
+    ? <>
+        <button class="btn chat-media-download" type="button" disabled={busy()} onClick={share}
+          aria-label={busy() ? "Подготовка файла" : prepared() ? "Сохранить / поделиться" : buttonLabel()}
+          title={buttonLabel()}>
+          {busy() ? "Подготовка…" : prepared() ? "Сохранить / поделиться" : options.compact ? <Download size={18} /> : buttonLabel()}
+        </button>
+        <Show when={fallback()}>
+          <button class="btn chat-media-download" type="button" onClick={copyLink}>
+            {copied() ? "Ссылка скопирована" : "Скопировать ссылку для Safari"}
+          </button>
+        </Show>
+      </>
+    : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
+        aria-label={buttonLabel()} title={buttonLabel()}>
+        {options.compact ? <Download size={18} /> : buttonLabel()}
       </a>;
 }

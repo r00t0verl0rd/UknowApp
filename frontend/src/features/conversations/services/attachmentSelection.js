@@ -6,9 +6,13 @@ export function sortAddedFiles(files) {
   return Array.from(files).sort((a, b) => collator.compare(a.name, b.name));
 }
 
-export function assignAttachmentGroups(entries, newId = () => globalThis.crypto.randomUUID()) {
+const randomGroupId = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),
+  byte => byte.toString(16).padStart(2, "0")).join("");
+
+export function assignAttachmentGroups(entries, newId = randomGroupId) {
   const fresh = entries.filter(entry => !entry.grouped);
-  if (fresh.length < 2) return entries;
+  // A standalone failed upload must also keep its original id on retries.
+  if (fresh.length < 2) return entries.map(entry => entry.grouped ? entry : { ...entry, grouped: true });
   const group = newId().replaceAll("-", "");
   let index = 0;
   return entries.map(entry => entry.grouped ? entry : {

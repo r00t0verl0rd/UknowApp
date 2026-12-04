@@ -493,6 +493,7 @@
   font-weight:500;
 }
 .chat-media-frame {
+  cursor:zoom-in;
   position:relative;
   display:block;
   max-width:100%;
@@ -530,6 +531,7 @@
 }
 .chat-media-download {
   display:inline-block;
+  max-width:100%;
   margin-top:9px;
   color:var(--purple);
   font-size:12px;
@@ -1314,9 +1316,6 @@
 }
 
 /* Native image context menu remains available; no custom touch interception. */
-.chat-media-frame {
-  cursor:zoom-in;
-}
 .chat-media-image,
 .chat-image-full {
   -webkit-touch-callout:default;
@@ -1346,10 +1345,6 @@
   max-width:100%;
   max-height:calc(100dvh - 140px);
   object-fit:contain;
-}
-.chat-media-download {
-  max-width:100%;
-  overflow-wrap:anywhere;
 }
 
 .chat-attachment-group {
@@ -1391,9 +1386,42 @@
   justify-content:center;
   gap:6px;
 }
-.chat-image-viewer-body > img {
-  flex:0 1 auto;
+.chat-image-viewer-track {
+  flex:1 1 auto;
   min-width:0;
+  display:flex;
+  overflow-x:auto;
+  scroll-snap-type:x mandatory;
+}
+.chat-image-viewer-slide {
+  flex:0 0 100%;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  scroll-snap-align:start;
+}
+.chat-attachment-filename {
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.chat-attachment-caption {
+  margin:4px 0;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+}
+.chat-attachment-caption .chat-message-link {
+  color:var(--info);
+  text-decoration:underline;
+}
+.chat-attachment-item .chat-media-download {
+  min-height:36px;
+  min-width:36px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
 }
 .chat-image-viewer-body > button {
   flex:0 0 auto;

@@ -299,10 +299,15 @@ def test_missing_personal_attachment_keeps_history_available(api, monkeypatch, t
 
 
 def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeypatch, tmp_path):
-    from app.infrastructure.storage import uploads
+    import io
+    from zipfile import ZipFile
+
+    from app.infrastructure.storage import media, uploads
+    from app.modules.panel import conversations
 
     root = tmp_path / "attachments"
-    monkeypatch.setattr(uploads, "MEDIA_DIR", root)
+    for module in (media, uploads, conversations):
+        monkeypatch.setattr(module, "MEDIA_DIR", root)
     make_client, users, _ = api
     admin = make_client()
     login(admin, "test-admin", "a-long-test-password-123")
@@ -318,7 +323,7 @@ def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeyp
     base = f"/api/panel/conversations/{chat_id}"
     sent_ids = []
     for index, content in enumerate((b"first", b"second", b"third")):
-        fields = {"client_message_id": f"attachment-batch-{index}", "text": "Материалы" if index == 0 else ""}
+        fields = {"client_message_id": "ag:" + "a" * 32 + f":{index:02d}", "text": "Материалы" if index == 0 else ""}
         files = {"file": (f"file-{index}.txt", content, "text/plain")}
         sent = teacher.post(base + "/attachments", data=fields, files=files)
         assert sent.status_code == 201, sent.text
@@ -334,6 +339,20 @@ def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeyp
     assert [row["id"] for row in received.json()] == sent_ids
     assert [row["text"] for row in received.json()] == ["Материалы", "", ""]
     assert student.get("/api/panel/conversations").json()[0]["unread_count"] == 3
+    groups = [row["metadata"]["attachment_group"] for row in received.json()]
+    assert len({group["id"] for group in groups}) == 1
+    assert [group["index"] for group in groups] == [0, 1, 2]
+    response = student.get(f"/api/panel/messages/{sent_ids[1]}/media?group=true")
+    assert response.status_code == 200
+    assert "attachment" in response.headers["content-disposition"]
+    with ZipFile(io.BytesIO(response.content)) as archive:
+        assert archive.namelist() == ["01_file-0.txt", "02_file-1.txt", "03_file-2.txt"]
+        assert [archive.read(name) for name in archive.namelist()] == [b"first", b"second", b"third"]
+    bad = teacher.post(base + "/attachments",
+        data={"client_message_id": "ag:" + "a" * 32 + ":13"},
+        files={"file": ("overflow.txt", b"overflow", "text/plain")})
+    assert bad.status_code == 400
+    assert len(list(root.rglob("*.txt"))) == 3
 
 
 def test_messenger_pair_requires_both_participants_on_same_platform(api):

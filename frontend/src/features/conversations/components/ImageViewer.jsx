@@ -1,4 +1,4 @@
-import { createSignal, createMemo, Show } from "solid-js";
+import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { IconX as X } from "../../../shared/components/Icons.jsx";
@@ -11,9 +11,27 @@ export default function ImageViewer(options) {
   const [selected, setSelected] = createSignal(options.src);
   const index = createMemo(() => Math.max(0, images().findIndex(image => image.src === selected())));
   const image = () => images()[index()];
+  let track;
+  let positioned = false;
+  const align = () => {
+    if (track) track.scrollLeft = index() * track.clientWidth;
+  };
+  createEffect(() => [images().map(item => item.src).join("|")], () => {
+    positioned = false;
+    const frame = requestAnimationFrame(() => { align(); positioned = true; });
+    const resize = () => align();
+    window.addEventListener("resize", resize);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", resize);
+    };
+  });
   const move = direction => {
-    const next = images()[index() + direction];
-    if (next) setSelected(next.src);
+    const next = index() + direction;
+    if (next >= 0 && next < images().length && track) {
+      track.scrollLeft = next * track.clientWidth;
+      setSelected(images()[next].src);
+    }
   };
   return (
     <Modal class="chat-image-viewer" onClose={options.onClose}>
@@ -25,23 +43,34 @@ export default function ImageViewer(options) {
         <IconButton type="button" onClick={options.onClose} aria-label="Закрыть изображение"><X size={20} /></IconButton>
       </div>
       <div class="chat-image-viewer-body" onKeyDown={event => {
-        if (event.key === "ArrowLeft") move(-1);
-        if (event.key === "ArrowRight") move(1);
+        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+          event.preventDefault();
+          move(event.key === "ArrowLeft" ? -1 : 1);
+        }
       }}>
         <Show when={images().length > 1}>
           <button type="button" class="btn" disabled={index() === 0} onClick={() => move(-1)}
             aria-label="Предыдущее изображение">‹</button>
         </Show>
-        <img class="chat-image-full" src={image().src} alt={image().fileName} tabindex="0" />
+        <div ref={track} class="chat-image-viewer-track" tabindex="0" aria-label="Галерея изображений"
+          onScroll={() => {
+            if (!positioned || !track.clientWidth) return;
+            const next = images()[Math.round(track.scrollLeft / track.clientWidth)];
+            if (next) setSelected(next.src);
+          }}>
+          <For each={images()} keyed={item => item.src}>
+            {item => <div class="chat-image-viewer-slide">
+              <img class="chat-image-full" src={item().src} alt={item().fileName} loading="lazy" decoding="async" />
+            </div>}
+          </For>
+        </div>
         <Show when={images().length > 1}>
           <button type="button" class="btn" disabled={index() === images().length - 1} onClick={() => move(1)}
             aria-label="Следующее изображение">›</button>
         </Show>
       </div>
-      <Show when={image().src} keyed>
-        {src => <AttachmentDownload src={src} fileName={image().fileName}
-          size={image().size} onError={options.onError} />}
-      </Show>
+      <AttachmentDownload src={image().src} fileName={image().fileName}
+        size={image().size} onError={options.onError} />
     </Modal>
   );
 }

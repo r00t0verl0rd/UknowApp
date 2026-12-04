@@ -385,8 +385,10 @@ export function createChatsController(options) {
       for (const entry of entries) {
         if (!options.auth || viewAccountKey(options.profile) !== senderAccount) break;
         try {
+          // Only the first position of a group carries its shared caption.
+          const entryCaption = entry.id.startsWith("ag:") && !entry.id.endsWith(":00") ? "" : caption;
           const message = await sendConversationAttachment(
-            chat.id, entry.file, caption, entry.id, chat.type === "personal",
+            chat.id, entry.file, entryCaption, entry.id, chat.type === "personal",
           );
           sent++;
           if (!options.auth || viewAccountKey(options.profile) !== senderAccount) break;
@@ -395,11 +397,11 @@ export function createChatsController(options) {
             // Не меняем черновик нового диалога.
             if (options.chatState.attachments.some(item => item.id === entry.id)) {
               options.chatState.setAttachments(current => current.filter(item => item.id !== entry.id));
-              if (caption) options.chatState.setDraft(current => current.trim() === caption ? "" : current);
+              if (entryCaption) options.chatState.setDraft(current => current.trim() === entryCaption ? "" : current);
             }
             viewport.scrollToLatest();
           }
-          caption = "";
+          if (entryCaption) caption = "";
         } catch (error) {
           options.setError(`Не удалось отправить «${entry.file.name}»: ${error.message || "Ошибка запроса"}. Отправлено ${sent} из ${entries.length}.`);
           break;

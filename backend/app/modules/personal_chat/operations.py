@@ -351,6 +351,7 @@ def send_personal_attachment(
         if existing:
             return personal_message_dict(existing, principal)
 
+    group_metadata = attachment_group_metadata(client_message_id, conversation_id, sender_id, principal["role"])
     size, name, relative, mime_type, kind = store_panel_attachment(
         file, conversation_id, personal=True,
     )
@@ -364,7 +365,7 @@ def send_personal_attachment(
     }
     metadata_json = encode_message_metadata({
         "media": media,
-        **attachment_group_metadata(client_message_id, conversation_id, sender_id, principal["role"]),
+        **group_metadata,
     })
     row = PersonalMessage(
         conversation_id=item.id,

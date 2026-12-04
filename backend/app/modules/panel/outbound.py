@@ -191,6 +191,7 @@ def send_panel_attachment(
         if existing:
             return _message_response(existing, principal)
 
+    group_metadata = attachment_group_metadata(client_message_id, conversation.id, sender.id, principal["role"])
     size, original_name, relative, mime_type, kind = store_panel_attachment(
         file, conversation.id,
     )
@@ -212,7 +213,7 @@ def send_panel_attachment(
         metadata_json=encode_message_metadata({
             "source_mode": "web",
             "media": media,
-            **attachment_group_metadata(client_message_id, conversation.id, sender.id, principal["role"]),
+            **group_metadata,
         }),
         client_message_id=client_message_id,
         delivery_status="delivered",

@@ -13,6 +13,7 @@ import {
   IconX as X,
 } from "../../shared/components/Icons.jsx";
 import { isUnreadIncoming } from "./services/messageState.js";
+import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble from "./components/MessageBubble.jsx";
 import AttachmentDownload from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
@@ -488,6 +489,11 @@ export default function ChatsPage(options) {
                         <b>{item().messages[0].sender}</b>
                         <span>{item().messages.length} вложений</span>
                       </div>
+                      <Show when={item().messages.find(message => message.text)?.text}>
+                        <p class="chat-attachment-caption">{messageTextParts(item().messages.find(message => message.text)?.text || "").map(part =>
+                          part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
+                        )}</p>
+                      </Show>
                       <div class="chat-attachment-carousel" aria-label="Вложения сообщения">
                         <For each={item().messages} keyed={message => message.id}>
                           {message => renderBubble(message, true, () => item().messages,
@@ -497,6 +503,7 @@ export default function ChatsPage(options) {
                       <AttachmentDownload src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
                         fileName="attachments.zip" size={item().messages.reduce((total, message) =>
                           total + (message.metadata?.media?.file_size || 0) + 512, 0)}
+                        version={item().messages.map(message => message.id).join(",")}
                         label="Скачать все" onError={options.setError} />
                     </div>
                   </Show>

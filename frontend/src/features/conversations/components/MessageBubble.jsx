@@ -223,9 +223,13 @@ function MessageBubble(options) {
       <div class="message-content">
         <div class="message-topline">
           <b data-chat-name-role={options.message.sender_role}>
-            <AutoFitText text={options.message.sender} baseSize={13} minSize={11}>
-              {options.message.sender}
-            </AutoFitText>
+            <Show when={options.grouped} fallback={
+              <AutoFitText text={options.message.sender} baseSize={13} minSize={11}>
+                {options.message.sender}
+              </AutoFitText>
+            }>
+              <span class="chat-attachment-filename" title={media()?.file_name || label()}>{media()?.file_name || label()}</span>
+            </Show>
           </b>
           <div class="message-tools">
             <time class="message-time">{formatMessageTime(options.message.created_at, options.nowMs)}</time>
@@ -252,7 +256,7 @@ function MessageBubble(options) {
               })()}
           </div>
         </div>
-        {options.message.text && <p>{textParts().map(part =>
+        {!options.grouped && options.message.text && <p>{textParts().map(part =>
           part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
         )}</p>}
         <Show when={firstLink() && Number(options.message.id) > 0}>
@@ -273,7 +277,7 @@ function MessageBubble(options) {
         {/* Always preserve access to the original, including codecs the browser cannot play. */}
         {mediaUrl() && (
           <AttachmentDownload src={mediaUrl()} fileName={media()?.file_name || label()}
-            size={media()?.file_size} onError={options.onError} />
+            size={media()?.file_size} compact={options.grouped} onError={options.onError} />
         )}
         <Show when={viewerOpen() && mediaUrl() && kind() === "photo"}>
           <ImageViewer src={mediaUrl()} fileName={media()?.file_name || label()}

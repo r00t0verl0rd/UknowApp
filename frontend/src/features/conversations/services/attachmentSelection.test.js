@@ -25,3 +25,8 @@ test("group rows by persisted metadata in attachment order, without grouping leg
   const result = groupVisibleMessages([item(8, 1), { id: 9 }, item(10, 0)]);
   assert.deepEqual(result.map(row => row.messages.map(message => message.id)), [[10, 8], [9]]);
 });
+
+test("an ambiguous single-file failure cannot change the id on retry", () => {
+  const initial = assignAttachmentGroups([{ id: "single" }]);
+  assert.equal(assignAttachmentGroups([...initial, { id: "new" }])[0].id, "single");
+});
