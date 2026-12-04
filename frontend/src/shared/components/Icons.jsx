@@ -229,6 +229,14 @@ export const IconDownload = icon("download", () => (
     <path d="M12 15V3" />
   </>
 ));
+export const IconShare2 = icon("share-2", () => (
+  <>
+    <circle cx="18" cy="5" r="3" />
+    <circle cx="6" cy="12" r="3" />
+    <circle cx="18" cy="19" r="3" />
+    <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
+  </>
+));
 export const IconUpload = icon("upload", () => (
   <>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

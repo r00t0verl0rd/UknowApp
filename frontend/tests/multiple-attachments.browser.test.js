@@ -26,6 +26,15 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await context.addInitScript(() => {
           localStorage.setItem("uknowapp-auth", "1");
           window.EventSource = class extends EventTarget { close() {} };
+          window.sharedFiles = [];
+          window.acceptFileShare = true;
+          Object.defineProperty(navigator, "canShare", { configurable: true, value: data =>
+            window.acceptFileShare && data.files?.every(file => file instanceof File) });
+          Object.defineProperty(navigator, "share", { configurable: true, value: async data => {
+            window.sharedFiles.push({ files: await Promise.all(data.files.map(async file => ({
+              name: file.name, type: file.type, text: await file.text(),
+            }))), hasUrl: Object.hasOwn(data, "url") });
+          } });
         });
         const page = await context.newPage();
         page.setDefaultTimeout(10000);
@@ -51,6 +60,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           else if (path === base + "/messages") json = messages;
           else if (path === base + "/sync") json = { messages: [], updated_messages: [],
             deleted_message_ids: [], has_more: false, summary: chat };
+          else if (/\/media$/.test(path) && new URL(req.url()).searchParams.has("download")) {
+            const group = new URL(req.url()).searchParams.has("group");
+            return route.fulfill({ contentType: group ? "application/zip" : "text/plain", body: group ? "zip bytes" : "original bytes" });
+          }
           else if (path === base + "/attachments") {
             const body = req.postDataBuffer().toString("utf8");
             const name = body.match(/filename="([^"]+)"/)?.[1];
@@ -120,6 +133,22 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
         assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
+        const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
+        await share.click();
+        await page.waitForFunction(() => window.sharedFiles.length || [...document.querySelectorAll(".chat-media-share")]
+          .some(button => button.getAttribute("aria-label") === "Поделиться: first.txt" && button.textContent.includes("Поделиться")));
+        if (!await page.evaluate(() => window.sharedFiles.length)) await share.click();
+        await page.waitForFunction(() => window.sharedFiles.length === 1);
+        assert.deepEqual(await page.evaluate(() => window.sharedFiles[0]), {
+          files: [{ name: "first.txt", type: "text/plain", text: "original bytes" }], hasUrl: false,
+        });
+        assert.match(await page.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).getAttribute("href"), /download=true/);
+        await page.evaluate(() => { window.acceptFileShare = false; });
+        await share.click();
+        await page.getByText(/Формат не поддерживается системным меню.*скачать обычным способом/).waitFor();
+        await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
+        assert.equal(await page.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).count(), 1);
+        assert.equal(await page.evaluate(() => window.sharedFiles.length), 1);
         assert.equal(await textarea.inputValue(), "");
         await input.setInputFiles([file("oversize.txt", 1025), file("empty.txt", 0), file("valid.txt")]);
         await page.getByText("valid.txt", { exact: true }).waitFor();

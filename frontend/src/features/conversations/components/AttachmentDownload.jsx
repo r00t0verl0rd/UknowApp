@@ -1,5 +1,5 @@
 import { createSignal, createEffect, Show } from "solid-js";
-import { IconDownload as Download } from "../../../shared/components/Icons.jsx";
+import { IconDownload as Download, IconShare2 as Share } from "../../../shared/components/Icons.jsx";
 
 const SHARE_LIMIT = 32 * 1024 * 1024;
 const iosStandalone = () => navigator.standalone === true ||
@@ -8,6 +8,9 @@ const iosStandalone = () => navigator.standalone === true ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)));
 
 export default function AttachmentDownload(options) {
+  const requiresShareForDownload = iosStandalone();
+  const supportsFileShare = () => typeof navigator.share === "function" && typeof navigator.canShare === "function";
+  const canOfferShare = () => supportsFileShare() && !(options.size > SHARE_LIMIT);
   const [busy, setBusy] = createSignal(false);
   const [prepared, setPrepared] = createSignal(null);
   const [fallback, setFallback] = createSignal(false);
@@ -23,11 +26,16 @@ export default function AttachmentDownload(options) {
     return () => active.abort();
   });
   const buttonLabel = () => options.label || "Скачать файл: " + options.fileName;
+  const shareLabel = () => "Поделиться: " + options.fileName;
   const downloadUrl = () => options.src + (options.src.includes("?") ? "&" : "?") + "download=true";
   const showError = message => options.onError?.(message);
   const useSafari = message => {
     setFallback(true);
     showError(message + ". Скопируйте ссылку и откройте её в Safari. Для фото также доступно долгое нажатие.");
+  };
+  const shareUnavailable = message => {
+    if (requiresShareForDownload) useSafari(message);
+    else showError(message + ". Файл можно скачать обычным способом.");
   };
   const copyLink = async () => {
     try {
@@ -39,8 +47,8 @@ export default function AttachmentDownload(options) {
   };
   const share = async () => {
     if (busy()) return;
-    if (!navigator.share || !navigator.canShare || options.size > SHARE_LIMIT) {
-      useSafari("Скачивание этого файла через системное меню недоступно");
+    if (!canOfferShare()) {
+      shareUnavailable("Передача файла через системное меню недоступна");
       return;
     }
     const active = controller;
@@ -83,13 +91,13 @@ export default function AttachmentDownload(options) {
     } catch (error) {
       if (!active.signal.aborted) {
         setPrepared(null);
-        useSafari(error.message);
+        shareUnavailable(error.message || "Не удалось поделиться файлом");
       }
     } finally {
       if (!active.signal.aborted) setBusy(false);
     }
   };
-  return iosStandalone()
+  return requiresShareForDownload
     ? <>
         <button class="btn chat-media-download" type="button" disabled={busy()} onClick={share}
           aria-label={busy() ? "Подготовка файла" : prepared() ? "Сохранить / поделиться" : buttonLabel()}
@@ -102,8 +110,20 @@ export default function AttachmentDownload(options) {
           </button>
         </Show>
       </>
-    : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
-        aria-label={buttonLabel()} title={buttonLabel()}>
-        {options.compact ? <Download size={18} /> : buttonLabel()}
-      </a>;
+    : <>
+        <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
+          aria-label={buttonLabel()} title={buttonLabel()}>
+          {options.compact ? <Download size={18} /> : buttonLabel()}
+        </a>
+        <Show when={canOfferShare()}>
+          <button type="button" class="btn chat-media-share" onClick={share} disabled={busy()}
+            aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
+            aria-busy={busy()}>
+            <Share size={18} />
+            <Show when={busy() || prepared()}>
+              <span>{busy() ? "Подготовка…" : "Поделиться"}</span>
+            </Show>
+          </button>
+        </Show>
+      </>;
 }
