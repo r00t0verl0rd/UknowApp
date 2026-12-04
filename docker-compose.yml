@@ -64,6 +64,7 @@ services:
       timeout: 5s
       retries: 18
       start_period: 20s
+      start_interval: 1s
     # Один Core управляет outbox и SSE.
 
   nats:
@@ -117,6 +118,7 @@ services:
       timeout: 3s
       retries: 3
       start_period: 30s
+      start_interval: 1s
 
   max_bot:
     container_name: uknow-maxbot
@@ -151,6 +153,7 @@ services:
       timeout: 3s
       retries: 3
       start_period: 30s
+      start_interval: 1s
 
   postgres:
     image: postgres:17-alpine
@@ -204,7 +207,8 @@ services:
       interval: 60s
       timeout: 5s
       retries: 3
-      start_period: 10s
+      start_period: 30s
+      start_interval: 1s
 
 networks:
   app_net:
