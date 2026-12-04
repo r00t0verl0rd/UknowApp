@@ -14,6 +14,7 @@ def test_panel_and_provider_limits(mode, mib, monkeypatch, tmp_path):
     monkeypatch.setattr(uploads, "MEDIA_DIR", tmp_path)
     limit = mib * 1024 ** 2
     assert media.provider_attachment_limit("telegram") == limit
+    limit = media.MAX_ATTACHMENT_BYTES
     assert media.panel_attachment_limit() == limit
     assert panel_me({"role": "admin"})["max_attachment_bytes"] == limit
     assert panel_me({"role": "teacher", "user_id": 1, "full_name": "Teacher"})["max_attachment_bytes"] == limit
@@ -21,7 +22,7 @@ def test_panel_and_provider_limits(mode, mib, monkeypatch, tmp_path):
     with pytest.raises(HTTPException) as error:
         uploads.store_panel_attachment(file, 1)
     assert error.value.status_code == 413
-    assert str(mib) in error.value.detail
+    assert "888" in error.value.detail
 
 
 @pytest.mark.parametrize("personal", [False, True])
@@ -78,7 +79,7 @@ def test_connector_upload_applies_mode_limit(mode, mib, monkeypatch, tmp_path):
     ("", "local", 888),
     ("max", "cloud", 888),
     ("max", "local", 888),
-    ("telegram,max", "cloud", 20),
+    ("telegram,max", "cloud", 888),
     ("telegram,max", "local", 888),
 ])
 def test_max_and_combined_attachment_limits(platforms, mode, mib, monkeypatch, tmp_path):

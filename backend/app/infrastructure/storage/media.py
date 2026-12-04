@@ -34,9 +34,8 @@ def provider_attachment_limit(platform: str) -> int:
 
 
 def panel_attachment_limit() -> int:
-    # Без ботов действует общий лимит веб-приложения.
-    enabled = {item.strip() for item in os.getenv("BOTS_PLATFORMS", "").split(",")}
-    return min((provider_attachment_limit(p) for p in enabled), default=MAX_ATTACHMENT_BYTES)
+    # Uknow storage limits do not depend on optional external delivery.
+    return MAX_ATTACHMENT_BYTES
 
 
 def attachment_size_error(limit: int) -> str:
@@ -143,7 +142,7 @@ def delete_message_media(metadata_json: str | None) -> None:
     # RuntimeError также возникает при цикле символических ссылок.
         logger.exception("Could not delete archived message media")
 
-def attachment_response(request: Request, path: Path, media: dict) -> Response:
+def attachment_response(request: Request, path: Path, media: dict, *, download: bool = False) -> Response:
     """Revalidate only after the caller has checked current chat access."""
     stat = path.stat()
     version = f"{path.name}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
@@ -156,4 +155,4 @@ def attachment_response(request: Request, path: Path, media: dict) -> Response:
     return FileResponse(path, stat_result=stat, headers=headers,
                         media_type=safe_media_type(media.get("mime_type")),
                         filename=media.get("file_name") or path.name,
-                        content_disposition_type=media_content_disposition(media.get("kind"), media.get("mime_type")))
+                        content_disposition_type="attachment" if download else media_content_disposition(media.get("kind"), media.get("mime_type")))

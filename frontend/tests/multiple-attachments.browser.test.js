@@ -85,8 +85,8 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await page.getByRole("button", { name: "Убрать файл remove.txt" }).click();
         const transfer = await page.evaluateHandle(() => {
           const data = new DataTransfer();
-          data.items.add(new File(["a"], "drop-a.txt", { type: "text/plain" }));
           data.items.add(new File(["b"], "drop-b.txt", { type: "text/plain" }));
+          data.items.add(new File(["a"], "drop-a.txt", { type: "text/plain" }));
           return data;
         });
         await textarea.dispatchEvent("dragover", { dataTransfer: transfer });

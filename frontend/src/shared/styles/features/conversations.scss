@@ -724,7 +724,9 @@
 }
 .composer-attachments {
   display:flex;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
+  overflow-x:auto;
+  scroll-snap-type:x proximity;
   align-items:center;
   gap:6px;
   max-height:96px;
@@ -1309,4 +1311,43 @@
 }
 .participant-heading-fit > .chat-name-fit-content {
   gap:6px;
+}
+
+/* Native image context menu remains available; no custom touch interception. */
+.chat-media-frame {
+  cursor:zoom-in;
+}
+.chat-media-image,
+.chat-image-full {
+  -webkit-touch-callout:default;
+  touch-action:auto;
+}
+.composer-attachments > .selected-file {
+  flex:0 0 auto;
+  max-width:min(240px, 70vw);
+  scroll-snap-align:start;
+}
+:root dialog.native-dialog.modal.chat-image-viewer[open] {
+  width:min(1200px, calc(100vw - 24px));
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  padding:12px;
+}
+.chat-image-viewer .modal-head {
+  align-items:center;
+}
+.chat-image-viewer .modal-head h2 {
+  overflow-wrap:anywhere;
+  font-size:14px;
+}
+.chat-image-full {
+  display:block;
+  margin-inline:auto;
+  max-width:100%;
+  max-height:calc(100dvh - 140px);
+  object-fit:contain;
+}
+.chat-media-download {
+  max-width:100%;
+  overflow-wrap:anywhere;
 }

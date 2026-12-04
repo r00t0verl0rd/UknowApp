@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { MAX_ATTACHMENTS, sortAddedFiles } from "./services/attachmentSelection.js";
 import { createSignal, createEffect } from "solid-js";
 import {
   IconArrowLeft as ArrowLeft,
@@ -44,7 +45,9 @@ export default function ChatsPage(options) {
     const accepted = [];
     const rejected = [];
     const empty = [];
-    for (const file of files) {
+    const overflow = [];
+    const remaining = MAX_ATTACHMENTS - options.attachments.length;
+    for (const file of sortAddedFiles(files)) {
       if (!file.size) {
         empty.push(file.name);
         continue;
@@ -53,6 +56,7 @@ export default function ChatsPage(options) {
         rejected.push(file.name);
         continue;
       }
+      if (accepted.length >= remaining) { overflow.push(file.name); continue; }
       const id = globalThis.crypto?.randomUUID?.() ||
         Date.now().toString(36) + Math.random().toString(36).slice(2);
       accepted.push({ file, id });
@@ -62,6 +66,7 @@ export default function ChatsPage(options) {
     if (rejected.length) errors.push("Слишком большие файлы: " + rejected.join(", ") +
       ". Максимальный размер каждого вложения — " + limit / 1024 ** 2 + " МиБ");
     if (empty.length) errors.push("Пустые файлы: " + empty.join(", "));
+    if (overflow.length) errors.push("До 13 файлов в сообщении. Не добавлены: " + overflow.join(", "));
     if (errors.length) options.setError(errors.join(". "));
   };
   createEffect(
@@ -542,7 +547,7 @@ export default function ChatsPage(options) {
                   maxLength={4000}
                 />
                 <Show when={options.attachments.length > 0}>
-                  <div class="composer-attachments" aria-label="Вложения к сообщению">
+                  <div class="composer-attachments" aria-label={`Вложения к сообщению: ${options.attachments.length} из ${MAX_ATTACHMENTS}`}>
                     <For each={options.attachments} keyed={entry => entry.id}>
                       {entry => (
                         <span class="selected-file">
@@ -573,7 +578,6 @@ export default function ChatsPage(options) {
                         multiple
                         disabled={options.sendingAttachments}
                         aria-label="Выбрать файл для сообщения"
-                        accept="image/*,audio/*,video/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.zip"
                         onInput={event => {
                           addAttachments(Array.from(event.currentTarget.files || []));
                           event.currentTarget.value = "";

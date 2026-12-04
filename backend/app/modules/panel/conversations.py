@@ -150,7 +150,7 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
 
 
 @router.get("/panel/messages/{message_id}/media")
-def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False):
+def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False):
     item = db.get(Message, message_id)
     if not item:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
@@ -163,7 +163,7 @@ def panel_message_media(message_id: int, request: Request, principal: PanelUser,
     if preview:
         db.rollback()  # Release the read transaction before decoding a frame.
         return video_preview_response(request, path, media)
-    return attachment_response(request, path, media)
+    return attachment_response(request, path, media, download=download)
 
 
 @router.delete("/panel/messages/{message_id}")

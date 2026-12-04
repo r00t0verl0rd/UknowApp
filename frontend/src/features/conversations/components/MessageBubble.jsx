@@ -18,6 +18,8 @@ import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
+import ImageViewer from "./ImageViewer.jsx";
+import AttachmentDownload from "./AttachmentDownload.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
 const AUDIO_WAVE_BARS = [
@@ -158,6 +160,7 @@ function ChatAudioPlayer(options) {
 }
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
+  const [viewerOpen, setViewerOpen] = createSignal(false);
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
   const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
@@ -258,7 +261,8 @@ function MessageBubble(options) {
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
-            src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} />
+            src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height}
+             onOpen={() => setViewerOpen(true)} />
         </Show>
         <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
           <DeferredAudioPlayer src={mediaUrl()} label={label()} />
@@ -268,10 +272,13 @@ function MessageBubble(options) {
         </Show>
         {/* Always preserve access to the original, including codecs the browser cannot play. */}
         {mediaUrl() && (
-          <a class="chat-media-download" href={mediaUrl()} download={media()?.file_name || label()}>
-            Скачать файл: {media()?.file_name || label()}
-          </a>
+          <AttachmentDownload src={mediaUrl()} fileName={media()?.file_name || label()}
+            size={media()?.file_size} onError={options.onError} />
         )}
+        <Show when={viewerOpen() && mediaUrl() && kind() === "photo"}>
+          <ImageViewer src={mediaUrl()} fileName={media()?.file_name || label()}
+            size={media()?.file_size} onError={options.onError} onClose={() => setViewerOpen(false)} />
+        </Show>
         {!mediaUrl() &&
           ["too_large_for_telegram_download", "download_failed"].includes(media()?.archive_status) && (
             <small class="chat-media-status">

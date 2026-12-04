@@ -56,12 +56,12 @@ def send_personal_message(
 
 
 @router.get("/panel/personal-messages/{message_id}/media")
-def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False):
+def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False):
     path, media = operations.personal_message_media(message_id, principal, db)
     if preview:
         db.rollback()
         return video_preview_response(request, path, media)
-    return attachment_response(request, path, media)
+    return attachment_response(request, path, media, download=download)
 
 
 @router.post("/panel/personal-conversations/{conversation_id}/attachments", status_code=201)
