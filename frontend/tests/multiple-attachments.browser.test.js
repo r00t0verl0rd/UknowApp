@@ -1,3 +1,4 @@
+import { portraitPoster } from "./fixtures/media.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
@@ -284,7 +285,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // Different portrait and landscape proportions expose fixed-box letterboxing.
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAIAAAC1C5slAAAAPElEQVR4nO3OIQHAIAAAQUYYUk2tf4h5zEkQfwnuWd87bjJPB3aFpJAUkkJSSApJISkkhaSQFJJCcl3oB0njARpNQAe3AAAAAElFTkSuQmCC", "base64");
     const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
-    const videoPoster = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwABsDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCMAVUQAAAAAAAAAB//2Q==", "base64");
+    const videoPoster = portraitPoster();
     const pdfRequests = [], posterRequests = [];
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());

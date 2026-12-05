@@ -1,3 +1,4 @@
+import { portraitPoster } from "./fixtures/media.js";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { spawn } from "node:child_process";
@@ -260,7 +261,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
       let teacherPosterRequests = 0;
       await teacherPage.route("**/api/panel/messages/11/media?preview=true", route => {
         teacherPosterRequests++;
-        return route.fulfill({ contentType: "image/jpeg", body: Buffer.from([255, 216, 255, 217]) });
+        return route.fulfill({ contentType: "image/jpeg", body: portraitPoster() });
       });
       const teacherSyncBodies = [];
       await teacherPage.route("**/api/panel/conversations", route => route.fulfill({
