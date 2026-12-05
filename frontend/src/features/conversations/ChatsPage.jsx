@@ -220,7 +220,6 @@ export default function ChatsPage(options) {
                       ].filter(Boolean)}
                     nowMs={messageNowMs()}
                      grouped={grouped}
-                     mobileAttachments={mobileAttachments()}
                      groupMessages={groupMessages}
                      omitAnchor={omitAnchor?.()}
                   />
