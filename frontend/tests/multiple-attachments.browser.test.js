@@ -201,6 +201,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const messages = [
       ["worksheet.pdf", "application/pdf"], ["lesson.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
       ["example.py", "application/octet-stream"], ["notes.txt", "text/plain"], ["archive.zip", "application/zip"],
+      ["picture.png", "image/png"], ["audio.mp3", "audio/mpeg"], ["clip.mp4", "video/mp4"],
     ].map(([file_name, mime_type], index) => ({
       id: 501 + index, sender: student.full_name, sender_role: "student", content_type: "document",
       text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "gallery", index },
@@ -226,6 +227,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         }
         json = { lines: ["Actual excerpt", "Read the original file"] };
       }
+      if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
       await route.fulfill({ json });
     });
     await page.goto(HOST + "/dialogs");
@@ -255,8 +257,54 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(pdfRequests.includes(2));
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     assert.match(await page.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).getAttribute("href"), /download=true/);
+    const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles => {
+      const sizes = tiles.map(tile => {
+        const card = tile.getBoundingClientRect();
+        const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
+        const footer = tile.querySelector(".chat-attachment-footer").getBoundingClientRect();
+        return [card.height, visual.height, visual.top - card.top, footer.top - card.top];
+      });
+      return sizes.every(size => size.every((value, i) => Math.abs(value - sizes[0][i]) < 2));
+    });
+    assert.ok(await aligned(), "mixed media must share the same visual and action grid");
+    const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
+    const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
+    const topbar = page.getByRole("separator", { name: "Высота верхней панели" });
+    const composer = page.getByRole("separator", { name: "Высота поля сообщения" });
+    const width = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().width);
+    const height = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().height);
+    const before = await width(".sidebar");
+    const handle = await sidebar.boundingBox();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + handle.height / 2, { steps: 8 });
+    await page.mouse.up();
+    assert.ok(await width(".sidebar") > before + 30);
+    const listBefore = await width(".chat-list");
+    await list.press("ArrowRight");
+    assert.ok(await width(".chat-list") > listBefore + 5);
+    const topBefore = await height(".topbar");
+    await topbar.press("ArrowDown");
+    assert.ok(await height(".topbar") > topBefore + 5);
+    const inputBefore = await height(".chat-composer textarea");
+    await composer.press("ArrowUp");
+    assert.ok(await height(".chat-composer textarea") > inputBefore + 5);
+    assert.ok(await aligned(), "gallery must remain aligned after resizing");
+    const stored = await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar"));
+    assert.ok(Number(stored) > before);
+    await page.reload();
+    await page.locator(".chat-item").first().waitFor();
+    assert.ok(Math.abs(await width(".sidebar") - Number(stored)) < 2);
+    if (!await gallery.isVisible()) await page.locator(".chat-item").first().click();
+    await gallery.waitFor();
+    await sidebar.dblclick();
+    assert.equal(await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar")), null);
     await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await sidebar.isVisible(), false);
+    assert.equal(await list.isVisible(), false);
+    assert.equal(await composer.isVisible(), false);
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
+    assert.ok(await aligned(), "mobile cards retain the same vertical grid");
     assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.ok(await page.getByRole("link", { name: "Скачать все" }).evaluate(el => el.getBoundingClientRect().height >= 44));

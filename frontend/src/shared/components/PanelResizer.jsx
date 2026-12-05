@@ -18,8 +18,7 @@ export default function PanelResizer(options) {
     const rect = panel?.getBoundingClientRect();
     return Math.round((options.verticalSize ? rect?.height : rect?.width) || options.fallback);
   };
-  const clamp = value => {
-    const [min, max] = bounds();
+  const clamp = (value, [min, max] = bounds()) => {
     return Math.round(Math.max(min, Math.min(max, value)));
   };
   const syncAria = () => {
@@ -46,14 +45,16 @@ export default function PanelResizer(options) {
   const finish = event => {
     if (!drag || event.pointerId !== drag.id) return;
     if (event.type === "pointerup") {
-      pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1));
+      pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1), drag.bounds);
     }
     flush();
     drag = null;
     handle.removeAttribute("data-dragging");
     if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
-    syncAria();
-    save(clamp(measure()));
+    if (matchMedia("(min-width:1025px)").matches) {
+      syncAria();
+      save(clamp(measure()));
+    }
   };
   createEffect(() => [], () => {
     target = handle.closest(options.container);
@@ -76,8 +77,9 @@ export default function PanelResizer(options) {
     change();
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      if (drag && handle.hasPointerCapture(drag.id)) handle.releasePointerCapture(drag.id);
+      const id = drag?.id;
       drag = null;
+      if (id != null && handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
       pending = null;
       media.removeEventListener("change", change);
       window.removeEventListener("resize", change);
@@ -94,13 +96,13 @@ export default function PanelResizer(options) {
       event.preventDefault();
       handle.focus({ preventScroll: true });
       syncAria();
-      drag = { id: event.pointerId, start: axis(event), size: measure() };
+      drag = { id: event.pointerId, start: axis(event), size: measure(), bounds: bounds() };
       handle.setPointerCapture(event.pointerId);
       handle.dataset.dragging = "true";
     }}
     onPointerMove={event => {
       if (!drag || event.pointerId !== drag.id) return;
-      pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1));
+      pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1), drag.bounds);
       if (!frame) frame = requestAnimationFrame(flush);
     }}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}

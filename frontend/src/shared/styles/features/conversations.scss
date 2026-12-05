@@ -1434,6 +1434,7 @@
   display:grid;
   grid-template-rows:26px auto minmax(32px, auto);
   gap:4px;
+  min-width:0;
 }
 .chat-attachment-item .message-topline {
   gap:4px;
