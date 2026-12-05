@@ -506,7 +506,7 @@ export default function ChatsPage(options) {
                         </div>
                       <Show when={!mobileAttachments()}>
                       <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
-                        fileName="attachments.zip" label="Скачать все" />
+                        fileName="Attachments.zip" label="Скачать все" />
                       </Show>
                       </div>
                       <Show when={item().messages.find(message => message.text)?.text}>
