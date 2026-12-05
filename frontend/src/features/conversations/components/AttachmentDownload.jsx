@@ -1,21 +1,24 @@
 import { createSignal, createEffect, Show } from "solid-js";
-import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
+import { originalDownloadUrl, appleTouch, iosStandalone, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import { IconDownload as Download, IconShare2, IconShareApple, IconClock3 as Clock } from "../../../shared/components/Icons.jsx";
 
 const SHARE_LIMIT = 32 * 1024 * 1024;
-const appleTouch = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
-  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const iosStandalone = () => navigator.standalone === true ||
-  (matchMedia("(display-mode: standalone)").matches && appleTouch());
-
-// Chat cards use a direct browser download, never Web Share or a buffered File.
-export function AttachmentDownloadLink(options) {
+// Normal browsers stream the original without buffering it in JavaScript.
+function DirectDownloadLink(options) {
   const label = () => options.label || "Скачать файл: " + options.fileName;
   return <a class="chat-media-download" href={originalDownloadUrl(options.src)}
-    download={options.fileName} aria-label={label()} title={label()}>
+    download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={label()} title={label()}>
     <Download size={18} />
     <Show when={!options.compact}><span>{options.label || "Скачать"}</span></Show>
   </a>;
+}
+
+export function AttachmentDownloadLink(options) {
+  // The download button is the only explicit save action in chat. iOS PWA
+  // needs the OS file sheet instead of a navigation to a binary response.
+  return iosStandalone() && typeof navigator.share === "function" && typeof navigator.canShare === "function"
+    ? <AttachmentDownload {...options} saveOnly />
+    : <DirectDownloadLink {...options} />;
 }
 
 export default function AttachmentDownload(options) {
@@ -27,7 +30,6 @@ export default function AttachmentDownload(options) {
   const [preparing, setPreparing] = createSignal(false);
   const [prepared, setPrepared] = createSignal(null);
   const [fallback, setFallback] = createSignal(false);
-  const [copied, setCopied] = createSignal(false);
   let controller = new AbortController();
   let request = null;
   createEffect(() => [options.src, options.version], () => {
@@ -38,7 +40,6 @@ export default function AttachmentDownload(options) {
     setBusy(false);
     setPreparing(false);
     setFallback(false);
-    setCopied(false);
     return () => active.abort();
   });
   const buttonLabel = () => options.label || "Скачать файл: " + options.fileName;
@@ -47,19 +48,11 @@ export default function AttachmentDownload(options) {
   const showError = message => options.onError?.(message);
   const useSafari = message => {
     setFallback(true);
-    showError(message + ". Скопируйте ссылку и откройте её в Safari. Для фото также доступно долгое нажатие.");
+    showError(message + ". Повторное нажатие откроет оригинал отдельно в браузере.");
   };
   const shareUnavailable = message => {
     if (requiresShareForDownload) useSafari(message);
     else showError(message + ". Файл можно скачать обычным способом.");
-  };
-  const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(new URL(downloadUrl(), location.href).href);
-      setCopied(true);
-    } catch {
-      showError("Не удалось скопировать ссылку. Откройте UknowApp в Safari и скачайте файл из чата.");
-    }
   };
   // Start only on explicit intent, not on scrolling or rendering a gallery.
   // Keep the original bytes, deduplicate a long press and the subsequent tap.
@@ -109,7 +102,11 @@ export default function AttachmentDownload(options) {
       const file = prepared() || await getFile();
       if (!active.signal.aborted) setPreparing(false);
       if (active.signal.aborted) return;
-      if (!navigator.canShare({ files: [file] })) throw new Error("Формат не поддерживается системным меню");
+      if (!navigator.canShare({ files: [file] })) {
+        setPrepared(null);
+        shareUnavailable("Формат не поддерживается системным меню");
+        return;
+      }
       // The first user gesture may expire on a slow connection. Keep the
       // original ready for a second tap without moving or relabeling controls.
       if (navigator.userActivation && !navigator.userActivation.isActive) {
@@ -130,7 +127,8 @@ export default function AttachmentDownload(options) {
     } catch (error) {
       if (!active.signal.aborted) {
         setPrepared(null);
-        shareUnavailable(error.message === "Load failed" || error instanceof TypeError
+        // A transient network failure should be retryable on the same path.
+        showError(error.message === "Load failed" || error instanceof TypeError
           ? "Не удалось получить файл. Проверьте соединение и повторите попытку" : error.message || "Не удалось поделиться файлом");
       }
     } finally {
@@ -140,22 +138,19 @@ export default function AttachmentDownload(options) {
       }
     }
   };
-  return (
-    <div class="chat-attachment-actions">
-      {requiresShareForDownload && canOfferShare() && !fallback()
+  const saveControl = () => requiresShareForDownload && canOfferShare() && !fallback()
         ? <button class="chat-media-download" type="button" onPointerDown={warm} onClick={share}
             aria-label={buttonLabel()} aria-busy={preparing()}
             data-share-preparing={preparing() ? "true" : undefined}
             title={buttonLabel()}>
-            <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
+            <Show when={preparing()} fallback={<Download size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
             <Show when={!options.compact}><span>{options.label || "Сохранить"}</span></Show>
           </button>
-        : <AttachmentDownloadLink src={options.src} fileName={options.fileName} label={options.label} compact={options.compact} />}
-      <Show when={requiresShareForDownload && fallback()}>
-        <button class="chat-media-download" type="button" onClick={copyLink}>
-          {copied() ? "Ссылка скопирована" : "Скопировать ссылку для Safari"}
-        </button>
-      </Show>
+        : <DirectDownloadLink src={options.src} fileName={options.fileName} label={options.label} compact={options.compact} />;
+  if (options.saveOnly) return saveControl;
+  return (
+    <div class="chat-attachment-actions">
+      {saveControl()}
       <Show when={!requiresShareForDownload && canOfferShare()}>
         <button type="button" class="chat-media-share" onPointerDown={warm} onClick={share}
           aria-label={shareLabel()} title={shareLabel()}

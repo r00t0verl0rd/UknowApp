@@ -1,8 +1,10 @@
 import { createEffect, createSignal, Show } from "solid-js";
+import { IconPlay as Play } from "../../../shared/components/Icons.jsx";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { observePreview } from "../services/previewQueue.js";
 
-// Load only the poster near the viewport. No hidden media player in history.
+// Load the poster near the viewport. On Apple touch devices the visible
+// video surface lets WebKit offer its own media menu; never preload originals.
 export default function DeferredVideoPlayer(options) {
   let host;
   const [poster, setPoster] = createSignal("");
@@ -46,8 +48,17 @@ export default function DeferredVideoPlayer(options) {
     };
   });
   return <div ref={host} class="chat-video-preview">
-    <div class={"chat-video-poster" + (options.circular ? " chat-video-poster-round" : "")} data-poster-ready={Boolean(poster())} aria-hidden="true">
-      <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
+    <div class={"chat-video-poster" + (options.circular ? " chat-video-poster-round" : "")} data-poster-ready={Boolean(poster())} aria-hidden={options.native ? undefined : "true"}>
+      <Show when={options.native} fallback={
+        <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
+      }>
+        <video playsInline preload="none" src={options.src} poster={poster() || undefined}
+          role="button" tabIndex={0} aria-label={"Открыть файл: " + options.fileName}
+          onClick={options.onOpen} onKeyDown={event => {
+            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); options.onOpen?.(event); }
+          }} />
+        <span class="chat-media-open-play chat-native-video-play" aria-hidden="true"><Play size={24} fill="currentColor" /></span>
+      </Show>
     </div>
   </div>;
 }

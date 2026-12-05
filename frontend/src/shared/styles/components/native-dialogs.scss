@@ -634,6 +634,8 @@
   container-type:size;
 }
 .chat-video-frame > video {
+  -webkit-touch-callout:default;
+  touch-action:auto;
   display:block;
   width:auto;
   height:auto;
@@ -714,3 +716,36 @@
   cursor:text;
 }
 .chat-gallery-viewer .chat-document-viewer-content { display:block; }
+
+
+/* Use the same exact square for every attachment action in every role. */
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share) {
+  appearance:none;
+  display:inline-grid;
+  place-items:center;
+  box-sizing:border-box;
+  flex:0 0 var(--dialog-control-size);
+  width:var(--dialog-control-size);
+  min-width:var(--dialog-control-size);
+  max-width:var(--dialog-control-size);
+  height:var(--dialog-control-size);
+  min-height:var(--dialog-control-size);
+  max-height:var(--dialog-control-size);
+  padding:0;
+  margin:0;
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--purple);
+  box-shadow:none;
+  transition:none;
+}
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share):is(:hover, :focus-visible):not(:disabled) {
+  background:var(--ui-control-hover);
+  border-color:var(--ui-border);
+}
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share) > svg {
+  width:18px;
+  height:18px;
+  stroke-width:1.8;
+}

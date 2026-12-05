@@ -1,6 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { setPreviewRatio } from "../services/previewRatio.js";
-import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
+import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
 // Keep one native media element for the entire viewing session.
 // Orientation and native presentation-mode changes must not recreate it.
@@ -42,7 +42,7 @@ export default function MediaContent(options) {
       </div>
     }>
       <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}
-        download={options.fileName} aria-label={"Оригинал: " + options.fileName}
+        download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Оригинал: " + options.fileName}
         onClick={event => { if (event.detail !== 0) event.preventDefault(); }}>
         {[12, 19, 31, 16, 43, 26, 54, 37, 21, 48, 65, 33, 17, 47, 28, 57, 34, 20, 42, 25, 50, 34, 15, 29, 19].map((height, index) =>
           <span style={{ height: height + "%", "--bar-index": index }} />)}

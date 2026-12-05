@@ -670,7 +670,17 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const width = Math.min(slot.width, slot.height * img.naturalWidth / img.naturalHeight);
       return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * img.naturalHeight / img.naturalWidth) < 2;
     }), "portrait poster fits the mobile slot");
-    await gallery.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    assert.equal(await gallery.evaluate(el => getComputedStyle(el).scrollSnapType), "none");
+    assert.ok(await gallery.evaluate(async el => {
+      const max = el.scrollWidth - el.clientWidth;
+      for (const left of [max, max - 37, max - 91, 0, 37, 91]) {
+        el.scrollLeft = left;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (Math.abs(el.scrollLeft - left) > 2) return false;
+      }
+      el.scrollLeft = max;
+      return true;
+    }), "both carousel edges allow free scrolling without snap");
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
     assert.ok(await aligned(), "mobile cards retain identical heights after scrolling");
     await gallery.evaluate(el => { el.scrollLeft = 0; });
@@ -724,6 +734,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return { top: head.top - d.top, bottom: d.bottom - foot.bottom,
           right: d.right - close.right, left: title.left - d.left };
       });
+      const stylesMatch = await viewer.evaluate(el => {
+        const close = el.querySelector(".modal-head > .ui-icon-button");
+        const actions = [...el.querySelectorAll(".chat-attachment-actions > :is(button, a)")];
+        const keys = ["width", "height", "borderRadius", "borderWidth", "borderColor", "padding"];
+        const style = getComputedStyle(close);
+        return actions.every(action => keys.every(key => getComputedStyle(action)[key] === style[key]));
+      });
+      assert.ok(stylesMatch, "close and file actions have identical surfaces");
       assert.ok(Math.abs(edges.top - edges.bottom) < 1, JSON.stringify(edges));
       assert.ok(Math.abs(edges.left - edges.right) < 1, JSON.stringify(edges));
       const geometry = await viewer.evaluate((el, selector) => {
@@ -854,6 +872,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).tap({ position: { x: 16, y: 16 } });
       const mediaViewer = page.getByRole("dialog", { name, exact: true });
       await mediaViewer.locator(tag).waitFor();
+      if (tag === "video") assert.ok(await mediaViewer.locator(tag).evaluate(video =>
+        video.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })) &&
+        getComputedStyle(video).webkitTouchCallout !== "none" && !video.closest("a")));
       assert.equal(await mediaViewer.locator(tag).evaluate(el => el.paused), true, "ordinary tap does not autoplay");
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
@@ -963,6 +984,32 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar && el.querySelector("h2") === window.galleryTitle), true, "desktop arrows preserve the dialog and toolbar nodes");
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
+    // Simulate the iOS installed-app branch without claiming to emulate
+    // the actual Photos or Files menu. The browser remains on the chat.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "standalone", { configurable:true, value:true });
+      Object.defineProperty(navigator, "platform", { configurable:true, value:"MacIntel" });
+      Object.defineProperty(navigator, "maxTouchPoints", { configurable:true, value:5 });
+    });
+    includeLaterHistory = false;
+    await page.setViewportSize({ width:390, height:844 });
+    await page.reload();
+    await gallery.waitFor();
+    const iosVideo = gallery.getByRole("button", { name:"Открыть файл: clip.mp4", exact:true });
+    await iosVideo.scrollIntoViewIfNeeded();
+    assert.deepEqual(await iosVideo.evaluate(el => ({
+      tag:el.tagName, preload:el.preload, nativeMenu:el.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })),
+      overlay: Boolean(el.closest("a"))
+    })), { tag:"VIDEO", preload:"none", nativeMenu:true, overlay:false });
+    const iosSave = gallery.getByRole("button", { name:"Скачать файл: clip.mp4", exact:true });
+    const chatUrl = page.url();
+    await iosSave.click();
+    await page.waitForFunction(() => window.heldFiles.length === 1);
+    assert.deepEqual(await page.evaluate(() => window.heldFiles[0]), [
+      { name:"clip.mp4", type:"video/mp4", bytes:[1, 2, 3, 4] },
+    ]);
+    assert.equal(page.url(), chatUrl);
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     // Compare the actual rendered chat shell across role-specific CSS bundles.
     for (const profile of [teacher, student]) {
       const roleContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });

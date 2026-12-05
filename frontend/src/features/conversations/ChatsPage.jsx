@@ -56,9 +56,6 @@ export default function ChatsPage(options) {
   // Leave native vertical scrolling, pinch zoom and context menus untouched.
   let carouselGesture;
   const finishCarouselGesture = () => {
-    if (carouselGesture?.horizontal) {
-      carouselGesture.carousel.style.scrollSnapType = carouselGesture.snap;
-    }
     carouselGesture = null;
   };
   const startCarouselGesture = event => {
@@ -86,8 +83,6 @@ export default function ChatsPage(options) {
         return;
       }
       gesture.horizontal = true;
-      gesture.snap = gesture.carousel.style.scrollSnapType;
-      gesture.carousel.style.scrollSnapType = "none";
     }
     if (!event.cancelable) {
       finishCarouselGesture();
@@ -95,7 +90,9 @@ export default function ChatsPage(options) {
     }
     event.preventDefault();
     // Incremental movement permits reversing even at either end of the ribbon.
-    gesture.carousel.scrollLeft += gesture.lastX - point.clientX;
+    const max = Math.max(0, gesture.carousel.scrollWidth - gesture.carousel.clientWidth);
+    const left = Math.max(0, Math.min(max, gesture.carousel.scrollLeft));
+    gesture.carousel.scrollLeft = Math.max(0, Math.min(max, left + gesture.lastX - point.clientX));
     gesture.lastX = point.clientX;
   };
   const [draggingFiles, setDraggingFiles] = createSignal(false);

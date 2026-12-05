@@ -7,7 +7,7 @@ import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
 import { swipeDirection } from "../services/attachmentViewer.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
-import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
+import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
 // The dialog, title element, and action toolbar live for the entire session.
 // Navigation changes only the active file and its content.
@@ -82,7 +82,7 @@ export default function ImageViewer(options) {
   return <Modal class="chat-image-viewer chat-gallery-viewer" onClose={options.onClose}>
     <div class="modal-head">
       <h2 title={item().fileName}><Show when={item().type !== "photo"} fallback={item().fileName}>
-        <a class="chat-native-file-link" href={originalDownloadUrl(item().src)} download={item().fileName}>{item().fileName}</a>
+        <a class="chat-native-file-link" href={originalDownloadUrl(item().src)} download={item().fileName} target={nativeDownloadTarget()} rel="noopener">{item().fileName}</a>
       </Show></h2>
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>

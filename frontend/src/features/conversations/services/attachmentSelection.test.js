@@ -40,3 +40,15 @@ test("a standalone file remains before the later group on either device and afte
   }
   assert.deepEqual(groupVisibleMessages([third, single]).map(row => row.messages.map(message => message.id)), [[41], [44]]);
 });
+
+test("a group collapses to a normal message when only one visible file remains", () => {
+  const part = (id, index) => ({ id, metadata: { media: {}, attachment_group: { id: "batch", index } } });
+  const a = part(8, 0), b = part(9, 1);
+  assert.equal(groupVisibleMessages([a, b])[0].grouped, true);
+  for (const remaining of [a, b]) {
+    assert.deepEqual(groupVisibleMessages([remaining]), [
+      { key: "message:" + remaining.id, messages: [remaining], grouped: false },
+    ]);
+  }
+  assert.deepEqual(groupVisibleMessages([]), []);
+});

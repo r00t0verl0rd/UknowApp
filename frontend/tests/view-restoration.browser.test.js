@@ -198,8 +198,8 @@ test("restores the selected conversation and the same message after loading olde
     await page.getByRole("button", { name: "Участники", exact: true }).click();
     await page.locator(".chat-item").first().click();
     await page.getByText("Chat message 120").waitFor({ state: "visible" });
-    await page.locator('[data-view-anchor="message:120"] audio').waitFor({ state: "attached" });
-    assert.equal(await page.locator('[data-view-anchor="message:73"] audio').count(), 0);
+    await page.locator('[data-view-anchor="message:120"] .chat-audio-player').waitFor();
+    assert.equal(await page.locator(".messages audio").count(), 0, "history has no hidden audio players");
     await page.getByRole("button", { name: "Показать предыдущие сообщения" }).click();
     await page.getByText("Chat message 021").waitFor({ state: "visible" });
 

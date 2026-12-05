@@ -20,7 +20,7 @@ import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
-import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
+import { originalDownloadUrl, appleTouch, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
@@ -92,10 +92,13 @@ function MessageBubble(options) {
     if (viewerOpen()) return;
     setViewerOpen({ ...extra, releasePosition: options.holdPosition?.(bubble) });
   };
-  const openMedia = (event, play = false) => openViewer({
-    play, poster: event.currentTarget.parentElement.querySelector(".chat-video-poster img")?.src || "",
-    ratio: Number(event.currentTarget.parentElement.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0,
-  });
+  const nativeVideoPreview = appleTouch();
+  const openMedia = (event, play = false) => {
+    const visual = event.currentTarget.closest(".chat-attachment-visual");
+    openViewer({ play, poster: visual?.querySelector(".chat-video-poster video")?.poster ||
+      visual?.querySelector(".chat-video-poster img")?.src || "",
+      ratio: Number(visual?.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0 });
+  };
   const deliveryDetails = createMemo(() => {
     if (options.viewerRole !== "admin") return [];
     const metadata = options.message.metadata;
@@ -154,7 +157,7 @@ function MessageBubble(options) {
               </AutoFitText>
             }>
               <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
-                download={mediaUrl() ? fileName() : undefined} title={media()?.file_name || label()}>{media()?.file_name || label()}</a>
+                download={mediaUrl() ? fileName() : undefined} target={nativeDownloadTarget()} rel="noopener" title={media()?.file_name || label()}>{media()?.file_name || label()}</a>
             </Show>
           </b>
           <div class="message-tools">
@@ -190,7 +193,7 @@ function MessageBubble(options) {
           <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
         </Show>
         <Show when={mediaUrl() && !options.grouped && media()?.file_name}>
-          <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())} download={fileName()} title={fileName()}>{fileName()}</a>
+          <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())} download={fileName()} target={nativeDownloadTarget()} rel="noopener" title={fileName()}>{fileName()}</a>
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
@@ -204,16 +207,19 @@ function MessageBubble(options) {
           <AudioPreview />
         </Show>
         <Show when={mediaUrl() && isVideo()}>
-          <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
+          <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} native={nativeVideoPreview}
+            fileName={fileName()} onOpen={event => openMedia(event)} />
         </Show>
         <Show when={mediaUrl() && (isAudio() || isVideo())}>
+          <Show when={!isVideo() || !nativeVideoPreview}>
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
-            download={fileName()} aria-label={"Открыть файл: " + fileName()}
+            download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Открыть файл: " + fileName()}
             onClick={event => { event.preventDefault(); openMedia(event); }}
             onKeyDown={event => { if (event.key === " ") { event.preventDefault(); openMedia(event); } }} />
-          <Show when={isVideo()}>
+          </Show>
+          <Show when={isVideo() && !nativeVideoPreview}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
-              download={fileName()} aria-label={"Воспроизвести видео: " + fileName()}
+              download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}
               onClick={event => { event.preventDefault(); openMedia(event, true); }}
               onKeyDown={event => { if (event.key === " ") { event.preventDefault(); openMedia(event, true); } }}><Play size={24} fill="currentColor" /></a>
           </Show>
@@ -237,7 +243,7 @@ function MessageBubble(options) {
         <Show when={mediaUrl()}>
           <div class="chat-attachment-footer">
             <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
-            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
+            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} size={media()?.file_size} compact onError={options.onError} />
           </div>
         </Show>
         <Show when={options.grouped && !mediaUrl()}>

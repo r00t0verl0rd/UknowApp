@@ -43,7 +43,14 @@ export function groupVisibleMessages(messages) {
     }
     item.messages.push(message);
   }
-  for (const item of groups.values()) item.messages.sort((a, b) =>
-    a.metadata.attachment_group.index - b.metadata.attachment_group.index || Number(a.id) - Number(b.id));
+  for (const item of groups.values()) {
+    if (item.messages.length === 1) {
+      item.key = "message:" + item.messages[0].id;
+      item.grouped = false;
+    } else {
+      item.messages.sort((a, b) =>
+        a.metadata.attachment_group.index - b.metadata.attachment_group.index || Number(a.id) - Number(b.id));
+    }
+  }
   return result;
 }
