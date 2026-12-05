@@ -140,12 +140,17 @@ export default function AttachmentDownload(options) {
     if (!card) return;
     let timer, start, suppressUntil = 0;
     const cancel = () => { clearTimeout(timer); start = null; };
-    const eligible = target => target instanceof Element &&
+    const eligible = event => {
+      // A scrollable text preview may receive the event on a text node or
+      // nested SVG. Resolve the real DOM path before any descendant handler.
+      const target = event.composedPath().find(node => node instanceof Element);
+      if (!target) return false;
       // The fullscreen dialog is nested in its source message. Only its own
       // action controller handles the gesture, never the source card too.
-      (target.closest("dialog.chat-gallery-viewer") || target.closest(".message")) === card &&
-      Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename, .chat-viewer-stage")) &&
-      !target.closest(".chat-media-image, .chat-zoom-photo img, .chat-audio-seek, audio, a");
+      return (target.closest("dialog.chat-gallery-viewer") || target.closest(".message")) === card &&
+        Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename, .chat-viewer-stage")) &&
+        !target.closest(".chat-media-image, .chat-zoom-photo img, .chat-audio-seek, audio, a");
+    };
     const open = (x, y) => {
       cancel();
       suppressUntil = performance.now() + 700;
@@ -159,7 +164,7 @@ export default function AttachmentDownload(options) {
     const down = event => {
       cancel();
       suppressUntil = 0;
-      if (event.pointerType === "mouse" || !event.isPrimary || !eligible(event.target)) return;
+      if (event.pointerType === "mouse" || !event.isPrimary || !eligible(event)) return;
       const { clientX: x, clientY: y, pointerId } = event;
       const video = event.target.closest("video[controls]");
       if (video && y > video.getBoundingClientRect().bottom - 64) return;
@@ -171,18 +176,18 @@ export default function AttachmentDownload(options) {
           Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel();
     };
     const context = event => {
-      if (!eligible(event.target)) return;
+      if (!eligible(event)) return;
       event.preventDefault();
       open(event.clientX, event.clientY);
     };
     const click = event => {
-      if (performance.now() < suppressUntil && eligible(event.target)) {
+      if (performance.now() < suppressUntil && eligible(event)) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
     };
     const key = event => {
-      if (!(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) || !eligible(event.target)) return;
+      if (!(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) || !eligible(event)) return;
       event.preventDefault();
       const rect = event.target.getBoundingClientRect();
       open(rect.left, rect.bottom);
@@ -191,7 +196,7 @@ export default function AttachmentDownload(options) {
     card.addEventListener("pointermove", move);
     card.addEventListener("pointerup", cancel);
     card.addEventListener("pointercancel", cancel);
-    card.addEventListener("contextmenu", context);
+    card.addEventListener("contextmenu", context, true);
     card.addEventListener("click", click, true);
     card.addEventListener("keydown", key);
     return () => {
@@ -201,7 +206,7 @@ export default function AttachmentDownload(options) {
       card.removeEventListener("pointermove", move);
       card.removeEventListener("pointerup", cancel);
       card.removeEventListener("pointercancel", cancel);
-      card.removeEventListener("contextmenu", context);
+      card.removeEventListener("contextmenu", context, true);
       card.removeEventListener("click", click, true);
       card.removeEventListener("keydown", key);
     };

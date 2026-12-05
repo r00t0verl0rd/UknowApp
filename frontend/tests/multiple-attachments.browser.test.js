@@ -341,10 +341,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: lesson.docx", exact: true }).scrollIntoViewIfNeeded();
     await page.getByText("Actual excerpt", { exact: false }).first().waitFor();
     const codeTile = gallery.locator(".chat-attachment-item").filter({ hasText: "example.py" });
-    await codeTile.locator(".chat-file-preview").click({ button: "right" });
+    // Scroll and resolve this specific preview, not a different document's
+    // excerpt. Lazy loading may replace the clicked child while the browser
+    // is dispatching the mouse gesture.
+    const codePreview = codeTile.locator(".chat-document-preview");
+    await codePreview.scrollIntoViewIfNeeded();
+    await codePreview.locator(".chat-document-lines").waitFor();
+    await codePreview.locator(".chat-file-cover").click({ button: "right" });
     const menu = page.getByRole("dialog", { name: "Действия с файлом" });
-    await menu.waitFor();
+    await menu.waitFor({ timeout: 5000 });
+    assert.equal(await menu.locator("strong").textContent(), "example.py");
     assert.match(await menu.getByRole("link", { name: "Скачать файл" }).getAttribute("href"), /download=true/);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    // The full preview surface, not only its icon, owns the file actions.
+    await codePreview.dispatchEvent("contextmenu", { clientX: 120, clientY: 200 });
+    await menu.waitFor({ timeout: 5000 });
+    assert.equal(await menu.locator("strong").textContent(), "example.py");
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     await codeTile.locator(".chat-attachment-filename").focus();
