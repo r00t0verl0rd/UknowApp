@@ -16,11 +16,10 @@ export function viewerType(kind) {
   if (["video", "video_note", "animation", "video_sticker"].includes(kind)) return "video";
   return "document";
 }
-// Positive direction advances the gallery, negative goes back. A diagonal,
-// vertical, tiny, or multi-finger movement must not change the active file.
+// Positive direction advances the gallery, negative goes back. A vertical-dominant, tiny, or multi-finger movement must not change the active file.
 export function swipeDirection(start, end) {
   if (!start || !end || start.id !== end.identifier) return 0;
   const dx = end.clientX - start.x, dy = end.clientY - start.y;
-  if (Math.abs(dx) < 44 || Math.abs(dx) < Math.abs(dy) * 1.4) return 0;
+  if (Math.abs(dx) < 44 || Math.abs(dx) <= Math.abs(dy)) return 0;
   return dx < 0 ? 1 : -1;
 }
