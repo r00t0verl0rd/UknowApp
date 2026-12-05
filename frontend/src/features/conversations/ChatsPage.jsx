@@ -381,9 +381,9 @@ export default function ChatsPage(options) {
             </EmptyState>
           )}
         </div>
-        <PanelResizer name="chat-list" label="Ширина списка диалогов" property="--chat-list-width"
-          container=".workspace-content" min={280} max={480} fraction={0.45} fallback={300} />
       </section>
+      <PanelResizer name="chat-list" label="Ширина списка диалогов" property="--chat-list-width"
+        container=".workspace-content" measure=".chat-list" min={280} max={480} fraction={0.45} fallback={300} />
 
       <section class="teacher-branch chat-detail">
         <Show
@@ -551,6 +551,10 @@ export default function ChatsPage(options) {
             </div>
 
             {(options.selectedChat.type === "personal" || options.selectedChat.status === "active") && (
+              <>
+              <PanelResizer name="composer" label="Высота поля сообщения" property="--chat-input-height"
+                container=".chat-detail" measure="textarea" verticalSize reverse min={44} max={320}
+                fraction={0.3} fallback={64} />
               <form
                 class={"chat-composer" + (draggingFiles() ? " is-file-drag" : "")}
                 onSubmit={options.sendChatMessage}
@@ -648,10 +652,8 @@ export default function ChatsPage(options) {
                     <span>{options.sendingAttachments ? "Отправляем…" : "Отправить"}</span>
                   </button>
                 </div>
-                <PanelResizer name="composer" label="Высота поля сообщения" property="--chat-input-height"
-                  container=".chat-detail" measure="textarea" verticalSize reverse min={44} max={320}
-                  fraction={0.3} fallback={64} />
               </form>
+              </>
             )}
             </>
           )}

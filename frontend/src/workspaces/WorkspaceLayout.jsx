@@ -170,9 +170,9 @@ export default function WorkspaceLayout(options) {
             </IconButton>
           </div>
         </div>
-        <PanelResizer name="sidebar" label="Ширина навигации" property="--workspace-sidebar-width"
-          container=".workspace-shell" min={200} max={420} fraction={0.35} fallback={260} />
       </aside>
+      <PanelResizer name="sidebar" label="Ширина навигации" property="--workspace-sidebar-width"
+        container=".workspace-shell" measure=".sidebar" min={200} max={420} fraction={0.35} fallback={260} />
       <main class="content">
         <header class="topbar">
           <small class="topbar-user">{options.profile.full_name}</small>

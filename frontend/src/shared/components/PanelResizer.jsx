@@ -14,7 +14,7 @@ export default function PanelResizer(options) {
     return [options.min, Math.max(options.min, Math.min(options.max, Math.floor(extent * options.fraction)))];
   };
   const measure = () => {
-    const panel = options.measure ? handle.parentElement.querySelector(options.measure) : handle.parentElement;
+    const panel = options.measure ? target.querySelector(options.measure) : handle.parentElement;
     const rect = panel?.getBoundingClientRect();
     return Math.round((options.verticalSize ? rect?.height : rect?.width) || options.fallback);
   };

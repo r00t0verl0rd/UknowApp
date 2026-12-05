@@ -315,6 +315,25 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const width = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().width);
     const height = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().height);
     const before = await width(".sidebar");
+    // Hit testing the actual gaps, not just keyboard-accessible handles.
+    for (const [separator, cursor] of [[sidebar, "col-resize"], [list, "col-resize"], [topbar, "row-resize"], [composer, "row-resize"]]) {
+      assert.equal(await separator.evaluate(el => getComputedStyle(el, "::after").content), "none");
+      const hit = await separator.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+        return { hit: target === el, cursor: target && getComputedStyle(target).cursor };
+      });
+      assert.deepEqual(hit, { hit: true, cursor });
+    }
+    const gaps = await page.evaluate(() => {
+      const rect = selector => document.querySelector(selector).getBoundingClientRect();
+      const left = rect(".chat-list"), right = rect(".chat-detail"), listHandle = rect('[data-panel="chat-list"]');
+      const composer = rect(".chat-composer"), composerHandle = rect('[data-panel="composer"]');
+      return { list: listHandle.left + listHandle.width / 2 > left.right &&
+        listHandle.left + listHandle.width / 2 < right.left,
+        composer: Math.abs(composerHandle.bottom - composer.top) < 3 };
+    });
+    assert.deepEqual(gaps, { list: true, composer: true });
     const handle = await sidebar.boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
