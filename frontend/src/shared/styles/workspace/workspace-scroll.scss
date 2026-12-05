@@ -322,6 +322,14 @@
     touch-action:none;
     user-select:none;
     outline:none;
+    border:0;
+    padding:0;
+    background:transparent;
+    box-shadow:none;
+  }
+  .panel-resizer::before,
+  .panel-resizer::after {
+    content:none;
   }
   .panel-resizer[aria-orientation="vertical"] {
     inset:0 0 0 auto;
@@ -350,7 +358,7 @@
     grid-column:1 / 2;
     grid-row:1 / 2;
     inset:0 calc(0px - var(--workspace-gutter)) 0 auto;
-    width:var(--workspace-gutter);
+    width:calc(var(--workspace-gutter) + 4px);
   }
   .content > .topbar > .panel-resizer[data-panel="topbar"] {
     inset:auto 0 0;
@@ -366,7 +374,7 @@
   .workspace-shell .workspace-content:has(> .chat-list) > .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
     margin-top:0;
   }
-  .panel-resizer:focus-visible {
+  .panel-resizer:focus-visible:not([data-dragging]) {
     outline:1px solid var(--ui-selected-border);
     outline-offset:-1px;
   }

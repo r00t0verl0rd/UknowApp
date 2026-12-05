@@ -380,13 +380,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const before = await width(".sidebar");
     // Hit testing the actual gaps, not just keyboard-accessible handles.
     for (const [separator, cursor] of [[sidebar, "col-resize"], [list, "col-resize"], [topbar, "row-resize"], [composer, "row-resize"]]) {
-      assert.equal(await separator.evaluate(el => getComputedStyle(el, "::after").content), "none");
-      const hit = await separator.evaluate(el => {
+      assert.equal(await separator.getAttribute("title"), null);
+      for (const pseudo of ["::before", "::after"]) {
+        assert.equal(await separator.evaluate((el, part) => getComputedStyle(el, part).content, pseudo), "none");
+      }
+      const hits = await separator.evaluate(el => {
         const rect = el.getBoundingClientRect();
-        const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-        return { hit: target === el, cursor: target && getComputedStyle(target).cursor };
+        const vertical = el.getAttribute("aria-orientation") === "vertical";
+        const pane = el.dataset.panel === "sidebar" ? document.querySelector(".sidebar")
+          : el.dataset.panel === "chat-list" ? document.querySelector(".chat-list") : null;
+        return [.1, .5, .9].map(fraction => {
+          const x = vertical ? (pane ? pane.getBoundingClientRect().right - 1 : rect.left + rect.width / 2) : rect.left + rect.width * fraction;
+          const y = vertical ? rect.top + rect.height * fraction : rect.top + rect.height / 2;
+          const target = document.elementFromPoint(x, y);
+          return { hit: target === el, cursor: target && getComputedStyle(target).cursor };
+        });
       });
-      assert.deepEqual(hit, { hit: true, cursor });
+      assert.deepEqual(hits, Array.from({ length: 3 }, () => ({ hit: true, cursor })));
     }
     const gaps = await page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -405,6 +415,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator(".panel-resize-guide").count(), 1);
     await page.mouse.up();
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
+    assert.equal(await sidebar.evaluate(el => el.hasAttribute("data-dragging")), false);
     assert.ok(await width(".sidebar") > before + 30);
     assert.equal(await page.locator(".sidebar .brand").innerText(), "UknowSchool");
     assert.equal(await page.locator(".sidebar .brand").evaluate(el => getComputedStyle(el).flexDirection), "column");
@@ -415,6 +426,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.keyboard.press("Escape");
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     await page.mouse.up();
+    const beforeBlur = await width(".sidebar");
+    await page.mouse.move(abortHandle.x + abortHandle.width / 2, abortHandle.y + abortHandle.height * .2);
+    await page.mouse.down();
+    await page.mouse.move(abortHandle.x + abortHandle.width / 2 + 25, abortHandle.y + abortHandle.height * .2);
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    assert.equal(await page.locator(".panel-resize-guide").count(), 0);
+    await page.mouse.up();
+    assert.equal(await width(".sidebar"), beforeBlur);
     const listBefore = await width(".chat-list");
     await list.press("ArrowRight");
     assert.ok(await width(".chat-list") > listBefore + 5);
