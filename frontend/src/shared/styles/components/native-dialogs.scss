@@ -719,7 +719,12 @@
 
 
 /* Use the same glass surface and hit size for every attachment action in every role. */
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share, .chat-viewer-pagination > button) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(
+  .modal-head > .ui-icon-button,
+  .chat-viewer-toolbar .chat-media-download,
+  .chat-viewer-toolbar .chat-media-share,
+  .chat-viewer-pagination > button
+) {
   appearance:none;
   display:inline-grid;
   place-items:center;
@@ -740,11 +745,21 @@
   box-shadow:none;
   transition:none;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share, .chat-viewer-pagination > button):is(:hover, :focus-visible):not(:disabled) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(
+  .modal-head > .ui-icon-button,
+  .chat-viewer-toolbar .chat-media-download,
+  .chat-viewer-toolbar .chat-media-share,
+  .chat-viewer-pagination > button
+):is(:hover, :focus-visible):not(:disabled) {
   background:var(--media-glass-hover);
   border-color:var(--media-glass-border);
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share, .chat-viewer-pagination > button) > svg {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(
+  .modal-head > .ui-icon-button,
+  .chat-viewer-toolbar .chat-media-download,
+  .chat-viewer-toolbar .chat-media-share,
+  .chat-viewer-pagination > button
+) > svg {
   width:18px;
   height:18px;
   stroke-width:1.8;
