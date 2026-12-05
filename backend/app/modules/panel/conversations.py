@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 from app.core.chat_read_limits import ChatReadRoute
 from app.core.database import begin_serialized_write
 from app.infrastructure.storage.attachment_groups import group_zip_response
+from app.infrastructure.storage.document_preview import document_preview_response
 from app.infrastructure.storage.media import (
     MEDIA_DIR,
     attachment_response,
@@ -151,7 +152,8 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
 
 
 @router.get("/panel/messages/{message_id}/media")
-def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False):
+def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
+                        page: int = Query(1, ge=1, le=500)):
     item = db.get(Message, message_id)
     if not item:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
@@ -163,6 +165,9 @@ def panel_message_media(message_id: int, request: Request, principal: PanelUser,
     path = stored_media_path(media, MEDIA_DIR)
     if path is None:
         raise HTTPException(status_code=404, detail="Вложение недоступно")
+    if document_preview:
+        db.rollback()
+        return document_preview_response(path, media, page)
     if preview:
         db.rollback()  # Release the read transaction before decoding a frame.
         return video_preview_response(request, path, media)

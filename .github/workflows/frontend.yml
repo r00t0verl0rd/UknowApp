@@ -77,7 +77,7 @@ jobs:
       - run: uv pip install --system -r requirements.txt ruff vulture bandit detect-secrets pytest httpx httpx2
         id: backend_dependencies
       - name: Install FFmpeg for video preview tests
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
       - run: ruff check app --extend-select BLE001,SIM115,B008
       - run: vulture app --min-confidence 80
         if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}

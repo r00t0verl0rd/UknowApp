@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 
 from app.core.chat_read_limits import ChatReadRoute
+from app.infrastructure.storage.document_preview import document_preview_response
 from app.infrastructure.storage.media import attachment_response
 from app.infrastructure.storage.video_preview import video_preview_response
 from app.modules.dependencies import Db, PanelUser
@@ -56,10 +57,14 @@ def send_personal_message(
 
 
 @router.get("/panel/personal-messages/{message_id}/media")
-def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False):
+def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
+                        page: int = Query(1, ge=1, le=500)):
     if group:
         return operations.personal_attachment_group(message_id, principal, db)
     path, media = operations.personal_message_media(message_id, principal, db)
+    if document_preview:
+        db.rollback()
+        return document_preview_response(path, media, page)
     if preview:
         db.rollback()
         return video_preview_response(request, path, media)
