@@ -2167,3 +2167,16 @@ button.chat-media-open-play {
     padding:4px 0;
   }
 }
+
+/* Safari must not start text selection or the poster's image callout while
+   holding a video/document/audio. Real photos still use the OS image menu. */
+.chat-attachment-filename,
+.chat-attachment-visual:has(.chat-video-preview, .chat-audio-player, .chat-file-preview),
+.chat-attachment-visual:has(.chat-video-preview, .chat-audio-player, .chat-file-preview) * {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+.chat-attachment-visual .chat-media-image {
+  -webkit-touch-callout:default;
+}

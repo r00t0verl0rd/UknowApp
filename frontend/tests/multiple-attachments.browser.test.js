@@ -368,6 +368,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }))), { cause: error });
     }
     assert.equal(await menu.locator("strong").textContent(), "example.py");
+    assert.equal(await menu.getAttribute("popover"), "manual", "native light-dismiss must not close the menu on the opening pointer release");
     assert.match(await menu.getByRole("link", { name: "Скачать файл" }).getAttribute("href"), /download=true/);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });

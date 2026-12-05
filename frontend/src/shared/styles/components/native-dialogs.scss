@@ -674,3 +674,10 @@
 @media (prefers-reduced-motion:reduce) {
   .chat-audio-viewer.is-playing .chat-audio-viewer-wave > span { animation:none; }
 }
+
+.chat-viewer-stage:has(.chat-video-viewer, .chat-audio-viewer),
+.chat-viewer-stage:has(.chat-video-viewer, .chat-audio-viewer) * {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}

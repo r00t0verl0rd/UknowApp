@@ -189,13 +189,13 @@ export default function AttachmentDownload(options) {
         </div>
       </Show>
       <Show when={options.context && typeof HTMLElement.prototype.showPopover === "function"}>
-        <div ref={menu} class="chat-file-menu" popover="auto" role="dialog" aria-label="Действия с файлом">
+        <div ref={menu} class="chat-file-menu" popover="manual" role="dialog" aria-label="Действия с файлом">
           <strong title={options.fileName}>{options.fileName}</strong>
           {requiresShareForDownload
             ? <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> Сохранить файл</button>
             : <a href={downloadUrl()} download={options.fileName} onClick={closeMenu}><Download size={18} /> Скачать файл</a>}
           <Show when={!requiresShareForDownload && canOfferShare()}>
-            <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> Поделиться файлом</button>
+            <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> {appleTouch() ? "Сохранить / поделиться" : "Поделиться файлом"}</button>
           </Show>
           <Show when={requiresShareForDownload && fallback()}>
             <button type="button" onClick={() => { closeMenu(); void copyLink(); }}>Скопировать ссылку для Safari</button>
