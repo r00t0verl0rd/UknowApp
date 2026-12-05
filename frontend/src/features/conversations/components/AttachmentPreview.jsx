@@ -144,9 +144,15 @@ export default function AttachmentPreview(options) {
   const state = usePreview({ get src() { return options.src; }, page: 1,
     get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
   return <div ref={element} class="chat-file-preview">
-      <button type="button" class="chat-document-preview" aria-label={"Предпросмотр: " + options.fileName}
-        title="Открыть предпросмотр" data-text-preview={Boolean(state().lines?.length)}
-        onClick={() => options.onOpen?.(state())}>
+      <div role="button" tabindex="0" class="chat-document-preview" aria-label={"Предпросмотр: " + options.fileName}
+        title="Открыть предпросмотр" data-text-preview={state().lines?.length ? "true" : "false"}
+        onClick={() => options.onOpen?.(state())}
+        onKeyDown={event => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            options.onOpen?.(state());
+          }
+        }}>
         <Show when={options.format.previewable} fallback={<FileCover format={options.format} />}>
         <Show when={state().image} fallback={
           <div class="chat-document-excerpt">
@@ -161,6 +167,6 @@ export default function AttachmentPreview(options) {
           <img class="chat-document-thumbnail" src={state().image} alt={"Первая страница: " + options.fileName} decoding="async" onLoad={event => setPreviewRatio(event.currentTarget)} />
         </Show>
         </Show>
-      </button>
+      </div>
   </div>;
 }

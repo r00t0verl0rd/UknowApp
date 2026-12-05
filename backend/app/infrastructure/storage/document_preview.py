@@ -19,12 +19,15 @@ _MAX_TEXT = 64 * 1024
 _WORKER = threading.Lock()
 _HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 _OFFICE = {".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp"}
-_TEXT = {"." + suffix for suffix in (
-    "txt csv tsv md markdown log rst rtf srt vtt text "
-    "js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp cs go rs "
-    "sh bash zsh ps1 sql html htm css scss sass less json jsonl xml yaml yml "
-    "toml ini conf dockerfile vue svelte lua r ipynb svg"
-).split()}
+_TEXT = {
+    ".txt", ".csv", ".tsv", ".md", ".markdown", ".log", ".rst", ".rtf", ".srt",
+    ".vtt", ".text", ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".py",
+    ".rb", ".php", ".java", ".kt", ".swift", ".c", ".h", ".cpp", ".hpp",
+    ".cs", ".go", ".rs", ".sh", ".bash", ".zsh", ".ps1", ".sql", ".html",
+    ".htm", ".css", ".scss", ".sass", ".less", ".json", ".jsonl", ".xml", ".yaml",
+    ".yml", ".toml", ".ini", ".conf", ".dockerfile", ".vue", ".svelte", ".lua", ".r",
+    ".ipynb", ".svg",
+}
 
 
 def _xml(archive, name):

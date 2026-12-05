@@ -2076,6 +2076,8 @@ button.chat-media-open-play {
 /* Scroll the actual text inside the fixed-height card. Keep markup inert. */
 .chat-document-preview[data-text-preview="true"] {
   display:block;
+  box-sizing:border-box;
+  max-height:var(--attachment-preview-height, 220px);
   overflow:auto;
   overscroll-behavior:contain;
   touch-action:pan-y;

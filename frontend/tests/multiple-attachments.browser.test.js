@@ -147,7 +147,8 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await page.getByText("Lesson excerpt", { exact: false }).first().waitFor();
         await page.getByRole("button", { name: "Предпросмотр: first.txt", exact: true }).click();
         const documentDialog = page.getByRole("dialog", { name: "first.txt" });
-        await documentDialog.getByText("Second paragraph", { exact: true }).waitFor();
+        await documentDialog.locator(".chat-document-full-text").waitFor();
+        assert.match(await documentDialog.locator(".chat-document-full-text").textContent(), /Second paragraph/);
         await documentDialog.getByRole("button", { name: "Закрыть документ" }).click();
         const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
         const actionSize = await share.boundingBox();
@@ -571,7 +572,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const textPreview = gallery.locator(".chat-attachment-item").filter({ hasText: "notes.txt" }).locator(".chat-document-preview");
     await textPreview.scrollIntoViewIfNeeded();
     await textPreview.locator(".chat-document-lines").waitFor();
-    assert.ok(await textPreview.evaluate(el => el.scrollHeight > el.clientHeight));
+    assert.ok(await textPreview.evaluate(el => el.scrollHeight > el.clientHeight), JSON.stringify(await textPreview.evaluate(el => ({
+      scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, lines: el.textContent, display: getComputedStyle(el).display,
+      overflow: getComputedStyle(el).overflow, textPreview: el.dataset.textPreview,
+    }))));
     await textPreview.evaluate(el => { el.scrollTop = el.scrollHeight; });
     assert.ok(await textPreview.evaluate(el => el.scrollTop > 0));
     const audioTile = gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" });
