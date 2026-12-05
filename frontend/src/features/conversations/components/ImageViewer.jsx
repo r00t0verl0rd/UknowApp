@@ -7,6 +7,7 @@ import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
 import { swipeDirection } from "../services/attachmentViewer.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
+import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
 
 // The dialog, title element, and action toolbar live for the entire session.
 // Navigation changes only the active file and its content.
@@ -46,7 +47,7 @@ export default function ImageViewer(options) {
     if (event.touches.length !== 1) return;
     const point = event.touches[0];
     const target = event.target;
-    if (!(target instanceof Element) || target.closest("button, a, input, audio")) return;
+    if (!(target instanceof Element) || target.closest("button, a:not(.chat-native-file-link), input, audio")) return;
     const video = target.closest("video");
     if (video && point.clientY > video.getBoundingClientRect().bottom - 64) return;
     touch = { id: point.identifier, x: point.clientX, y: point.clientY, at: performance.now() };
@@ -67,7 +68,9 @@ export default function ImageViewer(options) {
   const closeLabel = () => document() ? "Закрыть документ" : media() ? "Закрыть медиа" : "Закрыть изображение";
   return <Modal class="chat-image-viewer chat-gallery-viewer" onClose={options.onClose}>
     <div class="modal-head">
-      <h2 title={item().fileName}>{item().fileName}</h2>
+      <h2 title={item().fileName}><Show when={item().type !== "photo"} fallback={item().fileName}>
+        <a class="chat-native-file-link" href={originalDownloadUrl(item().src)} download={item().fileName}>{item().fileName}</a>
+      </Show></h2>
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
     <div class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
@@ -121,7 +124,7 @@ export default function ImageViewer(options) {
         </div>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName}
-        size={item().size} compact context onError={options.onError} />
+        size={item().size} compact onError={options.onError} />
     </footer>
   </Modal>;
 }

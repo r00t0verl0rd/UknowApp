@@ -1,5 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { IconPlay as Play } from "../../../shared/components/Icons.jsx";
+import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
 
 // A clear poster is visible before playback; the browser's native controls
 // are enabled on explicit play. The active viewer alone owns its media.
@@ -49,18 +50,27 @@ export default function MediaContent(options) {
           aria-label={options.fileName} onError={() => setFailed(true)} />
         <Show when={!started()}>
           <div class="chat-video-viewer-preview">
-            <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
-            <button type="button" class="chat-viewer-play" aria-label="Воспроизвести видео" onClick={start} disabled={failed()}>
+            <a class="chat-video-original chat-native-file-link" href={originalDownloadUrl(options.src)}
+              download={options.fileName} aria-label={"Оригинал: " + options.fileName}
+              onClick={event => { if (event.detail !== 0) event.preventDefault(); }}>
+              <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
+            </a>
+            <a role="button" class="chat-viewer-play chat-native-file-link" href={originalDownloadUrl(options.src)}
+              download={options.fileName} aria-label="Воспроизвести видео" aria-disabled={failed()}
+              onClick={event => { event.preventDefault(); if (!failed()) start(); }}
+              onKeyDown={event => { if (event.key === " ") { event.preventDefault(); if (!failed()) start(); } }}>
               <Play size={26} fill="currentColor" />
-            </button>
+            </a>
           </div>
         </Show>
       </>
     }>
-      <div class="chat-audio-viewer-wave" aria-hidden="true">
+      <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}
+        download={options.fileName} aria-label={"Оригинал: " + options.fileName}
+        onClick={event => { if (event.detail !== 0) event.preventDefault(); }}>
         {[12, 19, 31, 16, 43, 26, 54, 37, 21, 48, 65, 33, 17, 47, 28, 57, 34, 20, 42, 25, 50, 34, 15, 29, 19].map((height, index) =>
           <span style={{ height: height + "%", "--bar-index": index }} />)}
-      </div>
+      </a>
       <audio ref={player} controls preload="metadata" src={options.src} aria-label={options.fileName}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onError={() => setFailed(true)} />

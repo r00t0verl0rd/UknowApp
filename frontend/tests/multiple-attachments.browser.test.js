@@ -159,10 +159,12 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const afterAction = await share.boundingBox();
         assert.equal(afterAction.width, actionSize.width);
         assert.equal(afterAction.height, actionSize.height);
-        await page.waitForFunction(() => window.sharedFiles.length || document.querySelector(".chat-share-confirm:popover-open"));
+        await page.waitForFunction(() => window.sharedFiles.length || document.querySelector(".native-feedback-error"));
         if (!await page.evaluate(() => window.sharedFiles.length)) {
-          await page.getByRole("dialog", { name: "Файл готов к отправке" }).getByRole("button", { name: "Поделиться файлом" }).click();
+          await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
+          await share.click();
         }
+        assert.equal(await page.locator(".chat-share-confirm, .chat-file-menu").count(), 0);
         await page.waitForFunction(() => window.sharedFiles.length === 1);
         assert.deepEqual(await page.evaluate(() => window.sharedFiles[0]), {
           files: [{ name: "first.txt", type: "text/plain", text: "original bytes" }], hasUrl: false,
@@ -355,57 +357,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const codePreview = codeTile.locator(".chat-document-preview");
     await codePreview.scrollIntoViewIfNeeded();
     await codePreview.locator(".chat-document-lines").waitFor();
-    await page.evaluate(() => {
-      window.fileMenuTrace = [];
-      document.addEventListener("contextmenu", event => {
-        window.fileMenuTrace.push({ type: event.type, target: event.target.outerHTML?.slice(0, 180) });
-        queueMicrotask(() => window.fileMenuTrace.push({ prevented: event.defaultPrevented }));
-      }, true);
-      document.addEventListener("beforetoggle", event => {
-        if (event.target.matches?.(".chat-file-menu")) window.fileMenuTrace.push({ toggle: event.newState });
-      }, true);
-    });
-    await codePreview.locator(".chat-file-cover").click({ button: "right" });
-    const menu = page.getByRole("dialog", { name: "Действия с файлом" });
-    try {
-      await menu.waitFor({ timeout: 5000 });
-    } catch (error) {
-      throw new Error(JSON.stringify(await codeTile.evaluate(tile => ({
-        trace: window.fileMenuTrace, menu: tile.querySelector(".chat-file-menu")?.outerHTML,
-        open: tile.querySelector(".chat-file-menu")?.matches(":popover-open"),
-      }))), { cause: error });
-    }
-    assert.equal(await menu.locator("strong").textContent(), "example.py");
-    assert.equal(await menu.getAttribute("popover"), "manual", "native light-dismiss must not close the menu on the opening pointer release");
-    assert.match(await menu.getByRole("link", { name: "Скачать файл" }).getAttribute("href"), /download=true/);
-    await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
-    // The full preview surface, not only its icon, owns the file actions.
-    await codePreview.dispatchEvent("contextmenu", { clientX: 120, clientY: 200 });
-    await menu.waitFor({ timeout: 5000 });
-    assert.equal(await menu.locator("strong").textContent(), "example.py");
-    await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
-    await codeTile.locator(".chat-attachment-filename").focus();
-    await page.keyboard.press("Shift+F10");
-    await menu.waitFor();
-    await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
-    const target = codeTile.locator(".chat-file-preview");
-    const touch = { pointerType: "touch", isPrimary: true, pointerId: 7, clientX: 100, clientY: 200 };
-    await target.dispatchEvent("pointerdown", touch);
-    await target.dispatchEvent("pointermove", { ...touch, clientX: 140 });
-    await page.waitForTimeout(500);
-    assert.equal(await menu.isVisible(), false, "scrolling cancels the long press");
-    await target.dispatchEvent("pointerup", touch);
-    await target.dispatchEvent("pointerdown", touch);
-    await menu.waitFor();
-    assert.equal(await menu.evaluate(el => getComputedStyle(el).pointerEvents), "none");
-    assert.equal(await menu.locator("strong").evaluate(el => getComputedStyle(el).userSelect), "none");
-    await target.dispatchEvent("pointerup", touch);
-    assert.equal(await menu.evaluate(el => getComputedStyle(el).pointerEvents), "auto");
-    await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
+    const nativeFileLink = async (surface, filename) => {
+      await surface.scrollIntoViewIfNeeded();
+      const result = await surface.evaluate(el => ({
+        tag: el.tagName, href: el.getAttribute("href"), download: el.getAttribute("download"),
+        contextAllowed: el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+      }));
+      assert.equal(result.tag, "A");
+      assert.match(result.href, /[?&]download=true/);
+      assert.doesNotMatch(result.href, /blob:|document_preview|preview=true/);
+      assert.equal(result.download, filename);
+      assert.equal(result.contextAllowed, true, "browser owns the context menu");
+      assert.equal(await page.locator(".chat-file-menu, .chat-share-confirm").count(), 0);
+    };
+    await nativeFileLink(codePreview, "example.py");
+    await nativeFileLink(codeTile.locator(".chat-attachment-filename"), "example.py");
+    await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ hasText: "worksheet.pdf" }).locator(".chat-document-preview"), "worksheet.pdf");
+    await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ hasText: "lesson.docx" }).locator(".chat-document-preview"), "lesson.docx");
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
@@ -479,7 +447,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     };
     await stableHover(playButton, true);
     await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-media-download"));
-    await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-media-share"));
+    await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).getByRole("button", { name: "Поделиться: audio.mp3", exact: true }));
     assert.equal(await playButton.getAttribute("aria-label"), "Воспроизвести аудио", "hover does not start playback");
     const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
     await videoTile.scrollIntoViewIfNeeded();
@@ -682,29 +650,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await audioTile.locator(".chat-audio-player").evaluate(el =>
       Math.abs(el.getBoundingClientRect().height - el.closest(".chat-attachment-visual").getBoundingClientRect().height) < 2));
     const videoSurface = videoTile.locator(".chat-media-open");
-    await videoSurface.dispatchEvent("contextmenu", { clientX: 120, clientY: 200 });
-    await menu.waitFor();
-    await menu.getByRole("link", { name: "Скачать файл" }).waitFor();
-    await page.keyboard.press("Escape");
-    await menu.waitFor({ state: "hidden" });
-    // Real touch release has a browser user activation, unlike dispatched
-    // events. It must send the original MP4, never the JPEG poster or a URL.
-    await videoSurface.scrollIntoViewIfNeeded();
-    const heldSurface = await videoSurface.boundingBox();
-    const holdSession = await context.newCDPSession(page);
-    try {
-      await holdSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{
-        x: heldSurface.x + heldSurface.width * .3, y: heldSurface.y + heldSurface.height * .3,
-      }] });
-      await menu.waitFor({ timeout: 5000 });
-      await holdSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-      await page.waitForFunction(() => window.heldFiles.length === 1);
-      assert.deepEqual(await page.evaluate(() => window.heldFiles[0]), [
-        { name: "clip.mp4", type: "video/mp4", bytes: [1, 2, 3, 4] },
-      ]);
-      await menu.waitFor({ state: "hidden" });
-      assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "holding does not open or play the video");
-    } finally { await holdSession.detach(); }
+    await nativeFileLink(videoSurface, "clip.mp4");
+    await nativeFileLink(videoTile.locator(".chat-media-open-play"), "clip.mp4");
+    await nativeFileLink(audioTile.locator(".chat-media-open"), "audio.mp3");
+    await nativeFileLink(textPreview, "notes.txt");
+    assert.equal(await page.evaluate(() => window.heldFiles.length), 0, "native contextmenu does not fetch files or open Web Share");
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const verifyViewer = async (viewer, body) => {
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
@@ -720,6 +671,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
+    await nativeFileLink(dialog.locator(".chat-document-viewer-content"), "worksheet.pdf");
     await dialog.getByRole("button", { name: "Поделиться: worksheet.pdf", exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     const photo = gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame");

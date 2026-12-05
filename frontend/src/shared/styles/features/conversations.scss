@@ -1760,50 +1760,6 @@
   -webkit-touch-callout:none;
   user-select:none;
 }
-.chat-file-menu {
-  position:fixed;
-  inset:var(--file-menu-y, 0) auto auto var(--file-menu-x, 0);
-  margin:0;
-  box-sizing:border-box;
-  width:min(236px, calc(100vw - 16px));
-  padding:6px;
-  border:1px solid var(--ui-border);
-  border-radius:14px;
-  background:var(--surface);
-  color:var(--ink);
-  box-shadow:var(--ui-shadow-message);
-}
-.chat-file-menu > strong {
-  display:block;
-  padding:8px;
-  font-size:12px;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-.chat-file-menu > :is(button, a) {
-  display:flex;
-  align-items:center;
-  gap:10px;
-  width:100%;
-  min-height:44px;
-  box-sizing:border-box;
-  padding:8px 10px;
-  border:0;
-  border-radius:9px;
-  background:transparent;
-  color:var(--ink);
-  text-align:start;
-  font:inherit;
-  font-size:13px;
-  text-decoration:none;
-  cursor:pointer;
-}
-.chat-file-menu > :is(button, a):is(:hover, :focus-visible, :active) {
-  background:var(--ui-control-hover);
-  color:var(--purple);
-}
-
 /* Keep nested frames from consuming the mobile conversation. */
 @media (max-width:760px) {
   :root[data-theme]:has(.workspace-shell) .workspace-shell > .content > .workspace-content:has(> .chat-list) {
@@ -1864,8 +1820,7 @@
   background:rgb(0 0 0 / 55%);
 }
 
-/* Safari's native video surface can consume taps even without controls.
-   A real poster image and two independent HTML buttons avoid that hit target. */
+/* The poster stays visually separate from the native original-file links. */
 .chat-media-video[hidden] {
   display:none;
 }
@@ -1917,7 +1872,7 @@
 .chat-media-open {
   z-index:2;
 }
-button.chat-media-open-play {
+.chat-media-open-play {
   position:absolute;
   z-index:3;
   top:50%;
@@ -1956,22 +1911,6 @@ button.chat-media-open-play {
 }
 @media (prefers-reduced-motion:reduce) {
   .chat-share-progress::after { animation:none; }
-}
-
-.chat-share-confirm {
-  position:fixed;
-  inset:auto 12px max(16px, env(safe-area-inset-bottom)) auto;
-  margin:0;
-  padding:4px;
-  max-width:calc(100vw - 24px);
-  border:1px solid var(--ui-border);
-  border-radius:10px;
-  background:var(--surface);
-  color:var(--ink);
-  box-shadow:var(--ui-shadow-message);
-}
-.chat-share-confirm > button {
-  min-height:44px;
 }
 
 /* Single photos retain their own contour. Group tiles reserve one static slot. */
@@ -2123,9 +2062,6 @@ button.chat-media-open-play {
 @media (prefers-reduced-motion:reduce) {
   .chat-audio-player.is-playing .chat-audio-wave span { animation:none; }
 }
-.chat-video-preview, .chat-media-open, .chat-media-open-play,
-.chat-video-viewer-preview { -webkit-touch-callout:none; user-select:none; }
-.chat-attachment-context { display:contents; }
 
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct
@@ -2168,31 +2104,6 @@ button.chat-media-open-play {
   }
 }
 
-/* Safari must not start text selection or the poster's image callout while
-   holding a video/document/audio. Real photos still use the OS image menu. */
-.chat-attachment-filename,
-.chat-attachment-visual:has(.chat-video-preview, .chat-audio-player, .chat-file-preview),
-.chat-attachment-visual:has(.chat-video-preview, .chat-audio-player, .chat-file-preview) * {
-  -webkit-user-select:none;
-  user-select:none;
-  -webkit-touch-callout:none;
-}
-.chat-attachment-visual .chat-media-image {
-  -webkit-touch-callout:default;
-}
-
-/* Safari must not select the filename or action labels when a fallback menu
-   opens beneath the finger. Native image callouts remain untouched. */
-.chat-file-menu, .chat-file-menu *,
-.chat-share-confirm, .chat-share-confirm * {
-  -webkit-user-select:none;
-  user-select:none;
-  -webkit-touch-callout:none;
-}
-.chat-file-menu[data-holding] {
-  pointer-events:none;
-}
-
 /* Playback controls keep one fixed hit target and paint only a solid color.
    In particular avoid shadow/gradient transitions in a scrolling gallery. */
 :root .chat-audio-player > .chat-audio-play.btn.primary {
@@ -2222,4 +2133,23 @@ button.chat-media-open-play {
 .chat-media-open-play:focus-visible {
   outline:2px solid var(--ui-selected-border);
   outline-offset:2px;
+}
+
+/* Native links, not emulated menus. Do not expose a generated PDF page or
+   JPEG poster as a savable image in place of its original file. */
+.chat-native-file-link {
+  -webkit-touch-callout:default;
+  -webkit-user-select:none;
+  user-select:none;
+  text-decoration:none;
+}
+.chat-attachment-filename.chat-native-file-link {
+  color:var(--ink);
+}
+.chat-native-file-link :is(.chat-document-thumbnail, .chat-file-cover svg, .chat-file-cover svg *, .chat-image-full, img) {
+  pointer-events:none;
+}
+.chat-native-file-link:focus-visible {
+  outline:2px solid var(--ui-selected-border);
+  outline-offset:-2px;
 }

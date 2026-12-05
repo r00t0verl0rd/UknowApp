@@ -21,6 +21,7 @@ import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
 import AttachmentDownload from "./AttachmentDownload.jsx";
+import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
@@ -272,7 +273,8 @@ function MessageBubble(options) {
                 {options.message.sender}
               </AutoFitText>
             }>
-              <span class="chat-attachment-filename" tabindex="0" title={media()?.file_name || label()}>{media()?.file_name || label()}</span>
+              <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
+                download={mediaUrl() ? fileName() : undefined} title={media()?.file_name || label()}>{media()?.file_name || label()}</a>
             </Show>
           </b>
           <div class="message-tools">
@@ -308,7 +310,7 @@ function MessageBubble(options) {
           <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
         </Show>
         <Show when={mediaUrl() && !options.grouped && media()?.file_name}>
-          <div class="chat-attachment-filename" tabindex="0" title={fileName()}>{fileName()}</div>
+          <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())} download={fileName()} title={fileName()}>{fileName()}</a>
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
@@ -325,11 +327,15 @@ function MessageBubble(options) {
           <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} previewOnly={options.mobileAttachments} />
         </Show>
         <Show when={mediaUrl() && options.mobileAttachments && (isAudio() || isVideo())}>
-          <button type="button" class="chat-media-open" aria-label={"Открыть файл: " + fileName()}
-            onClick={event => openMedia(event)} />
+          <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
+            download={fileName()} aria-label={"Открыть файл: " + fileName()}
+            onClick={event => { event.preventDefault(); openMedia(event); }}
+            onKeyDown={event => { if (event.key === " ") { event.preventDefault(); openMedia(event); } }} />
           <Show when={isVideo()}>
-            <button type="button" class="chat-media-open-play" aria-label={"Воспроизвести видео: " + fileName()}
-              onClick={event => openMedia(event, true)}><Play size={24} fill="currentColor" /></button>
+            <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
+              download={fileName()} aria-label={"Воспроизвести видео: " + fileName()}
+              onClick={event => { event.preventDefault(); openMedia(event, true); }}
+              onKeyDown={event => { if (event.key === " ") { event.preventDefault(); openMedia(event, true); } }}><Play size={24} fill="currentColor" /></a>
           </Show>
         </Show>
         <Show when={mediaUrl() && isDocument()}>
@@ -352,12 +358,8 @@ function MessageBubble(options) {
           <div class="chat-attachment-footer">
             <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
             <AttachmentDownload src={mediaUrl()} fileName={fileName()}
-              size={media()?.file_size} compact context onError={options.onError} />
+              size={media()?.file_size} compact onError={options.onError} />
           </div>
-        </Show>
-        <Show when={mediaUrl() && options.mobileAttachments}>
-          <AttachmentDownload src={mediaUrl()} fileName={fileName()} size={media()?.file_size}
-            context contextOnly onError={options.onError} />
         </Show>
         <Show when={options.grouped && !mediaUrl() && !options.mobileAttachments}>
           <div class="chat-attachment-footer" aria-hidden="true" />

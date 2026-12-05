@@ -1,6 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { observePreview, schedulePreview } from "../services/previewQueue.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
+import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
 
 const CODE = new Set("js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp cs go rs sh bash zsh ps1 sql html htm css scss sass less json jsonl xml yaml yml toml ini conf dockerfile vue svelte lua r ipynb svg".split(" "));
 const OFFICE = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp"]);
@@ -119,7 +120,10 @@ export function DocumentContent(options) {
   const state = () => reuse() ? options.thumbnail : loaded();
   createEffect(() => [state().pages], ([count]) => { if (count) options.onPages(count); });
   return (
-    <div class="chat-document-viewer-content" aria-busy={options.format.previewable && state().status === "loading"}>
+    <a class="chat-document-viewer-content chat-native-file-link" href={originalDownloadUrl(options.src)}
+      download={options.fileName} aria-label={"Оригинал: " + options.fileName}
+      onClick={event => { if (event.detail !== 0) event.preventDefault(); }}
+      aria-busy={options.format.previewable && state().status === "loading"}>
       <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + options.page} /></Show>
       <Show when={state().lines?.length}>
         <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
@@ -136,7 +140,7 @@ export function DocumentContent(options) {
           <p>{state().status === "loading" ? "Загрузка…" : "Предпросмотр недоступен. Скачайте оригинал."}</p>
         </Show>
       </Show>
-    </div>
+    </a>
   );
 }
 export default function AttachmentPreview(options) {
@@ -144,9 +148,10 @@ export default function AttachmentPreview(options) {
   const state = usePreview({ get src() { return options.src; }, page: 1,
     get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
   return <div ref={element} class="chat-file-preview">
-      <div role="button" tabindex="0" class="chat-document-preview" aria-label={"Предпросмотр: " + options.fileName}
+      <a role="button" class="chat-document-preview chat-native-file-link" href={originalDownloadUrl(options.src)}
+        download={options.fileName} aria-label={"Предпросмотр: " + options.fileName}
         title="Открыть предпросмотр" data-text-preview={state().lines?.length ? "true" : "false"}
-        onClick={() => options.onOpen?.(state())}
+        onClick={event => { event.preventDefault(); options.onOpen?.(state()); }}
         onKeyDown={event => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
@@ -167,6 +172,6 @@ export default function AttachmentPreview(options) {
           <img class="chat-document-thumbnail" src={state().image} alt={"Первая страница: " + options.fileName} decoding="async" onLoad={event => setPreviewRatio(event.currentTarget)} />
         </Show>
         </Show>
-      </div>
+      </a>
   </div>;
 }
