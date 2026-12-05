@@ -41,27 +41,39 @@ export default function ImageViewer(options) {
     if (items().length > 1) move(direction);
     else if (pdf()) movePage(direction);
   };
+  // Native selection owns gestures while the user is selecting or copying text.
+  const selectingText = () => {
+    const selection = window.getSelection();
+    return Boolean(selection && !selection.isCollapsed &&
+      selection.anchorNode?.parentElement?.closest('[data-selectable-text="true"]'));
+  };
   let touch = null;
   const touchStart = event => {
     touch = null;
-    if (event.touches.length !== 1) return;
+    if (event.touches.length !== 1 || selectingText()) return;
     const point = event.touches[0];
     const target = event.target;
     if (!(target instanceof Element) || target.closest("button, a:not(.chat-native-file-link), input, audio")) return;
     const video = target.closest("video");
     if (video && point.clientY > video.getBoundingClientRect().bottom - 64) return;
-    touch = { id: point.identifier, x: point.clientX, y: point.clientY, at: performance.now() };
+    touch = { id: point.identifier, x: point.clientX, y: point.clientY, at: performance.now(),
+      text: Boolean(target.closest('[data-selectable-text="true"]')), horizontal: false };
   };
   const touchMove = event => {
-    if (!touch || event.touches.length !== 1) { touch = null; return; }
+    if (!touch || event.touches.length !== 1 || selectingText()) { touch = null; return; }
     const point = event.touches[0];
     const dx = Math.abs(point.clientX - touch.x), dy = Math.abs(point.clientY - touch.y);
-    if ((dy >= 6 && dy >= dx) || (performance.now() - touch.at > 500 && dx < 12)) touch = null;
+    if (touch.horizontal) return;
+    if ((dy >= 6 && dy >= dx) || (performance.now() - touch.at > (touch.text ? 350 : 500))) {
+      touch = null;
+    } else if (dx >= 6 && dx > dy) touch.horizontal = true;
   };
   const touchEnd = event => {
     const start = touch;
     touch = null;
-    if (!start || event.touches.length || (window.visualViewport?.scale || 1) > 1.05) return;
+    if (!start || event.touches.length || selectingText() ||
+        (start.text && !start.horizontal && performance.now() - start.at > 350) ||
+        (window.visualViewport?.scale || 1) > 1.05) return;
     const point = Array.from(event.changedTouches).find(value => value.identifier === start.id);
     swipe(swipeDirection(start, point));
   };
@@ -77,7 +89,9 @@ export default function ImageViewer(options) {
       onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; }}
       onKeyDown={event => {
-        if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.target.closest("video, audio, input, button")) return;
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.shiftKey || event.ctrlKey ||
+            event.metaKey || event.altKey || selectingText() ||
+            event.target.closest('video, audio, input, button, [data-selectable-text="true"]')) return;
         event.preventDefault();
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>
