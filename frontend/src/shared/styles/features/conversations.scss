@@ -1310,19 +1310,6 @@
   max-width:min(240px, 70vw);
   scroll-snap-align:start;
 }
-:root dialog.native-dialog.modal.chat-image-viewer[open] {
-  width:min(1200px, calc(100vw - 24px));
-  max-width:calc(100vw - 24px);
-  max-height:calc(100dvh - max(24px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
-  padding:12px;
-}
-.chat-image-viewer .modal-head {
-  align-items:center;
-}
-.chat-image-viewer .modal-head h2 {
-  overflow-wrap:anywhere;
-  font-size:14px;
-}
 .chat-image-full {
   display:block;
   margin-inline:auto;
@@ -1720,7 +1707,7 @@
 }
 @media (min-width:1025px) {
   :root .workspace-shell .workspace-content:has(> .chat-list) {
-    grid-template-columns:clamp(280px, var(--chat-list-width, clamp(300px, 25%, 340px)), min(480px, 45%)) var(--workspace-gutter) minmax(0, 1fr);
+    grid-template-columns:clamp(280px, var(--chat-list-width, clamp(300px, 25%, 340px)), min(480px, 45%)) var(--workspace-resize-gutter) minmax(0, 1fr);
     gap:0;
   }
   .workspace-shell .workspace-content > .chat-list { grid-column:1; grid-row:1; }
