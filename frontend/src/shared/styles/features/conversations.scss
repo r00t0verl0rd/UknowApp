@@ -524,12 +524,14 @@
 }
 .chat-audio-player > .chat-audio-play {
   display:grid;
-  flex:0 0 var(--media-play-size);
+  flex:0 0 36px;
   place-items:center;
-  width:var(--media-play-size);
-  height:var(--media-play-size);
+  width:36px;
+  height:36px;
   padding:0;
-  box-sizing:border-box;
+  border-radius:50%;
+  background:var(--button-primary);
+  color:var(--button-primary-text, white);
 }
 .chat-audio-track {
   position:relative;
@@ -1535,10 +1537,10 @@
   max-width:100%;
   padding:4px 7px;
   position:relative;
-  border:1px solid var(--media-glass-border);
-  border-radius:var(--media-glass-radius);
-  background:var(--media-glass-background);
-  color:var(--media-glass-text);
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--purple);
   font:inherit;
   font-size:12px;
   font-weight:650;
@@ -1551,10 +1553,10 @@
 .chat-media-share svg {
   flex:0 0 auto;
 }
-.chat-media-download:is(:hover, :focus-visible):not(:disabled),
-.chat-media-share:is(:hover, :focus-visible):not(:disabled) {
-  background:var(--media-glass-hover);
-  border-color:var(--media-glass-border);
+.chat-media-download:is(:hover, :focus-visible),
+.chat-media-share:is(:hover, :focus-visible) {
+  background:var(--ui-control-hover);
+  border-color:var(--ui-border);
 }
 .chat-media-download:disabled,
 .chat-media-share:disabled {
@@ -1714,7 +1716,7 @@
 
 /* Stable, friendly file controls: no text or width changes while fetching. */
 .chat-attachment-actions > :is(.chat-media-download, .chat-media-share):active {
-  background:var(--media-glass-hover);
+  background:var(--ui-control-hover);
   /* Keep the native hit target and compositing geometry stable. */
 }
 .chat-attachment-actions > [aria-busy="true"] {
@@ -1775,19 +1777,10 @@
 .chat-media-open-play {
   display:grid;
   place-items:center;
-  box-sizing:border-box;
-  width:var(--media-play-size);
-  height:var(--media-play-size);
-}
-:is(.chat-media-open-play, .chat-audio-player > .chat-audio-play) {
-  border:1px solid var(--media-glass-border);
-  border-radius:var(--media-glass-radius);
-  background:var(--media-glass-background);
-  color:var(--media-glass-text);
-}
-.chat-media-open-play:is(:hover, :focus-visible),
-.chat-attachment-visual:has(> .chat-media-open:is(:hover, :focus-visible)) .chat-audio-play {
-  background:var(--media-glass-hover);
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  background:rgb(0 0 0 / 55%);
 }
 
 /* The poster stays visually separate from the native original-file links. */
@@ -1846,6 +1839,8 @@
   left:50%;
   transform:translate(-50%, -50%);
   padding:0;
+  border:0;
+  color:#fff;
   touch-action:auto;
 }
 
@@ -2004,6 +1999,7 @@
 }
 .chat-attachment-item .chat-audio-wave { height:56px; align-items:center; }
 .chat-attachment-item .chat-audio-wave span { transform:scaleY(2); }
+.chat-attachment-item .chat-audio-player > .chat-audio-play { flex:0 0 40px; width:40px; height:40px; }
 
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct

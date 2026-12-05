@@ -1038,17 +1038,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       bubbles:true, cancelable:true, button:0, detail:1
     })));
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
-    const playStyle = await iosPlay.evaluate(el => {
-      const s = getComputedStyle(el);
-      return { width:s.width, height:s.height, border:s.borderColor,
-        radius:s.borderRadius, background:s.backgroundImage, color:s.color };
-    });
-    const audioStyle = await gallery.locator(".chat-audio-play").evaluate(el => {
-      const s = getComputedStyle(el);
-      return { width:s.width, height:s.height, border:s.borderColor,
-        radius:s.borderRadius, background:s.backgroundImage, color:s.color };
-    });
-    assert.deepEqual(playStyle, audioStyle, "all play surfaces share one glass style");
+    for (const control of [iosPlay, gallery.locator(".chat-audio-play")]) {
+      assert.equal(await control.evaluate(el => getComputedStyle(el).backgroundImage), "none",
+        "application play controls use ordinary theme styling, not simulated system glass");
+    }
     const iosSave = gallery.getByRole("button", { name:"Скачать файл: clip.mp4", exact:true });
     const chatUrl = page.url();
     await iosSave.click();

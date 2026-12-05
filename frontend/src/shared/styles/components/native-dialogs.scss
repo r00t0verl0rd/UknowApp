@@ -718,13 +718,8 @@
 .chat-gallery-viewer .chat-document-viewer-content { display:block; }
 
 
-/* Use the same glass surface and hit size for every attachment action in every role. */
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(
-  .modal-head > .ui-icon-button,
-  .chat-viewer-toolbar .chat-media-download,
-  .chat-viewer-toolbar .chat-media-share,
-  .chat-viewer-pagination > button
-) {
+/* Use the same exact square for every attachment action in every role. */
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share) {
   appearance:none;
   display:inline-grid;
   place-items:center;
@@ -738,28 +733,18 @@
   max-height:var(--dialog-control-size);
   padding:0;
   margin:0;
-  border:1px solid var(--media-glass-border);
-  border-radius:var(--media-glass-radius);
-  background:var(--media-glass-background);
-  color:var(--media-glass-text);
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--purple);
   box-shadow:none;
   transition:none;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(
-  .modal-head > .ui-icon-button,
-  .chat-viewer-toolbar .chat-media-download,
-  .chat-viewer-toolbar .chat-media-share,
-  .chat-viewer-pagination > button
-):is(:hover, :focus-visible):not(:disabled) {
-  background:var(--media-glass-hover);
-  border-color:var(--media-glass-border);
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share):is(:hover, :focus-visible):not(:disabled) {
+  background:var(--ui-control-hover);
+  border-color:var(--ui-border);
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(
-  .modal-head > .ui-icon-button,
-  .chat-viewer-toolbar .chat-media-download,
-  .chat-viewer-toolbar .chat-media-share,
-  .chat-viewer-pagination > button
-) > svg {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share) > svg {
   width:18px;
   height:18px;
   stroke-width:1.8;

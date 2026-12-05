@@ -31,7 +31,7 @@ const AUDIO_WAVE_BARS = [
 // Playback belongs to the single native player in the attachment viewer.
 function AudioPreview() {
   return <div class="chat-audio-player" aria-hidden="true">
-    <span class="chat-audio-play"><Play size={24} fill="currentColor" /></span>
+    <span class="chat-audio-play"><Play size={17} fill="currentColor" /></span>
     <div class="chat-audio-track">
       <div class="chat-audio-wave">
         {AUDIO_WAVE_BARS.map(height => <span style={{ height: height + "px" }} />)}
