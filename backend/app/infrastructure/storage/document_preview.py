@@ -110,7 +110,7 @@ def _run_pdf(command):
     if limit:
         command = [limit, "--as=402653184", "--cpu=6", "--fsize=6291456", "--", *command]
     # A file, not a pipe: RLIMIT_FSIZE also bounds renderer stdout.
-    with tempfile.TemporaryFile(dir="/tmp") as output:
+    with tempfile.TemporaryFile() as output:
         result = subprocess.run(  # nosec B603 -- fixed arguments, authorized local path
             command, stdout=output, stderr=subprocess.DEVNULL, timeout=7, check=False,
         )
