@@ -701,5 +701,14 @@
   -webkit-user-select:none;
   user-select:none;
 }
+/* All decoded textual formats share native selection; no link or overlay. */
+.chat-gallery-viewer [data-selectable-text="true"] {
+  -webkit-touch-callout:default;
+  -webkit-user-select:text;
+  user-select:text;
+}
+.chat-gallery-viewer .chat-document-full-text {
+  cursor:text;
+}
 .chat-gallery-viewer .chat-viewer-play { color:var(--ink); }
 .chat-gallery-viewer .chat-document-viewer-content { display:block; }
