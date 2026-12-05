@@ -1,0 +1,54 @@
+name: Deploy test server
+
+on:
+  workflow_run:
+    workflows: ["Release validation"]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uknowapp-test-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      ${{ vars.UKNOW_TEST_CD_ENABLED == 'true' &&
+          github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_repository.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Trigger verified deployment on test VPS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATED_SHA: ${{ github.event.workflow_run.head_sha }}
+          SSH_KEY: ${{ secrets.UKNOW_TEST_CD_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.UKNOW_TEST_CD_KNOWN_HOSTS }}
+        run: |
+          set -Eeuo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$latest" != "$VALIDATED_SHA" ]]; then
+            echo "Validated revision was superseded; the latest push must pass its own validation."
+            exit 0
+          fi
+          test -n "$SSH_KEY"
+          test -n "$SSH_KNOWN_HOSTS"
+          umask 077
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf "$ssh_dir"' EXIT
+          printf '%s\n' "$SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          ssh -T -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile="$ssh_dir/known_hosts" \
+            -o ConnectTimeout=20 -o ServerAliveInterval=20 \
+            -o ServerAliveCountMax=3 \
+            uknow-cd-trigger@45.12.237.219 deploy
