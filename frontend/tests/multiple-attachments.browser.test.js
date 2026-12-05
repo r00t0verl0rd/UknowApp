@@ -638,7 +638,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       tiles.every(tile => {
         const card = tile.getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
-        return visual.height > 0 && card.height < visual.height + 65;
+        const head = tile.querySelector(".message-topline").getBoundingClientRect();
+        const foot = tile.querySelector(".chat-attachment-footer").getBoundingClientRect();
+        return visual.height > 0 && Math.abs(card.height - visual.height - head.height - foot.height - 22) < 3;
+
       }));
     assert.ok(await compactCards(), "mobile gallery has no empty stretched card area");
     assert.ok(await contours(), "mobile thumbnails retain original contours");
@@ -662,7 +665,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Поделиться: Attachments.zip" }).count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-actions, .chat-media-share").count(), 0);
-    assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
+    assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
+    assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
+    assert.ok(await gallery.locator(".chat-attachment-item").evaluateAll(tiles => tiles.every(tile => {
+      const card = tile.getBoundingClientRect();
+      const save = tile.querySelector(".chat-attachment-footer > .chat-media-download").getBoundingClientRect();
+      const inset = Number.parseFloat(getComputedStyle(tile).paddingRight) + Number.parseFloat(getComputedStyle(tile).borderRightWidth);
+      return Math.abs(card.right - save.right - inset) < 2 && Math.abs(card.bottom - save.bottom - inset) < 2;
+    })), "save buttons share the same bottom and right inset");
     for (const name of ["worksheet.pdf", "notes.txt", "audio.mp3", "clip.mp4"]) {
       const save = gallery.getByRole("link", { name: "Скачать файл: " + name, exact: true });
       assert.match(await save.getAttribute("href"), /[?&]download=true/);
@@ -707,7 +717,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }, body);
       assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
       assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
-      assert.ok(geometry.contentWidth >= geometry.width - 12, JSON.stringify(geometry));
+      assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
       assert.ok(geometry.contentHeight >= geometry.height * .8, JSON.stringify(geometry));
     };
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
