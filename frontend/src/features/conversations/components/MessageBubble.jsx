@@ -20,7 +20,7 @@ import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
-import AttachmentDownload from "./AttachmentDownload.jsx";
+import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
 import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
 
@@ -278,6 +278,9 @@ function MessageBubble(options) {
             </Show>
           </b>
           <div class="message-tools">
+            <Show when={options.mobileAttachments && mediaUrl() && kind() !== "photo"}>
+              <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
+            </Show>
             <Show when={!options.grouped}><time class="message-time">{formatMessageTime(options.message.created_at, options.nowMs)}</time></Show>
             {options.message.sender_role === options.viewerRole &&
               (options.viewerRole !== "admin" || options.personalChat) &&
@@ -321,12 +324,12 @@ function MessageBubble(options) {
              onOpen={() => openViewer()} />
         </Show>
         <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
-          <DeferredAudioPlayer src={mediaUrl()} label={label()} previewOnly={options.mobileAttachments} />
+          <DeferredAudioPlayer src={mediaUrl()} label={label()} previewOnly={true} />
         </Show>
         <Show when={mediaUrl() && isVideo()}>
-          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} previewOnly={options.mobileAttachments} />
+          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} previewOnly={true} />
         </Show>
-        <Show when={mediaUrl() && options.mobileAttachments && (isAudio() || isVideo())}>
+        <Show when={mediaUrl() && (isAudio() || isVideo())}>
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
             download={fileName()} aria-label={"Открыть файл: " + fileName()}
             onClick={event => { event.preventDefault(); openMedia(event); }}
@@ -357,8 +360,7 @@ function MessageBubble(options) {
         <Show when={mediaUrl() && !options.mobileAttachments}>
           <div class="chat-attachment-footer">
             <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
-            <AttachmentDownload src={mediaUrl()} fileName={fileName()}
-              size={media()?.file_size} compact onError={options.onError} />
+            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
           </div>
         </Show>
         <Show when={options.grouped && !mediaUrl() && !options.mobileAttachments}>
