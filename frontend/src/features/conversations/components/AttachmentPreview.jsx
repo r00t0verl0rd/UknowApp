@@ -124,16 +124,9 @@ function DocumentViewer(options) {
   createEffect(() => [state().pages], ([count]) => { if (count) setPages(count); });
   return <Modal class="chat-image-viewer chat-document-viewer" onClose={options.onClose}>
     <div class="modal-head">
-      <h2>{options.fileName}</h2>
+      <h2 title={options.fileName}>{options.fileName}</h2>
       <IconButton type="button" onClick={options.onClose} aria-label="Закрыть документ"><X size={20} /></IconButton>
     </div>
-    <Show when={options.format.category === "pdf"}>
-      <div class="chat-document-pagination">
-        <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => setPage(p => p - 1)} aria-label="Предыдущая страница">‹</button>
-        <span>Страница {page()} / {pages()}</span>
-        <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => setPage(p => p + 1)} aria-label="Следующая страница">›</button>
-      </div>
-    </Show>
     <div class="chat-document-viewer-content" aria-busy={state().status === "loading"}>
       <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + page()} /></Show>
       <Show when={state().lines?.length}>
@@ -144,7 +137,16 @@ function DocumentViewer(options) {
         <p>{state().status === "loading" ? "Загрузка…" : "Предпросмотр недоступен. Скачайте оригинал."}</p>
       </Show>
     </div>
-    <AttachmentDownload src={options.src} fileName={options.fileName} size={options.size} onError={options.onError} />
+    <footer class="chat-viewer-toolbar">
+    <Show when={options.format.category === "pdf"}>
+      <div class="chat-viewer-pagination" role="group" aria-label="Навигация по страницам">
+        <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => setPage(p => p - 1)} aria-label="Предыдущая страница">‹</button>
+        <span aria-live="polite">{page()} / {pages()}</span>
+        <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => setPage(p => p + 1)} aria-label="Следующая страница">›</button>
+      </div>
+    </Show>
+      <AttachmentDownload src={options.src} fileName={options.fileName} size={options.size} compact onError={options.onError} />
+    </footer>
   </Modal>;
 }
 export default function AttachmentPreview(options) {

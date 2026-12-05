@@ -36,10 +36,7 @@ export default function ImageViewer(options) {
   return (
     <Modal class="chat-image-viewer" onClose={options.onClose}>
       <div class="modal-head">
-        <h2>{image().fileName}</h2>
-        <Show when={images().length > 1}>
-          <span>{index() + 1} / {images().length}</span>
-        </Show>
+        <h2 title={image().fileName}>{image().fileName}</h2>
         <IconButton type="button" onClick={options.onClose} aria-label="Закрыть изображение"><X size={20} /></IconButton>
       </div>
       <div class="chat-image-viewer-body" onKeyDown={event => {
@@ -48,10 +45,6 @@ export default function ImageViewer(options) {
           move(event.key === "ArrowLeft" ? -1 : 1);
         }
       }}>
-        <Show when={images().length > 1}>
-          <button type="button" class="btn" disabled={index() === 0} onClick={() => move(-1)}
-            aria-label="Предыдущее изображение">‹</button>
-        </Show>
         <div ref={track} class="chat-image-viewer-track" tabindex="0" aria-label="Галерея изображений"
           onScroll={() => {
             if (!positioned || !track.clientWidth) return;
@@ -64,13 +57,20 @@ export default function ImageViewer(options) {
             </div>}
           </For>
         </div>
-        <Show when={images().length > 1}>
-          <button type="button" class="btn" disabled={index() === images().length - 1} onClick={() => move(1)}
-            aria-label="Следующее изображение">›</button>
-        </Show>
       </div>
-      <AttachmentDownload src={image().src} fileName={image().fileName}
-        size={image().size} onError={options.onError} />
+      <footer class="chat-viewer-toolbar">
+        <Show when={images().length > 1}>
+          <div class="chat-viewer-pagination" role="group" aria-label="Навигация по изображениям">
+            <button type="button" class="chat-media-download" disabled={index() === 0} onClick={() => move(-1)}
+              aria-label="Предыдущее изображение">‹</button>
+            <span aria-live="polite">{index() + 1} / {images().length}</span>
+            <button type="button" class="chat-media-download" disabled={index() === images().length - 1} onClick={() => move(1)}
+              aria-label="Следующее изображение">›</button>
+          </div>
+        </Show>
+        <AttachmentDownload src={image().src} fileName={image().fileName}
+          size={image().size} compact onError={options.onError} />
+      </footer>
     </Modal>
   );
 }

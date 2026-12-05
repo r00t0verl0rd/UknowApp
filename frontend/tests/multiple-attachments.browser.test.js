@@ -347,6 +347,27 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.ok(await page.getByRole("link", { name: "Скачать все" }).evaluate(el => el.getBoundingClientRect().height >= 44));
+    const verifyViewer = async (viewer, body) => {
+      const geometry = await viewer.evaluate((el, selector) => {
+        const dialog = el.getBoundingClientRect();
+        const content = el.querySelector(selector).getBoundingClientRect();
+        return { width: dialog.width, height: dialog.height, contentWidth: content.width,
+          contentHeight: content.height, viewportWidth: innerWidth, viewportHeight: innerHeight };
+      }, body);
+      assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
+      assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
+      assert.ok(geometry.contentWidth >= geometry.width - 12, JSON.stringify(geometry));
+      assert.ok(geometry.contentHeight >= geometry.height * .8, JSON.stringify(geometry));
+    };
+    await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
+    await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
+    await verifyViewer(dialog, ".chat-document-viewer-content");
+    await dialog.getByRole("button", { name: "Закрыть документ" }).click();
+    await gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame").click();
+    const imageViewer = page.locator("dialog.chat-image-viewer[open]");
+    await imageViewer.locator("img").waitFor();
+    await verifyViewer(imageViewer, ".chat-image-viewer-track");
+    await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     await context.close();
   } finally {
     await browser?.close();
