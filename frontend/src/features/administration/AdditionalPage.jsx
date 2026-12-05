@@ -128,8 +128,8 @@ export default function AdditionalPage(options) {
               <span>Учебные диалоги <b>{options.dataStats?.conversations ?? "—"}</b></span>
               <span>Личные диалоги <b>{options.dataStats?.personal_conversations ?? "—"}</b></span>
               <span>Всего сообщений <b>{options.dataStats?.total_messages ?? "—"}</b></span>
-              <span>В учебных диалогах <b>{options.dataStats?.messages ?? "—"}</b></span>
-              <span>В личных диалогах <b>{options.dataStats?.personal_messages ?? "—"}</b></span>
+              <span>Учебные сообщения <b>{options.dataStats?.messages ?? "—"}</b></span>
+              <span>Личные сообщения <b>{options.dataStats?.personal_messages ?? "—"}</b></span>
               <span>Внешние каналы <b>{options.dataStats?.external_endpoints ?? "—"}</b></span>
               <span>Коды подключения <b>{options.dataStats?.connection_codes ?? "—"}</b></span>
             </div>
@@ -179,10 +179,10 @@ export default function AdditionalPage(options) {
               <p>База, вложения и файлы приложения</p>
             </div>
             <DataInfo title="О полной копии">
-              <li><strong>Состав ZIP</strong><span>Пользователи, назначения, переписки, доступные вложения, ключ Web Push и остальные файлы каталога data. Отсутствующие вложения не попадут в архив.</span></li>
-              <li><strong>Восстановление</strong><span>Текущая база и файлы будут заменены. В Docker backend перезапустится автоматически, при локальном запуске — вручную. Может потребоваться повторный вход.</span></li>
-              <li><strong>Настройки</strong><span>Файл .env и настройки Telegram и MAX сохраняйте отдельно.</span></li>
-              {isPostgres() && <li><strong>PostgreSQL</strong><span>Сохраните базу через pg_dump, вложения скачайте отдельно.</span></li>}
+              <li><strong>Что входит:</strong>{" "}<span>База, доступные вложения, ключ Web Push и другие файлы каталога data. Отсутствующие файлы не включаются.</span></li>
+              <li><strong>Восстановление:</strong>{" "}<span>Заменяет текущую базу и файлы. В Docker сервер перезапустится сам, при локальном запуске — перезапустите его вручную. Может потребоваться повторный вход.</span></li>
+              <li><strong>Сохраните отдельно:</strong>{" "}<span>Файл .env и настройки Telegram и MAX.</span></li>
+              {isPostgres() && <li><strong>PostgreSQL:</strong>{" "}<span>Сохраните базу через pg_dump, а вложения скачайте отдельно.</span></li>}
             </DataInfo>
             <div class="data-tool-actions">
               <Button
@@ -217,9 +217,9 @@ export default function AdditionalPage(options) {
               <p>Данные и переписки без вложений</p>
             </div>
             <DataInfo title="О копии базы данных">
-              <li><strong>Состав SQLite</strong><span>Пользователи, назначения и переписки без файлов вложений.</span></li>
-              <li><strong>Восстановление</strong><span>Поддерживаются .db, .sqlite и .sqlite3. Текущая база будет заменена; файлы вложений должны быть доступны на сервере. Backend перезапустится в Docker автоматически, при локальном запуске — вручную. При ошибке исходная база будет восстановлена.</span></li>
-              {isPostgres() && <li><strong>PostgreSQL</strong><span>Используйте pg_dump вместо SQLite.</span></li>}
+              <li><strong>Что входит:</strong>{" "}<span>Пользователи, назначения и переписки без файлов вложений.</span></li>
+              <li><strong>Восстановление:</strong>{" "}<span>Форматы: .db, .sqlite, .sqlite3. Копия заменит текущую базу. Вложения должны быть на сервере. В Docker сервер перезапустится сам, локально — вручную. При ошибке вернётся прежняя база.</span></li>
+              {isPostgres() && <li><strong>PostgreSQL:</strong>{" "}<span>Используйте pg_dump вместо SQLite.</span></li>}
             </DataInfo>
             <div class="data-tool-actions">
               <Button
@@ -254,8 +254,8 @@ export default function AdditionalPage(options) {
               <p>Фото, аудио, видео и документы</p>
             </div>
             <DataInfo title="Об архиве вложений">
-              <li><strong>Состав ZIP</strong><span>Фото, голосовые сообщения, аудио, видео и документы без базы и текстов переписки.</span></li>
-              <li><strong>Только скачивание</strong><span>Отдельное восстановление этого ZIP через панель не поддерживается.</span></li>
+              <li><strong>Что входит:</strong>{" "}<span>Фото, голосовые сообщения, аудио, видео и документы. Без базы и текстов переписок.</span></li>
+              <li><strong>Только скачивание:</strong>{" "}<span>Восстановить этот архив отдельно через панель нельзя.</span></li>
             </DataInfo>
             <div class="data-tool-actions">
               <Button
@@ -276,9 +276,9 @@ export default function AdditionalPage(options) {
               <p><label for="data-retention-days">Удалить старше</label> выбранного срока</p>
             </div>
             <DataInfo title="Об очистке сообщений">
-              <li><strong>Что удаляется</strong><span>Сообщения и вложения старше выбранного срока в учебных и личных переписках.</span></li>
-              <li><strong>Что остаётся</strong><span>Пользователи, назначения и диалоги сохраняются.</span></li>
-              <li><strong>Важно</strong><span>Отменить удаление нельзя. Перед очисткой можно скачать резервную копию.</span></li>
+              <li><strong>Что удаляется:</strong>{" "}<span>Сообщения и вложения старше выбранного срока в учебных и личных диалогах.</span></li>
+              <li><strong>Что сохраняется:</strong>{" "}<span>Пользователи, назначения и диалоги.</span></li>
+              <li><strong>Важно:</strong>{" "}<span>Удаление необратимо. Рекомендуем сначала скачать резервную копию.</span></li>
             </DataInfo>
             <div class="data-tool-actions data-cleanup-actions">
               <div class="data-retention-select">
