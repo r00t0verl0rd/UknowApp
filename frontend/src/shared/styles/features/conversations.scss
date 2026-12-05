@@ -1413,27 +1413,105 @@
 .chat-attachment-carousel {
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, max(192px, 23%)), 1fr));
-  align-items:start;
+  align-items:stretch;
   gap:6px;
   min-width:0;
 }
 .chat-attachment-carousel > .message.chat-attachment-item {
-  display:block;
+  display:grid;
   box-sizing:border-box;
   width:100%;
   min-width:0;
   max-width:none;
-  align-self:start;
+  align-self:stretch;
   padding:6px;
   border-radius:var(--ui-radius-md);
   border-color:var(--ui-border);
   background:color-mix(in srgb, var(--surface) 65%, transparent);
   box-shadow:none;
 }
+.chat-attachment-item > .message-content {
+  display:grid;
+  grid-template-rows:26px auto minmax(32px, auto);
+  gap:4px;
+}
 .chat-attachment-item .message-topline {
   gap:4px;
-  min-height:26px;
-  margin-bottom:4px;
+  height:26px;
+  min-height:0;
+  margin:0;
+}
+.chat-attachment-item .chat-attachment-visual {
+  position:relative;
+  display:grid;
+  place-content:center;
+  width:100%;
+  min-width:0;
+  min-height:0;
+  aspect-ratio:16 / 10;
+  overflow:hidden;
+  border-radius:var(--ui-radius-md);
+  background:var(--canvas);
+}
+.chat-attachment-item .chat-attachment-visual > :is(.chat-media-frame, .chat-media-video, .chat-file-preview) {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:100%;
+  margin:0;
+}
+.chat-attachment-item .chat-attachment-visual .chat-media-frame {
+  aspect-ratio:auto;
+}
+.chat-attachment-item .chat-attachment-visual > .chat-audio-player {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  margin:0;
+  border:0;
+  border-radius:0;
+  padding:8px;
+}
+.chat-attachment-item .chat-attachment-visual > .chat-media-video-note {
+  width:auto;
+  max-width:100%;
+  margin:auto;
+  aspect-ratio:1;
+  object-fit:cover;
+}
+.chat-attachment-item .chat-file-preview {
+  display:grid;
+  place-items:center;
+}
+.chat-attachment-item .chat-document-preview {
+  height:100%;
+  display:grid;
+  place-items:center;
+}
+.chat-attachment-item .chat-document-thumbnail {
+  height:100%;
+  max-height:100%;
+  object-fit:contain;
+}
+.chat-attachment-item .chat-document-excerpt {
+  width:100%;
+  max-height:100%;
+  box-sizing:border-box;
+}
+.chat-attachment-item .chat-document-lines {
+  max-height:none;
+}
+.chat-attachment-item .chat-attachment-footer {
+  min-height:32px;
+  margin:0;
+  align-self:end;
+}
+.chat-attachment-item .chat-attachment-visual > .chat-media-status {
+  margin:0;
+  padding:6px;
 }
 .chat-attachment-item .message-tools > .message-actions {
   flex-direction:row;
@@ -1444,14 +1522,11 @@
 }
 .chat-attachment-item .chat-media-frame {
   width:100%;
-  max-height:220px;
   margin-top:0;
-  aspect-ratio:16 / 10;
   background:var(--canvas);
 }
 .chat-attachment-item .chat-media-video {
   width:100%;
-  max-height:220px;
   margin-top:0;
 }
 .chat-attachment-item .chat-audio-player {
@@ -1625,15 +1700,12 @@
     display:flex;
     overflow-x:auto;
     scroll-snap-type:x proximity;
-    align-items:flex-start;
+    align-items:stretch;
     padding-bottom:2px;
   }
   .chat-attachment-carousel > .message.chat-attachment-item {
     flex:0 0 88%;
     scroll-snap-align:start;
-  }
-  .chat-attachment-item .chat-media-frame {
-    max-height:200px;
   }
   .chat-attachment-group-heading {
     padding-bottom:3px;
@@ -1653,11 +1725,26 @@
 }
 @media (min-width:1025px) {
   .content > .workspace-content:has(> .chat-list) {
-    grid-template-columns:minmax(300px, min(25%, 340px)) minmax(0, 1fr);
+    grid-template-columns:clamp(180px, var(--chat-list-width, min(25%, 340px)), min(480px, 45%)) minmax(0, 1fr);
   }
   .workspace-shell .chat-detail .chat-composer textarea {
-    height:64px;
-    min-height:64px;
-    max-height:64px;
+    height:clamp(44px, var(--chat-input-height, 64px), min(320px, 30vh));
+    min-height:clamp(44px, var(--chat-input-height, 64px), min(320px, 30vh));
+    max-height:clamp(44px, var(--chat-input-height, 64px), min(320px, 30vh));
+  }
+}
+
+@media (min-width:1025px) {
+  .workspace-shell .workspace-content:has(> .chat-list) > .chat-detail > .chat-composer {
+    max-height:min(440px, 55%);
+    padding-top:12px;
+  }
+}
+@media (pointer:coarse) {
+  .chat-attachment-item > .message-content {
+    grid-template-rows:26px auto minmax(44px, auto);
+  }
+  .chat-attachment-item .chat-attachment-footer {
+    min-height:44px;
   }
 }

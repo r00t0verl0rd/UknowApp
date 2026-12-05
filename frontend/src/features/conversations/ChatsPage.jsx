@@ -22,6 +22,7 @@ import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime } from "./services/
 import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
+import PanelResizer from "../../shared/components/PanelResizer.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import AutoFitText from "./components/AutoFitText.jsx";
 // Имена и стрелка остаются в одной строке.
@@ -369,6 +370,8 @@ export default function ChatsPage(options) {
             </EmptyState>
           )}
         </div>
+        <PanelResizer name="chat-list" label="Ширина списка диалогов" property="--chat-list-width"
+          container=".workspace-content" min={180} max={480} fraction={0.45} fallback={300} />
       </section>
 
       <section class="teacher-branch chat-detail">
@@ -632,6 +635,9 @@ export default function ChatsPage(options) {
                     <span>{options.sendingAttachments ? "Отправляем…" : "Отправить"}</span>
                   </button>
                 </div>
+                <PanelResizer name="composer" label="Высота поля сообщения" property="--chat-input-height"
+                  container=".chat-detail" measure="textarea" verticalSize reverse min={44} max={320}
+                  fraction={0.3} fallback={64} />
               </form>
             )}
             </>

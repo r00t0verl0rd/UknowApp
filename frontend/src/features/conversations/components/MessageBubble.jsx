@@ -299,13 +299,15 @@ function MessageBubble(options) {
         {!options.grouped && options.message.text && <p>{textParts().map(part =>
           part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
         )}</p>}
-        <Show when={firstLink() && Number(options.message.id) > 0}>
+        <Show when={!options.grouped && firstLink() && Number(options.message.id) > 0}>
           <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
         </Show>
         <Show when={mediaUrl() && !options.grouped && media()?.file_name}>
           <div class="chat-attachment-filename" title={fileName()}>{fileName()}</div>
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
+        <Show when={hasAttachment()}>
+          <div class="chat-attachment-visual">
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={options.grouped}
@@ -321,23 +323,6 @@ function MessageBubble(options) {
           <AttachmentPreview src={mediaUrl()} fileName={fileName()} format={fileFormat()}
             size={media()?.file_size} onError={options.onError} />
         </Show>
-        {/* Always preserve access to the original, including codecs the browser cannot play. */}
-        {mediaUrl() && (
-          <div class="chat-attachment-footer">
-            <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
-            <AttachmentDownload src={mediaUrl()} fileName={fileName()}
-              size={media()?.file_size} compact onError={options.onError} />
-          </div>
-        )}
-        <Show when={viewerOpen() && mediaUrl() && kind() === "photo"}>
-          <ImageViewer src={mediaUrl()} fileName={media()?.file_name || label()}
-            size={media()?.file_size} onError={options.onError} onClose={() => setViewerOpen(false)}
-            images={options.groupMessages?.().filter(message => message.metadata?.media?.mime_type?.startsWith("image/") &&
-              message.metadata.media.archive_status === "stored" && message.metadata.media.available !== false).map(message => ({
-                src: messageMediaUrl(message.id, options.personalChat), fileName: message.metadata.media.file_name || "Изображение",
-                size: message.metadata.media.file_size,
-              }))} />
-        </Show>
         {!mediaUrl() &&
           ["too_large_for_telegram_download", "download_failed"].includes(media()?.archive_status) && (
             <small class="chat-media-status">
@@ -347,6 +332,28 @@ function MessageBubble(options) {
             </small>
           )}
         {unavailable() && <small class="chat-media-status">Вложение недоступно</small>}
+          </div>
+        </Show>
+        {/* Always preserve access to the original, including codecs the browser cannot play. */}
+        {mediaUrl() && (
+          <div class="chat-attachment-footer">
+            <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
+            <AttachmentDownload src={mediaUrl()} fileName={fileName()}
+              size={media()?.file_size} compact onError={options.onError} />
+          </div>
+        )}
+        <Show when={options.grouped && !mediaUrl()}>
+          <div class="chat-attachment-footer" aria-hidden="true" />
+        </Show>
+        <Show when={viewerOpen() && mediaUrl() && kind() === "photo"}>
+          <ImageViewer src={mediaUrl()} fileName={media()?.file_name || label()}
+            size={media()?.file_size} onError={options.onError} onClose={() => setViewerOpen(false)}
+            images={options.groupMessages?.().filter(message => message.metadata?.media?.mime_type?.startsWith("image/") &&
+              message.metadata.media.archive_status === "stored" && message.metadata.media.available !== false).map(message => ({
+                src: messageMediaUrl(message.id, options.personalChat), fileName: message.metadata.media.file_name || "Изображение",
+                size: message.metadata.media.file_size,
+              }))} />
+        </Show>
       </div>
       {!options.grouped && renderActions()}
       {options.viewerRole === "admin" && deliveryDetails().length > 0 && (

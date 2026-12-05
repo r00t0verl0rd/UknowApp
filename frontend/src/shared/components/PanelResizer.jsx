@@ -1,0 +1,127 @@
+import { createEffect } from "solid-js";
+
+const PREFIX = "uknowapp-panel-size:v1:";
+
+// One CSS custom property per pane; no reactive history updates during a drag.
+// Pointer capture keeps dragging local to this element, even outside the pane.
+export default function PanelResizer(options) {
+  let handle, target, frame = 0, drag = null, pending = null;
+  const key = () => PREFIX + options.name;
+  const axis = event => options.verticalSize ? event.clientY : event.clientX;
+  const bounds = () => {
+    const rect = target.getBoundingClientRect();
+    const extent = options.verticalSize ? rect.height : rect.width;
+    return [options.min, Math.max(options.min, Math.min(options.max, Math.floor(extent * options.fraction)))];
+  };
+  const measure = () => {
+    const panel = options.measure ? handle.parentElement.querySelector(options.measure) : handle.parentElement;
+    const rect = panel?.getBoundingClientRect();
+    return Math.round((options.verticalSize ? rect?.height : rect?.width) || options.fallback);
+  };
+  const clamp = value => {
+    const [min, max] = bounds();
+    return Math.round(Math.max(min, Math.min(max, value)));
+  };
+  const syncAria = () => {
+    const [min, max] = bounds();
+    handle.setAttribute("aria-valuemin", String(min));
+    handle.setAttribute("aria-valuemax", String(max));
+    handle.setAttribute("aria-valuenow", String(clamp(measure())));
+  };
+  const apply = value => {
+    target.style.setProperty(options.property, value + "px");
+    handle.setAttribute("aria-valuenow", String(value));
+  };
+  const save = value => {
+    try { localStorage.setItem(key(), String(value)); } catch { /* Storage may be disabled. */ }
+  };
+  const flush = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    if (pending !== null) {
+      apply(pending);
+      pending = null;
+    }
+  };
+  const finish = event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    if (event.type === "pointerup") {
+      pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1));
+    }
+    flush();
+    drag = null;
+    handle.removeAttribute("data-dragging");
+    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    syncAria();
+    save(clamp(measure()));
+  };
+  createEffect(() => [], () => {
+    target = handle.closest(options.container);
+    if (!target) return;
+    try {
+      const stored = localStorage.getItem(key());
+      if (stored !== null && Number.isFinite(Number(stored))) {
+        target.style.setProperty(options.property, Math.max(options.min, Math.min(options.max, Number(stored))) + "px");
+      }
+    } catch { /* Private browsing can deny storage. */ }
+    const media = matchMedia("(min-width:1025px)");
+    const change = () => {
+      if (media.matches) syncAria();
+      else if (drag) {
+        finish({ pointerId: drag.id, type: "pointercancel" });
+      }
+    };
+    media.addEventListener("change", change);
+    window.addEventListener("resize", change);
+    change();
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      if (drag && handle.hasPointerCapture(drag.id)) handle.releasePointerCapture(drag.id);
+      drag = null;
+      pending = null;
+      media.removeEventListener("change", change);
+      window.removeEventListener("resize", change);
+      target.style.removeProperty(options.property);
+    };
+  });
+  return <div ref={handle} class="panel-resizer" data-panel={options.name}
+    role="separator" tabindex="0" aria-label={options.label}
+    aria-orientation={options.verticalSize ? "horizontal" : "vertical"}
+    aria-valuemin={options.min} aria-valuemax={options.max} aria-valuenow={options.fallback}
+    title={options.label + " · двойное нажатие: сброс"}
+    onPointerDown={event => {
+      if (!target || drag || event.button !== 0 || !event.isPrimary) return;
+      event.preventDefault();
+      handle.focus({ preventScroll: true });
+      syncAria();
+      drag = { id: event.pointerId, start: axis(event), size: measure() };
+      handle.setPointerCapture(event.pointerId);
+      handle.dataset.dragging = "true";
+    }}
+    onPointerMove={event => {
+      if (!drag || event.pointerId !== drag.id) return;
+      pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1));
+      if (!frame) frame = requestAnimationFrame(flush);
+    }}
+    onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
+    onFocus={() => { if (target) syncAria(); }}
+    onDblClick={() => {
+      if (!target) return;
+      target.style.removeProperty(options.property);
+      try { localStorage.removeItem(key()); } catch { /* Storage may be disabled. */ }
+      syncAria();
+    }}
+    onKeyDown={event => {
+      if (!target) return;
+      const direction = options.verticalSize
+        ? ({ ArrowUp: -1, ArrowDown: 1 })[event.key]
+        : ({ ArrowLeft: -1, ArrowRight: 1 })[event.key];
+      if (!direction && !["Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const [min, max] = bounds();
+      const next = event.key === "Home" ? min : event.key === "End" ? max :
+        clamp(measure() + direction * (options.reverse ? -1 : 1) * (event.shiftKey ? 40 : 10));
+      apply(next);
+      save(next);
+    }} />;
+}

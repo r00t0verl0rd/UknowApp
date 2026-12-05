@@ -14,7 +14,7 @@
   inset:var(--workspace-viewport-top, 0px) 0 auto;
   width:100%;
   display:grid;
-  grid-template-columns:clamp(250px, 18vw, 280px) minmax(0, 1fr);
+  grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) minmax(0, 1fr);
   grid-template-rows:minmax(0, 1fr);
   height:var(--workspace-viewport-height, 100dvh);
   min-height:0;
@@ -300,4 +300,64 @@
   
 }
 
+}
+
+/* Native pointer and keyboard splitters. No layout changes on mobile. */
+.panel-resizer {
+  display:none;
+}
+@media (min-width:1025px) {
+  .workspace-shell > .content > .topbar {
+    position:relative;
+    flex:0 0 auto;
+    height:clamp(48px, var(--workspace-topbar-height, 56px), min(120px, 18vh));
+  }
+  .workspace-shell :is(.chat-list, .chat-composer) {
+    position:relative;
+  }
+  .panel-resizer {
+    position:absolute;
+    z-index:5;
+    display:block;
+    touch-action:none;
+    user-select:none;
+    outline:none;
+  }
+  .panel-resizer[aria-orientation="vertical"] {
+    inset:0 0 0 auto;
+    width:10px;
+    cursor:col-resize;
+  }
+  .panel-resizer[aria-orientation="horizontal"] {
+    inset:auto 0 0;
+    height:10px;
+    cursor:row-resize;
+  }
+  .panel-resizer[data-panel="composer"] {
+    inset:0 0 auto;
+  }
+  .panel-resizer::after {
+    content:"";
+    position:absolute;
+    border-radius:2px;
+    background:var(--ui-border-strong);
+    opacity:.55;
+  }
+  .panel-resizer[aria-orientation="vertical"]::after {
+    inset:calc(50% - 18px) 2px auto auto;
+    width:2px;
+    height:36px;
+  }
+  .panel-resizer[aria-orientation="horizontal"]::after {
+    inset:auto calc(50% - 18px) 2px;
+    width:36px;
+    height:2px;
+  }
+  .panel-resizer:is(:hover, :focus-visible, [data-dragging="true"])::after {
+    opacity:1;
+    background:var(--purple);
+  }
+  .workspace-shell:has(.panel-resizer[data-dragging="true"]) {
+    user-select:none;
+  }
 }

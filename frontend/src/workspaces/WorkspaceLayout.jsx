@@ -10,6 +10,7 @@ import {
 import Button from "../shared/components/Button.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
+import PanelResizer from "../shared/components/PanelResizer.jsx";
 import { viewAccountKey, installViewRestoration } from "../shared/services/viewSession.js";
 
 // Одна разметка и один источник состояния для всех пунктов меню.
@@ -169,6 +170,8 @@ export default function WorkspaceLayout(options) {
             </IconButton>
           </div>
         </div>
+        <PanelResizer name="sidebar" label="Ширина навигации" property="--workspace-sidebar-width"
+          container=".workspace-shell" min={200} max={420} fraction={0.35} fallback={260} />
       </aside>
       <main class="content">
         <header class="topbar">
@@ -177,6 +180,8 @@ export default function WorkspaceLayout(options) {
             {options.pushToggle}
             {themeToggle()}
           </div>
+          <PanelResizer name="topbar" label="Высота верхней панели" property="--workspace-topbar-height"
+            container=".workspace-shell" verticalSize min={48} max={120} fraction={0.18} fallback={56} />
         </header>
         <div
           ref={contentRef}
