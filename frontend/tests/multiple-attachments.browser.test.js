@@ -404,10 +404,24 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
         const heading = tile.querySelector(".message-topline").getBoundingClientRect();
         const footer = tile.querySelector(".chat-attachment-footer")?.getBoundingClientRect();
+        const name = tile.querySelector(".chat-attachment-filename").getBoundingClientRect();
+        const size = tile.querySelector(".chat-attachment-size")?.getBoundingClientRect();
+        const save = tile.querySelector(".chat-attachment-footer > .chat-media-download")?.getBoundingClientRect();
+        const tools = tile.querySelector(".message-tools").getBoundingClientRect();
+        const center = rect => (rect.top + rect.bottom) / 2;
+        const inset = parseFloat(getComputedStyle(tile).paddingLeft) + parseFloat(getComputedStyle(tile).borderLeftWidth);
         return Math.abs(card.height - firstCard.height) < 2 &&
           Math.abs(visual.top - heading.bottom - 4) < 2 &&
-          Math.abs(visual.width - (card.width - 14)) < 3 &&
-          (!footer || Math.abs(footer.top - visual.bottom - 4) < 2);
+          Math.abs(visual.width - (card.width - 2 * inset)) < 3 &&
+          Math.abs(name.left - card.left - inset) < 2 &&
+          Math.abs(center(name) - center(heading)) < 2 &&
+          Math.abs(tools.right - (card.right - inset)) < 2 &&
+          (!footer || (Math.abs(footer.top - visual.bottom - 4) < 2 &&
+            Math.abs(heading.height - footer.height) < 2 &&
+            Math.abs(heading.top - card.top - inset) < 2 &&
+            Math.abs(card.bottom - footer.bottom - inset) < 2)) &&
+          (!size || (Math.abs(name.left - size.left) < 2 && Math.abs(center(size) - center(footer)) < 2)) &&
+          (!save || (Math.abs(save.right - tools.right) < 2 && Math.abs(center(save) - center(footer)) < 2));
       }));
     const contours = () => gallery.locator(".chat-media-image, .chat-document-thumbnail").evaluateAll(images =>
       images.filter(img => img.naturalWidth > 0).every(img => {
