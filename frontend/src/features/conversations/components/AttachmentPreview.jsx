@@ -1,10 +1,10 @@
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 import { observePreview, schedulePreview } from "../services/previewQueue.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 
 const CODE = new Set("js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp cs go rs sh bash zsh ps1 sql html htm css scss sass less json jsonl xml yaml yml toml ini conf dockerfile vue svelte lua r ipynb svg".split(" "));
 const OFFICE = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp"]);
-const TEXT = new Set(["txt", "csv", "md"]);
+const TEXT = new Set("txt csv tsv md markdown log rst rtf srt vtt text".split(" "));
 const SIZE_FORMAT = new Intl.NumberFormat("ru", { maximumFractionDigits: 1 });
 const ARCHIVE = new Set(["zip", "rar", "7z", "tar", "gz", "bz2", "xz"]);
 const MIME_EXTENSIONS = {
@@ -19,7 +19,7 @@ export function attachmentFormat(name, mime) {
   const category = ext === "pdf" ? "pdf" : OFFICE.has(ext) ? "office" : TEXT.has(ext) ? "text" :
     CODE.has(ext) ? "code" : ARCHIVE.has(ext) ? "archive" : "file";
   return { ext, category, label: ext ? ext.toUpperCase() : "ФАЙЛ",
-    previewable: category === "pdf" || category === "office" || category === "text" };
+    previewable: category === "pdf" || category === "office" || category === "text" || category === "code" };
 }
 export function formatFileSize(value) {
   if (value == null || !Number.isFinite(Number(value)) || Number(value) < 0) return "";
@@ -82,7 +82,7 @@ function usePreview(options, element) {
           };
           if (type.startsWith("application/json")) {
             const json = await response.json();
-            return { lines: Array.isArray(json.lines) ? json.lines.filter(line => typeof line === "string") : [] };
+            return { lines: Array.isArray(json.lines) ? json.lines.filter(line => typeof line === "string") : [], truncated: json.truncated === true };
           }
           throw new Error("unsupported preview");
         }, controller.signal, !element);
@@ -95,7 +95,7 @@ function usePreview(options, element) {
         if (result.blob) {
           objectUrl = URL.createObjectURL(result.blob);
           setState({ status: "ready", image: objectUrl, pages: result.pages });
-        } else setState({ status: "ready", lines: result.lines });
+        } else setState({ status: "ready", lines: result.lines, truncated: result.truncated });
       } catch {
         if (!controller.signal.aborted) setState({ status: "error" });
       }
@@ -122,7 +122,8 @@ export function DocumentContent(options) {
       <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + options.page} /></Show>
       <Show when={state().lines?.length}>
         <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
-        <For each={state().lines}>{line => <p>{line()}</p>}</For>
+        <pre class="chat-document-full-text">{state().lines.join("\n")}</pre>
+        <Show when={state().truncated}><small>Показана часть файла. Полный текст в оригинале.</small></Show>
       </Show>
       <Show when={options.format.previewable} fallback={
         <div class="chat-full-file-cover">
@@ -143,13 +144,16 @@ export default function AttachmentPreview(options) {
     get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
   return <div ref={element} class="chat-file-preview">
       <button type="button" class="chat-document-preview" aria-label={"Предпросмотр: " + options.fileName}
-        title="Открыть предпросмотр" onClick={() => options.onOpen?.(state())}>
+        title="Открыть предпросмотр" data-text-preview={Boolean(state().lines?.length)}
+        onClick={() => options.onOpen?.(state())}>
         <Show when={options.format.previewable} fallback={<FileCover format={options.format} />}>
         <Show when={state().image} fallback={
           <div class="chat-document-excerpt">
             <FileCover format={options.format} />
             <Show when={state().lines?.length} fallback={<small>{state().status === "loading" && !(options.size > 32 * 1024 ** 2) ? "Предпросмотр" : "Открыть документ"}</small>}>
-              <div class="chat-document-lines">{state().lines.slice(0, 4).join("\n")}</div>
+              <span class="chat-document-lines">{state().lines.join("\n")}
+                <Show when={state().truncated}><span class="chat-preview-truncated">… Полный текст в оригинале</span></Show>
+              </span>
             </Show>
           </div>
         }>

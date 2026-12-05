@@ -121,7 +121,7 @@ export default function ImageViewer(options) {
         </div>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName}
-        size={item().size} compact onError={options.onError} />
+        size={item().size} compact context onError={options.onError} />
     </footer>
   </Modal>;
 }

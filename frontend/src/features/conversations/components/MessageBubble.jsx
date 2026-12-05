@@ -355,6 +355,10 @@ function MessageBubble(options) {
               size={media()?.file_size} compact context onError={options.onError} />
           </div>
         </Show>
+        <Show when={mediaUrl() && options.mobileAttachments}>
+          <AttachmentDownload src={mediaUrl()} fileName={fileName()} size={media()?.file_size}
+            context contextOnly onError={options.onError} />
+        </Show>
         <Show when={options.grouped && !mediaUrl() && !options.mobileAttachments}>
           <div class="chat-attachment-footer" aria-hidden="true" />
         </Show>

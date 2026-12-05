@@ -77,3 +77,22 @@ def test_document_preview_obeys_chat_permissions_and_keeps_original(api, monkeyp
     assert teacher.get(url + "?download=true").content == data
     assert teacher.delete(base + f"messages/{uploaded.json()['id']}").status_code == 200
     assert admin.get(preview_url).status_code == 404
+
+
+def test_plain_text_preview_preserves_indent_and_is_bounded(tmp_path):
+    path = tmp_path / "stored"
+    path.write_text("first\n    indented\n\n" + "\n".join(f"line {i}" for i in range(600)))
+    result = document_preview_response(path, {"file_name": "example.py"}, 1)
+    assert result.status_code == 200
+    payload = json.loads(result.body)
+    assert payload["lines"][:3] == ["first", "    indented", ""]
+    assert len(payload["lines"]) == 500
+    assert payload["truncated"] is True
+
+
+def test_markup_preview_is_json_not_active_html(tmp_path):
+    path = tmp_path / "stored"
+    path.write_text("<script>alert(1)</script>")
+    result = document_preview_response(path, {"file_name": "example.html"}, 1)
+    assert result.headers["content-type"] == "application/json"
+    assert json.loads(result.body) == {"lines": ["<script>alert(1)</script>"]}

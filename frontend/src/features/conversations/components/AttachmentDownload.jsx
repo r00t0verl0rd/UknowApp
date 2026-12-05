@@ -136,13 +136,13 @@ export default function AttachmentDownload(options) {
   // other attachments, a single native popover supplies equivalent file actions.
   createEffect(() => [options.context, options.src], ([enabled]) => {
     if (!enabled || typeof menu?.showPopover !== "function") return;
-    const card = actionRoot.closest(".message");
+    const card = actionRoot.closest("dialog.chat-gallery-viewer") || actionRoot.closest(".message");
     if (!card) return;
     let timer, start, suppressUntil = 0;
     const cancel = () => { clearTimeout(timer); start = null; };
     const eligible = target => target instanceof Element &&
-      Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename")) &&
-      !target.closest(".chat-media-image, video, .chat-audio-seek, audio, a");
+      Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename, .chat-viewer-stage")) &&
+      !target.closest(".chat-media-image, .chat-zoom-photo img, .chat-audio-seek, audio, a");
     const open = (x, y) => {
       cancel();
       suppressUntil = performance.now() + 700;
@@ -158,6 +158,8 @@ export default function AttachmentDownload(options) {
       suppressUntil = 0;
       if (event.pointerType === "mouse" || !event.isPrimary || !eligible(event.target)) return;
       const { clientX: x, clientY: y, pointerId } = event;
+      const video = event.target.closest("video[controls]");
+      if (video && y > video.getBoundingClientRect().bottom - 64) return;
       start = { x, y, pointerId };
       timer = setTimeout(() => open(x, y), 450);
     };
@@ -202,7 +204,8 @@ export default function AttachmentDownload(options) {
     };
   });
   return (
-    <div ref={actionRoot} class="chat-attachment-actions">
+    <div ref={actionRoot} class={options.contextOnly ? "chat-attachment-context" : "chat-attachment-actions"}>
+      <Show when={!options.contextOnly}>
       {requiresShareForDownload
         ? <button class="chat-media-download" type="button" onPointerDown={warm} onClick={share}
             aria-label={buttonLabel()} aria-busy={preparing()}
@@ -228,6 +231,7 @@ export default function AttachmentDownload(options) {
           data-share-preparing={preparing() ? "true" : undefined}>
           <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
         </button>
+      </Show>
       </Show>
       <Show when={canOfferShare() && typeof HTMLElement.prototype.showPopover === "function"}>
         <div ref={retryMenu} class="chat-share-confirm" popover="auto" role="dialog" aria-label="Файл готов к отправке">

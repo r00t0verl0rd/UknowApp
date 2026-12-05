@@ -13,11 +13,18 @@ from fastapi.responses import JSONResponse
 
 _MAX_SOURCE = 32 * 1024**2
 _MAX_XML = 2 * 1024**2
-_MAX_LINES = 40
-_MAX_LINE = 240
+_MAX_LINES = 500
+_MAX_LINE = 4096
+_MAX_TEXT = 64 * 1024
 _WORKER = threading.Lock()
 _HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 _OFFICE = {".docx", ".pptx", ".xlsx", ".odt", ".ods", ".odp"}
+_TEXT = {"." + suffix for suffix in (
+    "txt csv tsv md markdown log rst rtf srt vtt text "
+    "js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp cs go rs "
+    "sh bash zsh ps1 sql html htm css scss sass less json jsonl xml yaml yml "
+    "toml ini conf dockerfile vue svelte lua r ipynb svg"
+).split()}
 
 
 def _xml(archive, name):
@@ -89,19 +96,29 @@ def _office_lines(path, extension):
 
 
 def _excerpt(path, extension):
+    truncated = False
     if extension in _OFFICE:
         source = _office_lines(path, extension)
     else:
         with path.open("rb") as stream:
-            source = stream.read(8192).decode("utf-8-sig", errors="replace").splitlines()
+            raw = stream.read(_MAX_TEXT + 1)
+        truncated = len(raw) > _MAX_TEXT
+        if b"\x00" in raw and not raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+            raise ValueError("Binary file")
+        encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+        source = raw[:_MAX_TEXT].decode(encoding, errors="replace").splitlines()
     lines = []
+    remaining = _MAX_TEXT
     for line in source:
-        line = " ".join(line.split())[:_MAX_LINE]
-        if line:
-            lines.append(line)
-        if len(lines) >= _MAX_LINES:
+        if len(lines) >= _MAX_LINES or remaining <= 0:
+            truncated = True
             break
-    return lines
+        limit = min(_MAX_LINE, remaining)
+        if len(line) > limit:
+            truncated = True
+        lines.append(line[:limit])
+        remaining -= len(lines[-1]) + 1
+    return lines, truncated
 
 
 def _run_pdf(command):
@@ -152,7 +169,9 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
     }.get(mime, extension)
-    if extension not in _OFFICE | {".pdf", ".txt", ".csv", ".md"}:
+    if not extension and str(media.get("file_name") or "").lower() == "dockerfile":
+        extension = ".dockerfile"
+    if extension not in _OFFICE | _TEXT | {".pdf"}:
         return Response(status_code=404, headers=_HEADERS)
     if not _WORKER.acquire(blocking=False):
         return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})
@@ -161,8 +180,8 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
             return Response(status_code=413, headers=_HEADERS)
         if extension == ".pdf":
             return _pdf(path, page)
-        lines = _excerpt(path, extension)
-        return JSONResponse({"lines": lines}, headers=_HEADERS)
+        lines, truncated = _excerpt(path, extension)
+        return JSONResponse({"lines": lines, **({"truncated": True} if truncated else {})}, headers=_HEADERS)
     except (OSError, ValueError, KeyError, RuntimeError, BadZipFile, ET.ParseError, subprocess.TimeoutExpired):
         return Response(status_code=404, headers=_HEADERS)
     finally:

@@ -309,7 +309,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
           pdfRequests.push(Number(url.searchParams.get("page")));
           return route.fulfill({ contentType: "image/png", headers: { "X-Preview-Pages": "2" }, body: pdfPng });
         }
-        json = { lines: ["Actual excerpt", "Read the original file"] };
+        json = { lines: ["Actual excerpt", "Read the original file", ...Array.from({ length: 60 }, (_, i) => "Line " + i)] };
       }
       if (path.endsWith("/508/media") && url.searchParams.has("preview")) {
         posterRequests.push(path);
@@ -543,7 +543,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       tiles.every(tile => {
         const card = tile.getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
-        return visual.height > 0 && card.height < visual.height + 50;
+        return visual.height > 0 && card.height < visual.height + 65;
       }));
     assert.ok(await compactCards(), "mobile gallery has no empty stretched card area");
     assert.ok(await contours(), "mobile thumbnails retain original contours");
@@ -559,12 +559,29 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
     assert.ok(await aligned(), "mobile cards retain identical heights after scrolling");
     await gallery.evaluate(el => { el.scrollLeft = 0; });
-    assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
+    assert.ok(await gallery.evaluate(el => {
+      const tiles = [...el.querySelectorAll(".chat-attachment-item")];
+      return tiles.at(-1).getBoundingClientRect().width < tiles[5].getBoundingClientRect().width;
+    }), "portrait video card is narrower than landscape photo in the ribbon");
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Поделиться: attachments.zip" }).count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
+    const textPreview = gallery.locator(".chat-attachment-item").filter({ hasText: "notes.txt" }).locator(".chat-document-preview");
+    await textPreview.scrollIntoViewIfNeeded();
+    await textPreview.locator(".chat-document-lines").waitFor();
+    assert.ok(await textPreview.evaluate(el => el.scrollHeight > el.clientHeight));
+    await textPreview.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    assert.ok(await textPreview.evaluate(el => el.scrollTop > 0));
+    const audioTile = gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" });
+    assert.ok(await audioTile.locator(".chat-audio-player").evaluate(el =>
+      Math.abs(el.getBoundingClientRect().height - el.closest(".chat-attachment-visual").getBoundingClientRect().height) < 2));
+    await videoTile.locator(".chat-media-open").dispatchEvent("contextmenu", { clientX: 120, clientY: 200 });
+    await menu.waitFor();
+    await menu.getByRole("link", { name: "Скачать файл" }).waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
     const verifyViewer = async (viewer, body) => {
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
@@ -634,7 +651,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // Use the area away from native audio controls.
     await swipe(1);
     await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
-    await imageViewer.locator("video[controls]").waitFor();
+    await imageViewer.locator("video").waitFor();
     await swipe(-1);
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
     await swipe(-1);
@@ -653,7 +670,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).tap({ position: { x: 16, y: 16 } });
       const mediaViewer = page.getByRole("dialog", { name, exact: true });
-      await mediaViewer.locator(tag + "[controls]").waitFor();
+      await mediaViewer.locator(tag).waitFor();
       assert.equal(await mediaViewer.locator(tag).evaluate(el => el.paused), true, "ordinary tap does not autoplay");
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();

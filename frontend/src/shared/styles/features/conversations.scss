@@ -2052,3 +2052,89 @@ button.chat-media-open-play {
   max-height:100%;
   object-fit:contain;
 }
+
+/* Equal heights, intrinsic widths only in the horizontal mobile ribbon. */
+@media (max-width:760px) {
+  .chat-attachment-carousel > .message.chat-attachment-item {
+    flex:0 0 clamp(min(190px, 88%), calc(var(--attachment-preview-height) * var(--card-preview-ratio, 1.4) + 14px), 88%);
+    width:auto;
+  }
+  .chat-attachment-item > .message-content {
+    grid-template-rows:40px var(--attachment-preview-height);
+  }
+  .chat-attachment-item .message-topline { height:40px; }
+  .chat-attachment-item .message-topline > b { white-space:normal; overflow:visible; }
+  .chat-attachment-item .chat-attachment-filename {
+    white-space:normal;
+    overflow-wrap:anywhere;
+    overflow:auto;
+    max-height:40px;
+    line-height:1.25;
+    text-overflow:clip;
+  }
+}
+/* Scroll the actual text inside the fixed-height card. Keep markup inert. */
+.chat-document-preview[data-text-preview="true"] {
+  display:block;
+  overflow:auto;
+  overscroll-behavior:contain;
+  touch-action:pan-y;
+}
+.chat-document-preview[data-text-preview="true"] .chat-document-excerpt {
+  display:block;
+  padding:4px;
+  min-height:0;
+}
+.chat-document-preview[data-text-preview="true"] .chat-file-cover {
+  flex-direction:row;
+  justify-content:flex-start;
+  padding:0 0 4px;
+}
+.chat-document-preview[data-text-preview="true"] .chat-file-cover svg { width:16px; height:18px; }
+.chat-document-preview[data-text-preview="true"] .chat-document-lines {
+  display:block;
+  max-height:none;
+  overflow:visible;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  font-size:12px;
+  line-height:1.4;
+}
+.chat-preview-truncated { display:block; color:var(--muted); }
+.chat-document-full-text {
+  margin:0;
+  padding:8px;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  font:inherit;
+  line-height:1.5;
+}
+.chat-attachment-item .chat-attachment-visual > .chat-audio-player {
+  height:100%;
+  flex-direction:column;
+  justify-content:center;
+  gap:12px;
+  padding:10px;
+}
+.chat-attachment-item .chat-audio-track {
+  flex:0 1 auto;
+  width:100%;
+}
+.chat-attachment-item .chat-audio-wave { height:56px; align-items:center; }
+.chat-attachment-item .chat-audio-wave span { transform:scaleY(2); }
+.chat-attachment-item .chat-audio-seek { height:56px; }
+.chat-attachment-item .chat-audio-player > .chat-audio-play { flex:0 0 40px; width:40px; height:40px; }
+.chat-audio-player.is-playing .chat-audio-wave span {
+  animation:chat-wave-pulse .85s ease-in-out infinite alternate;
+  animation-delay:calc(var(--bar-index) * -65ms);
+}
+@keyframes chat-wave-pulse {
+  from { transform:scaleY(.75); }
+  to { transform:scaleY(2.6); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .chat-audio-player.is-playing .chat-audio-wave span { animation:none; }
+}
+.chat-video-preview, .chat-media-open, .chat-media-open-play,
+.chat-video-viewer-preview { -webkit-touch-callout:none; user-select:none; }
+.chat-attachment-context { display:contents; }
