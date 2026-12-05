@@ -93,7 +93,7 @@ export default function AttachmentDownload(options) {
       if (!retryMenu.matches(":popover-open")) retryMenu.showPopover();
     } else showError("Файл готов. Нажмите «Поделиться» ещё раз.");
   };
-  const share = async () => {
+  const share = async (fromHold = false) => {
     if (busy()) return;
     if (!canOfferShare()) {
       shareUnavailable("Передача файла через системное меню недоступна");
@@ -107,21 +107,38 @@ export default function AttachmentDownload(options) {
       const file = prepared() || await getFile();
       if (!active.signal.aborted) setPreparing(false);
       if (active.signal.aborted) return;
-      if (!navigator.canShare({ files: [file] })) throw new Error("Формат не поддерживается системным меню");
+      // A hold opens the same native share sheet as the explicit button.
+      // If the user dismissed the fallback while bytes were loading, do not
+      // surprise them with a delayed system dialog.
+      if (fromHold === true && !menu?.matches(":popover-open")) return;
+      if (!navigator.canShare({ files: [file] })) {
+        if (fromHold === true) { setPrepared(null); if (requiresShareForDownload) setFallback(true); return; }
+        throw new Error("Формат не поддерживается системным меню");
+      }
       // The first user gesture may expire on a slow connection. Keep the
       // original ready for a second tap without moving or relabeling controls.
-      if (navigator.userActivation && !navigator.userActivation.isActive) { retryShare(); return; }
+      if (navigator.userActivation && !navigator.userActivation.isActive) {
+        if (fromHold !== true) retryShare();
+        return;
+      }
       try {
         await navigator.share({ files: [file] });
-        if (!active.signal.aborted) setPrepared(null);
+        if (!active.signal.aborted) { setPrepared(null); if (fromHold === true) closeMenu(); }
       } catch (error) {
-        if (error.name === "NotAllowedError") { retryShare(); return; }
-        if (error.name === "AbortError") { if (!active.signal.aborted) setPrepared(null); return; }
+        if (error.name === "NotAllowedError") { if (fromHold !== true) retryShare(); return; }
+        if (error.name === "AbortError") {
+          if (!active.signal.aborted) { setPrepared(null); if (fromHold === true) closeMenu(); }
+          return;
+        }
         throw error;
       }
     } catch (error) {
       if (!active.signal.aborted) {
         setPrepared(null);
+        if (fromHold === true) {
+          if (requiresShareForDownload) setFallback(true);
+          return;
+        }
         shareUnavailable(error.message === "Load failed" || error instanceof TypeError
           ? "Не удалось получить файл. Проверьте соединение и повторите попытку" : error.message || "Не удалось поделиться файлом");
       }
@@ -133,6 +150,13 @@ export default function AttachmentDownload(options) {
     }
   };
   const closeMenu = () => { if (menu?.matches(":popover-open")) menu.hidePopover(); };
+  const nativeSave = () => {
+    if (canOfferShare() && navigator.userActivation?.isActive !== false) void share(true);
+  };
+  const saveFromMenu = () => {
+    // Keep the fallback open until the native action succeeds or is canceled.
+    void share(true);
+  };
   // Bind after the Show branch has mounted its popover. The shared document
   // dispatcher resolves ownership from the actual event target, not a
   // potentially detached ancestor at component construction time.
@@ -141,7 +165,7 @@ export default function AttachmentDownload(options) {
     let disposed = false, unregister;
     queueMicrotask(() => {
       if (!disposed && typeof menu?.showPopover === "function") {
-        unregister = registerFileMenu(menu, warm);
+        unregister = registerFileMenu(menu, warm, nativeSave);
       }
     });
     return () => {
@@ -192,12 +216,19 @@ export default function AttachmentDownload(options) {
         <div ref={menu} class="chat-file-menu" popover="manual" role="dialog" aria-label="Действия с файлом">
           <strong title={options.fileName}>{options.fileName}</strong>
           {requiresShareForDownload
-            ? <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> Сохранить файл</button>
+            ? <button type="button" onClick={saveFromMenu} disabled={busy()} aria-busy={preparing()}>
+                <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
+                Сохранить файл
+              </button>
             : <a href={downloadUrl()} download={options.fileName} onClick={closeMenu}><Download size={18} /> Скачать файл</a>}
           <Show when={!requiresShareForDownload && canOfferShare()}>
-            <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> {appleTouch() ? "Сохранить / поделиться" : "Поделиться файлом"}</button>
+            <button type="button" onClick={saveFromMenu} disabled={busy()} aria-busy={preparing()}>
+              <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
+              {appleTouch() ? "Сохранить / поделиться" : "Поделиться файлом"}
+            </button>
           </Show>
-          <Show when={requiresShareForDownload && fallback()}>
+          <Show when={requiresShareForDownload && (fallback() || !canOfferShare())}>
+            <a href={downloadUrl()} download={options.fileName} target="_blank" rel="noopener" onClick={closeMenu}><Download size={18} /> Скачать оригинал</a>
             <button type="button" onClick={() => { closeMenu(); void copyLink(); }}>Скопировать ссылку для Safari</button>
           </Show>
         </div>

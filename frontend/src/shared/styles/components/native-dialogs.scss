@@ -681,3 +681,12 @@
   user-select:none;
   -webkit-touch-callout:none;
 }
+
+/* Poster images and document pages are previews, not the original file.
+   Only real photos/GIFs should offer Safari's native image-saving callout. */
+.chat-gallery-viewer .chat-viewer-stage:not([data-file-kind="photo"]),
+.chat-gallery-viewer .chat-viewer-stage:not([data-file-kind="photo"]) * {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}

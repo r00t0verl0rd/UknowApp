@@ -70,7 +70,7 @@ export default function ImageViewer(options) {
       <h2 title={item().fileName}>{item().fileName}</h2>
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
-    <div class="chat-viewer-stage" tabindex="0" aria-label="Область просмотра вложения"
+    <div class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
       onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; }}
       onKeyDown={event => {

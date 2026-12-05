@@ -2180,3 +2180,15 @@ button.chat-media-open-play {
 .chat-attachment-visual .chat-media-image {
   -webkit-touch-callout:default;
 }
+
+/* Safari must not select the filename or action labels when a fallback menu
+   opens beneath the finger. Native image callouts remain untouched. */
+.chat-file-menu, .chat-file-menu *,
+.chat-share-confirm, .chat-share-confirm * {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
+.chat-file-menu[data-holding] {
+  pointer-events:none;
+}

@@ -272,7 +272,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
       window.EventSource = class extends EventTarget { close() {} };
       Object.defineProperty(navigator, "canShare", { configurable: true, value: data =>
         data.files?.every(file => file instanceof File) });
-      Object.defineProperty(navigator, "share", { configurable: true, value: async () => {} });
+      window.heldFiles = [];
+      Object.defineProperty(navigator, "share", { configurable: true, value: async data => {
+        window.heldFiles.push(await Promise.all(data.files.map(async file => ({
+          name: file.name, type: file.type, bytes: Array.from(new Uint8Array(await file.arrayBuffer())),
+        }))));
+      } });
     });
     const messages = [
       ["worksheet.pdf", "application/pdf"], ["lesson.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
@@ -311,6 +316,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
           return route.fulfill({ contentType: "image/png", headers: { "X-Preview-Pages": "2" }, body: pdfPng });
         }
         json = { lines: ["Actual excerpt", "Read the original file", ...Array.from({ length: 60 }, (_, i) => "Line " + i)] };
+      }
+      if (path.endsWith("/508/media") && url.searchParams.has("download")) {
+        return route.fulfill({ contentType: "video/mp4", body: Buffer.from([1, 2, 3, 4]) });
       }
       if (path.endsWith("/508/media") && url.searchParams.has("preview")) {
         posterRequests.push(path);
@@ -392,7 +400,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await target.dispatchEvent("pointerup", touch);
     await target.dispatchEvent("pointerdown", touch);
     await menu.waitFor();
+    assert.equal(await menu.evaluate(el => getComputedStyle(el).pointerEvents), "none");
+    assert.equal(await menu.locator("strong").evaluate(el => getComputedStyle(el).userSelect), "none");
     await target.dispatchEvent("pointerup", touch);
+    assert.equal(await menu.evaluate(el => getComputedStyle(el).pointerEvents), "auto");
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
@@ -633,11 +644,30 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const audioTile = gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" });
     assert.ok(await audioTile.locator(".chat-audio-player").evaluate(el =>
       Math.abs(el.getBoundingClientRect().height - el.closest(".chat-attachment-visual").getBoundingClientRect().height) < 2));
-    await videoTile.locator(".chat-media-open").dispatchEvent("contextmenu", { clientX: 120, clientY: 200 });
+    const videoSurface = videoTile.locator(".chat-media-open");
+    await videoSurface.dispatchEvent("contextmenu", { clientX: 120, clientY: 200 });
     await menu.waitFor();
     await menu.getByRole("link", { name: "Скачать файл" }).waitFor();
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
+    // Real touch release has a browser user activation, unlike dispatched
+    // events. It must send the original MP4, never the JPEG poster or a URL.
+    await videoSurface.scrollIntoViewIfNeeded();
+    const heldSurface = await videoSurface.boundingBox();
+    const holdSession = await context.newCDPSession(page);
+    try {
+      await holdSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{
+        x: heldSurface.x + heldSurface.width * .3, y: heldSurface.y + heldSurface.height * .3,
+      }] });
+      await menu.waitFor({ timeout: 5000 });
+      await holdSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await page.waitForFunction(() => window.heldFiles.length === 1);
+      assert.deepEqual(await page.evaluate(() => window.heldFiles[0]), [
+        { name: "clip.mp4", type: "video/mp4", bytes: [1, 2, 3, 4] },
+      ]);
+      await menu.waitFor({ state: "hidden" });
+      assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "holding does not open or play the video");
+    } finally { await holdSession.detach(); }
     const verifyViewer = async (viewer, body) => {
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
