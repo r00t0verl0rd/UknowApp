@@ -278,9 +278,6 @@ function MessageBubble(options) {
             </Show>
           </b>
           <div class="message-tools">
-            <Show when={options.mobileAttachments && mediaUrl() && kind() !== "photo"}>
-              <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
-            </Show>
             <Show when={!options.grouped}><time class="message-time">{formatMessageTime(options.message.created_at, options.nowMs)}</time></Show>
             {options.message.sender_role === options.viewerRole &&
               (options.viewerRole !== "admin" || options.personalChat) &&
@@ -303,7 +300,7 @@ function MessageBubble(options) {
                   </span>
                 );
               })()}
-            {options.grouped && renderActions()}
+            {renderActions()}
           </div>
         </div>
         {!options.grouped && options.message.text && <p>{textParts().map(part =>
@@ -357,13 +354,13 @@ function MessageBubble(options) {
           </div>
         </Show>
         {/* Always preserve access to the original, including codecs the browser cannot play. */}
-        <Show when={mediaUrl() && !options.mobileAttachments}>
+        <Show when={mediaUrl()}>
           <div class="chat-attachment-footer">
             <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
             <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
           </div>
         </Show>
-        <Show when={options.grouped && !mediaUrl() && !options.mobileAttachments}>
+        <Show when={options.grouped && !mediaUrl()}>
           <div class="chat-attachment-footer" aria-hidden="true" />
         </Show>
         <Show when={viewerOpen() && mediaUrl()}>
@@ -372,7 +369,6 @@ function MessageBubble(options) {
             onClose={() => setViewerOpen(null)} />
         </Show>
       </div>
-      {!options.grouped && renderActions()}
       {showDeliveryDetails() && (
         <section
           id={deliveryPopoverId}
