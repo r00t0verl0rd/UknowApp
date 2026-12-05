@@ -1,5 +1,7 @@
 """Validation and local storage of uploaded attachments."""
+import errno
 import mimetypes
+import os
 import re
 import uuid
 from pathlib import Path
@@ -12,6 +14,46 @@ from app.infrastructure.storage.media import (
     panel_attachment_limit,
     safe_media_type,
 )
+
+
+# Large multipart uploads are already spooled to disk by Starlette.
+# Linux can copy between descriptors without passing each block through Python.
+_KERNEL_COPY_MIN = 8 * 1024 ** 2
+_COPY_CHUNK = 1024 * 1024
+_UNSUPPORTED_SENDFILE = {errno.ENOSYS, errno.EINVAL, errno.EXDEV, errno.EOPNOTSUPP}
+
+
+def _copy_upload(file, target, limit):
+    source = file.file
+    if file.size is not None and file.size >= _KERNEL_COPY_MIN and hasattr(os, "sendfile"):
+        offset = source.tell()
+        copied = 0
+        try:
+            source_fd = source.fileno()
+            target_fd = target.fileno()
+        except (OSError, AttributeError):
+            source_fd = None
+        if source_fd is not None:
+            while copied <= limit:
+                try:
+                    count = os.sendfile(target_fd, source_fd, offset + copied,
+                                        min(8 * _COPY_CHUNK, limit - copied + 1))
+                except OSError as error:
+                    if error.errno not in _UNSUPPORTED_SENDFILE:
+                        raise
+                    # Continue exactly where the successful kernel copies ended.
+                    source.seek(offset + copied)
+                    break
+                if count == 0:
+                    return copied
+                copied += count
+                if copied > limit:
+                    raise HTTPException(status_code=413, detail=attachment_size_error(limit))
+    while chunk := source.read(_COPY_CHUNK):
+        if target.tell() + len(chunk) > limit:
+            raise HTTPException(status_code=413, detail=attachment_size_error(limit))
+        target.write(chunk)
+    return target.tell()
 
 
 def store_panel_attachment(file: UploadFile, conversation_id: int, *, personal: bool = False):
@@ -34,16 +76,9 @@ def store_panel_attachment(file: UploadFile, conversation_id: int, *, personal: 
     if root not in target_path.parents:
         raise HTTPException(status_code=400, detail="Недопустимое имя файла")
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    def copy_upload():
-        with target_path.open("xb") as target:
-            while chunk := file.file.read(1024 * 1024):
-                if target.tell() + len(chunk) > limit:
-                    raise HTTPException(status_code=413, detail=attachment_size_error(limit))
-                target.write(chunk)
-            return target.tell()
-
     try:
-        size = copy_upload()
+        with target_path.open("xb") as target:
+            size = _copy_upload(file, target, limit)
         if not size:
             raise HTTPException(status_code=400, detail="Файл пустой")
     except BaseException:

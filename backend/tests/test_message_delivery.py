@@ -263,6 +263,13 @@ def test_personal_attachments_are_private_downloadable_and_idempotent(api):
         assert reused.status_code == 304 and reused.content == b""
         received_by_sender = member.get(media_url)
         assert received_by_sender.status_code == 200
+        part = member.get(media_url, headers={"Range": "bytes=0-4"})
+        assert part.status_code == 206 and part.content == b"Hello"
+        assert part.headers["content-range"] == f"bytes 0-4/{len(received.content)}"
+        assert part.headers["accept-ranges"] == "bytes"
+        tail = member.get(media_url, headers={"Range": "bytes=-4", "If-Range": received.headers["etag"]})
+        assert tail.status_code == 206 and tail.content == b"chat"
+        assert member.get(media_url, headers={"Range": "bytes=9999-"}).status_code == 416
         forced = member.get(media_url, params={"download": "true"})
         assert forced.status_code == 200
         assert forced.headers["content-disposition"].startswith("attachment")
@@ -618,6 +625,15 @@ def test_web_attachment_api_archives_and_fans_out_to_private_and_group_routes(ap
         stored = client.get(f"/api/panel/messages/{message['id']}/media")
         assert stored.status_code == 200
         assert stored.content == b"attachment bytes"
+        if mime.startswith(("audio/", "video/")):
+            url = f"/api/panel/messages/{message['id']}/media"
+            first = client.get(url, headers={"Range": "bytes=0-3"})
+            assert first.status_code == 206 and first.content == b"atta"
+            assert first.headers["content-range"] == f"bytes 0-3/{len(stored.content)}"
+            assert first.headers["content-disposition"].startswith("inline")
+            last = client.get(url, headers={"Range": "bytes=-5"})
+            assert last.status_code == 206 and last.content == b"bytes"
+            assert first.headers["etag"] == stored.headers["etag"]
     with sessions() as db:
         jobs = db.query(ConnectorDelivery).filter_by(message_id=message["id"]).all()
         expected = set()

@@ -6,7 +6,11 @@
 }
 
 {$CADDY_SITE_ADDRESS:uknowschool.ru,www.uknowschool.ru} {
-    @compressible not path /api/panel/events
+    # Media byte offsets must refer to the original representation. Do not
+    # recompress already compressed attachments or buffer a video for encoding.
+    @compressible {
+        not path /api/panel/events /api/panel/messages/*/media /api/panel/personal-messages/*/media
+    }
     encode @compressible zstd gzip
 
     header {

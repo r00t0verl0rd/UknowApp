@@ -222,8 +222,8 @@ function MessageBubble(options) {
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
             download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Открыть файл: " + fileName()}
             onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
-            onClick={event => openMedia(event)}
-            onKeyDown={event => { if (event.key === " ") openMedia(event); }} />
+            onClick={event => openMedia(event, isAudio())}
+            onKeyDown={event => { if (event.key === " ") openMedia(event, isAudio()); }} />
           <Show when={isVideo()}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
               download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}

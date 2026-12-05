@@ -34,7 +34,7 @@ export default function MediaContent(options) {
   return <div class={"chat-media-viewer-body" + (options.audio ? " chat-audio-viewer" : " chat-video-viewer") + (playing() ? " is-playing" : "")}>
     <Show when={options.audio} fallback={
       <div class="chat-video-frame">
-        <video ref={player} controls playsInline preload="metadata" src={options.src} poster={poster}
+        <video ref={player} controls playsInline preload="auto" src={options.src} poster={poster}
           aria-label={options.fileName} onLoadedMetadata={event => {
             setFailed(false);
             measureVideo(event);
@@ -47,7 +47,7 @@ export default function MediaContent(options) {
         {[12, 19, 31, 16, 43, 26, 54, 37, 21, 48, 65, 33, 17, 47, 28, 57, 34, 20, 42, 25, 50, 34, 15, 29, 19].map((height, index) =>
           <span style={{ height: height + "%", "--bar-index": index }} />)}
       </a>
-      <audio ref={player} controls preload="metadata" src={options.src} aria-label={options.fileName}
+      <audio ref={player} controls preload="auto" src={options.src} aria-label={options.fileName}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onError={() => setFailed(true)} />
     </Show>

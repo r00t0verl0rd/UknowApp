@@ -96,3 +96,60 @@ def test_max_and_combined_attachment_limits(platforms, mode, mib, monkeypatch, t
         uploads.store_panel_attachment(file, 1)
     assert error.value.status_code == 413
     assert str(mib) in error.value.detail
+
+
+@pytest.mark.parametrize("fallback", [False, True])
+def test_large_upload_kernel_copy_preserves_bytes_and_fallback(fallback, monkeypatch, tmp_path):
+    import errno
+    import os
+    from tempfile import SpooledTemporaryFile
+
+    if not hasattr(os, "sendfile"):
+        pytest.skip("sendfile unavailable")
+    monkeypatch.setattr(uploads, "MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(uploads, "_KERNEL_COPY_MIN", 1)
+    monkeypatch.setattr(uploads, "panel_attachment_limit", lambda: 32)
+    calls = []
+    def sendfile(target, source, offset, count):
+        calls.append(offset)
+        if fallback and offset:
+            raise OSError(errno.EXDEV, "unsupported filesystem")
+        # Emulate short kernel copies and verify continuation offsets.
+        data = os.pread(source, min(count, 3), offset)
+        return os.write(target, data)
+    monkeypatch.setattr(uploads.os, "sendfile", sendfile)
+    with SpooledTemporaryFile(max_size=1) as source:
+        source.write(b"123456789")
+        source.seek(0)
+        size, _, path, _, _ = uploads.store_panel_attachment(
+            SimpleNamespace(size=9, file=source, filename="video.mp4", content_type="video/mp4"), 1)
+        assert size == 9
+        assert (tmp_path / path).read_bytes() == b"123456789"
+        assert calls[:2] == [0, 3]
+    # The actual stream limit still applies even if its reported size is wrong.
+    with SpooledTemporaryFile(max_size=1) as source:
+        source.write(b"x" * 33)
+        source.seek(0)
+        with pytest.raises(HTTPException) as error:
+            uploads.store_panel_attachment(
+                SimpleNamespace(size=9, file=source, filename="video.mp4", content_type="video/mp4"), 1)
+        assert error.value.status_code == 413
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == [tmp_path / path]
+
+
+def test_actual_kernel_copy_from_spooled_upload(monkeypatch, tmp_path):
+    import os
+    from tempfile import SpooledTemporaryFile
+
+    if not hasattr(os, "sendfile"):
+        pytest.skip("sendfile unavailable")
+    monkeypatch.setattr(uploads, "MEDIA_DIR", tmp_path)
+    monkeypatch.setattr(uploads, "_KERNEL_COPY_MIN", 1)
+    data = bytes(range(256)) * 8192
+    with SpooledTemporaryFile(max_size=1) as source:
+        source.write(data)
+        source.seek(0)
+        size, _, path, _, _ = uploads.store_panel_attachment(
+            SimpleNamespace(size=len(data), file=source, filename="video.mp4", content_type="video/mp4"), 1)
+    assert size == len(data)
+    assert (tmp_path / path).read_bytes() == data

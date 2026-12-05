@@ -906,7 +906,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (tag === "video") assert.ok(await mediaViewer.locator(tag).evaluate(video =>
         video.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })) &&
         getComputedStyle(video).webkitTouchCallout !== "none" && !video.closest("a")));
-      assert.equal(await mediaViewer.locator(tag).evaluate(el => el.paused), true, "ordinary tap does not autoplay");
+      assert.equal(await mediaViewer.locator(tag).evaluate(el => el.preload), "auto", "active native player buffers progressively");
+      if (tag === "video") assert.equal(await mediaViewer.locator(tag).evaluate(el => el.paused), true, "ordinary video tap opens preview");
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
       await verifyViewer(mediaViewer, ".chat-media-viewer-body");

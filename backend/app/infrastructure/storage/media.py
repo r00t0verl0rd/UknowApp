@@ -152,7 +152,13 @@ def attachment_response(request: Request, path: Path, media: dict, *, download: 
     validators = request.headers.get("if-none-match", "").split(",")
     if any(value.strip().removeprefix("W/") in {etag, "*"} for value in validators):
         return Response(status_code=304, headers=headers)
-    return FileResponse(path, stat_result=stat, headers=headers,
-                        media_type=safe_media_type(media.get("mime_type")),
-                        filename=media.get("file_name") or path.name,
-                        content_disposition_type="attachment" if download else media_content_disposition(media.get("kind"), media.get("mime_type")))
+    mime_type = safe_media_type(media.get("mime_type"))
+    response = FileResponse(path, stat_result=stat, headers=headers,
+                            media_type=mime_type,
+                            filename=media.get("file_name") or path.name,
+                            content_disposition_type="attachment" if download else media_content_disposition(media.get("kind"), media.get("mime_type")))
+    # Range handling stays with Starlette, including If-Range and suffix ranges.
+    # Reduce disk/thread dispatch overhead on sustained audio/video streaming.
+    if mime_type.startswith(("audio/", "video/")):
+        response.chunk_size = 256 * 1024
+    return response
