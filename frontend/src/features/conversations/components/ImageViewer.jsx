@@ -6,6 +6,7 @@ import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
 import { swipeDirection } from "../services/attachmentViewer.js";
+import ZoomablePhoto from "./ZoomablePhoto.jsx";
 
 // The dialog, title element, and action toolbar live for the entire session.
 // Navigation changes only the active file and its content.
@@ -81,7 +82,7 @@ export default function ImageViewer(options) {
         <div class="chat-image-viewer-body">
           <div class="chat-image-viewer-track" aria-label="Галерея изображений">
             <div class="chat-image-viewer-slide">
-              <img class="chat-image-full" src={item().src} alt={item().fileName} decoding="async" draggable={false} />
+              <ZoomablePhoto src={item().src} alt={item().fileName} />
             </div>
           </div>
         </div>

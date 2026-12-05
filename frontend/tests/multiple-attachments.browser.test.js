@@ -155,9 +155,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const afterAction = await share.boundingBox();
         assert.equal(afterAction.width, actionSize.width);
         assert.equal(afterAction.height, actionSize.height);
-        await page.waitForFunction(() => window.sharedFiles.length || [...document.querySelectorAll(".chat-media-share")]
-          .some(button => button.getAttribute("aria-label") === "Поделиться: first.txt" && button.dataset.shareReady === "true"));
-        if (!await page.evaluate(() => window.sharedFiles.length)) await share.click();
+        await page.waitForFunction(() => window.sharedFiles.length || document.querySelector(".chat-share-confirm:popover-open"));
+        if (!await page.evaluate(() => window.sharedFiles.length)) {
+          await page.getByRole("dialog", { name: "Файл готов к отправке" }).getByRole("button", { name: "Поделиться файлом" }).click();
+        }
         await page.waitForFunction(() => window.sharedFiles.length === 1);
         assert.deepEqual(await page.evaluate(() => window.sharedFiles[0]), {
           files: [{ name: "first.txt", type: "text/plain", text: "original bytes" }], hasUrl: false,
@@ -343,6 +344,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.mouse.up();
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     assert.ok(await width(".sidebar") > before + 30);
+    assert.equal(await page.locator(".sidebar .brand").innerText(), "UknowSchool");
+    assert.equal(await page.locator(".sidebar .brand").evaluate(el => getComputedStyle(el).flexDirection), "column");
+    const abortHandle = await sidebar.boundingBox();
+    await page.mouse.move(abortHandle.x + abortHandle.width / 2, abortHandle.y + abortHandle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(abortHandle.x + abortHandle.width / 2 + 20, abortHandle.y + abortHandle.height / 2);
+    await page.keyboard.press("Escape");
+    assert.equal(await page.locator(".panel-resize-guide").count(), 0);
+    await page.mouse.up();
     const listBefore = await width(".chat-list");
     await list.press("ArrowRight");
     assert.ok(await width(".chat-list") > listBefore + 5);
@@ -421,6 +431,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(Math.abs(originalGeometry.ratio - originalGeometry.natural) < .02, "native image element retains original aspect ratio");
     assert.equal(originalGeometry.nativeMenu, true, "native long-press is not intercepted");
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
+    const photoSurface = imageViewer.locator(".chat-zoom-photo");
+    const titleBefore = await imageViewer.locator("h2").boundingBox();
+    await photoSurface.evaluate(el => {
+      const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
+        touches:points.map(([identifier,clientX,clientY]) => new Touch({identifier,target:el,clientX,clientY})) }));
+      fire("touchstart", [[1,140,300],[2,240,300]]);
+      fire("touchmove", [[1,90,300],[2,290,300]]);
+      fire("touchend", []);
+    });
+    await page.waitForFunction(() => document.querySelector("dialog[open] .chat-zoom-photo img")?.style.transform.includes("scale(2)"));
+    assert.deepEqual(await imageViewer.locator("h2").boundingBox(), titleBefore, "pinch does not scale toolbar");
+    await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
+    await photo.click();
+    await imageViewer.locator("img").waitFor();
     await imageViewer.getByRole("button", { name: "Поделиться: picture.png", exact: true }).waitFor();
     await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); });
     const stage = imageViewer.locator(".chat-viewer-stage");

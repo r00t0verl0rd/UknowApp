@@ -18,12 +18,13 @@ export default function AttachmentDownload(options) {
   const [fallback, setFallback] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   let controller = new AbortController();
-  let request = null, actionRoot, menu;
+  let request = null, actionRoot, menu, retryMenu;
   createEffect(() => [options.src, options.version], () => {
     controller.abort();
     const active = controller = new AbortController();
     request = null;
     setPrepared(null);
+    if (retryMenu?.matches(":popover-open")) retryMenu.hidePopover();
     setBusy(false);
     setPreparing(false);
     setFallback(false);
@@ -85,6 +86,12 @@ export default function AttachmentDownload(options) {
       void getFile().catch(() => {});
     }
   };
+  const retryShare = () => {
+    // Web Share needs a fresh trusted gesture. Never signal success before it opens.
+    if (retryMenu?.showPopover) {
+      if (!retryMenu.matches(":popover-open")) retryMenu.showPopover();
+    } else showError("Файл готов. Нажмите «Поделиться» ещё раз.");
+  };
   const share = async () => {
     if (busy()) return;
     if (!canOfferShare()) {
@@ -92,6 +99,7 @@ export default function AttachmentDownload(options) {
       return;
     }
     const active = controller;
+    if (retryMenu?.matches(":popover-open")) retryMenu.hidePopover();
     setBusy(true);
     setPreparing(!prepared());
     try {
@@ -101,12 +109,12 @@ export default function AttachmentDownload(options) {
       if (!navigator.canShare({ files: [file] })) throw new Error("Формат не поддерживается системным меню");
       // The first user gesture may expire on a slow connection. Keep the
       // original ready for a second tap without moving or relabeling controls.
-      if (navigator.userActivation && !navigator.userActivation.isActive) return;
+      if (navigator.userActivation && !navigator.userActivation.isActive) { retryShare(); return; }
       try {
         await navigator.share({ files: [file] });
         if (!active.signal.aborted) setPrepared(null);
       } catch (error) {
-        if (error.name === "NotAllowedError") return;
+        if (error.name === "NotAllowedError") { retryShare(); return; }
         if (error.name === "AbortError") { if (!active.signal.aborted) setPrepared(null); return; }
         throw error;
       }
@@ -197,9 +205,9 @@ export default function AttachmentDownload(options) {
     <div ref={actionRoot} class="chat-attachment-actions">
       {requiresShareForDownload
         ? <button class="chat-media-download" type="button" onPointerDown={warm} onClick={share}
-            aria-label={buttonLabel()} aria-busy={preparing()} data-share-ready={prepared() ? "true" : undefined}
+            aria-label={buttonLabel()} aria-busy={preparing()}
             data-share-preparing={preparing() ? "true" : undefined}
-            title={prepared() ? "Файл готов к сохранению" : buttonLabel()}>
+            title={buttonLabel()}>
             <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
             <Show when={!options.compact}><span>{options.label || "Сохранить"}</span></Show>
           </button>
@@ -215,11 +223,18 @@ export default function AttachmentDownload(options) {
       </Show>
       <Show when={!requiresShareForDownload && canOfferShare()}>
         <button type="button" class="chat-media-share" onPointerDown={warm} onClick={share}
-          aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
-          aria-busy={preparing()} data-share-ready={prepared() ? "true" : undefined}
+          aria-label={shareLabel()} title={shareLabel()}
+          aria-busy={preparing()}
           data-share-preparing={preparing() ? "true" : undefined}>
           <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
         </button>
+      </Show>
+      <Show when={canOfferShare() && typeof HTMLElement.prototype.showPopover === "function"}>
+        <div ref={retryMenu} class="chat-share-confirm" popover="auto" role="dialog" aria-label="Файл готов к отправке">
+          <button type="button" class="chat-media-share" onClick={share}>
+            <Share size={18} /> {requiresShareForDownload ? "Сохранить файл" : "Поделиться файлом"}
+          </button>
+        </div>
       </Show>
       <Show when={options.context && typeof HTMLElement.prototype.showPopover === "function"}>
         <div ref={menu} class="chat-file-menu" popover="auto" role="dialog" aria-label="Действия с файлом">

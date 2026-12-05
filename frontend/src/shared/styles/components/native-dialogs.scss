@@ -527,7 +527,7 @@
 .chat-gallery-viewer .chat-image-viewer-track {
   overflow:hidden;
   scroll-snap-type:none;
-  touch-action:pan-y pinch-zoom;
+  touch-action:none;
 }
 .chat-gallery-viewer .chat-image-viewer-slide {
   height:100%;
@@ -589,4 +589,26 @@
 .chat-gallery-viewer .chat-image-full {
   -webkit-touch-callout:default;
   -webkit-user-drag:none;
+}
+
+/* Zoom the image only; title and actions are not part of the transform. */
+.chat-gallery-viewer .chat-zoom-photo {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  height:100%;
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  touch-action:none;
+}
+.chat-gallery-viewer .chat-zoom-photo > img {
+  flex:none;
+  width:auto;
+  height:auto;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+  transform-origin:center;
 }

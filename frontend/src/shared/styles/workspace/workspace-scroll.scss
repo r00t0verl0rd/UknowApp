@@ -338,8 +338,8 @@
   }
   /* Invisible hit areas between panes. No hover decorations or persistent grips. */
   .workspace-shell > .panel-resizer[data-panel="sidebar"] {
-    grid-column:1;
-    grid-row:1;
+    grid-column:1 / 2;
+    grid-row:1 / 2;
     inset:0 -5px 0 auto;
     width:10px;
   }
@@ -347,13 +347,13 @@
     position:relative;
   }
   .workspace-content > .panel-resizer[data-panel="chat-list"] {
-    grid-column:1;
-    grid-row:1;
+    grid-column:1 / 2;
+    grid-row:1 / 2;
     inset:0 calc(0px - var(--workspace-gutter)) 0 auto;
     width:var(--workspace-gutter);
   }
   .content > .topbar > .panel-resizer[data-panel="topbar"] {
-    inset:auto 0 -4px;
+    inset:auto 0 0;
     height:10px;
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
@@ -389,4 +389,43 @@
   background:var(--purple);
   border-radius:2px;
   will-change:transform;
+}
+
+/* Brand follows the actual sidebar width without a resize observer. */
+@media (min-width:1025px) {
+  :root .workspace-shell > .sidebar .brand {
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+    width:100%;
+    min-width:0;
+    padding:4px 0 14px;
+    container-type:inline-size;
+  }
+  :root .workspace-shell > .sidebar .brand img {
+    width:clamp(72px, 42cqi, 156px);
+    height:auto;
+    aspect-ratio:1;
+    object-fit:contain;
+    flex:none;
+  }
+  :root .workspace-shell > .sidebar .brand > span {
+    font-size:clamp(18px, 10.5cqi, 34px);
+    line-height:1.15;
+    white-space:nowrap;
+    text-align:center;
+  }
+}
+@media (max-width:1024px) {
+  :root .workspace-shell > .sidebar .brand {
+    flex-direction:row;
+    flex-wrap:nowrap;
+    gap:5px;
+  }
+  :root .workspace-shell > .sidebar .brand > span {
+    font-size:clamp(15px, 4.2vw, 22px);
+    white-space:nowrap;
+  }
 }

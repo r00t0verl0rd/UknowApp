@@ -1769,15 +1769,6 @@
   background:var(--ui-control-hover);
   /* Keep the native hit target and compositing geometry stable. */
 }
-.chat-attachment-actions > [data-share-ready="true"]::after {
-  content:"";
-  position:absolute;
-  inset:4px 4px auto auto;
-  width:5px;
-  height:5px;
-  border-radius:50%;
-  background:var(--success);
-}
 .chat-attachment-actions > [aria-busy="true"] {
   opacity:.75;
 }
@@ -1892,9 +1883,6 @@
   border-radius:50%;
   background:rgb(0 0 0 / 55%);
 }
-.chat-attachment-actions > [data-share-preparing="true"]::after {
-  display:none;
-}
 
 /* Safari's native video surface can consume taps even without controls.
    A real poster image and two independent HTML buttons avoid that hit target. */
@@ -1968,4 +1956,20 @@ button.chat-media-open-play {
 }
 @media (prefers-reduced-motion:reduce) {
   .chat-share-progress::after { animation:none; }
+}
+
+.chat-share-confirm {
+  position:fixed;
+  inset:auto 12px max(16px, env(safe-area-inset-bottom)) auto;
+  margin:0;
+  padding:4px;
+  max-width:calc(100vw - 24px);
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:var(--ui-shadow-message);
+}
+.chat-share-confirm > button {
+  min-height:44px;
 }

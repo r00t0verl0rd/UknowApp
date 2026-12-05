@@ -63,9 +63,15 @@ export default function PanelResizer(options) {
     if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
     if (matchMedia("(min-width:1025px)").matches) {
       syncAria();
-      save(clamp(measure()));
+      if (next !== null) save(clamp(measure()));
     }
   };
+  const cancelDrag = () => {
+    if (drag) finish({ pointerId: drag.id, type: "pointercancel" });
+  };
+  const releaseOutside = event => finish(event);
+  const visibility = () => { if (document.hidden) cancelDrag(); };
+  const escape = event => { if (event.key === "Escape") cancelDrag(); };
   createEffect(() => [], () => {
     target = handle.closest(options.container);
     if (!target) return;
@@ -84,6 +90,12 @@ export default function PanelResizer(options) {
     };
     media.addEventListener("change", change);
     window.addEventListener("resize", change);
+    window.addEventListener("blur", cancelDrag);
+    window.addEventListener("pagehide", cancelDrag);
+    window.addEventListener("pointerup", releaseOutside, true);
+    window.addEventListener("pointercancel", releaseOutside, true);
+    window.addEventListener("keydown", escape);
+    document.addEventListener("visibilitychange", visibility);
     change();
     return () => {
       removeGuide();
@@ -93,6 +105,13 @@ export default function PanelResizer(options) {
       pending = null;
       media.removeEventListener("change", change);
       window.removeEventListener("resize", change);
+      window.removeEventListener("blur", cancelDrag);
+      window.removeEventListener("pagehide", cancelDrag);
+      window.removeEventListener("pointerup", releaseOutside, true);
+      window.removeEventListener("pointercancel", releaseOutside, true);
+      window.removeEventListener("keydown", escape);
+      document.removeEventListener("visibilitychange", visibility);
+      handle.removeAttribute("data-dragging");
       target.style.removeProperty(options.property);
     };
   });
@@ -115,11 +134,12 @@ export default function PanelResizer(options) {
         ? { left: rect.left + "px", top: (rect.top + rect.height / 2) + "px", width: rect.width + "px", height: "2px" }
         : { left: (rect.left + rect.width / 2) + "px", top: rect.top + "px", width: "2px", height: rect.height + "px" });
       document.body.appendChild(guide);
-      handle.setPointerCapture(event.pointerId);
+      try { handle.setPointerCapture(event.pointerId); } catch { cancelDrag(); return; }
       handle.dataset.dragging = "true";
     }}
     onPointerMove={event => {
       if (!drag || event.pointerId !== drag.id) return;
+      if (event.pointerType === "mouse" && !(event.buttons & 1)) { cancelDrag(); return; }
       pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1), drag.bounds);
       if (!frame) frame = requestAnimationFrame(flush);
     }}

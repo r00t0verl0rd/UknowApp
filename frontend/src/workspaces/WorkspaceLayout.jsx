@@ -127,7 +127,7 @@ export default function WorkspaceLayout(options) {
         <div class="brand">
           <img src="/logo-main.svg" alt="" />
           <span>
-            Uknow<span>App</span>
+            Uknow<span>School</span>
           </span>
         </div>
         <div class="school-label">{options.label}</div>
