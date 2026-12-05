@@ -57,7 +57,8 @@ export function createConversationCache({
   function removeMessage(chatKey, messageId) {
     const history = histories.get(chatKey);
     if (history) {
-      history.messages = history.messages.filter(row => String(row.id) !== String(messageId));
+      const id = String(messageId);
+      history.messages = history.messages.filter(row => String(row.id) !== id);
     }
     const key = imageKey(chatKey, messageId);
     const entry = images.get(key);
@@ -75,11 +76,16 @@ export function createConversationCache({
       : estimatedBytes;
   }
   function trimImages() {
-    const idle = [...images].filter(([, entry]) => !entry.active);
-    let bytes = idle.reduce((total, [, entry]) => total + imageBytes(entry), 0);
-    let count = idle.length;
-    for (const [key, entry] of idle) {
+    let bytes = 0;
+    let count = 0;
+    for (const entry of images.values()) {
+      if (entry.active) continue;
+      bytes += imageBytes(entry);
+      count++;
+    }
+    for (const [key, entry] of images) {
       if (count <= maxIdleImages && bytes <= maxIdleBytes) break;
+      if (entry.active) continue;
       bytes -= imageBytes(entry);
       count--;
       dropImage(key, entry);
