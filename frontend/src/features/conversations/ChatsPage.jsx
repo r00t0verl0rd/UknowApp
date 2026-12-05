@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
 import { MAX_ATTACHMENTS, sortAddedFiles, groupVisibleMessages } from "./services/attachmentSelection.js";
-import { createSignal, createEffect } from "solid-js";
+import { createSignal, createEffect, createMemo } from "solid-js";
 import {
   IconArrowLeft as ArrowLeft,
   IconMessageCircle as MessageCircle,
@@ -42,6 +42,7 @@ function ParticipantHeading(props) {
 
 export default function ChatsPage(options) {
   const [messageNowMs, setMessageNowMs] = createSignal(Date.now());
+  const groupedMessages = createMemo(() => groupVisibleMessages(options.visibleMessages));
   const [draggingFiles, setDraggingFiles] = createSignal(false);
   const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes("Files");
   const addAttachments = files => {
@@ -371,7 +372,7 @@ export default function ChatsPage(options) {
           )}
         </div>
         <PanelResizer name="chat-list" label="Ширина списка диалогов" property="--chat-list-width"
-          container=".workspace-content" min={180} max={480} fraction={0.45} fallback={300} />
+          container=".workspace-content" min={280} max={480} fraction={0.45} fallback={300} />
       </section>
 
       <section class="teacher-branch chat-detail">
@@ -483,7 +484,7 @@ export default function ChatsPage(options) {
             >
               {options.hasOlder && <button type="button" class="btn" disabled={options.loadingOlder}
                 onClick={options.loadOlder}>{options.loadingOlder ? "Загружаем…" : "Показать предыдущие сообщения"}</button>}
-              <For each={groupVisibleMessages(options.visibleMessages)} keyed={item => item.key}>
+              <For each={groupedMessages()} keyed={item => item.key}>
                 {item => (
                   <Show when={item().grouped} fallback={renderBubble(() => item().messages[0])}>
                     <div class={"message chat-attachment-group " + item().messages[0].sender_role}

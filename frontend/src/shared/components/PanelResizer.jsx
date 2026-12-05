@@ -28,8 +28,9 @@ export default function PanelResizer(options) {
     handle.setAttribute("aria-valuenow", String(clamp(measure())));
   };
   const apply = value => {
-    target.style.setProperty(options.property, value + "px");
-    handle.setAttribute("aria-valuenow", String(value));
+    const cssValue = value + "px";
+    if (target.style.getPropertyValue(options.property) !== cssValue) target.style.setProperty(options.property, cssValue);
+    if (handle.getAttribute("aria-valuenow") !== String(value)) handle.setAttribute("aria-valuenow", String(value));
   };
   const save = value => {
     try { localStorage.setItem(key(), String(value)); } catch { /* Storage may be disabled. */ }

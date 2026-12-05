@@ -210,7 +210,7 @@ function MessageBubble(options) {
       animation: "Анимация",
     })[sourceKind()] || "Вложение";
   const fileName = () => media()?.file_name || label();
-  const fileFormat = () => attachmentFormat(fileName(), mimeType());
+  const fileFormat = createMemo(() => attachmentFormat(fileName(), mimeType()));
   const isDocument = () => !["photo", "voice", "audio", "video", "video_note", "animation"].includes(kind());
   const deliveryDetails = createMemo(() => {
     if (options.viewerRole !== "admin") return [];
