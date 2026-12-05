@@ -347,9 +347,26 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const codePreview = codeTile.locator(".chat-document-preview");
     await codePreview.scrollIntoViewIfNeeded();
     await codePreview.locator(".chat-document-lines").waitFor();
+    await page.evaluate(() => {
+      window.fileMenuTrace = [];
+      document.addEventListener("contextmenu", event => {
+        window.fileMenuTrace.push({ type: event.type, target: event.target.outerHTML?.slice(0, 180) });
+        queueMicrotask(() => window.fileMenuTrace.push({ prevented: event.defaultPrevented }));
+      }, true);
+      document.addEventListener("beforetoggle", event => {
+        if (event.target.matches?.(".chat-file-menu")) window.fileMenuTrace.push({ toggle: event.newState });
+      }, true);
+    });
     await codePreview.locator(".chat-file-cover").click({ button: "right" });
     const menu = page.getByRole("dialog", { name: "Действия с файлом" });
-    await menu.waitFor({ timeout: 5000 });
+    try {
+      await menu.waitFor({ timeout: 5000 });
+    } catch (error) {
+      throw new Error(JSON.stringify(await codeTile.evaluate(tile => ({
+        trace: window.fileMenuTrace, menu: tile.querySelector(".chat-file-menu")?.outerHTML,
+        open: tile.querySelector(".chat-file-menu")?.matches(":popover-open"),
+      }))), { cause: error });
+    }
     assert.equal(await menu.locator("strong").textContent(), "example.py");
     assert.match(await menu.getByRole("link", { name: "Скачать файл" }).getAttribute("href"), /download=true/);
     await page.keyboard.press("Escape");

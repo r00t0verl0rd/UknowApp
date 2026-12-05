@@ -1,4 +1,5 @@
 import { createSignal, createEffect, Show } from "solid-js";
+import { registerFileMenu } from "../services/fileMenuGestures.js";
 import { IconDownload as Download, IconShare2, IconShareApple, IconClock3 as Clock } from "../../../shared/components/Icons.jsx";
 
 const SHARE_LIMIT = 32 * 1024 * 1024;
@@ -18,7 +19,7 @@ export default function AttachmentDownload(options) {
   const [fallback, setFallback] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   let controller = new AbortController();
-  let request = null, actionRoot, menu, retryMenu;
+  let request = null, menu, retryMenu;
   createEffect(() => [options.src, options.version], () => {
     controller.abort();
     const active = controller = new AbortController();
@@ -132,22 +133,24 @@ export default function AttachmentDownload(options) {
     }
   };
   const closeMenu = () => { if (menu?.matches(":popover-open")) menu.hidePopover(); };
-  // Keep the OS image/video context menu and player controls untouched. For
-  // other attachments, a single native popover supplies equivalent file actions.
+  // Bind after the Show branch has mounted its popover. The shared document
+  // dispatcher resolves ownership from the actual event target, not a
+  // potentially detached ancestor at component construction time.
   createEffect(() => [options.context, options.src], ([enabled]) => {
-    if (!enabled || typeof menu?.showPopover !== "function") return;
-    const card = actionRoot.closest("dialog.chat-gallery-viewer") || actionRoot.closest(".message");
-    if (!card) return;
-    let timer, start, suppressUntil = 0;
-    const cancel = () => { clearTimeout(timer); start = null; };
-    const eligible = event => {
-      // A scrollable text preview may receive the event on a text node or
-      // nested SVG. Resolve the real DOM path before any descendant handler.
-      const target = event.composedPath().find(node => node instanceof Element);
-      if (!target) return false;
-      // The fullscreen dialog is nested in its source message. Only its own
-      // action controller handles the gesture, never the source card too.
-      return (target.closest("dialog.chat-gallery-viewer") || target.closest(".message")) === card &&
+    if (!enabled) return;
+    let disposed = false, unregister;
+    queueMicrotask(() => {
+      if (!disposed && typeof menu?.showPopover === "function") {
+        unregister = registerFileMenu(menu, warm);
+      }
+    });
+    return () => {
+      disposed = true;
+      unregister?.();
+      closeMenu();
+    };
+  });
+  return (target.closest("dialog.chat-gallery-viewer") || target.closest(".message")) === card &&
         Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename, .chat-viewer-stage")) &&
         !target.closest(".chat-media-image, .chat-zoom-photo img, .chat-audio-seek, audio, a");
     };
@@ -212,7 +215,7 @@ export default function AttachmentDownload(options) {
     };
   });
   return (
-    <div ref={actionRoot} class={options.contextOnly ? "chat-attachment-context" : "chat-attachment-actions"}>
+    <div class={options.contextOnly ? "chat-attachment-context" : "chat-attachment-actions"}>
       <Show when={!options.contextOnly}>
       {requiresShareForDownload
         ? <button class="chat-media-download" type="button" onPointerDown={warm} onClick={share}
