@@ -150,6 +150,16 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const documentDialog = page.getByRole("dialog", { name: "first.txt" });
         await documentDialog.locator(".chat-document-full-text").waitFor();
         assert.match(await documentDialog.locator(".chat-document-full-text").textContent(), /Second paragraph/);
+        const textBody = documentDialog.locator(".chat-document-full-text");
+        assert.deepEqual(await textBody.evaluate(el => ({
+          selectable: getComputedStyle(el).userSelect,
+          insideLink: Boolean(el.closest("a")),
+          contextMenu: el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+        })), { selectable: "text", insideLink: false, contextMenu: true });
+        await textBody.dblclick({ position: { x: 16, y: 12 } });
+        assert.ok(await page.evaluate(() => window.getSelection().toString().length > 0),
+          "desktop mouse can select preview text");
+        await page.evaluate(() => window.getSelection().removeAllRanges());
         assert.equal(await gallery.locator(".chat-media-share").count(), 0, "chat cards never offer Web Share");
         assert.equal(await page.locator(".chat-attachment-group-heading .chat-media-share").count(), 0);
         const share = documentDialog.getByRole("button", { name: "Поделиться: first.txt", exact: true });
@@ -772,6 +782,36 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await fileViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await fileViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
       await verifyViewer(fileViewer, ".chat-document-viewer-content");
+      if (name !== "archive.zip") {
+        const textBody = fileViewer.locator(".chat-document-full-text");
+        await textBody.waitFor();
+        const selected = await textBody.evaluate(el => {
+          const selection = window.getSelection();
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          return {
+            text: selection.toString(),
+            selectable: getComputedStyle(el).userSelect,
+            insideLink: Boolean(el.closest("a")),
+            contextMenu: el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))
+          };
+        });
+        assert.ok(selected.text.length > 0);
+        assert.equal(selected.selectable, "text");
+        assert.equal(selected.insideLink, false);
+        assert.equal(selected.contextMenu, true);
+        await fileViewer.locator(".chat-viewer-stage").evaluate(el => {
+          const start = new Touch({ identifier: 1, target: el, clientX: 240, clientY: 100 });
+          const end = new Touch({ identifier: 1, target: el, clientX: 60, clientY: 100 });
+          el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [start] }));
+          el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, changedTouches: [end] }));
+        });
+        assert.equal(await fileViewer.getByRole("heading", { name, exact: true }).count(), 1);
+        assert.equal(await page.evaluate(() => window.getSelection().toString()), selected.text);
+        await page.evaluate(() => window.getSelection().removeAllRanges());
+      }
       await fileViewer.getByRole("button", { name: "Закрыть документ" }).click();
     }
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
