@@ -221,7 +221,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (path === "/api/panel/me") json = { role: "admin", full_name: "Администратор",
         permissions: ["dialogs.observe", "dialogs.own", "structure.view", "users.manage"] };
       else if (path === "/api/panel/conversations") json = [participant];
-      else if (path === "/api/panel/conversations/7/messages") json = messages;
+      else if (path === "/api/panel/conversations/7/messages") {
+        // Restoring a saved scroll anchor uses the window response, not the
+        // ordinary message array. Mirror the actual API contract.
+        json = url.searchParams.has("around_id") || url.searchParams.has("first_unread")
+          ? { messages, has_older: false, has_newer: false, anchor_id: Number(url.searchParams.get("around_id")) || messages[0].id }
+          : messages;
+      }
       else if (path === "/api/panel/conversations/7/sync") json = { messages: [], updated_messages: [],
         deleted_message_ids: [], has_more: false, summary: participant };
       else if (path === "/api/admin/overview") json = { teachers: [] };
