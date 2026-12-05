@@ -8,6 +8,16 @@ const appleTouch = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
 const iosStandalone = () => navigator.standalone === true ||
   (matchMedia("(display-mode: standalone)").matches && appleTouch());
 
+// Chat cards use a direct browser download, never Web Share or a buffered File.
+export function AttachmentDownloadLink(options) {
+  const label = () => options.label || "Скачать файл: " + options.fileName;
+  return <a class="chat-media-download" href={originalDownloadUrl(options.src)}
+    download={options.fileName} aria-label={label()} title={label()}>
+    <Download size={18} />
+    <Show when={!options.compact}><span>{options.label || "Скачать"}</span></Show>
+  </a>;
+}
+
 export default function AttachmentDownload(options) {
   const requiresShareForDownload = iosStandalone();
   const Share = appleTouch() || /Macintosh/.test(navigator.userAgent) ? IconShareApple : IconShare2;
@@ -140,11 +150,7 @@ export default function AttachmentDownload(options) {
             <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
             <Show when={!options.compact}><span>{options.label || "Сохранить"}</span></Show>
           </button>
-        : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
-            aria-label={buttonLabel()} title={buttonLabel()}>
-            <Download size={18} />
-            <Show when={!options.compact}><span>{options.label || "Скачать"}</span></Show>
-          </a>}
+        : <AttachmentDownloadLink src={options.src} fileName={options.fileName} label={options.label} compact={options.compact} />}
       <Show when={requiresShareForDownload && fallback()}>
         <button class="chat-media-download" type="button" onClick={copyLink}>
           {copied() ? "Ссылка скопирована" : "Скопировать ссылку для Safari"}
