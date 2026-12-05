@@ -88,7 +88,9 @@
   --menu-text: var(--ui-control-text);
   --menu-hover-bg: var(--ui-control-hover);
   --menu-hover-border: var(--ui-border-strong);
-  --workspace-gutter: clamp(8px, 1.4vw, 20px);
+  --workspace-gutter: 8px;
+  --workspace-chat-surface: var(--surface-soft);
+  --workspace-chat-border: var(--ui-border);
   --workspace-background: var(--surface);
 }
 :root[data-theme="dark-soft"] {
@@ -114,6 +116,8 @@
   --muted: #a4adbd;
   --line: #374254;
   --surface: #202938;
+  --workspace-chat-surface: #242c38;
+  --workspace-chat-border: #374253;
   --canvas: #171d28;
   --lavender-soft: #343047;
   --purple-glow: rgba(155, 144, 196, 0.11);

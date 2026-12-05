@@ -308,7 +308,7 @@
 }
 @media (min-width:1025px) {
   .workspace-shell {
-    grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) 8px minmax(0, 1fr);
+    grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) var(--workspace-gutter) minmax(0, 1fr);
     gap:0;
   }
   .workspace-shell > .sidebar { grid-column:1; grid-row:1; }
@@ -343,15 +343,18 @@
     align-self:stretch;
     justify-self:stretch;
   }
+  .workspace-shell > .content > .workspace-content {
+    padding-top:0;
+  }
   .content > .panel-resizer[data-panel="topbar"] {
-    flex:0 0 8px;
+    flex:0 0 var(--workspace-gutter);
     width:100%;
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
     flex:0 0 var(--workspace-gutter);
     width:100%;
   }
-  .workspace-shell .workspace-content:has(> .chat-list) > .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
+  :root .workspace-shell .workspace-content > .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
     margin-top:0;
   }
   .panel-resizer:focus-visible:not([data-dragging]) {

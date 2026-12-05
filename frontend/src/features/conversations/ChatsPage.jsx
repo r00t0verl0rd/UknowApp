@@ -191,7 +191,7 @@ export default function ChatsPage(options) {
   };
   return (
     <>
-      <section class="teacher-branch chat-list workspace-panel">
+      <section class="chat-list workspace-panel">
         <div class="chat-list-actions workspace-control-row">
           {options.profile?.permissions?.includes("dialogs.observe") && (
             <div
@@ -385,7 +385,7 @@ export default function ChatsPage(options) {
       <PanelResizer name="chat-list" label="Ширина списка диалогов" property="--chat-list-width"
         container=".workspace-content" measure=".chat-list" min={280} max={480} fraction={0.45} fallback={300} />
 
-      <section class="teacher-branch chat-detail">
+      <section class="chat-detail workspace-panel">
         <Show
           when={selectedChatKey()}
           keyed

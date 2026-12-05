@@ -451,15 +451,32 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const left = rect(".chat-list"), right = rect(".chat-detail"), listHandle = rect('[data-panel="chat-list"]');
       const composer = rect(".chat-composer"), composerHandle = rect('[data-panel="composer"]');
       const nav = rect(".sidebar"), content = rect(".content"), navHandle = rect('[data-panel="sidebar"]');
-      const topbar = rect(".topbar"), body = rect(".workspace-content"), topHandle = rect('[data-panel="topbar"]');
+      const topbar = rect(".topbar"), topHandle = rect('[data-panel="topbar"]');
+      const bodyTop = Math.min(left.top, right.top);
+      const messages = rect(".chat-detail > .messages");
       const centerX = r => (r.left + r.right) / 2;
       const centerY = r => (r.top + r.bottom) / 2;
       return { list: Math.abs(centerX(listHandle) - (left.right + right.left) / 2) < 1,
         sidebar: Math.abs(centerX(navHandle) - (nav.right + content.left) / 2) < 1,
-        topbar: Math.abs(centerY(topHandle) - (topbar.bottom + body.top) / 2) < 1,
-        composer: Math.abs(composerHandle.bottom - composer.top) < 3 };
+        topbar: Math.abs(centerY(topHandle) - (topbar.bottom + bodyTop) / 2) < 1,
+        composer: Math.abs(centerY(composerHandle) - (messages.bottom + composer.top) / 2) < 1 };
     });
     assert.deepEqual(gaps, { list: true, sidebar: true, topbar: true, composer: true });
+    const checkPanel = async page => {
+      const detail = page.locator(".chat-detail");
+      await detail.locator(".chat-head").waitFor();
+      return detail.evaluate(el => {
+        const s = getComputedStyle(el), rect = el.getBoundingClientRect();
+        const head = el.querySelector(".chat-head").getBoundingClientRect();
+        const messages = el.querySelector(".messages").getBoundingClientRect();
+        const composer = el.querySelector(".chat-composer").getBoundingClientRect();
+        return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, background: s.backgroundColor,
+          contained: head.top >= rect.top && messages.top >= head.bottom &&
+            composer.bottom <= rect.bottom + 1 && messages.bottom <= composer.top };
+      });
+    };
+    const adminFrame = await checkPanel(page);
+    assert.ok(parseFloat(adminFrame.radius) >= 12 && adminFrame.border === "1px" && adminFrame.contained);
     const handle = await sidebar.boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
@@ -706,6 +723,36 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar && el.querySelector("h2") === window.galleryTitle), true, "desktop arrows preserve the dialog and toolbar nodes");
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
+    // Compare the actual rendered chat shell across role-specific CSS bundles.
+    for (const profile of [teacher, student]) {
+      const roleContext = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      try {
+        await roleContext.addInitScript(() => {
+          localStorage.setItem("uknowapp-auth", "1");
+          window.EventSource = class extends EventTarget { close() {} };
+        });
+        const rolePage = await roleContext.newPage();
+        await rolePage.route("**/api/**", async route => {
+          const url = new URL(route.request().url()), path = url.pathname;
+          let json = [];
+          if (path === "/api/panel/me") json = { ...profile, permissions: ["dialogs.own", "boards.view"] };
+          else if (path === "/api/panel/conversations") json = [participant];
+          else if (path === "/api/panel/conversations/7/messages") json = url.searchParams.has("around_id") || url.searchParams.has("first_unread")
+            ? { messages: [], has_older: false, has_newer: false, anchor_id: null } : [];
+          else if (path === "/api/panel/conversations/7/sync") json = { messages: [], updated_messages: [], deleted_message_ids: [], has_more: false, summary: participant };
+          await route.fulfill({ json });
+        });
+        await rolePage.goto(HOST + "/dialogs");
+        await rolePage.locator(".chat-item").first().waitFor();
+        if (!await rolePage.locator(".chat-head").count()) await rolePage.locator(".chat-item").first().click();
+        await rolePage.locator(".chat-composer").waitFor();
+        assert.deepEqual(await checkPanel(rolePage), adminFrame, profile.role + " uses the shared desktop frame");
+        await rolePage.setViewportSize({ width: 390, height: 844 });
+        if (!await rolePage.locator(".chat-detail").isVisible()) await rolePage.locator(".chat-item").first().click();
+        assert.deepEqual(await checkPanel(rolePage), adminFrame, profile.role + " uses the shared mobile frame");
+        assert.equal(await rolePage.locator(".panel-resizer:visible").count(), 0);
+      } finally { await roleContext.close(); }
+    }
     await context.close();
   } finally {
     await browser?.close();

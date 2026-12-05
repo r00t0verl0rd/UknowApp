@@ -1032,17 +1032,7 @@
   .chat-composer .selected-file {
     max-width:min(48vw, 220px);
   }
-  .chat-detail {
-    border:0;
-    padding:0;
-  }
-}
-@media (min-width: 1025px) {
-  .workspace-shell .workspace-content:has(> .chat-list) {
-    /* Достаточная ширина панели для полностью читаемых поиска и фильтра. */
-    grid-template-columns:minmax(380px, min(34%, 430px)) minmax(0, 1fr);
-  }
-}
+ }
 /* Фильтр и поиск: всегда одна строка, в том числе в узкой колонке чатов. */
 :root .workspace-shell .workspace-panel .chat-list-filters.workspace-control-row {
   container-type:inline-size;
@@ -1746,7 +1736,6 @@
 @media (min-width:1025px) {
   .workspace-shell .workspace-content:has(> .chat-list) > .chat-detail > .chat-composer {
     max-height:min(440px, 55%);
-    padding-top:12px;
   }
 }
 @media (pointer:coarse) {
@@ -1818,9 +1807,6 @@
 /* Keep nested frames from consuming the mobile conversation. */
 @media (max-width:760px) {
   :root[data-theme]:has(.workspace-shell) .workspace-shell > .content > .workspace-content:has(> .chat-list) {
-    padding:4px;
-  }
-  .workspace-shell .chat-detail {
     padding:4px;
   }
   .workspace-shell .chat-detail > .messages {
@@ -2140,3 +2126,44 @@ button.chat-media-open-play {
 .chat-video-preview, .chat-media-open, .chat-media-open-play,
 .chat-video-viewer-preview { -webkit-touch-callout:none; user-select:none; }
 .chat-attachment-context { display:contents; }
+
+/* Shared panel frame for every role. Chat layout must not depend on the
+   lazily imported administrator structure stylesheet. The three direct
+   children (header, history, composer) keep their independent scroll rules. */
+:root .workspace-shell .workspace-content > .chat-detail.workspace-panel {
+  box-sizing:border-box;
+  gap:0;
+  padding:var(--workspace-gutter);
+  border:1px solid var(--workspace-chat-border);
+  border-radius:var(--ui-radius-lg);
+  background:var(--workspace-chat-surface);
+  box-shadow:none;
+}
+:root .workspace-shell .workspace-content > .chat-detail > .chat-head {
+  min-height:48px;
+  padding:4px 2px 8px;
+  gap:8px;
+}
+:root .workspace-shell .workspace-content > .chat-detail > .messages {
+  padding:8px 2px;
+}
+:root .workspace-shell .workspace-content > .chat-detail > .chat-composer {
+  border-radius:var(--ui-radius-md);
+}
+@media (max-width:1024px) {
+  :root .workspace-shell .workspace-content > .chat-detail.workspace-panel {
+    padding:6px;
+  }
+  :root .workspace-shell .workspace-content > .chat-detail > .chat-composer {
+    margin-top:6px;
+  }
+}
+@media (max-width:760px) {
+  :root .workspace-shell .workspace-content > .chat-detail > .chat-head {
+    padding:2px 0 6px;
+    column-gap:8px;
+  }
+  :root .workspace-shell .workspace-content > .chat-detail > .messages {
+    padding:4px 0;
+  }
+}
