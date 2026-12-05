@@ -16,9 +16,7 @@
   transition:
     background-color var(--ui-transition-fast),
     border-color var(--ui-transition-fast),
-    color var(--ui-transition-fast),
-    box-shadow var(--ui-transition-fast),
-    transform var(--ui-transition-fast);
+    color var(--ui-transition-fast);
 }
 :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn svg {
   flex:0 0 13px;
@@ -30,8 +28,6 @@
     background:var(--ui-control-hover);
     border-color:var(--ui-border-strong);
     color:var(--purple);
-    box-shadow:0 4px 12px color-mix(in srgb, var(--purple) 14%, transparent);
-    transform:translateY(-1px);
   }
 }
 :root[data-theme] .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn:focus-visible {

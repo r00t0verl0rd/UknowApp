@@ -9,9 +9,9 @@
   background:var(--ui-control-bg);
   color:var(--purple);
   transition:
-    background 0.18s,
-    border-color 0.18s,
-    transform 0.18s;
+    background-color var(--ui-transition-fast),
+    border-color var(--ui-transition-fast),
+    color var(--ui-transition-fast);
 }
 .push-toggle:disabled {
   opacity:0.45;

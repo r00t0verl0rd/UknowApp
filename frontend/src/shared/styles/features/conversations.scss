@@ -297,7 +297,7 @@
   outline-offset:1px;
 }
 :root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn):active:not(:disabled) {
-  transform:scale(0.96);
+  background:var(--ui-control-hover);
 }
 :root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn) svg {
   pointer-events:none;
@@ -2191,4 +2191,35 @@ button.chat-media-open-play {
 }
 .chat-file-menu[data-holding] {
   pointer-events:none;
+}
+
+/* Playback controls keep one fixed hit target and paint only a solid color.
+   In particular avoid shadow/gradient transitions in a scrolling gallery. */
+:root .chat-audio-player > .chat-audio-play.btn.primary {
+  appearance:none;
+  box-sizing:border-box;
+  background:var(--button-primary);
+  border:1px solid transparent;
+  box-shadow:none;
+  transition:none;
+}
+@media (hover: hover) and (pointer: fine) {
+  :root .chat-audio-player > .chat-audio-play.btn.primary:hover:not(:disabled) {
+    background-color:var(--button-primary-hover);
+  }
+}
+:root .chat-audio-player > .chat-audio-play.btn.primary:active:not(:disabled) {
+  background-color:var(--button-primary-hover);
+}
+:root .chat-audio-player > .chat-audio-play > svg,
+.chat-viewer-play > svg,
+.chat-media-open-play > svg,
+.chat-attachment-actions > :is(button, a) > svg {
+  pointer-events:none;
+}
+:root .chat-audio-player > .chat-audio-play:focus-visible,
+.chat-viewer-play:focus-visible,
+.chat-media-open-play:focus-visible {
+  outline:2px solid var(--ui-selected-border);
+  outline-offset:2px;
 }

@@ -444,6 +444,43 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
     assert.ok(await aligned(), "loaded previews cannot change card height");
+    // Hover at the center and at the edge, where moving or resizing a
+    // control can cause an endless enter/leave loop. Use actual mouse input.
+    const playButton = gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-audio-play");
+    await playButton.scrollIntoViewIfNeeded();
+    const stableHover = async (control, instant = false) => {
+      await control.scrollIntoViewIfNeeded();
+      await page.mouse.move(1, 1);
+      const original = await control.boundingBox();
+      assert.ok(original);
+      for (const fraction of [.5, .15, .85]) {
+        await page.mouse.move(original.x + original.width * fraction, original.y + original.height * .5);
+        const samples = await control.evaluate(async el => {
+          const values = [];
+          for (let frame = 0; frame < 5; frame++) {
+            await new Promise(resolve => requestAnimationFrame(resolve));
+            const r = el.getBoundingClientRect(), s = getComputedStyle(el);
+            values.push({ x: r.x, y: r.y, width: r.width, height: r.height,
+              hovered: el.matches(":hover"), transform: s.transform, image: s.backgroundImage,
+              color: s.backgroundColor, shadow: s.boxShadow, transition: s.transitionDuration });
+          }
+          return values;
+        });
+        for (const sample of samples) {
+          assert.ok(sample.hovered, "hover must not lose its hit target");
+          for (const key of ["x", "y", "width", "height"]) assert.ok(Math.abs(sample[key] - original[key]) < 1, "hover must not move or resize control");
+        }
+        if (instant) {
+          assert.ok(samples.every(s => s.image === "none" && s.shadow === "none" && s.transition === "0s"));
+          assert.ok(samples.every(s => s.color === samples[0].color), "audio hover paint stays stable");
+        }
+      }
+      await page.mouse.move(1, 1);
+    };
+    await stableHover(playButton, true);
+    await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-media-download"));
+    await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-media-share"));
+    assert.equal(await playButton.getAttribute("aria-label"), "Воспроизвести аудио", "hover does not start playback");
     const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
     await videoTile.scrollIntoViewIfNeeded();
     await videoTile.locator("video[poster]").waitFor({ timeout: 10000 });

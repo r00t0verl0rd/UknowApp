@@ -108,9 +108,13 @@ a:focus-visible {
   border-color:transparent;
   box-shadow:0 4px 12px var(--purple-glow);
 }
-.btn.primary:hover:not(:disabled) {
-  background:var(--button-primary-hover);
-  box-shadow:0 6px 16px var(--purple-glow);
+@media (hover: hover) and (pointer: fine) {
+  .btn.primary:hover:not(:disabled) {
+    background-color:var(--button-primary-hover);
+  }
+}
+.btn.primary:active:not(:disabled) {
+  background-color:var(--button-primary-hover);
 }
 .btn:not(.primary):not(.danger):hover:not(:disabled),
 .icon-btn:not(.danger-icon):hover:not(:disabled),

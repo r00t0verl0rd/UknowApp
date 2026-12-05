@@ -86,15 +86,9 @@
   border:1px solid var(--button-border);
   border-radius:11px;
 }
-.btn:hover {
+.btn:not(.primary):not(.danger):hover:not(:disabled) {
   background:var(--button-bg-hover);
   border-color:#cdb9eb;
-  box-shadow:0 5px 16px rgba(87, 62, 153, 0.1);
-}
-.btn.primary:hover {
-  background:var(--button-primary-hover);
-  box-shadow:
-    0 4px 12px var(--purple-glow);
 }
 .btn.ghost {
   background:var(--button-bg);
