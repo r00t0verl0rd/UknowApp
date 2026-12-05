@@ -525,9 +525,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const hits = await separator.evaluate(el => {
         const rect = el.getBoundingClientRect();
         const vertical = el.getAttribute("aria-orientation") === "vertical";
-        return [.1, .5, .9].flatMap(fraction => [.15, .5, .85].map(across => {
-          const x = vertical ? rect.left + rect.width * across : rect.left + rect.width * fraction;
-          const y = vertical ? rect.top + rect.height * fraction : rect.top + rect.height * across;
+        const points = size => [1, size / 2, size - 1];
+        return points(vertical ? rect.height : rect.width).flatMap(along =>
+          points(vertical ? rect.width : rect.height).map(across => {
+          const x = rect.left + (vertical ? across : along);
+          const y = rect.top + (vertical ? along : across);
           const target = document.elementFromPoint(x, y);
           return { hit: target === el, cursor: target && getComputedStyle(target).cursor };
         }));
@@ -598,18 +600,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     await page.mouse.up();
     assert.equal(await width(".sidebar"), beforeBlur);
-    // Repeated drags on all actual gap centers must work from both ends.
+    // Drag from the actual endpoints, including corners near the frames.
     for (const [separator, selector, vertical, reverse] of [
+      [sidebar, ".sidebar", true, false],
       [list, ".chat-list", true, false],
       [topbar, ".topbar", false, false],
       [composer, ".chat-composer textarea", false, true],
     ]) {
       const dimension = vertical ? width : height;
       const initial = await dimension(selector);
-      for (const [fraction, delta] of [[.2, 12], [.8, -12]]) {
+      for (const [end, delta] of [[false, 12], [true, -12]]) {
         const rect = await separator.boundingBox();
-        const x = rect.x + rect.width * fraction;
-        const y = rect.y + rect.height * fraction;
+        const x = rect.x + (end ? rect.width - 1 : 1);
+        const y = rect.y + (end ? rect.height - 1 : 1);
         const distance = reverse ? -delta : delta;
         const previous = await dimension(selector);
         await page.mouse.move(x, y);
@@ -619,6 +622,34 @@ test("responsive attachment gallery keeps previews, role color and original acti
         assert.ok(Math.abs((await dimension(selector)) - previous - delta) < 3, "gap drag updates the requested pane");
         assert.equal(await page.locator(".panel-resize-guide").count(), 0);
       }
+      assert.ok(Math.abs(await dimension(selector) - initial) < 3);
+      // Overshoot both limits and reverse by only 12px. There must be no
+      // pointer dead zone, regardless of how far beyond the limit it went.
+      for (const [key, outward] of [["Home", -1], ["End", 1]]) {
+        await separator.press(key);
+        const limit = await dimension(selector);
+        const rect = await separator.boundingBox();
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        const sign = outward * (reverse ? -1 : 1);
+        const move = distance => page.mouse.move(x + (vertical ? distance : 0), y + (vertical ? 0 : distance));
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await move(sign * 24);
+        await move(sign * 12);
+        await page.mouse.up();
+        assert.ok(Math.abs(await dimension(selector) - limit + outward * 12) < 3,
+          key + ": reverse direction immediately after overshoot");
+      }
+      // Restore the original size so later geometry and persistence checks
+      // start from the same layout.
+      await separator.press("Home");
+      const rect = await separator.boundingBox();
+      const distance = (initial - await dimension(selector)) * (reverse ? -1 : 1);
+      const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + (vertical ? distance : 0), y + (vertical ? 0 : distance));
+      await page.mouse.up();
       assert.ok(Math.abs(await dimension(selector) - initial) < 3);
     }
     const listBefore = await width(".chat-list");

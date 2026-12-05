@@ -11,7 +11,13 @@ export default function PanelResizer(options) {
   const axis = event => options.verticalSize ? event.clientY : event.clientX;
   const measuredPanel = () => options.measure ? target.querySelector(options.measure) : handle.parentElement;
   const bounds = () => {
-    const extent = options.verticalSize ? target.clientHeight : target.clientWidth;
+    // Match the CSS clamp: viewport units for sidebar/topbar/composer,
+    // the content-box percentage for the conversation list.
+    let extent = options.verticalSize ? window.innerHeight : window.innerWidth;
+    if (options.name === "chat-list") {
+      const style = getComputedStyle(target);
+      extent = target.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    }
     return [options.min, Math.max(options.min, Math.min(options.max, Math.floor(extent * options.fraction)))];
   };
   const measure = () => {
@@ -32,7 +38,15 @@ export default function PanelResizer(options) {
   const save = value => {
     try { localStorage.setItem(key(), String(value)); } catch { /* Storage may be disabled. */ }
   };
-  const sizeAt = event => clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1), drag.range);
+  const sizeAt = event => {
+    const point = axis(event);
+    const delta = (point - drag.last) * (options.reverse ? -1 : 1);
+    drag.last = point;
+    // Discard overshoot at either limit. Reversing the pointer must move
+    // the guide immediately instead of consuming an invisible dead zone.
+    drag.value = Math.max(drag.range[0], Math.min(drag.range[1], drag.value + delta));
+    return Math.round(drag.value);
+  };
   const paint = () => {
     frame = 0;
     if (!guide || !drag || pending === null) return;
@@ -116,7 +130,7 @@ export default function PanelResizer(options) {
       const rect = handle.getBoundingClientRect();
       const range = bounds();
       const size = Math.round(options.verticalSize ? panel.height : panel.width);
-      drag = { id: event.pointerId, start: axis(event), size, range };
+      drag = { id: event.pointerId, last: axis(event), size, value: clamp(size, range), range };
       pending = size;
       // Window listeners also cover engines that reject pointer capture.
       try { handle.setPointerCapture(event.pointerId); } catch { /* Continue with window listeners. */ }

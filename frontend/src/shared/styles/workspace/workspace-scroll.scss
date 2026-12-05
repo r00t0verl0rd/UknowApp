@@ -361,7 +361,15 @@
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
     flex:0 0 var(--workspace-resize-gutter);
-    width:100%;
+    /* Include the padded ends up to the chat frame, not just its content. */
+    width:calc(100% + 2 * var(--workspace-gutter));
+    max-width:none;
+    margin-inline:calc(-1 * var(--workspace-gutter));
+    align-self:center;
+  }
+  .workspace-content > .panel-resizer[data-panel="chat-list"] {
+    /* The vertical divider also owns the otherwise dead bottom padding. */
+    margin-block-end:calc(-1 * var(--workspace-gutter));
   }
   :root .workspace-shell .workspace-content > .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
     margin-top:0;
