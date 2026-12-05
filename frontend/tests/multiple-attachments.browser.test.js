@@ -281,7 +281,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "gallery", index },
         media: { kind: "document", file_name, mime_type, archive_status: "stored", file_size: 100 } },
     }));
-    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64");
+    // Different portrait and landscape proportions expose fixed-box letterboxing.
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAIAAAC1C5slAAAAPElEQVR4nO3OIQHAIAAAQUYYUk2tf4h5zEkQfwnuWd87bjJPB3aFpJAUkkJSSApJISkkhaSQFJJCcl3oB0njARpNQAe3AAAAAElFTkSuQmCC", "base64");
+    const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
     const pdfRequests = [];
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
@@ -303,7 +305,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       else if (url.searchParams.has("document_preview")) {
         if (path.endsWith("/501/media")) {
           pdfRequests.push(Number(url.searchParams.get("page")));
-          return route.fulfill({ contentType: "image/png", headers: { "X-Preview-Pages": "2" }, body: png });
+          return route.fulfill({ contentType: "image/png", headers: { "X-Preview-Pages": "2" }, body: pdfPng });
         }
         json = { lines: ["Actual excerpt", "Read the original file"] };
       }
@@ -379,6 +381,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
           Math.abs(rect.width - frame.width) < 2 && Math.abs(rect.height - frame.height) < 2;
       }));
     assert.ok(await aligned(), "mixed media retains common card structure");
+    await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews retain natural aspect without letterboxing");
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
@@ -446,6 +449,29 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     await page.mouse.up();
     assert.equal(await width(".sidebar"), beforeBlur);
+    // Repeated drags on all actual gap centers must work from both ends.
+    for (const [separator, selector, vertical, reverse] of [
+      [list, ".chat-list", true, false],
+      [topbar, ".topbar", false, false],
+      [composer, ".chat-composer textarea", false, true],
+    ]) {
+      const dimension = vertical ? width : height;
+      const initial = await dimension(selector);
+      for (const [fraction, delta] of [[.2, 12], [.8, -12]]) {
+        const rect = await separator.boundingBox();
+        const x = rect.x + rect.width * (vertical ? .5 : fraction);
+        const y = rect.y + rect.height * (vertical ? fraction : .5);
+        const distance = reverse ? -delta : delta;
+        const previous = await dimension(selector);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + (vertical ? distance : 0), y + (vertical ? 0 : distance), { steps: 3 });
+        await page.mouse.up();
+        assert.ok(Math.abs((await dimension(selector)) - previous - delta) < 3, "gap drag updates the requested pane");
+        assert.equal(await page.locator(".panel-resize-guide").count(), 0);
+      }
+      assert.ok(Math.abs(await dimension(selector) - initial) < 3);
+    }
     const listBefore = await width(".chat-list");
     await list.press("ArrowRight");
     assert.ok(await width(".chat-list") > listBefore + 5);
