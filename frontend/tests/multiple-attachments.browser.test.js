@@ -498,14 +498,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const hits = await separator.evaluate(el => {
         const rect = el.getBoundingClientRect();
         const vertical = el.getAttribute("aria-orientation") === "vertical";
-        return [.1, .5, .9].map(fraction => {
-          const x = vertical ? rect.left + rect.width / 2 : rect.left + rect.width * fraction;
-          const y = vertical ? rect.top + rect.height * fraction : rect.top + rect.height / 2;
+        return [.1, .5, .9].flatMap(fraction => [.15, .5, .85].map(across => {
+          const x = vertical ? rect.left + rect.width * across : rect.left + rect.width * fraction;
+          const y = vertical ? rect.top + rect.height * fraction : rect.top + rect.height * across;
           const target = document.elementFromPoint(x, y);
           return { hit: target === el, cursor: target && getComputedStyle(target).cursor };
-        });
+        }));
       });
-      assert.deepEqual(hits, Array.from({ length: 3 }, () => ({ hit: true, cursor })));
+      assert.deepEqual(hits, Array.from({ length: 9 }, () => ({ hit: true, cursor })));
+      const box = await separator.boundingBox();
+      assert.ok((cursor === "row-resize" ? box.height : box.width) >= 16);
     }
     const gaps = await page.evaluate(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
@@ -579,8 +581,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const initial = await dimension(selector);
       for (const [fraction, delta] of [[.2, 12], [.8, -12]]) {
         const rect = await separator.boundingBox();
-        const x = rect.x + rect.width * (vertical ? .5 : fraction);
-        const y = rect.y + rect.height * (vertical ? fraction : .5);
+        const x = rect.x + rect.width * fraction;
+        const y = rect.y + rect.height * fraction;
         const distance = reverse ? -delta : delta;
         const previous = await dimension(selector);
         await page.mouse.move(x, y);
@@ -676,6 +678,17 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.evaluate(() => window.heldFiles.length), 0, "native contextmenu does not fetch files or open Web Share");
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const verifyViewer = async (viewer, body) => {
+      const edges = await viewer.evaluate(el => {
+        const d = el.getBoundingClientRect();
+        const head = el.querySelector(".modal-head").getBoundingClientRect();
+        const foot = el.querySelector(".chat-viewer-toolbar").getBoundingClientRect();
+        const close = el.querySelector(".modal-head > .ui-icon-button").getBoundingClientRect();
+        const title = el.querySelector(".modal-head h2").getBoundingClientRect();
+        return { top: head.top - d.top, bottom: d.bottom - foot.bottom,
+          right: d.right - close.right, left: title.left - d.left };
+      });
+      assert.ok(Math.abs(edges.top - edges.bottom) < 1, JSON.stringify(edges));
+      assert.ok(Math.abs(edges.left - edges.right) < 1, JSON.stringify(edges));
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
         const content = el.querySelector(selector).getBoundingClientRect();
