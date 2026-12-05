@@ -140,6 +140,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
         assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
+        assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("download"), "Attachments.zip");
         const gallery = page.locator(".chat-attachment-carousel");
         assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
         assert.equal(await page.locator(".chat-attachment-group-heading b").getAttribute("data-chat-name-role"), "admin");
@@ -647,7 +648,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }), "portrait video card is narrower than landscape photo in the ribbon");
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
-    assert.equal(await page.getByRole("button", { name: "Поделиться: attachments.zip" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Поделиться: Attachments.zip" }).count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-actions, .chat-media-share").count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
     for (const name of ["worksheet.pdf", "notes.txt", "audio.mp3", "clip.mp4"]) {
