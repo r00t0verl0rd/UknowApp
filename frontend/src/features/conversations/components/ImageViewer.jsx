@@ -53,9 +53,9 @@ export default function ImageViewer(options) {
     if (event.touches.length !== 1 || selectingText()) return;
     const point = event.touches[0];
     const target = event.target;
-    if (!(target instanceof Element) || target.closest("button, a:not(.chat-native-file-link), input, audio")) return;
-    const video = target.closest("video");
-    if (video && point.clientY > video.getBoundingClientRect().bottom - 64) return;
+    // Native media controls own the entire video surface, not just its lower
+    // scrubber. Gallery navigation remains available in the margins and toolbar.
+    if (!(target instanceof Element) || target.closest("button, a:not(.chat-native-file-link), input, audio, video")) return;
     touch = { id: point.identifier, x: point.clientX, y: point.clientY, at: performance.now(),
       text: Boolean(target.closest('[data-selectable-text="true"]')), horizontal: false };
   };

@@ -792,8 +792,17 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // Use the area away from native audio controls.
     await swipe(1);
     await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
-    await imageViewer.locator("video").waitFor();
-    await swipe(-1);
+    const nativeVideo = imageViewer.locator("video[controls]");
+    await nativeVideo.waitFor();
+    // A native media gesture must not select another attachment. Explicit
+    // gallery arrows remain available even when video fills the stage.
+    await nativeVideo.evaluate(video => {
+      const point = (x) => new Touch({ identifier: 1, target: video, clientX: x, clientY: 100 });
+      video.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [point(60)] }));
+      video.dispatchEvent(new TouchEvent("touchend", { bubbles: true, changedTouches: [point(250)] }));
+    });
+    assert.equal(await imageViewer.getByRole("heading", { name: "clip.mp4" }).count(), 1);
+    await imageViewer.getByRole("button", { name: "Предыдущее вложение" }).click();
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
     await swipe(-1);
     await imageViewer.getByRole("heading", { name: "picture.png" }).waitFor();
@@ -856,7 +865,47 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const playingViewer = page.getByRole("dialog", { name: "clip.mp4", exact: true });
     await playingViewer.locator("video[controls]").waitFor();
     await page.waitForFunction(() => window.explicitPlays === 1);
+    // The mocked original is not decodable media. Supply the intrinsic metadata
+    // to exercise real CSS geometry and native presentation event handling.
+    const activeVideo = playingViewer.locator("video[controls]");
+    await activeVideo.evaluate(video => { window.rotationVideo = video; window.rotationSource = video.getAttribute("src"); });
+    for (const [width, height] of [[160, 90], [90, 160]]) {
+      await activeVideo.evaluate((video, dimensions) => {
+        Object.defineProperty(video, "videoWidth", { configurable: true, value: dimensions[0] });
+        Object.defineProperty(video, "videoHeight", { configurable: true, value: dimensions[1] });
+        video.dispatchEvent(new Event("loadedmetadata"));
+      }, [width, height]);
+      for (const viewport of [{ width:390, height:844 }, { width:844, height:390 }, { width:320, height:568 }, { width:390, height:844 }]) {
+        await page.setViewportSize(viewport);
+        await activeVideo.evaluate(video => {
+          window.dispatchEvent(new Event("orientationchange"));
+          for (const name of ["webkitendfullscreen", "webkitpresentationmodechanged", "fullscreenchange", "leavepictureinpicture"]) {
+            video.dispatchEvent(new Event(name));
+          }
+        });
+        await page.waitForFunction(() => {
+          const video = document.querySelector("dialog[open] video"), dialog = video.closest("dialog");
+          const r = dialog.getBoundingClientRect();
+          return Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2;
+        });
+        const layout = await activeVideo.evaluate(video => {
+          const box = video.getBoundingClientRect(), slot = video.parentElement.getBoundingClientRect();
+          const dialog = video.closest("dialog"), head = dialog.querySelector(".modal-head").getBoundingClientRect();
+          const foot = dialog.querySelector(".chat-viewer-toolbar").getBoundingClientRect();
+          const expected = Math.min(slot.width, slot.height * video.videoWidth / video.videoHeight);
+          return { same: video === window.rotationVideo && video.getAttribute("src") === window.rotationSource,
+            fit: Math.abs(box.width - expected) < 2 && Math.abs(box.height - expected * video.videoHeight / video.videoWidth) < 2,
+            centered: Math.abs((box.left + box.right - slot.left - slot.right) / 2) < 2 &&
+              Math.abs((box.top + box.bottom - slot.top - slot.bottom) / 2) < 2,
+            contained: box.top >= head.bottom - 1 && box.bottom <= foot.top + 1,
+            controls: video.controls && video.playsInline,
+            plays: window.explicitPlays };
+        });
+        assert.deepEqual(layout, { same:true, fit:true, centered:true, contained:true, controls:true, plays:1 });
+      }
+    }
     await playingViewer.getByRole("button", { name: "Закрыть медиа" }).click();
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("link", { name: "Скачать все" }).waitFor();
     await photo.click();

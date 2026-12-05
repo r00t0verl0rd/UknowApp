@@ -461,7 +461,7 @@
   font-size:14px;
   line-height:1.5;
 }
-@media (max-width:1024px) {
+@media (max-width:1024px), (pointer:coarse) {
   :root[data-theme]:has(.workspace-shell) dialog.native-dialog.modal.chat-image-viewer[open],
   :root dialog.native-dialog.modal.chat-image-viewer[open] {
     inset:var(--workspace-viewport-top, 0px) 0 auto;
@@ -493,14 +493,6 @@
   min-height:0;
   min-width:0;
   overflow:auto;
-}
-.chat-media-viewer-body > video {
-  display:block;
-  width:100%;
-  height:100%;
-  min-height:0;
-  max-height:100%;
-  object-fit:contain;
 }
 .chat-media-viewer-body > audio {
   width:min(100%, 560px);
@@ -626,44 +618,50 @@
   transform-origin:center;
 }
 
-.chat-video-viewer { position:relative; }
-.chat-video-viewer-preview {
-  position:absolute;
-  inset:0;
-  display:grid;
-  place-items:center;
-  pointer-events:none;
+/* Fit the actual video element (including native controls) to its content,
+   rather than letterboxing a full-height control surface. */
+.chat-video-viewer {
+  grid-template-rows:minmax(0, 1fr) auto;
+  overflow:hidden;
 }
-.chat-video-original {
+.chat-video-frame {
   display:grid;
   place-items:center;
   width:100%;
   height:100%;
   min-width:0;
   min-height:0;
-  pointer-events:auto;
+  container-type:size;
 }
-.chat-video-original > img {
+.chat-video-frame > video {
   display:block;
   width:auto;
   height:auto;
   max-width:100%;
   max-height:100%;
+  min-width:0;
+  min-height:0;
+  aspect-ratio:var(--preview-ratio, 1.777778);
   object-fit:contain;
-  pointer-events:none;
 }
-.chat-viewer-play {
-  position:absolute;
-  display:grid;
-  place-items:center;
-  width:48px;
-  height:48px;
-  border:1px solid var(--ui-border);
-  border-radius:50%;
-  color:var(--ink);
-  background:var(--surface);
-  pointer-events:auto;
-  cursor:pointer;
+@supports (width:1cqh) {
+  .chat-video-frame > video {
+    width:min(100%, calc(100cqh * var(--preview-ratio, 1.777778)));
+  }
+}
+.chat-video-frame > video:fullscreen {
+  width:100%;
+  height:100%;
+  max-width:none;
+  max-height:none;
+}
+.chat-gallery-viewer .chat-viewer-stage[data-file-kind="video"] {
+  touch-action:auto;
+}
+.chat-video-viewer > small {
+  color:var(--muted);
+  font-size:12px;
+  text-align:center;
 }
 .chat-audio-viewer {
   align-content:center;
@@ -715,5 +713,4 @@
 .chat-gallery-viewer .chat-document-full-text {
   cursor:text;
 }
-.chat-gallery-viewer .chat-viewer-play { color:var(--ink); }
 .chat-gallery-viewer .chat-document-viewer-content { display:block; }

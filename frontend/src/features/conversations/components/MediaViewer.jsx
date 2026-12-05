@@ -1,24 +1,36 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { IconPlay as Play } from "../../../shared/components/Icons.jsx";
+import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl } from "../services/originalDownloadUrl.js";
 
-// A clear poster is visible before playback; the browser's native controls
-// are enabled on explicit play. The active viewer alone owns its media.
+// Keep one native media element for the entire viewing session.
+// Orientation and native presentation-mode changes must not recreate it.
 export default function MediaContent(options) {
   let player;
   const [failed, setFailed] = createSignal(false);
-  const [started, setStarted] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
   const [poster, setPoster] = createSignal(options.poster || "");
-  const start = () => {
-    setStarted(true);
-    const result = player?.play();
-    if (result) void result.catch(() => setStarted(false));
+  const measureVideo = event => {
+    const video = event.currentTarget;
+    setPreviewRatio(video, video.videoWidth, video.videoHeight);
+  };
+  const measurePoster = async (video, src, signal) => {
+    if (!src || video.videoWidth) return;
+    try {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      if (!signal.aborted && !video.videoWidth) {
+        setPreviewRatio(video, image.naturalWidth, image.naturalHeight);
+      }
+    } catch { /* The video metadata is authoritative when available. */ }
   };
   createEffect(() => [], () => {
     const element = player;
     const controller = new AbortController();
     let objectUrl;
+    if (!options.audio && options.poster) {
+      void measurePoster(element, options.poster, controller.signal);
+    }
     if (!options.audio && !options.poster) {
       void (async () => {
         try {
@@ -30,10 +42,16 @@ export default function MediaContent(options) {
           if (controller.signal.aborted) return;
           objectUrl = URL.createObjectURL(blob);
           setPoster(objectUrl);
+          void measurePoster(element, objectUrl, controller.signal);
         } catch { /* Native metadata remains available. */ }
       })();
     }
-    if (options.play) start();
+    if (options.play) {
+      // Only an explicit play action starts playback. A rejected request leaves
+      // the native play control available, without replacing the player.
+      const result = element?.play();
+      if (result) void result.catch(() => {});
+    }
     return () => {
       controller.abort();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
@@ -45,25 +63,13 @@ export default function MediaContent(options) {
   });
   return <div class={"chat-media-viewer-body" + (options.audio ? " chat-audio-viewer" : " chat-video-viewer") + (playing() ? " is-playing" : "")}>
     <Show when={options.audio} fallback={
-      <>
-        <video ref={player} controls={started()} playsInline preload="metadata" src={options.src} poster={poster() || undefined}
-          aria-label={options.fileName} onError={() => setFailed(true)} />
-        <Show when={!started()}>
-          <div class="chat-video-viewer-preview">
-            <a class="chat-video-original chat-native-file-link" href={originalDownloadUrl(options.src)}
-              download={options.fileName} aria-label={"Оригинал: " + options.fileName}
-              onClick={event => { if (event.detail !== 0) event.preventDefault(); }}>
-              <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
-            </a>
-            <a role="button" class="chat-viewer-play chat-native-file-link" href={originalDownloadUrl(options.src)}
-              download={options.fileName} aria-label="Воспроизвести видео" aria-disabled={failed()}
-              onClick={event => { event.preventDefault(); if (!failed()) start(); }}
-              onKeyDown={event => { if (event.key === " ") { event.preventDefault(); if (!failed()) start(); } }}>
-              <Play size={26} fill="currentColor" />
-            </a>
-          </div>
-        </Show>
-      </>
+      <div class="chat-video-frame">
+        <video ref={player} controls playsInline preload="metadata" src={options.src} poster={poster() || undefined}
+          aria-label={options.fileName} onLoadedMetadata={event => {
+            setFailed(false);
+            measureVideo(event);
+          }} onResize={measureVideo} onError={() => setFailed(true)} />
+      </div>
     }>
       <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}
         download={options.fileName} aria-label={"Оригинал: " + options.fileName}

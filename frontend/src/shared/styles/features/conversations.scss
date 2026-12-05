@@ -2130,13 +2130,11 @@
   background-color:var(--button-primary-hover);
 }
 :root .chat-audio-player > .chat-audio-play > svg,
-.chat-viewer-play > svg,
 .chat-media-open-play > svg,
 .chat-attachment-actions > :is(button, a) > svg {
   pointer-events:none;
 }
 :root .chat-audio-player > .chat-audio-play:focus-visible,
-.chat-viewer-play:focus-visible,
 .chat-media-open-play:focus-visible {
   outline:2px solid var(--ui-selected-border);
   outline-offset:2px;

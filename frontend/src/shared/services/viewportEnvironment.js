@@ -98,11 +98,16 @@ export function installViewportEnvironment(win = window, doc = document) {
   const onViewportScroll = () => {
     // При снятом фокусе обновляем layout только при изменении размера.
     if (mobileQuery.matches && browserQuery.matches &&
-        !keyboardOpen && !isEditorFocused()) return;
+        !keyboardOpen && !isEditorFocused() && !doc.querySelector("dialog.chat-gallery-viewer[open]")) return;
     schedule();
   };
 
+  // Native fullscreen and Picture-in-Picture can return without a window
+  // resize on WebKit. Reuse the existing coalesced viewport measurement.
+  const presentationEvents = ["fullscreenchange", "webkitfullscreenchange", "webkitendfullscreen",
+    "webkitpresentationmodechanged", "leavepictureinpicture", "visibilitychange"];
   measure();
+  for (const event of presentationEvents) doc.addEventListener(event, schedule, true);
   viewport?.addEventListener("resize", schedule);
   viewport?.addEventListener("scroll", onViewportScroll, { passive: true });
   win.addEventListener("resize", schedule);
@@ -113,6 +118,7 @@ export function installViewportEnvironment(win = window, doc = document) {
 
   return () => {
     if (animationFrame) win.cancelAnimationFrame(animationFrame);
+    for (const event of presentationEvents) doc.removeEventListener(event, schedule, true);
     viewport?.removeEventListener("resize", schedule);
     viewport?.removeEventListener("scroll", onViewportScroll);
     win.removeEventListener("resize", schedule);
