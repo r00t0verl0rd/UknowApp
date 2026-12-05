@@ -52,6 +52,52 @@ export default function ChatsPage(options) {
     update();
     return () => mobileQuery.removeEventListener("change", update);
   });
+  // Only nested text scrollers need an explicit horizontal hand-off.
+  // Leave native vertical scrolling, pinch zoom and context menus untouched.
+  let carouselGesture;
+  const finishCarouselGesture = () => {
+    if (carouselGesture?.horizontal) {
+      carouselGesture.carousel.style.scrollSnapType = carouselGesture.snap;
+    }
+    carouselGesture = null;
+  };
+  const startCarouselGesture = event => {
+    finishCarouselGesture();
+    if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
+    const text = event.target.closest('.chat-document-preview[data-text-preview="true"], .chat-attachment-filename');
+    const carousel = text?.closest(".chat-attachment-carousel");
+    if (!carousel || carousel.scrollWidth <= carousel.clientWidth + 1) return;
+    const point = event.touches[0];
+    carouselGesture = { carousel, id: point.identifier, x: point.clientX, y: point.clientY, lastX: point.clientX };
+  };
+  const moveCarouselGesture = event => {
+    const gesture = carouselGesture;
+    if (!gesture) return;
+    const point = event.touches[0];
+    if (event.touches.length !== 1 || point.identifier !== gesture.id) {
+      finishCarouselGesture();
+      return;
+    }
+    if (!gesture.horizontal) {
+      const dx = Math.abs(point.clientX - gesture.x), dy = Math.abs(point.clientY - gesture.y);
+      if (Math.max(dx, dy) < 6) return;
+      if (dy >= dx || !event.cancelable) {
+        finishCarouselGesture();
+        return;
+      }
+      gesture.horizontal = true;
+      gesture.snap = gesture.carousel.style.scrollSnapType;
+      gesture.carousel.style.scrollSnapType = "none";
+    }
+    if (!event.cancelable) {
+      finishCarouselGesture();
+      return;
+    }
+    event.preventDefault();
+    // Incremental movement permits reversing even at either end of the ribbon.
+    gesture.carousel.scrollLeft += gesture.lastX - point.clientX;
+    gesture.lastX = point.clientX;
+  };
   const [draggingFiles, setDraggingFiles] = createSignal(false);
   const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes("Files");
   const addAttachments = files => {
@@ -488,6 +534,10 @@ export default function ChatsPage(options) {
               data-view-scroll-key={options.selectedChat
                 ? (options.selectedChat.type === "personal" ? "personal:" : "conversation:") + options.selectedChat.id
                 : ""}
+              on:touchstart={startCarouselGesture}
+              on:touchmove={moveCarouselGesture}
+              on:touchend={finishCarouselGesture}
+              on:touchcancel={finishCarouselGesture}
               ref={(element) => {
                 options.messagesViewportRef.current = element;
               }}
