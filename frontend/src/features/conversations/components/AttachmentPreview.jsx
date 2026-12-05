@@ -119,17 +119,15 @@ export function DocumentContent(options) {
     get enabled() { return options.format.previewable && !reuse(); } });
   const state = () => reuse() ? options.thumbnail : loaded();
   createEffect(() => [state().pages], ([count]) => { if (count) options.onPages(count); });
+  // A text preview is real, selectable text, never an interactive download link.
+  // Non-text previews keep the native file context menu.
   return (
+    <Show when={state().lines?.length} fallback={
     <a class="chat-document-viewer-content chat-native-file-link" href={originalDownloadUrl(options.src)}
       download={options.fileName} aria-label={"Оригинал: " + options.fileName}
       onClick={event => { if (event.detail !== 0) event.preventDefault(); }}
       aria-busy={options.format.previewable && state().status === "loading"}>
       <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + options.page} /></Show>
-      <Show when={state().lines?.length}>
-        <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
-        <pre class="chat-document-full-text">{state().lines.join("\n")}</pre>
-        <Show when={state().truncated}><small>Показана часть файла. Полный текст в оригинале.</small></Show>
-      </Show>
       <Show when={options.format.previewable} fallback={
         <div class="chat-full-file-cover">
           <FileCover format={options.format} />
@@ -141,6 +139,13 @@ export function DocumentContent(options) {
         </Show>
       </Show>
     </a>
+    }>
+      <div class="chat-document-viewer-content" data-selectable-text="true" tabindex="0">
+        <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
+        <pre class="chat-document-full-text">{state().lines.join("\n")}</pre>
+        <Show when={state().truncated}><small>Показана часть файла. Полный текст в оригинале.</small></Show>
+      </div>
+    </Show>
   );
 }
 export default function AttachmentPreview(options) {
