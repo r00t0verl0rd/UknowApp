@@ -140,6 +140,7 @@ export default function AttachmentDownload(options) {
     };
     const down = event => {
       cancel();
+      suppressUntil = 0;
       if (event.pointerType === "mouse" || !event.isPrimary || !eligible(event.target)) return;
       const { clientX: x, clientY: y, pointerId } = event;
       start = { x, y, pointerId };

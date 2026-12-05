@@ -146,7 +146,12 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await documentDialog.getByText("Second paragraph", { exact: true }).waitFor();
         await documentDialog.getByRole("button", { name: "Закрыть документ" }).click();
         const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
+        const actionSize = await share.boundingBox();
         await share.click();
+        assert.equal(await share.textContent(), "");
+        const afterAction = await share.boundingBox();
+        assert.equal(afterAction.width, actionSize.width);
+        assert.equal(afterAction.height, actionSize.height);
         await page.waitForFunction(() => window.sharedFiles.length || [...document.querySelectorAll(".chat-media-share")]
           .some(button => button.getAttribute("aria-label") === "Поделиться: first.txt" && button.dataset.shareReady === "true"));
         if (!await page.evaluate(() => window.sharedFiles.length)) await share.click();
@@ -259,6 +264,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await codeTile.locator(".chat-attachment-filename").focus();
     await page.keyboard.press("Shift+F10");
     await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    const target = codeTile.locator(".chat-file-preview");
+    const touch = { pointerType: "touch", isPrimary: true, pointerId: 7, clientX: 100, clientY: 200 };
+    await target.dispatchEvent("pointerdown", touch);
+    await target.dispatchEvent("pointermove", { ...touch, clientX: 140 });
+    await page.waitForTimeout(500);
+    assert.equal(await menu.isVisible(), false, "scrolling cancels the long press");
+    await target.dispatchEvent("pointerup", touch);
+    await target.dispatchEvent("pointerdown", touch);
+    await menu.waitFor();
+    await target.dispatchEvent("pointerup", touch);
     await page.keyboard.press("Escape");
     await menu.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
