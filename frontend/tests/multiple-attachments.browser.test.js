@@ -328,8 +328,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       sample.remove();
       return matches;
     }), true);
+    await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf", exact: true }).scrollIntoViewIfNeeded();
     await page.getByAltText("Первая страница: worksheet.pdf").waitFor();
     await page.locator('.chat-file-cover[data-file-type="py"] svg').waitFor();
+    await page.getByRole("button", { name: "Предпросмотр: lesson.docx", exact: true }).scrollIntoViewIfNeeded();
     await page.getByText("Actual excerpt", { exact: false }).first().waitFor();
     const codeTile = gallery.locator(".chat-attachment-item").filter({ hasText: "example.py" });
     await codeTile.locator(".chat-file-preview").click({ button: "right" });
@@ -381,6 +383,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
           Math.abs(rect.width - frame.width) < 2 && Math.abs(rect.height - frame.height) < 2;
       }));
     assert.ok(await aligned(), "mixed media retains common card structure");
+    await gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews retain natural aspect without letterboxing");
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
