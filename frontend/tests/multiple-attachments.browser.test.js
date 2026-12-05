@@ -285,7 +285,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAIAAAC1C5slAAAAPElEQVR4nO3OIQHAIAAAQUYYUk2tf4h5zEkQfwnuWd87bjJPB3aFpJAUkkJSSApJISkkhaSQFJJCcl3oB0njARpNQAe3AAAAAElFTkSuQmCC", "base64");
     const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
     const videoPoster = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwABsDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCMAVUQAAAAAAAAAB//2Q==", "base64");
-    const pdfRequests = [];
+    const pdfRequests = [], posterRequests = [];
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
       const path = url.pathname;
@@ -310,7 +310,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
         }
         json = { lines: ["Actual excerpt", "Read the original file"] };
       }
-      if (path.endsWith("/508/media") && url.searchParams.has("preview")) return route.fulfill({ contentType: "image/jpeg", body: videoPoster });
+      if (path.endsWith("/508/media") && url.searchParams.has("preview")) {
+        posterRequests.push(path);
+        return route.fulfill({ contentType: "image/jpeg", body: videoPoster });
+      }
       if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
       await route.fulfill({ json });
     });
@@ -399,7 +402,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await aligned(), "loaded previews cannot change card height");
     const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
     await videoTile.scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => document.querySelector(".chat-attachment-item video")?.style.getPropertyValue("--preview-ratio") === String(27 / 48));
+    await videoTile.locator("video[poster]").waitFor({ timeout: 10000 });
+    assert.ok(posterRequests.length > 0, "visible video requested its poster");
+    assert.equal(await videoTile.locator("video").evaluate(async video => {
+      const image = new Image();
+      image.src = video.poster;
+      await image.decode();
+      return image.naturalWidth / image.naturalHeight;
+    }), 27 / 48, "poster has real portrait dimensions");
+    assert.equal(await videoTile.locator("video").evaluate(video =>
+      Number(getComputedStyle(video).getPropertyValue("--preview-ratio"))), 27 / 48, "poster contour reaches native video");
     const nativeVideoFits = await videoTile.locator("video").evaluate(video => {
       const rect = video.getBoundingClientRect();
       const slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
