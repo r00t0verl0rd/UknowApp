@@ -47,6 +47,41 @@ def classify(paths, full=False):
     return checks, images, services
 
 
+def deployment_services(paths, full=False):
+    """Runtime inputs only; CI/test/docs edits never restart a running service.
+
+    Compose and other unknown runtime changes remain conservative. The caller
+    intersects these candidates with the services enabled on its own host.
+    """
+    services = set()
+    for path in paths:
+        if path.startswith((".github/", "docs/", "frontend/tests/", "backend/tests/",
+                            "connectors/tests/", "infrastructure/tests/")) or path in {
+            "README.md", "infrastructure/README.md", ".stylelintrc.json",
+            ".secrets.baseline", "ruff.toml", "pytest.ini", "conftest.py",
+            "infrastructure/changed_components.py",
+        }:
+            continue
+        if path.startswith("frontend/"):
+            services.add("web_panel")
+        elif path.startswith("backend/"):
+            services.add("core")
+        elif path.startswith("connectors/telegram/"):
+            services.add("tg_bot")
+        elif path.startswith("connectors/max/"):
+            services.add("max_bot")
+        elif path.startswith("connectors/"):
+            services.update(("tg_bot", "max_bot"))
+        elif path.startswith("infrastructure/nats/"):
+            services.add("nats")
+        else:
+            full = True
+    if full:
+        services.update(IMAGES)
+        services.add("nats")
+    return services
+
+
 def diff_paths(base, head):
     if not base:
         return None
@@ -69,10 +104,10 @@ def main():
     parser.add_argument("head")
     args = parser.parse_args()
     paths = diff_paths(args.base, args.head)
-    checks, images, services = classify(paths or [], full=paths is None)
     if args.services:
-        print(" ".join(sorted(services)))
+        print(" ".join(sorted(deployment_services(paths or [], full=paths is None))))
         return
+    checks, images, _ = classify(paths or [], full=paths is None)
     for name in CHECKS:
         print(f"{name}={str(name in checks).lower()}")
     matrix = [{"service": name, **IMAGES[name]} for name in sorted(images)]
