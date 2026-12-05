@@ -1789,7 +1789,10 @@
    A content tap opens the existing native dialog instead. */
 @media (max-width:1024px) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px var(--attachment-preview-height);
+    grid-template-rows:32px var(--attachment-preview-height);
+  }
+  .chat-attachment-item .message-topline {
+    height:32px;
   }
 }
 .chat-attachment-visual:has(> .chat-media-open) {
