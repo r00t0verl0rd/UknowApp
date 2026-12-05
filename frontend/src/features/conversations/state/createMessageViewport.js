@@ -169,6 +169,27 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         }
         if (!frame) frame = window.requestAnimationFrame(apply);
       };
+      // A genuine user scroll takes precedence over a queued layout correction.
+      // Ignore synthetic input and the background while a viewer owns focus.
+      const resumeScroll = event => {
+        if (!event.isTrusted || !initialized || !current() || viewing) return;
+        if (event.type === "keydown" && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
+        if (event.type === "keydown" && event.target !== history) return;
+        if (event.type === "wheel" && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+        if (event.type === "touchmove" && event.target.closest?.(".chat-attachment-carousel")) return;
+        if (frame) window.cancelAnimationFrame(frame);
+        frame = 0;
+        protectedPosition = false;
+        releasePending = false;
+        ribbon = null;
+        forced = false;
+        followBottom = distanceToLatest() <= 24;
+        position = readPosition() || position;
+        appliedTop = history.scrollTop;
+        layoutWidth = history.clientWidth;
+        layoutHeight = history.clientHeight;
+      };
+      const scrollInputs = ["wheel", "touchmove", "keydown"];
       const handleScroll = () => {
         if (!initialized || !current()) return;
         if (protectedPosition || history.clientWidth !== layoutWidth || history.clientHeight !== layoutHeight) {
@@ -243,6 +264,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           })
         : null;
       history.addEventListener("scroll", handleScroll, { passive: true });
+      for (const event of scrollInputs) history.addEventListener(event, resumeScroll, { passive: true });
       history.addEventListener("click", preserveNativeAction, true);
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
@@ -266,6 +288,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         document.removeEventListener("visibilitychange", onVisibilityChange);
         window.removeEventListener("pagehide", capture);
         history.removeEventListener("scroll", handleScroll);
+        for (const event of scrollInputs) history.removeEventListener(event, resumeScroll);
         history.removeEventListener("click", preserveNativeAction, true);
         history.removeEventListener("contextmenu", preserveNativeAction, true);
         holdPosition = () => () => {};

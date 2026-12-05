@@ -15,7 +15,6 @@ from app.infrastructure.storage.media import (
     safe_media_type,
 )
 
-
 # Large multipart uploads are already spooled to disk by Starlette.
 # Linux can copy between descriptors without passing each block through Python.
 _KERNEL_COPY_MIN = 8 * 1024 ** 2

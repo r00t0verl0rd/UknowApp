@@ -995,7 +995,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
         Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.offset) < 3 &&
         Math.abs(row.querySelector(".chat-attachment-carousel").scrollLeft - before.left) < 3;
     }, beforeViewer);
-    await history.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    // Exercise genuine browser scroll input after the restoration, rather
+    // than a script scroll that is indistinguishable from layout clamping.
+    const historyBox = await history.boundingBox();
+    await page.mouse.move(historyBox.x + historyBox.width / 2, historyBox.y + historyBox.height / 2);
+    await page.mouse.wheel(0, 100000);
     await page.waitForFunction(() => {
       const el = document.querySelector(".messages");
       return el.scrollHeight - el.clientHeight - el.scrollTop < 2;
