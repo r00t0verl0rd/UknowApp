@@ -78,20 +78,25 @@
   background:rgb(16 20 32 / 60%);
 }
 /* Единая кнопка закрытия диалогов. */
-:root dialog.native-dialog .modal-head > .ui-icon-button {
-  border:0;
-  outline:none;
-  background:transparent;
+/* Keep the same bordered action surface on all native dialog controls. */
+:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)) {
+  box-sizing:border-box;
+  min-width:var(--dialog-control-size);
+  min-height:var(--dialog-control-size);
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--purple);
   box-shadow:none;
-  color:var(--ui-control-text);
 }
-:root dialog.native-dialog .modal-head > .ui-icon-button:hover:not(:disabled),
-:root dialog.native-dialog .modal-head > .ui-icon-button:focus-visible {
-  border:0;
-  outline:none;
+:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)):is(:hover, :focus-visible):not(:disabled) {
   background:var(--ui-control-hover);
-  box-shadow:none;
-  color:var(--ink);
+  border-color:var(--ui-border);
+}
+:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)) svg {
+  width:18px;
+  height:18px;
+  stroke-width:1.8;
 }
 :root .message-delivery-popover-close:focus-visible,
 :root .toast-close:focus-visible {
@@ -477,7 +482,7 @@
     --dialog-control-size:44px;
   }
 }
-:root dialog.native-dialog.chat-image-viewer :is(.chat-viewer-pagination > button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)) {
+:root dialog.native-dialog.chat-image-viewer .chat-viewer-pagination > button {
   min-width:var(--dialog-control-size);
   min-height:var(--dialog-control-size);
 }
