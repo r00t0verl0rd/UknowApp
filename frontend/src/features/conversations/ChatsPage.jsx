@@ -132,7 +132,7 @@ export default function ChatsPage(options) {
   };
   createEffect(
     () => [options.selectedChat?.id, options.selectedChat?.type],
-    () => { setDraggingFiles(false); },
+    () => { finishCarouselGesture(); setDraggingFiles(false); },
   );
 
   createEffect(
@@ -534,12 +534,13 @@ export default function ChatsPage(options) {
               data-view-scroll-key={options.selectedChat
                 ? (options.selectedChat.type === "personal" ? "personal:" : "conversation:") + options.selectedChat.id
                 : ""}
-              on:touchstart={startCarouselGesture}
-              on:touchmove={moveCarouselGesture}
-              on:touchend={finishCarouselGesture}
-              on:touchcancel={finishCarouselGesture}
               ref={(element) => {
                 options.messagesViewportRef.current = element;
+                element.addEventListener("touchstart", startCarouselGesture, { passive: true });
+                element.addEventListener("touchmove", moveCarouselGesture, { passive: false });
+                element.addEventListener("touchend", finishCarouselGesture, { passive: true });
+                element.addEventListener("touchcancel", finishCarouselGesture, { passive: true });
+                element.addEventListener("contextmenu", finishCarouselGesture);
               }}
             >
               {options.hasOlder && <button type="button" class="btn" disabled={options.loadingOlder}
