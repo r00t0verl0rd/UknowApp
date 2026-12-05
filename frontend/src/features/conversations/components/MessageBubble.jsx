@@ -20,7 +20,7 @@ import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
-import { originalDownloadUrl, appleTouch, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
+import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
@@ -31,7 +31,7 @@ const AUDIO_WAVE_BARS = [
 // Playback belongs to the single native player in the attachment viewer.
 function AudioPreview() {
   return <div class="chat-audio-player" aria-hidden="true">
-    <span class="chat-audio-play"><Play size={17} fill="currentColor" /></span>
+    <span class="chat-audio-play"><Play size={24} fill="currentColor" /></span>
     <div class="chat-audio-track">
       <div class="chat-audio-wave">
         {AUDIO_WAVE_BARS.map(height => <span style={{ height: height + "px" }} />)}
@@ -92,11 +92,20 @@ function MessageBubble(options) {
     if (viewerOpen()) return;
     setViewerOpen({ ...extra, releasePosition: options.holdPosition?.(bubble) });
   };
-  const nativeVideoPreview = appleTouch();
+  // A real original-file anchor exposes WebKit's native long-press menu.
+  // Never cancel touch/contextmenu; suppress only the trailing synthetic click.
+  let touchAt = null, suppressUntil = 0;
+  const mediaTouchStart = () => { touchAt = performance.now(); suppressUntil = 0; };
+  const mediaTouchEnd = () => {
+    if (touchAt !== null && performance.now() - touchAt >= 500) suppressUntil = performance.now() + 700;
+    touchAt = null;
+  };
+  const mediaContextMenu = () => { suppressUntil = performance.now() + 700; };
   const openMedia = (event, play = false) => {
+    event.preventDefault();
+    if (event.type === "click" && event.detail !== 0 && performance.now() < suppressUntil) return;
     const visual = event.currentTarget.closest(".chat-attachment-visual");
-    openViewer({ play, poster: visual?.querySelector(".chat-video-poster video")?.poster ||
-      visual?.querySelector(".chat-video-poster img")?.src || "",
+    openViewer({ play, poster: visual?.querySelector(".chat-video-poster img")?.src || "",
       ratio: Number(visual?.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0 });
   };
   const deliveryDetails = createMemo(() => {
@@ -207,21 +216,20 @@ function MessageBubble(options) {
           <AudioPreview />
         </Show>
         <Show when={mediaUrl() && isVideo()}>
-          <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} native={nativeVideoPreview}
-            fileName={fileName()} onOpen={event => openMedia(event)} />
+          <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
         </Show>
         <Show when={mediaUrl() && (isAudio() || isVideo())}>
-          <Show when={!isVideo() || !nativeVideoPreview}>
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
             download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Открыть файл: " + fileName()}
-            onClick={event => { event.preventDefault(); openMedia(event); }}
-            onKeyDown={event => { if (event.key === " ") { event.preventDefault(); openMedia(event); } }} />
-          </Show>
-          <Show when={isVideo() && !nativeVideoPreview}>
+            onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
+            onClick={event => openMedia(event)}
+            onKeyDown={event => { if (event.key === " ") openMedia(event); }} />
+          <Show when={isVideo()}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
               download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}
-              onClick={event => { event.preventDefault(); openMedia(event, true); }}
-              onKeyDown={event => { if (event.key === " ") { event.preventDefault(); openMedia(event, true); } }}><Play size={24} fill="currentColor" /></a>
+              onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
+              onClick={event => openMedia(event, true)}
+              onKeyDown={event => { if (event.key === " ") openMedia(event, true); }}><Play size={24} fill="currentColor" /></a>
           </Show>
         </Show>
         <Show when={mediaUrl() && isDocument()}>

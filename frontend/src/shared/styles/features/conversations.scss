@@ -524,14 +524,12 @@
 }
 .chat-audio-player > .chat-audio-play {
   display:grid;
-  flex:0 0 36px;
+  flex:0 0 var(--media-play-size);
   place-items:center;
-  width:36px;
-  height:36px;
+  width:var(--media-play-size);
+  height:var(--media-play-size);
   padding:0;
-  border-radius:50%;
-  background:var(--button-primary);
-  color:var(--button-primary-text, white);
+  box-sizing:border-box;
 }
 .chat-audio-track {
   position:relative;
@@ -1537,10 +1535,10 @@
   max-width:100%;
   padding:4px 7px;
   position:relative;
-  border:1px solid var(--ui-border);
-  border-radius:10px;
-  background:var(--surface);
-  color:var(--purple);
+  border:1px solid var(--media-glass-border);
+  border-radius:var(--media-glass-radius);
+  background:var(--media-glass-background);
+  color:var(--media-glass-text);
   font:inherit;
   font-size:12px;
   font-weight:650;
@@ -1553,10 +1551,10 @@
 .chat-media-share svg {
   flex:0 0 auto;
 }
-.chat-media-download:is(:hover, :focus-visible),
-.chat-media-share:is(:hover, :focus-visible) {
-  background:var(--ui-control-hover);
-  border-color:var(--ui-border);
+.chat-media-download:is(:hover, :focus-visible):not(:disabled),
+.chat-media-share:is(:hover, :focus-visible):not(:disabled) {
+  background:var(--media-glass-hover);
+  border-color:var(--media-glass-border);
 }
 .chat-media-download:disabled,
 .chat-media-share:disabled {
@@ -1716,7 +1714,7 @@
 
 /* Stable, friendly file controls: no text or width changes while fetching. */
 .chat-attachment-actions > :is(.chat-media-download, .chat-media-share):active {
-  background:var(--ui-control-hover);
+  background:var(--media-glass-hover);
   /* Keep the native hit target and compositing geometry stable. */
 }
 .chat-attachment-actions > [aria-busy="true"] {
@@ -1768,7 +1766,7 @@
   background:transparent;
   color:#fff;
   cursor:pointer;
-  touch-action:manipulation;
+  touch-action:auto;
 }
 .chat-media-open:focus-visible {
   outline:2px solid var(--purple);
@@ -1777,10 +1775,19 @@
 .chat-media-open-play {
   display:grid;
   place-items:center;
-  width:48px;
-  height:48px;
-  border-radius:50%;
-  background:rgb(0 0 0 / 55%);
+  box-sizing:border-box;
+  width:var(--media-play-size);
+  height:var(--media-play-size);
+}
+:is(.chat-media-open-play, .chat-audio-player > .chat-audio-play) {
+  border:1px solid var(--media-glass-border);
+  border-radius:var(--media-glass-radius);
+  background:var(--media-glass-background);
+  color:var(--media-glass-text);
+}
+.chat-media-open-play:is(:hover, :focus-visible),
+.chat-attachment-visual:has(> .chat-media-open:is(:hover, :focus-visible)) .chat-audio-play {
+  background:var(--media-glass-hover);
 }
 
 /* The poster stays visually separate from the native original-file links. */
@@ -1794,18 +1801,11 @@
 .chat-video-poster[data-poster-ready="false"] {
   aspect-ratio:16 / 9;
 }
-.chat-video-poster > :is(img, video) {
+.chat-video-poster > img {
   display:block;
   width:100%;
   height:auto;
 }
-.chat-video-poster > video {
-  -webkit-touch-callout:default;
-  touch-action:auto;
-  aspect-ratio:var(--preview-ratio, 1.777778);
-  object-fit:contain;
-}
-.chat-native-video-play { pointer-events:none; }
 .chat-video-poster-round {
   width:min(260px, 100%);
   aspect-ratio:1;
@@ -1819,7 +1819,7 @@
   height:100%;
   aspect-ratio:auto;
 }
-.chat-attachment-item .chat-video-poster > :is(img, video) {
+.chat-attachment-item .chat-video-poster > img {
   width:min(100%, calc(var(--attachment-preview-height) * var(--preview-ratio, 1.777778)));
   height:auto;
   max-height:100%;
@@ -1829,10 +1829,10 @@
   width:min(100%, var(--attachment-preview-height));
   border-radius:50%;
 }
-.chat-attachment-item .chat-video-poster-round > :is(img, video) {
+.chat-attachment-item .chat-video-poster-round > img {
   object-fit:contain;
 }
-.chat-video-poster-round > :is(img, video) {
+.chat-video-poster-round > img {
   height:100%;
   object-fit:cover;
 }
@@ -1846,9 +1846,7 @@
   left:50%;
   transform:translate(-50%, -50%);
   padding:0;
-  border:0;
-  color:#fff;
-  touch-action:manipulation;
+  touch-action:auto;
 }
 
 /* The loading ring occupies the existing icon box; it never affects layout. */
@@ -1926,7 +1924,7 @@
   height:100%;
   min-height:0;
 }
-.chat-attachment-item .chat-video-poster-round > :is(img, video) {
+.chat-attachment-item .chat-video-poster-round > img {
   height:auto;
   max-height:100%;
   object-fit:contain;
@@ -2006,7 +2004,6 @@
 }
 .chat-attachment-item .chat-audio-wave { height:56px; align-items:center; }
 .chat-attachment-item .chat-audio-wave span { transform:scaleY(2); }
-.chat-attachment-item .chat-audio-player > .chat-audio-play { flex:0 0 40px; width:40px; height:40px; }
 
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct

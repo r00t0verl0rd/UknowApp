@@ -1028,10 +1028,27 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await gallery.waitFor();
     const iosVideo = gallery.getByRole("button", { name:"Открыть файл: clip.mp4", exact:true });
     await iosVideo.scrollIntoViewIfNeeded();
-    assert.deepEqual(await iosVideo.evaluate(el => ({
-      tag:el.tagName, preload:el.preload, nativeMenu:el.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })),
-      overlay: Boolean(el.closest("a"))
-    })), { tag:"VIDEO", preload:"none", nativeMenu:true, overlay:false });
+    await nativeFileLink(iosVideo, "clip.mp4");
+    const iosPlay = gallery.getByRole("button", { name:"Воспроизвести видео: clip.mp4", exact:true });
+    await nativeFileLink(iosPlay, "clip.mp4");
+    assert.equal(await gallery.locator("video, audio").count(), 0);
+    // Native menu is not intercepted and the synthetic click following a
+    // long press does not accidentally open the viewer.
+    await iosVideo.evaluate(el => el.dispatchEvent(new MouseEvent("click", {
+      bubbles:true, cancelable:true, button:0, detail:1
+    })));
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
+    const playStyle = await iosPlay.evaluate(el => {
+      const s = getComputedStyle(el);
+      return { width:s.width, height:s.height, border:s.borderColor,
+        radius:s.borderRadius, background:s.backgroundImage, color:s.color };
+    });
+    const audioStyle = await gallery.locator(".chat-audio-play").evaluate(el => {
+      const s = getComputedStyle(el);
+      return { width:s.width, height:s.height, border:s.borderColor,
+        radius:s.borderRadius, background:s.backgroundImage, color:s.color };
+    });
+    assert.deepEqual(playStyle, audioStyle, "all play surfaces share one glass style");
     const iosSave = gallery.getByRole("button", { name:"Скачать файл: clip.mp4", exact:true });
     const chatUrl = page.url();
     await iosSave.click();
