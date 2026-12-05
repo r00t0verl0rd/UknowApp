@@ -1882,3 +1882,48 @@
 .chat-attachment-actions > [data-share-preparing="true"]::after {
   display:none;
 }
+
+/* Safari's native video surface can consume taps even without controls.
+   A real poster image and two independent HTML buttons avoid that hit target. */
+.chat-media-video[hidden] {
+  display:none;
+}
+.chat-video-poster {
+  position:relative;
+  width:min(420px, 100%);
+  aspect-ratio:16 / 9;
+  overflow:hidden;
+  border-radius:var(--ui-radius-md);
+  background:var(--canvas);
+}
+.chat-video-poster > img {
+  display:block;
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+.chat-video-poster-round {
+  width:min(260px, 100%);
+  aspect-ratio:1;
+  border-radius:50%;
+}
+.chat-attachment-item .chat-video-poster {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+.chat-media-open {
+  z-index:2;
+}
+button.chat-media-open-play {
+  position:absolute;
+  z-index:3;
+  top:50%;
+  left:50%;
+  transform:translate(-50%, -50%);
+  padding:0;
+  border:0;
+  color:#fff;
+  touch-action:manipulation;
+}

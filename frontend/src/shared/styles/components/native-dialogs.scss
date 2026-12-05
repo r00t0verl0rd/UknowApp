@@ -512,3 +512,49 @@
   color:var(--muted);
   font-size:12px;
 }
+
+/* One stable viewport for the complete ordered attachment group. Horizontal
+   touch gestures select a file; vertical scrolling and pinch zoom remain native. */
+.chat-gallery-viewer .chat-viewer-stage {
+  display:grid;
+  grid-template-rows:minmax(0, 1fr);
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+  touch-action:pan-y pinch-zoom;
+  outline:none;
+}
+.chat-gallery-viewer .chat-viewer-stage:has(> .chat-pdf-pagination) {
+  grid-template-rows:minmax(0, 1fr) auto;
+}
+.chat-gallery-viewer .chat-image-viewer-track {
+  overflow:hidden;
+  scroll-snap-type:none;
+}
+.chat-gallery-viewer .chat-image-viewer-slide {
+  height:100%;
+  min-height:0;
+}
+.chat-gallery-viewer .chat-document-viewer-content {
+  min-height:0;
+  min-width:0;
+  overflow:auto;
+  padding:0;
+  overscroll-behavior:contain;
+}
+.chat-gallery-viewer .chat-document-viewer-content > .chat-image-full {
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+}
+.chat-gallery-viewer .chat-document-viewer-content > :is(p, small) {
+  padding-inline:8px;
+  font-size:14px;
+  line-height:1.5;
+}
+.chat-pdf-pagination {
+  justify-content:center;
+}

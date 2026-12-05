@@ -382,6 +382,34 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await imageViewer.locator("img").waitFor();
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
     await imageViewer.getByRole("button", { name: "Поделиться: picture.png", exact: true }).waitFor();
+    await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); });
+    const stage = imageViewer.locator(".chat-viewer-stage");
+    // Actual browser touch input, not a synthetic click on the arrow.
+    const session = await context.newCDPSession(page);
+    const swipe = async direction => {
+      const box = await stage.boundingBox();
+      const x = box.x + box.width * (direction > 0 ? .8 : .2);
+      const y = box.y + box.height * .35;
+      await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      for (let step = 1; step <= 6; step++) {
+        await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{
+          x: x - direction * box.width * .6 * step / 6, y }] });
+      }
+      await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    await swipe(1);
+    await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
+    await imageViewer.locator("audio[controls]").waitFor();
+    // Use the area away from native audio controls.
+    await swipe(1);
+    await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
+    await imageViewer.locator("video[controls]").waitFor();
+    await swipe(-1);
+    await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
+    await swipe(-1);
+    await imageViewer.getByRole("heading", { name: "picture.png" }).waitFor();
+    assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar), true);
+    await session.detach();
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     for (const name of ["example.py", "archive.zip", "lesson.docx", "notes.txt"]) {
       await page.getByRole("button", { name: "Предпросмотр: " + name, exact: true }).click();
@@ -392,16 +420,39 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await fileViewer.getByRole("button", { name: "Закрыть документ" }).click();
     }
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
-      await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click();
+      await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).tap({ position: { x: 16, y: 16 } });
       const mediaViewer = page.getByRole("dialog", { name, exact: true });
       await mediaViewer.locator(tag + "[controls]").waitFor();
+      assert.equal(await mediaViewer.locator(tag).evaluate(el => el.paused), true, "ordinary tap does not autoplay");
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
       await verifyViewer(mediaViewer, ".chat-media-viewer-body");
       await mediaViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     }
+    await page.evaluate(() => {
+      window.explicitPlays = 0;
+      HTMLMediaElement.prototype.play = function () { window.explicitPlays++; return Promise.resolve(); };
+    });
+    await page.getByRole("button", { name: "Воспроизвести видео: clip.mp4", exact: true }).tap();
+    const playingViewer = page.getByRole("dialog", { name: "clip.mp4", exact: true });
+    await playingViewer.locator("video[controls]").waitFor();
+    await page.waitForFunction(() => window.explicitPlays === 1);
+    await playingViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("link", { name: "Скачать все" }).waitFor();
+    await photo.click();
+    await imageViewer.locator("img").waitFor();
+    await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); window.galleryTitle = el.querySelector("h2"); });
+    await imageViewer.getByRole("button", { name: "Следующее вложение" }).click();
+    await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
+    await imageViewer.getByRole("button", { name: "Следующее вложение" }).click();
+    await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
+    await imageViewer.getByRole("button", { name: "Предыдущее вложение" }).click();
+    await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
+    await imageViewer.getByRole("button", { name: "Предыдущее вложение" }).click();
+    await imageViewer.getByRole("heading", { name: "picture.png" }).waitFor();
+    assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar && el.querySelector("h2") === window.galleryTitle), true, "desktop arrows preserve the dialog and toolbar nodes");
+    await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
     await context.close();
   } finally {

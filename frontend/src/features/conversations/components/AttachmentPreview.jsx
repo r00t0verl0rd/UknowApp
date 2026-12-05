@@ -1,8 +1,4 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
-import Modal from "../../../shared/components/Modal.jsx";
-import IconButton from "../../../shared/components/IconButton.jsx";
-import { IconX as X } from "../../../shared/components/Icons.jsx";
-import AttachmentDownload from "./AttachmentDownload.jsx";
 import { observePreview, schedulePreview } from "../services/previewQueue.js";
 
 const CODE = new Set("js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp cs go rs sh bash zsh ps1 sql html htm css scss sass less json jsonl xml yaml yml toml ini conf dockerfile vue svelte lua r ipynb svg".split(" "));
@@ -114,21 +110,15 @@ function usePreview(options, element) {
   });
   return state;
 }
-function DocumentViewer(options) {
-  const [page, setPage] = createSignal(1);
-  const reuse = () => page() === 1 && options.thumbnail?.status === "ready";
-  const loaded = usePreview({ get src() { return options.src; }, get page() { return page(); },
+export function DocumentContent(options) {
+  const reuse = () => options.page === 1 && options.thumbnail?.status === "ready";
+  const loaded = usePreview({ get src() { return options.src; }, get page() { return options.page; },
     get enabled() { return options.format.previewable && !reuse(); } });
   const state = () => reuse() ? options.thumbnail : loaded();
-  const [pages, setPages] = createSignal(1);
-  createEffect(() => [state().pages], ([count]) => { if (count) setPages(count); });
-  return <Modal class="chat-image-viewer chat-document-viewer" onClose={options.onClose}>
-    <div class="modal-head">
-      <h2 title={options.fileName}>{options.fileName}</h2>
-      <IconButton type="button" onClick={options.onClose} aria-label="Закрыть документ"><X size={20} /></IconButton>
-    </div>
+  createEffect(() => [state().pages], ([count]) => { if (count) options.onPages(count); });
+  return (
     <div class="chat-document-viewer-content" aria-busy={options.format.previewable && state().status === "loading"}>
-      <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + page()} /></Show>
+      <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + options.page} /></Show>
       <Show when={state().lines?.length}>
         <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
         <For each={state().lines}>{line => <p>{line()}</p>}</For>
@@ -144,26 +134,15 @@ function DocumentViewer(options) {
         </Show>
       </Show>
     </div>
-    <footer class="chat-viewer-toolbar">
-    <Show when={options.format.category === "pdf"}>
-      <div class="chat-viewer-pagination" role="group" aria-label="Навигация по страницам">
-        <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => setPage(p => p - 1)} aria-label="Предыдущая страница">‹</button>
-        <span aria-live="polite">{page()} / {pages()}</span>
-        <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => setPage(p => p + 1)} aria-label="Следующая страница">›</button>
-      </div>
-    </Show>
-      <AttachmentDownload src={options.src} fileName={options.fileName} size={options.size} compact onError={options.onError} />
-    </footer>
-  </Modal>;
+  );
 }
 export default function AttachmentPreview(options) {
   let element;
-  const [open, setOpen] = createSignal(false);
   const state = usePreview({ get src() { return options.src; }, page: 1,
     get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
   return <div ref={element} class="chat-file-preview">
       <button type="button" class="chat-document-preview" aria-label={"Предпросмотр: " + options.fileName}
-        title="Открыть предпросмотр" onClick={() => setOpen(true)}>
+        title="Открыть предпросмотр" onClick={() => options.onOpen?.(state())}>
         <Show when={options.format.previewable} fallback={<FileCover format={options.format} />}>
         <Show when={state().image} fallback={
           <div class="chat-document-excerpt">
@@ -177,7 +156,5 @@ export default function AttachmentPreview(options) {
         </Show>
         </Show>
       </button>
-      <Show when={open()}><DocumentViewer src={options.src} fileName={options.fileName} format={options.format} thumbnail={state()}
-        size={options.size} onError={options.onError} onClose={() => setOpen(false)} /></Show>
   </div>;
 }

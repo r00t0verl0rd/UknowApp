@@ -1,9 +1,10 @@
-import { createEffect } from "solid-js";
+import { createEffect, createSignal, Show } from "solid-js";
 
 // Only request a small poster near the viewport. The original video still has
 // preload="none"; failure to generate a poster never prevents playback.
 export default function DeferredVideoPlayer(options) {
   let video;
+  const [poster, setPoster] = createSignal("");
   createEffect(() => [options.previewOnly], ([previewOnly]) => {
     if (previewOnly) video?.pause();
   });
@@ -28,6 +29,7 @@ export default function DeferredVideoPlayer(options) {
         if (controller.signal.aborted) return;
         objectUrl = URL.createObjectURL(blob);
         video.poster = objectUrl;
+        setPoster(objectUrl);
       } catch {
         // Native playback is available even when a poster could not be obtained.
       }
@@ -36,18 +38,26 @@ export default function DeferredVideoPlayer(options) {
       observer = new IntersectionObserver(entries => {
         if (entries.some(entry => entry.isIntersecting)) void load();
       }, { rootMargin: "200px" });
-      observer.observe(video);
+      observer.observe(video.parentElement);
     } else void load();
     return () => {
       observer?.disconnect();
       controller.abort();
       clearTimeout(timer);
       video.removeAttribute("poster");
+      setPoster("");
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   });
-  return <video ref={video}
-    class={"chat-media-video" + (options.circular ? " chat-media-video-note" : "")}
-    loading="lazy" controls={!options.previewOnly} inert={options.previewOnly} playsInline preload="none"
-    aria-label={options.label} src={options.src} />;
+  return <>
+    <video ref={video}
+      class={"chat-media-video" + (options.circular ? " chat-media-video-note" : "")}
+      hidden={options.previewOnly} loading="lazy" controls={!options.previewOnly} playsInline preload="none"
+      aria-label={options.label} src={options.src} />
+    <Show when={options.previewOnly}>
+      <div class={"chat-video-poster" + (options.circular ? " chat-video-poster-round" : "")} aria-hidden="true">
+        <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
+      </div>
+    </Show>
+  </>;
 }

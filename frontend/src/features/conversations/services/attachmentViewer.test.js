@@ -1,0 +1,17 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { attachmentKind, viewerType, swipeDirection } from "./attachmentViewer.js";
+test("viewer routes by actual MIME and treats SVG as a document", () => {
+  for (const [mime, type] of [["image/png", "photo"], ["image/svg+xml", "document"], ["video/mp4", "video"], ["audio/wav", "audio"], ["application/pdf", "document"]]) {
+    assert.equal(viewerType(attachmentKind({content_type:"document",metadata:{media:{mime_type:mime}}})), type);
+  }
+});
+test("horizontal swipe selects one direction and rejects short or vertical movement", () => {
+  const start = {id: 1, x: 100, y: 100};
+  const end = (x,y,id=1) => ({identifier:id,clientX:x,clientY:y});
+  assert.equal(swipeDirection(start,end(20,105)),1);
+  assert.equal(swipeDirection(start,end(180,105)),-1);
+  assert.equal(swipeDirection(start,end(75,100)),0);
+  assert.equal(swipeDirection(start,end(20,180)),0);
+  assert.equal(swipeDirection(start,end(20,105,2)),0);
+});

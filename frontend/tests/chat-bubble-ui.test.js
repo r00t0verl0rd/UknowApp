@@ -63,13 +63,12 @@ test("message links only allow ordinary HTTP(S) URLs, never unsafe schemes or ra
 test("all archived bot attachments retain a download fallback", () => {
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /<Show when=\{mediaUrl\(\) && !options\.mobileAttachments\}>\s*<div class="chat-attachment-footer">[\s\S]*?<AttachmentDownload/);
-  assert.match(bubble, /<MediaViewer src=\{mediaUrl\(\)\}/);
   assert.match(bubble, /<ImageViewer src=\{mediaUrl\(\)\}/);
   assert.match(bubble, /<AttachmentPreview src=\{mediaUrl\(\)\}/);
-  for (const component of ["MediaViewer", "ImageViewer", "AttachmentPreview"]) {
-    const source = readFileSync(path.join(frontend, "src/features/conversations/components/" + component + ".jsx"), "utf8");
-    assert.match(source, /<AttachmentDownload/);
-  }
+  const viewer = readFileSync(path.join(frontend, "src/features/conversations/components/ImageViewer.jsx"), "utf8");
+  assert.match(viewer, /<AttachmentDownload/);
+  assert.match(viewer, /<MediaContent/);
+  assert.match(viewer, /<DocumentContent/);
 });
 
 test("missing attachments display a neutral status rather than a broken file link", () => {

@@ -1,76 +1,125 @@
-import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
+import { createSignal, createMemo, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { IconX as X } from "../../../shared/components/Icons.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
+import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
+import MediaContent from "./MediaViewer.jsx";
+import { swipeDirection } from "../services/attachmentViewer.js";
 
+// The dialog, title element, and action toolbar live for the entire session.
+// Navigation changes only the active file and its content.
 export default function ImageViewer(options) {
-  const images = () => options.images?.length ? options.images : [{
-    src: options.src, fileName: options.fileName, size: options.size,
-  }];
-  const [selected, setSelected] = createSignal(options.src);
-  const index = createMemo(() => Math.max(0, images().findIndex(image => image.src === selected())));
-  const image = () => images()[index()];
-  let track;
-  let positioned = false;
-  const align = () => {
-    if (track) track.scrollLeft = index() * track.clientWidth;
-  };
-  createEffect(() => [images().map(item => item.src).join("|")], () => {
-    positioned = false;
-    const frame = requestAnimationFrame(() => { align(); positioned = true; });
-    const resize = () => align();
-    window.addEventListener("resize", resize);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("resize", resize);
-    };
-  });
+  const items = createMemo(() => options.items?.length ? options.items : [{
+    src: options.src, fileName: options.fileName, size: options.size, type: "photo",
+  }]);
+  const initialSrc = options.src;
+  const initial = options.initial || {};
+  const [selected, setSelected] = createSignal(initialSrc);
+  const [page, setPage] = createSignal(1);
+  const [pages, setPages] = createSignal(1);
+  const [play, setPlay] = createSignal(Boolean(initial.play));
+  const index = createMemo(() => Math.max(0, items().findIndex(item => item.src === selected())));
+  const item = createMemo(() => items()[index()]);
+  const format = createMemo(() => attachmentFormat(item().fileName, item().mime));
+  const document = () => item().type === "document";
+  const pdf = () => document() && format().category === "pdf";
+  const media = () => item().type === "video" || item().type === "audio";
+  const movePage = delta => setPage(current => Math.max(1, Math.min(pages(), current + delta)));
   const move = direction => {
     const next = index() + direction;
-    if (next >= 0 && next < images().length && track) {
-      track.scrollLeft = next * track.clientWidth;
-      setSelected(images()[next].src);
-    }
+    if (next < 0 || next >= items().length) return;
+    setPlay(false);
+    setPage(1);
+    setPages(1);
+    setSelected(items()[next].src);
   };
-  return (
-    <Modal class="chat-image-viewer" onClose={options.onClose}>
-      <div class="modal-head">
-        <h2 title={image().fileName}>{image().fileName}</h2>
-        <IconButton type="button" onClick={options.onClose} aria-label="Закрыть изображение"><X size={20} /></IconButton>
-      </div>
-      <div class="chat-image-viewer-body" onKeyDown={event => {
-        if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-          event.preventDefault();
-          move(event.key === "ArrowLeft" ? -1 : 1);
-        }
+  const swipe = direction => {
+    if (!direction) return;
+    if (items().length > 1) move(direction);
+    else if (pdf()) movePage(direction);
+  };
+  let touch = null;
+  const touchStart = event => {
+    touch = null;
+    if (event.touches.length !== 1) return;
+    const point = event.touches[0];
+    const target = event.target;
+    if (!(target instanceof Element) || target.closest("button, a, input, audio")) return;
+    const video = target.closest("video");
+    if (video && point.clientY > video.getBoundingClientRect().bottom - 64) return;
+    touch = { id: point.identifier, x: point.clientX, y: point.clientY };
+  };
+  const touchMove = event => {
+    if (!touch || event.touches.length !== 1) { touch = null; return; }
+    const point = event.touches[0];
+    const dx = Math.abs(point.clientX - touch.x), dy = Math.abs(point.clientY - touch.y);
+    if (dy > 18 && dy > dx * 1.3) touch = null;
+  };
+  const touchEnd = event => {
+    const start = touch;
+    touch = null;
+    if (!start || event.touches.length || (window.visualViewport?.scale || 1) > 1.05) return;
+    const point = Array.from(event.changedTouches).find(value => value.identifier === start.id);
+    swipe(swipeDirection(start, point));
+  };
+  const closeLabel = () => document() ? "Закрыть документ" : media() ? "Закрыть медиа" : "Закрыть изображение";
+  return <Modal class="chat-image-viewer chat-gallery-viewer" onClose={options.onClose}>
+    <div class="modal-head">
+      <h2 title={item().fileName}>{item().fileName}</h2>
+      <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
+    </div>
+    <div class="chat-viewer-stage" tabindex="0" aria-label="Область просмотра вложения"
+      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd} onTouchCancel={() => { touch = null; }}
+      onKeyDown={event => {
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.target.closest("video, audio, input, button")) return;
+        event.preventDefault();
+        swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>
-        <div ref={track} class="chat-image-viewer-track" tabindex="0" aria-label="Галерея изображений"
-          onScroll={() => {
-            if (!positioned || !track.clientWidth) return;
-            const next = images()[Math.round(track.scrollLeft / track.clientWidth)];
-            if (next) setSelected(next.src);
-          }}>
-          <For each={images()} keyed={item => item.src}>
-            {item => <div class="chat-image-viewer-slide">
-              <img class="chat-image-full" src={item().src} alt={item().fileName} loading="lazy" decoding="async" />
-            </div>}
-          </For>
-        </div>
-      </div>
-      <footer class="chat-viewer-toolbar">
-        <Show when={images().length > 1}>
-          <div class="chat-viewer-pagination" role="group" aria-label="Навигация по изображениям">
-            <button type="button" class="chat-media-download" disabled={index() === 0} onClick={() => move(-1)}
-              aria-label="Предыдущее изображение">‹</button>
-            <span aria-live="polite">{index() + 1} / {images().length}</span>
-            <button type="button" class="chat-media-download" disabled={index() === images().length - 1} onClick={() => move(1)}
-              aria-label="Следующее изображение">›</button>
+      <Show when={item().type === "photo"}>
+        <div class="chat-image-viewer-body">
+          <div class="chat-image-viewer-track" aria-label="Галерея изображений">
+            <div class="chat-image-viewer-slide">
+              <img class="chat-image-full" src={item().src} alt={item().fileName} decoding="async" draggable={false} />
+            </div>
           </div>
-        </Show>
-        <AttachmentDownload src={image().src} fileName={image().fileName}
-          size={image().size} compact onError={options.onError} />
-      </footer>
-    </Modal>
-  );
+        </div>
+      </Show>
+      <Show when={document()}>
+        <For each={[item()]} keyed={value => value.src}>
+          {current => <DocumentContent src={current().src} fileName={current().fileName}
+            format={attachmentFormat(current().fileName, current().mime)} size={current().size}
+            thumbnail={current().src === initialSrc ? initial.thumbnail : undefined}
+            page={page()} onPages={setPages} />}
+        </For>
+      </Show>
+      <Show when={media()}>
+        <For each={[item()]} keyed={value => value.src}>
+          {current => <MediaContent src={current().src} fileName={current().fileName}
+            audio={current().type === "audio"} poster={current().src === initialSrc ? initial.poster : ""}
+            play={play()} />}
+        </For>
+      </Show>
+      <Show when={pdf()}>
+        <div class="chat-viewer-pagination chat-pdf-pagination" role="group" aria-label="Навигация по страницам">
+          <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => movePage(-1)} aria-label="Предыдущая страница">‹</button>
+          <span aria-live="polite">{page()} / {pages()}</span>
+          <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => movePage(1)} aria-label="Следующая страница">›</button>
+        </div>
+      </Show>
+    </div>
+    <footer class="chat-viewer-toolbar">
+      <Show when={items().length > 1}>
+        <div class="chat-viewer-pagination" role="group" aria-label="Навигация по вложениям">
+          <button type="button" class="chat-media-download" disabled={index() === 0} onClick={() => move(-1)}
+            aria-label="Предыдущее вложение">‹</button>
+          <span aria-live="polite">{index() + 1} / {items().length}</span>
+          <button type="button" class="chat-media-download" disabled={index() === items().length - 1} onClick={() => move(1)}
+            aria-label="Следующее вложение">›</button>
+        </div>
+      </Show>
+      <AttachmentDownload src={item().src} fileName={item().fileName}
+        size={item().size} compact onError={options.onError} />
+    </footer>
+  </Modal>;
 }
