@@ -1,4 +1,4 @@
-import { createSignal, createEffect, createMemo, createUniqueId, Show } from "solid-js";
+import { createSignal, createMemo, createUniqueId, Show } from "solid-js";
 import {
   IconTrash2 as Trash2,
   IconInfo as Info,
@@ -7,7 +7,6 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
-  IconPause as Pause,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -29,140 +28,16 @@ const AUDIO_WAVE_BARS = [
   4, 7, 10, 6, 13, 8, 15, 10, 6, 12, 17, 9, 5, 13, 8, 16, 11, 6, 14, 9, 17, 7, 12, 5, 15, 9, 13, 6, 11, 16, 8,
   12, 5, 14, 9, 7,
 ];
-function formatAudioTime(value) {
-  if (!Number.isFinite(value) || value < 0) return "0:00";
-  const minutes = Math.floor(value / 60);
-  const seconds = Math.floor(value % 60)
-    .toString()
-    .padStart(2, "0");
-  return minutes + ":" + seconds;
-}
-// Создаём аудиоплеер незадолго до появления на экране.
-const pendingPlayers = new WeakMap();
-let playerObserver;
-function DeferredAudioPlayer(options) {
-  let placeholder;
-  const [ready, setReady] = createSignal(false);
-  createEffect(() => [], () => {
-    if (typeof IntersectionObserver !== "function") {
-      setReady(true);
-      return;
-    }
-    playerObserver ??= new IntersectionObserver(entries => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        playerObserver.unobserve(entry.target);
-        pendingPlayers.get(entry.target)?.(true);
-        pendingPlayers.delete(entry.target);
-      }
-    }, { rootMargin: "400px", scrollMargin: "400px" });
-    const element = placeholder;
-    pendingPlayers.set(element, setReady);
-    playerObserver.observe(element);
-    return () => {
-      playerObserver.unobserve(element);
-      pendingPlayers.delete(element);
-    };
-  });
-  return () => ready()
-    ? <ChatAudioPlayer src={options.src} label={options.label} previewOnly={options.previewOnly} />
-    : <div ref={placeholder} class="chat-audio-player chat-audio-placeholder" />;
-}
-function ChatAudioPlayer(options) {
-  let audioRef = null;
-  const [playing, setPlaying] = createSignal(false);
-  const [currentTime, setCurrentTime] = createSignal(0);
-  const [duration, setDuration] = createSignal(0);
-  createEffect(
-    () => [options.src],
-    () => {
-      setPlaying(false);
-      setCurrentTime(0);
-      setDuration(0);
-    },
-  );
-  createEffect(() => [options.previewOnly], ([previewOnly]) => {
-    if (previewOnly) audioRef?.pause();
-  });
-  const togglePlayback = async () => {
-    const audio = audioRef;
-    if (!audio) return;
-    if (audio.paused) {
-      try {
-        await audio.play();
-      } catch {
-        setPlaying(false);
-      }
-    } else {
-      audio.pause();
-    }
-  };
-  const progress = () => (duration() > 0 ? Math.min(100, (currentTime() / duration()) * 100) : 0);
-  return (
-    <div class={"chat-audio-player" + (playing() ? " is-playing" : "")} inert={options.previewOnly}>
-      <audio
-        ref={audioRef}
-        class="chat-audio-native"
-        src={options.src}
-        preload="none"
-        onLoadedMetadata={(event) =>
-          setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)
-        }
-        onDurationChange={(event) =>
-          setDuration(Number.isFinite(event.currentTarget.duration) ? event.currentTarget.duration : 0)
-        }
-        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onEnded={() => {
-          setPlaying(false);
-          setCurrentTime(0);
-        }}
-      />
-      <button
-        class="btn primary chat-audio-play"
-        type="button"
-        onClick={togglePlayback}
-        aria-label={playing() ? "Приостановить аудио" : "Воспроизвести аудио"}
-      >
-        {playing() ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}
-      </button>
-      <div class="chat-audio-track">
-        <div class="chat-audio-wave" aria-hidden="true">
-          {AUDIO_WAVE_BARS.map((height, index) => (
-            <span
-              class={((index + 1) / AUDIO_WAVE_BARS.length) * 100 <= progress() ? "is-progress" : ""}
-              style={{
-                height: height + "px",
-                "--bar-index": index,
-              }}
-            />
-          ))}
-        </div>
-        <input
-          class="chat-audio-seek"
-          type="range"
-          min="0"
-          max={duration() || 0}
-          step="0.1"
-          value={Math.min(currentTime(), duration() || 0)}
-          disabled={!duration()}
-          onInput={(event) => {
-            const nextTime = Number(event.target.value);
-            if (audioRef) {
-              audioRef.currentTime = nextTime;
-              setCurrentTime(nextTime);
-            }
-          }}
-          aria-label={"Позиция аудио: " + options.label}
-        />
-        <div class="chat-audio-time">
-          <span>{formatAudioTime(currentTime())}</span>
-          <span>{formatAudioTime(duration())}</span>
-        </div>
+// Playback belongs to the single native player in the attachment viewer.
+function AudioPreview() {
+  return <div class="chat-audio-player" aria-hidden="true">
+    <span class="chat-audio-play"><Play size={17} fill="currentColor" /></span>
+    <div class="chat-audio-track">
+      <div class="chat-audio-wave">
+        {AUDIO_WAVE_BARS.map(height => <span style={{ height: height + "px" }} />)}
       </div>
     </div>
-  );
+  </div>;
 }
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
@@ -218,7 +93,7 @@ function MessageBubble(options) {
     setViewerOpen({ ...extra, releasePosition: options.holdPosition?.(bubble) });
   };
   const openMedia = (event, play = false) => openViewer({
-    play, poster: event.currentTarget.parentElement.querySelector("video")?.poster || "",
+    play, poster: event.currentTarget.parentElement.querySelector(".chat-video-poster img")?.src || "",
     ratio: Number(event.currentTarget.parentElement.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0,
   });
   const deliveryDetails = createMemo(() => {
@@ -326,10 +201,10 @@ function MessageBubble(options) {
              onOpen={() => openViewer()} />
         </Show>
         <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
-          <DeferredAudioPlayer src={mediaUrl()} label={label()} previewOnly={true} />
+          <AudioPreview />
         </Show>
         <Show when={mediaUrl() && isVideo()}>
-          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} previewOnly={true} />
+          <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
         </Show>
         <Show when={mediaUrl() && (isAudio() || isVideo())}>
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}

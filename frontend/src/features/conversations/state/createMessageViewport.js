@@ -44,6 +44,9 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       let appliedTop = null;
       let viewing = false;
       let protectedPosition = false;
+      let releasePending = false;
+      let layoutWidth = history.clientWidth;
+      let layoutHeight = history.clientHeight;
       let ribbon = null;
       let ribbonLeft = 0;
       const current = () => history.isConnected && history.clientHeight > 0 &&
@@ -130,6 +133,11 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           if (Number.isFinite(desired) && Math.abs(history.scrollTop - desired) > 0.5) history.scrollTop = desired;
           if (ribbon?.isConnected && Math.abs(ribbon.scrollLeft - ribbonLeft) > 1) ribbon.scrollLeft = ribbonLeft;
           appliedTop = history.scrollTop;
+          if (releasePending) {
+            protectedPosition = false;
+            releasePending = false;
+            ribbon = null;
+          }
         } else if (forced || followBottom) {
           history.scrollTop = history.scrollHeight;
           followBottom = true;
@@ -147,11 +155,14 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           }
           appliedTop = history.scrollTop;
         }
+        layoutWidth = history.clientWidth;
+        layoutHeight = history.clientHeight;
         setShowLatest(distanceToLatest() > 24);
       };
       const scheduleLatest = (force = false) => {
         if (force && !viewing) {
           protectedPosition = false;
+          releasePending = false;
           ribbon = null;
           forced = true;
           followBottom = true;
@@ -160,8 +171,8 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       };
       const handleScroll = () => {
         if (!initialized || !current()) return;
-        if (protectedPosition) {
-          if (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1) scheduleLatest();
+        if (protectedPosition || history.clientWidth !== layoutWidth || history.clientHeight !== layoutHeight) {
+          scheduleLatest();
           return;
         }
         if (!forced && (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1)) {
@@ -175,24 +186,13 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           persist();
         }, 100);
       };
-      const resumeUserScroll = event => {
-        if (viewing || !protectedPosition) return;
-        if (event.type === "keydown" && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
-        if (event.type === "pointerdown" && (event.pointerType !== "mouse" ||
-            event.target !== history || event.clientX < history.getBoundingClientRect().left + history.clientWidth)) return;
-        protectedPosition = false;
-        ribbon = null;
-        followBottom = distanceToLatest() <= 24;
-        position = readPosition() || position;
-        appliedTop = history.scrollTop;
-      };
-      const scrollIntentEvents = ["wheel", "touchmove", "pointerdown", "keydown"];
       holdPosition = source => {
         if (!initialized || !current()) return () => {};
         if (!viewing) position = readPosition() || position;
         if (!position) return () => {};
         viewing = true;
         protectedPosition = true;
+        releasePending = false;
         forced = false;
         followBottom = false;
         position = { ...position, bottom: false };
@@ -202,15 +202,16 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         persist();
         return () => {
           viewing = false;
-          // Native dialog focus restoration and orientation events can arrive
-          // after the viewer unmounts. Retain the anchor until real scrolling.
+          // Restore once after the dialog is removed. Later layout changes
+          // use the ordinary anchor path; no permanent scroll lock.
+          releasePending = true;
           if (current()) scheduleLatest();
         };
       };
       // A direct native download/context menu needs the same anchor, but must
       // not prevent the browser's default action or fetch a second copy.
       const preserveNativeAction = event => {
-        if (viewing || !(event.target instanceof Element)) return;
+        if (viewing || !event.isTrusted || !(event.target instanceof Element)) return;
         const source = event.target.closest(event.type === "click" ? 'a[download]:not([role="button"])' : ".chat-attachment-visual, .chat-attachment-filename, a[download]");
         if (source) holdPosition(source)();
       };
@@ -242,7 +243,6 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           })
         : null;
       history.addEventListener("scroll", handleScroll, { passive: true });
-      for (const event of scrollIntentEvents) history.addEventListener(event, resumeUserScroll, { passive: true });
       history.addEventListener("click", preserveNativeAction, true);
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
@@ -266,7 +266,6 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         document.removeEventListener("visibilitychange", onVisibilityChange);
         window.removeEventListener("pagehide", capture);
         history.removeEventListener("scroll", handleScroll);
-        for (const event of scrollIntentEvents) history.removeEventListener(event, resumeUserScroll);
         history.removeEventListener("click", preserveNativeAction, true);
         history.removeEventListener("contextmenu", preserveNativeAction, true);
         holdPosition = () => () => {};

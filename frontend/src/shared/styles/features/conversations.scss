@@ -503,23 +503,6 @@
 .chat-media-image:not([src]) {
   visibility:hidden;
 }
-.chat-media-video {
-  display:block;
-  width:min(100%, 420px);
-  max-width:100%;
-  height:auto;
-  aspect-ratio:auto 16 / 9;
-  margin-top:10px;
-  border-radius:var(--ui-radius-md);
-  background:transparent;
-}
-.chat-media-video.chat-media-video-note {
-  width:min(100%, 260px);
-  aspect-ratio:1;
-  max-height:none;
-  border-radius:50%;
-  object-fit:cover;
-}
 .chat-media-status {
   display:block;
   margin-top:8px;
@@ -539,12 +522,6 @@
   background:var(--surface);
   box-sizing:border-box;
 }
-.chat-audio-placeholder {
-  min-height:56px;
-}
-.chat-audio-native {
-  display:none;
-}
 .chat-audio-player > .chat-audio-play {
   display:grid;
   flex:0 0 36px;
@@ -553,6 +530,8 @@
   height:36px;
   padding:0;
   border-radius:50%;
+  background:var(--button-primary);
+  color:var(--button-primary-text, white);
 }
 .chat-audio-track {
   position:relative;
@@ -572,18 +551,6 @@
     border-radius:3px;
     background:var(--ui-border-strong);
   }
-  span.is-progress {
-    background:var(--purple);
-  }
-}
-.chat-audio-seek {
-  position:absolute;
-  inset:0 0 13px;
-  width:100%;
-  height:25px;
-  margin:0;
-  opacity:0;
-  cursor:pointer;
 }
 .chat-audio-time {
   display:flex;
@@ -1429,11 +1396,6 @@
   margin:0;
   padding:6px;
 }
-.chat-attachment-item .chat-attachment-visual .chat-media-video-note {
-  width:min(100%, var(--attachment-preview-height));
-  margin:auto;
-  object-fit:contain;
-}
 .chat-attachment-item .chat-file-preview {
   height:100%;
   min-height:0;
@@ -1464,15 +1426,6 @@
 .chat-attachment-item .chat-media-frame {
   width:100%;
   margin-top:0;
-  background:transparent;
-}
-.chat-attachment-item .chat-media-video {
-  width:min(100%, calc(var(--attachment-preview-height) * var(--preview-ratio, 1.777778)));
-  height:auto;
-  max-height:100%;
-  aspect-ratio:var(--preview-ratio, 1.777778);
-  margin-top:0;
-  object-fit:contain;
   background:transparent;
 }
 .chat-attachment-item .chat-audio-player {
@@ -1831,9 +1784,6 @@
 }
 
 /* The poster stays visually separate from the native original-file links. */
-.chat-media-video[hidden] {
-  display:none;
-}
 .chat-video-poster {
   position:relative;
   width:min(420px, 100%);
@@ -1957,7 +1907,7 @@
   border-radius:var(--ui-radius-md);
 }
 
-/* A visible observer target even when the native video is hidden on mobile. */
+/* Stable poster observation target in conversation history. */
 .chat-video-preview {
   min-width:0;
 }
@@ -1968,12 +1918,6 @@
   width:100%;
   height:100%;
   min-height:0;
-}
-.chat-attachment-item .chat-video-preview .chat-media-video-note {
-  width:min(100%, var(--attachment-preview-height));
-  height:auto;
-  max-height:100%;
-  object-fit:contain;
 }
 .chat-attachment-item .chat-video-poster-round > img {
   height:auto;
@@ -2055,19 +1999,7 @@
 }
 .chat-attachment-item .chat-audio-wave { height:56px; align-items:center; }
 .chat-attachment-item .chat-audio-wave span { transform:scaleY(2); }
-.chat-attachment-item .chat-audio-seek { height:56px; }
 .chat-attachment-item .chat-audio-player > .chat-audio-play { flex:0 0 40px; width:40px; height:40px; }
-.chat-audio-player.is-playing .chat-audio-wave span {
-  animation:chat-wave-pulse .85s ease-in-out infinite alternate;
-  animation-delay:calc(var(--bar-index) * -65ms);
-}
-@keyframes chat-wave-pulse {
-  from { transform:scaleY(.75); }
-  to { transform:scaleY(2.6); }
-}
-@media (prefers-reduced-motion:reduce) {
-  .chat-audio-player.is-playing .chat-audio-wave span { animation:none; }
-}
 
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct
@@ -2113,28 +2045,11 @@
 
 /* Playback controls keep one fixed hit target and paint only a solid color.
    In particular avoid shadow/gradient transitions in a scrolling gallery. */
-:root .chat-audio-player > .chat-audio-play.btn.primary {
-  appearance:none;
-  box-sizing:border-box;
-  background:var(--button-primary);
-  border:1px solid transparent;
-  box-shadow:none;
-  transition:none;
-}
-@media (hover: hover) and (pointer: fine) {
-  :root .chat-audio-player > .chat-audio-play.btn.primary:hover:not(:disabled) {
-    background-color:var(--button-primary-hover);
-  }
-}
-:root .chat-audio-player > .chat-audio-play.btn.primary:active:not(:disabled) {
-  background-color:var(--button-primary-hover);
-}
 :root .chat-audio-player > .chat-audio-play > svg,
 .chat-media-open-play > svg,
 .chat-attachment-actions > :is(button, a) > svg {
   pointer-events:none;
 }
-:root .chat-audio-player > .chat-audio-play:focus-visible,
 .chat-media-open-play:focus-visible {
   outline:2px solid var(--ui-selected-border);
   outline-offset:2px;

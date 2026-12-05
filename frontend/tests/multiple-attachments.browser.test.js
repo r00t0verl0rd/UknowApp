@@ -485,17 +485,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "hover does not open playback");
     const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
     await videoTile.scrollIntoViewIfNeeded();
-    await videoTile.locator("video[poster]").waitFor({ state: "attached", timeout: 10000 });
-    await videoTile.locator(".chat-video-poster img").waitFor();
+    await videoTile.locator(".chat-video-poster img").waitFor({ timeout: 10000 });
+    assert.equal(await gallery.locator("video, audio").count(), 0, "history contains previews, not hidden media players");
     assert.ok(posterRequests.length > 0, "visible video requested its poster");
-    assert.equal(await videoTile.locator("video").evaluate(async video => {
-      const image = new Image();
-      image.src = video.poster;
+    assert.equal(await videoTile.locator(".chat-video-poster img").evaluate(async image => {
       await image.decode();
       return image.naturalWidth / image.naturalHeight;
     }), 27 / 48, "poster has real portrait dimensions");
-    assert.equal(await videoTile.locator("video").evaluate(video =>
-      Number(getComputedStyle(video).getPropertyValue("--preview-ratio"))), 27 / 48, "poster contour reaches native video");
+    assert.equal(await videoTile.locator(".chat-video-preview").evaluate(el =>
+      Number(getComputedStyle(el).getPropertyValue("--preview-ratio"))), 27 / 48, "poster contour reaches preview");
     const nativeVideoFits = await videoTile.locator(".chat-video-poster img").evaluate(video => {
       const rect = video.getBoundingClientRect();
       const slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
@@ -866,6 +864,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.reload();
     await page.locator(".chat-attachment-carousel").waitFor();
     await page.getByText("Later message 11", { exact: true }).waitFor();
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".messages");
+      return el && el.scrollHeight > el.clientHeight + 100 && getComputedStyle(el).visibility !== "hidden";
+    });
     await page.evaluate(() => {
       window.explicitPlays = 0;
       HTMLMediaElement.prototype.play = function () { window.explicitPlays++; return Promise.resolve(); };
@@ -875,10 +877,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const history = page.locator(".messages");
     // Make the user scroll to an earlier attachment, then remember the
     // exact history and carousel position before opening the native player.
-    await history.evaluate(el => {
-      el.dispatchEvent(new Event("wheel"));
-      el.scrollTop = 0;
-    });
+    await history.evaluate(el => { el.scrollTop = 0; });
     await page.waitForFunction(() => document.querySelector(".messages").scrollTop < 2);
     await playTrigger.scrollIntoViewIfNeeded();
     assert.ok(await history.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop > 100), "earlier attachment is not at the latest message");
@@ -943,10 +942,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.offset) < 3 &&
         Math.abs(row.querySelector(".chat-attachment-carousel").scrollLeft - before.left) < 3;
     }, beforeViewer);
-    await history.evaluate(el => {
-      el.dispatchEvent(new Event("wheel"));
-      el.scrollTop = el.scrollHeight;
-    });
+    await history.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await page.waitForFunction(() => {
       const el = document.querySelector(".messages");
       return el.scrollHeight - el.clientHeight - el.scrollTop < 2;

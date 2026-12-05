@@ -321,10 +321,10 @@ test("global SSE updates real counters across tabs and replays missed events", {
         [".chat-head", ".messages", ".chat-composer", ".chat-composer textarea"]
           .every((selector, index) => document.querySelector(selector) === window.__teacherDialogNodes[index]));
       await teacherPage.waitForFunction(() => Boolean(window.__teacherTestStream));
-      await teacherPage.waitForFunction(() => document.querySelector(".chat-media-video")?.poster.startsWith("blob:"));
+      await teacherPage.waitForFunction(() => document.querySelector(".chat-video-poster img")?.src.startsWith("blob:"));
       await teacherPage.evaluate(() => {
-        window.__stableVideo = document.querySelector(".chat-media-video");
-        window.__stablePoster = window.__stableVideo.poster;
+        window.__stableVideo = document.querySelector(".chat-video-poster img");
+        window.__stablePoster = window.__stableVideo.src;
       });
       const posterRequestsBefore = teacherPosterRequests;
       const syncBeforeReceipt = teacherSyncRequests;
@@ -350,8 +350,8 @@ test("global SSE updates real counters across tabs and replays missed events", {
       await teacherPage.evaluate(() => window.dispatchEvent(new Event("focus")));
       await statusSync;
       await teacherPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-      assert.equal(await teacherPage.evaluate(() => document.querySelector(".chat-media-video") === window.__stableVideo &&
-        window.__stableVideo.poster === window.__stablePoster), true,
+      assert.equal(await teacherPage.evaluate(() => document.querySelector(".chat-video-poster img") === window.__stableVideo &&
+        window.__stableVideo.src === window.__stablePoster), true,
         "read receipts and reconciliation must not recreate video or discard its poster");
       assert.equal(teacherPosterRequests, posterRequestsBefore, "status reconciliation must not fetch the poster again");
       teacherSyncStatuses = [];

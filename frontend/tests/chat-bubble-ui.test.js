@@ -26,14 +26,15 @@ test("video posters load near the viewport without preloading the original", () 
   const component = readFileSync(path.join(frontend, "src/features/conversations/components/DeferredVideoPlayer.jsx"), "utf8");
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /<DeferredVideoPlayer/);
-  assert.match(component, /preload="none"/);
+  assert.doesNotMatch(component, /<video\b/);
+  assert.doesNotMatch(bubble, /<audio\b|previewOnly/);
   const queue = readFileSync(path.join(frontend, "src/features/conversations/services/previewQueue.js"), "utf8");
   assert.match(component, /observePreview\(host, load\)/);
   assert.match(queue, /new IntersectionObserver/);
   assert.match(queue, /entry\.isIntersecting/);
   assert.match(component, /await image\.decode\(\)/);
   assert.match(component, /unobserve\(\)/);
-  assert.match(component, /video\.poster = objectUrl/);
+  assert.match(component, /setPoster\(objectUrl\)/);
   assert.match(component, /response\.status === 503 && attempts < 5/);
   assert.match(component, /URL\.revokeObjectURL/);
 });
