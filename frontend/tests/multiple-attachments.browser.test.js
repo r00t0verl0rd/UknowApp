@@ -455,7 +455,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "hover does not open playback");
     const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
     await videoTile.scrollIntoViewIfNeeded();
-    await videoTile.locator("video[poster]").waitFor({ timeout: 10000 });
+    await videoTile.locator("video[poster]").waitFor({ state: "attached", timeout: 10000 });
+    await videoTile.locator(".chat-video-poster img").waitFor();
     assert.ok(posterRequests.length > 0, "visible video requested its poster");
     assert.equal(await videoTile.locator("video").evaluate(async video => {
       const image = new Image();
