@@ -2006,9 +2006,11 @@
   display:block;
   box-sizing:border-box;
   max-height:var(--attachment-preview-height, 220px);
-  overflow:auto;
-  overscroll-behavior:contain;
-  touch-action:pan-y;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior-x:auto;
+  overscroll-behavior-y:contain;
+  touch-action:auto;
 }
 .chat-document-preview[data-text-preview="true"] .chat-document-excerpt {
   display:block;
