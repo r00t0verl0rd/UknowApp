@@ -308,7 +308,8 @@
 }
 @media (min-width:1025px) {
   .workspace-shell {
-    grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) var(--workspace-gutter) minmax(0, 1fr);
+    --workspace-resize-gutter:16px;
+    grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) var(--workspace-resize-gutter) minmax(0, 1fr);
     gap:0;
   }
   .workspace-shell > .sidebar { grid-column:1; grid-row:1; }
@@ -322,8 +323,10 @@
     display:block;
     position:relative;
     z-index:5;
+    box-sizing:border-box;
     min-width:0;
     min-height:0;
+    margin:0;
     touch-action:none;
     user-select:none;
     outline:none;
@@ -344,20 +347,20 @@
     justify-self:stretch;
   }
   .workspace-shell > .content > .workspace-content {
-    /* The splitter itself is the entire gap, not an extra gutter followed
-       by another padding. The first visible panel starts at this edge. */
+    /* The splitter itself is the entire gap. No extra offset or margins. */
     padding-top:0;
     padding-inline-start:0;
+    margin-block:0;
   }
   .workspace-shell > .content > .workspace-content:has(> .chat-list) {
     max-width:none;
   }
   .content > .panel-resizer[data-panel="topbar"] {
-    flex:0 0 var(--workspace-gutter);
+    flex:0 0 var(--workspace-resize-gutter);
     width:100%;
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
-    flex:0 0 var(--workspace-gutter);
+    flex:0 0 var(--workspace-resize-gutter);
     width:100%;
   }
   :root .workspace-shell .workspace-content > .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
