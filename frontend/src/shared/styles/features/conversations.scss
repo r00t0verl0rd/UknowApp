@@ -1995,6 +1995,11 @@
   }
   .chat-attachment-item .message-topline { height:40px; }
   .chat-attachment-item .message-topline > b { white-space:normal; overflow:visible; }
+  // A nested text scroller keeps native vertical motion. The chat delegates
+  // horizontal motion from these surfaces to the ribbon.
+  .chat-attachment-carousel :is(.chat-document-preview[data-text-preview="true"], .chat-attachment-filename) {
+    touch-action:pan-y pinch-zoom;
+  }
   .chat-attachment-item .chat-attachment-filename {
     white-space:normal;
     overflow-wrap:anywhere;
