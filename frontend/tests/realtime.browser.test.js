@@ -506,7 +506,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
 
     await page.getByRole("button", { name: /Учитель/ }).click();
     await page.getByText("Проверка адресной синхронизации").waitFor({ state: "visible" });
-    // Проверяем настоящие клики по иконкам и их центровку на двух ширинах.
+    // Проверяем реальные клики и общую горизонтальную линию действий на четырёх ширинах.
     for (const width of [1280, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
       const infoButton = page.getByRole("button", { name: "Подробности внешней доставки" });
@@ -522,12 +522,13 @@ test("global SSE updates real counters across tabs and replays missed events", {
         };
         return { info: bounds(info), remove: bounds(remove), time: bounds(time), bubble: bounds(row) };
       });
-      assert.ok(Math.abs(positions.info.x - positions.remove.x) < 1, `${width}px: aligned right column`);
-      assert.ok(positions.info.bottom <= positions.remove.top, `${width}px: information above delete`);
+      const centerY = rect => (rect.top + rect.bottom) / 2;
+      assert.ok(Math.abs(centerY(positions.info) - centerY(positions.remove)) <= 1, `${width}px: aligned horizontal actions`);
+      assert.ok(positions.info.right <= positions.remove.x + 1, `${width}px: information precedes delete without overlap`);
       assert.ok(positions.time.right <= positions.info.x, `${width}px: actions clear the timestamp`);
       assert.ok(positions.info.size >= 24 && positions.remove.size >= 24, `${width}px: usable icon actions`);
-      assert.ok(Math.abs((positions.info.top + positions.info.bottom - positions.time.top - positions.time.bottom) / 2) <= 1);
-      assert.ok(positions.remove.top >= positions.info.bottom - 1, "icon actions do not overlap");
+      assert.ok(Math.abs(centerY(positions.info) - centerY(positions.time)) <= 1, `${width}px: timestamp shares the action centerline`);
+      assert.ok(positions.remove.right <= positions.bubble.right && positions.time.x >= positions.bubble.x, `${width}px: actions remain inside the bubble`);
       await infoButton.click();
       const deliveryDialog = page.getByRole("dialog", { name: "Подробности внешней доставки" });
       await deliveryDialog.getByText("Telegram", { exact: true }).waitFor({ state: "visible" });
