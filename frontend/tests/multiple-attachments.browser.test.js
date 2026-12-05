@@ -363,7 +363,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
-    await gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame").click();
+    const photo = gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame");
+    await photo.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image")]
+      .some(img => img.naturalWidth > 0));
+    await photo.click();
     const imageViewer = page.locator("dialog.chat-image-viewer[open]");
     await imageViewer.locator("img").waitFor();
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
