@@ -16,7 +16,7 @@ import { chatUnreadCount } from "../../shared/services/inboxState.js";
 import { isUnreadIncoming } from "./services/messageState.js";
 import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble from "./components/MessageBubble.jsx";
-import AttachmentDownload from "./components/AttachmentDownload.jsx";
+import { AttachmentDownloadLink } from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
 import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime } from "./services/formatMessageTime.js";
 import EmptyState from "../../shared/components/EmptyState.jsx";
@@ -505,11 +505,8 @@ export default function ChatsPage(options) {
                           <span>{item().messages.length} вложений · {formatMessageTime(item().messages[0].created_at, messageNowMs())}</span>
                         </div>
                       <Show when={!mobileAttachments()}>
-                      <AttachmentDownload src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
-                        fileName="attachments.zip" size={item().messages.reduce((total, message) =>
-                          total + (message.metadata?.media?.file_size || 0) + 512, 0)}
-                        version={item().messages.map(message => message.id).join(",")}
-                        label="Скачать все" onError={options.setError} />
+                      <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
+                        fileName="attachments.zip" label="Скачать все" />
                       </Show>
                       </div>
                       <Show when={item().messages.find(message => message.text)?.text}>
