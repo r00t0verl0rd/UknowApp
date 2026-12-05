@@ -305,6 +305,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
       text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "gallery", index },
         media: { kind: "document", file_name, mime_type, archive_status: "stored", file_size: 100 } },
     }));
+    let includeLaterHistory = false;
+    const historyMessages = [...messages, ...Array.from({ length: 12 }, (_, index) => ({
+      id: 600 + index, sender: student.full_name, sender_role: "student", content_type: "text",
+      text: "Later message " + index, created_at: new Date(Date.parse(personal.created_at) + (index + 1) * 60000).toISOString(),
+    }))];
     // Different portrait and landscape proportions expose fixed-box letterboxing.
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAIAAAC1C5slAAAAPElEQVR4nO3OIQHAIAAAQUYYUk2tf4h5zEkQfwnuWd87bjJPB3aFpJAUkkJSSApJISkkhaSQFJJCcl3oB0njARpNQAe3AAAAAElFTkSuQmCC", "base64");
     const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
@@ -321,8 +326,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
         // Restoring a saved scroll anchor uses the window response, not the
         // ordinary message array. Mirror the actual API contract.
         json = url.searchParams.has("around_id") || url.searchParams.has("first_unread")
-          ? { messages, has_older: false, has_newer: false, anchor_id: Number(url.searchParams.get("around_id")) || messages[0].id }
-          : messages;
+          ? { messages: includeLaterHistory ? historyMessages : messages, has_older: false, has_newer: false, anchor_id: Number(url.searchParams.get("around_id")) || messages[0].id }
+          : includeLaterHistory ? historyMessages : messages;
       }
       else if (path === "/api/panel/conversations/7/sync") json = { messages: [], updated_messages: [],
         deleted_message_ids: [], has_more: false, summary: participant };
@@ -857,11 +862,32 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await verifyViewer(mediaViewer, ".chat-media-viewer-body");
       await mediaViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     }
+    includeLaterHistory = true;
+    await page.reload();
+    await page.locator(".chat-attachment-carousel").waitFor();
+    await page.getByText("Later message 11", { exact: true }).waitFor();
     await page.evaluate(() => {
       window.explicitPlays = 0;
       HTMLMediaElement.prototype.play = function () { window.explicitPlays++; return Promise.resolve(); };
     });
-    await page.getByRole("button", { name: "Воспроизвести видео: clip.mp4", exact: true }).tap();
+    const playTrigger = page.getByRole("button", { name: "Воспроизвести видео: clip.mp4", exact: true });
+    await playTrigger.scrollIntoViewIfNeeded();
+    const history = page.locator(".messages");
+    // Make the user scroll to an earlier attachment, then remember the
+    // exact history and carousel position before opening the native player.
+    await history.evaluate(el => {
+      el.dispatchEvent(new Event("wheel"));
+      el.scrollTop = 0;
+    });
+    await page.waitForFunction(() => document.querySelector(".messages").scrollTop < 2);
+    await playTrigger.scrollIntoViewIfNeeded();
+    assert.ok(await history.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop > 100), "earlier attachment is not at the latest message");
+    const beforeViewer = await history.evaluate(el => {
+      const row = el.querySelector(".chat-attachment-group");
+      return { top: el.scrollTop, offset: row.getBoundingClientRect().top - el.getBoundingClientRect().top,
+        left: row.querySelector(".chat-attachment-carousel").scrollLeft };
+    });
+    await playTrigger.tap();
     const playingViewer = page.getByRole("dialog", { name: "clip.mp4", exact: true });
     await playingViewer.locator("video[controls]").waitFor();
     await page.waitForFunction(() => window.explicitPlays === 1);
@@ -877,6 +903,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }, [width, height]);
       for (const viewport of [{ width:390, height:844 }, { width:844, height:390 }, { width:320, height:568 }, { width:390, height:844 }]) {
         await page.setViewportSize(viewport);
+        await history.evaluate(el => {
+          // Simulate Safari clamping the background scroller while its
+          // system player is presented. It is not a user scroll.
+          el.scrollTop = el.scrollHeight;
+        });
         await activeVideo.evaluate(video => {
           window.dispatchEvent(new Event("orientationchange"));
           for (const name of ["webkitendfullscreen", "webkitpresentationmodechanged", "fullscreenchange", "leavepictureinpicture"]) {
@@ -906,6 +937,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }
     await playingViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
+    await page.waitForFunction(before => {
+      const el = document.querySelector(".messages"), row = el.querySelector(".chat-attachment-group");
+      return Math.abs(el.scrollTop - before.top) < 3 &&
+        Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.offset) < 3 &&
+        Math.abs(row.querySelector(".chat-attachment-carousel").scrollLeft - before.left) < 3;
+    }, beforeViewer);
+    await history.evaluate(el => {
+      el.dispatchEvent(new Event("wheel"));
+      el.scrollTop = el.scrollHeight;
+    });
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".messages");
+      return el.scrollHeight - el.clientHeight - el.scrollTop < 2;
+    });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.getByRole("link", { name: "Скачать все" }).waitFor();
     await photo.click();

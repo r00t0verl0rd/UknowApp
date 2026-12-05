@@ -513,6 +513,7 @@ export function createChatsController(options) {
       return visibleMessages();
     },
     capturePosition: () => viewport.capture(),
+    holdPosition: viewport.hold,
     get showLatest() { return viewport.showLatest; },
     scrollToLatest: () => viewport.scrollToLatest(),
     get positionReady() { return viewport.positionReady; },

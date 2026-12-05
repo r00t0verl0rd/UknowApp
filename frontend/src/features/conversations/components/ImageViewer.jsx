@@ -1,4 +1,4 @@
-import { createSignal, createMemo, For, Show } from "solid-js";
+import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { IconX as X } from "../../../shared/components/Icons.jsx";
@@ -17,6 +17,7 @@ export default function ImageViewer(options) {
   }]);
   const initialSrc = options.src;
   const initial = options.initial || {};
+  createEffect(() => [], () => () => initial.releasePosition?.());
   const [selected, setSelected] = createSignal(initialSrc);
   const [page, setPage] = createSignal(1);
   const [pages, setPages] = createSignal(1);
@@ -116,7 +117,7 @@ export default function ImageViewer(options) {
         <For each={[item()]} keyed={value => value.src}>
           {current => <MediaContent src={current().src} fileName={current().fileName}
             audio={current().type === "audio"} poster={current().src === initialSrc ? initial.poster : ""}
-            play={play()} />}
+            ratio={current().src === initialSrc ? initial.ratio : 0} play={play()} />}
         </For>
       </Show>
     </div>

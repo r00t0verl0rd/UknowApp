@@ -52,6 +52,7 @@ export default function ChatsModule(options) {
         messageFilter={options.chatState.messageFilter}
         setMessageFilter={options.chatState.setMessageFilter}
         messagesViewportRef={options.chatState.messagesViewportRef}
+        holdPosition={state.holdPosition}
         visibleMessages={state.visibleMessages}
         positionReady={state.positionReady}
         showLatest={state.showLatest}

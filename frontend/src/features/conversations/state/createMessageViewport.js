@@ -13,6 +13,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
   let capturePosition = () => {};
   let schedulePosition = () => {};
   let requestLatestScroll = () => {};
+  let holdPosition = () => () => {};
   const positionName = (key, filter) => `messages:${key}${filter === "all" ? "" : ":" + filter}`;
   const savedPosition = (key, filter) => {
     const name = positionName(key, filter);
@@ -41,6 +42,10 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       let frame = 0;
       let captureTimer = 0;
       let appliedTop = null;
+      let viewing = false;
+      let protectedPosition = false;
+      let ribbon = null;
+      let ribbonLeft = 0;
       const current = () => history.isConnected && history.clientHeight > 0 &&
         history.dataset.viewScrollKey === key && activeChatKey() === key &&
         options.chatState.messageFilter === filter;
@@ -71,7 +76,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         if (initialized && position) savePersistentViewValue(userId, name, position);
       };
       const capture = () => {
-        if (initialized && current()) {
+        if (initialized && current() && !protectedPosition) {
           // Не меняем якорь из-за временного сдвига разметки.
           if (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1) {
             followBottom = distanceToLatest() <= 24;
@@ -115,6 +120,16 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
             ? { ...saved, top: history.scrollTop, bottom: false }
             : readPosition() || position;
           setPositionedKey(name);
+        } else if (protectedPosition) {
+          // A modal/OS presentation can clamp scrollTop during rotation.
+          // Preserve the original logical row, even when it temporarily
+          // cannot fit at its saved offset.
+          const row = findRow(position?.anchor?.id);
+          const desired = row ? history.scrollTop + row.getBoundingClientRect().top -
+            history.getBoundingClientRect().top - position.anchor.offset : position?.top;
+          if (Number.isFinite(desired) && Math.abs(history.scrollTop - desired) > 0.5) history.scrollTop = desired;
+          if (ribbon?.isConnected && Math.abs(ribbon.scrollLeft - ribbonLeft) > 1) ribbon.scrollLeft = ribbonLeft;
+          appliedTop = history.scrollTop;
         } else if (forced || followBottom) {
           history.scrollTop = history.scrollHeight;
           followBottom = true;
@@ -135,7 +150,9 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         setShowLatest(distanceToLatest() > 24);
       };
       const scheduleLatest = (force = false) => {
-        if (force) {
+        if (force && !viewing) {
+          protectedPosition = false;
+          ribbon = null;
           forced = true;
           followBottom = true;
         }
@@ -143,6 +160,10 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       };
       const handleScroll = () => {
         if (!initialized || !current()) return;
+        if (protectedPosition) {
+          if (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1) scheduleLatest();
+          return;
+        }
         if (!forced && (appliedTop === null || Math.abs(history.scrollTop - appliedTop) > 1)) {
           followBottom = distanceToLatest() <= 24;
           position = readPosition() || position;
@@ -153,6 +174,45 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           captureTimer = 0;
           persist();
         }, 100);
+      };
+      const resumeUserScroll = event => {
+        if (viewing || !protectedPosition) return;
+        if (event.type === "keydown" && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
+        if (event.type === "pointerdown" && (event.pointerType !== "mouse" ||
+            event.target !== history || event.clientX < history.getBoundingClientRect().left + history.clientWidth)) return;
+        protectedPosition = false;
+        ribbon = null;
+        followBottom = distanceToLatest() <= 24;
+        position = readPosition() || position;
+        appliedTop = history.scrollTop;
+      };
+      const scrollIntentEvents = ["wheel", "touchmove", "pointerdown", "keydown"];
+      holdPosition = source => {
+        if (!initialized || !current()) return () => {};
+        if (!viewing) position = readPosition() || position;
+        if (!position) return () => {};
+        viewing = true;
+        protectedPosition = true;
+        forced = false;
+        followBottom = false;
+        position = { ...position, bottom: false };
+        ribbon = source?.closest(".chat-attachment-carousel") ||
+          source?.closest(".chat-attachment-group")?.querySelector(".chat-attachment-carousel") || null;
+        ribbonLeft = ribbon?.scrollLeft || 0;
+        persist();
+        return () => {
+          viewing = false;
+          // Native dialog focus restoration and orientation events can arrive
+          // after the viewer unmounts. Retain the anchor until real scrolling.
+          if (current()) scheduleLatest();
+        };
+      };
+      // A direct native download/context menu needs the same anchor, but must
+      // not prevent the browser's default action or fetch a second copy.
+      const preserveNativeAction = event => {
+        if (viewing || !(event.target instanceof Element)) return;
+        const source = event.target.closest(event.type === "click" ? 'a[download]:not([role="button"])' : ".chat-attachment-visual, .chat-attachment-filename, a[download]");
+        if (source) holdPosition(source)();
       };
       // Отслеживаем высоту всех сообщений после загрузки медиа.
       const resizeObserver = typeof ResizeObserver === "function"
@@ -182,6 +242,9 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           })
         : null;
       history.addEventListener("scroll", handleScroll, { passive: true });
+      for (const event of scrollIntentEvents) history.addEventListener(event, resumeUserScroll, { passive: true });
+      history.addEventListener("click", preserveNativeAction, true);
+      history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
       mutationObserver?.observe(history, { childList: true });
       observeRows();
@@ -203,6 +266,10 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         document.removeEventListener("visibilitychange", onVisibilityChange);
         window.removeEventListener("pagehide", capture);
         history.removeEventListener("scroll", handleScroll);
+        for (const event of scrollIntentEvents) history.removeEventListener(event, resumeUserScroll);
+        history.removeEventListener("click", preserveNativeAction, true);
+        history.removeEventListener("contextmenu", preserveNativeAction, true);
+        holdPosition = () => () => {};
         resizeObserver?.disconnect();
         mutationObserver?.disconnect();
         capturePosition = () => {};
@@ -214,6 +281,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
   return {
     savedPosition,
     capture: () => capturePosition(),
+    hold: source => holdPosition(source),
     schedule: () => schedulePosition(),
     scrollToLatest: () => requestLatestScroll(),
     setUnreadAnchor: (anchor) => { unreadAnchor = anchor; },

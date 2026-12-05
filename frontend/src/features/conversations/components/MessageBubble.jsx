@@ -167,6 +167,7 @@ function ChatAudioPlayer(options) {
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
   const [viewerOpen, setViewerOpen] = createSignal(null);
+  let bubble;
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
   const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
@@ -212,9 +213,13 @@ function MessageBubble(options) {
         (message.id === options.message.id ? fileName() : "Вложение"), size: file.file_size,
         mime: String(file.mime_type || "").toLowerCase(), type: viewerType(attachmentKind(message)) };
     });
-  const openViewer = (extra = {}) => setViewerOpen(extra);
+  const openViewer = (extra = {}) => {
+    if (viewerOpen()) return;
+    setViewerOpen({ ...extra, releasePosition: options.holdPosition?.(bubble) });
+  };
   const openMedia = (event, play = false) => openViewer({
     play, poster: event.currentTarget.parentElement.querySelector("video")?.poster || "",
+    ratio: Number(event.currentTarget.parentElement.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0,
   });
   const deliveryDetails = createMemo(() => {
     if (options.viewerRole !== "admin") return [];
@@ -264,7 +269,7 @@ function MessageBubble(options) {
         </div>
       );
   return (
-    <div class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
+    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
       <div class="message-content">
         <div class="message-topline">
           <b data-chat-name-role={options.grouped ? undefined : options.message.sender_role}>

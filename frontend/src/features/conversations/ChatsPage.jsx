@@ -206,6 +206,7 @@ export default function ChatsPage(options) {
   const renderBubble = (message, grouped = false, groupMessages, omitAnchor) => (
                   <MessageBubble
                     onError={options.setError}
+                    holdPosition={options.holdPosition}
                     message={message()}
                     cache={options.cache}
                     chatKey={selectedChatKey()}
