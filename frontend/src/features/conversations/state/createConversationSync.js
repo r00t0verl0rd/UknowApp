@@ -92,26 +92,19 @@ export function createConversationSync(options) {
         const [conversations, personal] = await getInboxData(options.request);
         if (!active || requestRevision !== inboxRequestRevision) return;
         const selected = options.selectedChat;
-        const changedRows = new Set(
-          [...options.inboxRowRevision]
-            .filter(([key, revision]) => revision > (revisionsAtStart.get(key) || 0))
-            .map(([key]) => key),
-        );
-        if (selected && !changedRows.has(conversationKey(selected.id, selected.type)) &&
+        const changedConversations = new Set();
+        const changedPersonal = new Set();
+        for (const [key, revision] of options.inboxRowRevision) {
+          if (revision <= (revisionsAtStart.get(key) || 0)) continue;
+          if (key.startsWith("conversation:")) changedConversations.add(Number(key.slice("conversation:".length)));
+          else if (key.startsWith("personal:")) changedPersonal.add(Number(key.slice("personal:".length)));
+        }
+        const selectedKey = selected && conversationKey(selected.id, selected.type);
+        if (selected && (options.inboxRowRevision.get(selectedKey) || 0) <= (revisionsAtStart.get(selectedKey) || 0) &&
             !(selected.type === "personal" ? personal : conversations).some(row => row.id === selected.id)) {
           options.setSelectedChat(null);
           options.setMessages([]);
         }
-        const changedConversations = new Set(
-          [...changedRows]
-            .filter((key) => key.startsWith("conversation:"))
-            .map((key) => Number(key.slice("conversation:".length))),
-        );
-        const changedPersonal = new Set(
-          [...changedRows]
-            .filter((key) => key.startsWith("personal:"))
-            .map((key) => Number(key.slice("personal:".length))),
-        );
         options.setChats((items) => mergeInboxSnapshot(conversations, items, changedConversations));
         options.setPersonalChats((items) => mergeInboxSnapshot(personal, items, changedPersonal));
       };
