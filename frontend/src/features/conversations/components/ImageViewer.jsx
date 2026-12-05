@@ -56,7 +56,7 @@ export default function ImageViewer(options) {
     if (!touch || event.touches.length !== 1) { touch = null; return; }
     const point = event.touches[0];
     const dx = Math.abs(point.clientX - touch.x), dy = Math.abs(point.clientY - touch.y);
-    if ((dy > 18 && dy > dx * 1.3) || (performance.now() - touch.at > 500 && dx < 12)) touch = null;
+    if ((dy >= 6 && dy >= dx) || (performance.now() - touch.at > 500 && dx < 12)) touch = null;
   };
   const touchEnd = event => {
     const start = touch;
