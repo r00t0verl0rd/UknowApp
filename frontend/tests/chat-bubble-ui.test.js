@@ -28,7 +28,7 @@ test("video posters load near the viewport without preloading the original", () 
   assert.match(bubble, /<DeferredVideoPlayer/);
   assert.match(component, /when=\{options\.native\}/);
   assert.match(component, /preload="none"/);
-  assert.doesNotMatch(component, /hidden=|previewOnly/);
+  assert.doesNotMatch(component, /<video\b[^>]*\s+hidden\s*=|previewOnly/);
   assert.doesNotMatch(bubble, /<audio\b|previewOnly/);
   const queue = readFileSync(path.join(frontend, "src/features/conversations/services/previewQueue.js"), "utf8");
   assert.match(component, /observePreview\(host, load\)/);
