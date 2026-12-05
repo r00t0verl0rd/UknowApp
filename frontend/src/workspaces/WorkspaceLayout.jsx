@@ -180,9 +180,9 @@ export default function WorkspaceLayout(options) {
             {options.pushToggle}
             {themeToggle()}
           </div>
-          <PanelResizer name="topbar" label="Высота верхней панели" property="--workspace-topbar-height"
-            container=".workspace-shell" verticalSize min={48} max={120} fraction={0.18} fallback={56} />
         </header>
+        <PanelResizer name="topbar" label="Высота верхней панели" property="--workspace-topbar-height"
+          container=".workspace-shell" measure=".topbar" verticalSize min={48} max={120} fraction={0.18} fallback={56} />
         <div
           ref={contentRef}
           tabIndex={0}

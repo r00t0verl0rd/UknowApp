@@ -22,6 +22,12 @@ export default function CachedChatImage(options) {
       image.decoding = "async";
       image.loading = "eager";
       frame.appendChild(image);
+      const ready = () => {
+        if (image.naturalWidth > 0) frame.dataset.ready = "true";
+      };
+      frame.removeAttribute("data-ready");
+      image.addEventListener("load", ready);
+      ready();
       let observer;
       // Повторно используем загруженное изображение и не скачиваем всю историю заранее.
       if (!image.getAttribute("src")) {
@@ -35,6 +41,8 @@ export default function CachedChatImage(options) {
       }
       return () => {
         observer?.disconnect();
+        image.removeEventListener("load", ready);
+        frame.removeAttribute("data-ready");
         image.remove();
         cache.releaseImage(lease);
       };
@@ -58,5 +66,5 @@ export default function CachedChatImage(options) {
       event.preventDefault();
       options.onOpen?.();
     }}
-    style={options.tile ? undefined : { width: size()[0] + "px", "aspect-ratio": size().join(" / ") }} />;
+    style={{ width: options.tile ? "100%" : size()[0] + "px", "--thumbnail-ratio": size().join(" / ") }} />;
 }

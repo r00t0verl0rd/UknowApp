@@ -361,16 +361,25 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(pdfRequests.includes(2));
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     assert.match(await page.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).getAttribute("href"), /download=true/);
-    const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles => {
-      const sizes = tiles.map(tile => {
+    const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
+      tiles.every(tile => {
         const card = tile.getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
+        const heading = tile.querySelector(".message-topline").getBoundingClientRect();
         const footer = tile.querySelector(".chat-attachment-footer")?.getBoundingClientRect();
-        return [card.height, visual.height, visual.top - card.top, footer ? footer.top - card.top : 0];
-      });
-      return sizes.every(size => size.every((value, i) => Math.abs(value - sizes[0][i]) < 2));
-    });
-    assert.ok(await aligned(), "mixed media must share the same visual and action grid");
+        return Math.abs(visual.top - heading.bottom - 4) < 2 &&
+          Math.abs(visual.width - (card.width - 14)) < 3 &&
+          (!footer || Math.abs(footer.top - visual.bottom - 4) < 2);
+      }));
+    const contours = () => gallery.locator(".chat-media-image, .chat-document-thumbnail").evaluateAll(images =>
+      images.filter(img => img.naturalWidth > 0).every(img => {
+        const rect = img.getBoundingClientRect();
+        const frame = img.closest(".chat-attachment-visual").getBoundingClientRect();
+        return Math.abs(rect.width / rect.height - img.naturalWidth / img.naturalHeight) < .02 &&
+          Math.abs(rect.width - frame.width) < 2 && Math.abs(rect.height - frame.height) < 2;
+      }));
+    assert.ok(await aligned(), "mixed media retains common card structure");
+    assert.ok(await contours(), "loaded previews retain natural aspect without letterboxing");
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
     const topbar = page.getByRole("separator", { name: "Высота верхней панели" });
@@ -387,10 +396,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const hits = await separator.evaluate(el => {
         const rect = el.getBoundingClientRect();
         const vertical = el.getAttribute("aria-orientation") === "vertical";
-        const pane = el.dataset.panel === "sidebar" ? document.querySelector(".sidebar")
-          : el.dataset.panel === "chat-list" ? document.querySelector(".chat-list") : null;
         return [.1, .5, .9].map(fraction => {
-          const x = vertical ? (pane ? pane.getBoundingClientRect().right - 1 : rect.left + rect.width / 2) : rect.left + rect.width * fraction;
+          const x = vertical ? rect.left + rect.width / 2 : rect.left + rect.width * fraction;
           const y = vertical ? rect.top + rect.height * fraction : rect.top + rect.height / 2;
           const target = document.elementFromPoint(x, y);
           return { hit: target === el, cursor: target && getComputedStyle(target).cursor };
@@ -402,11 +409,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       const left = rect(".chat-list"), right = rect(".chat-detail"), listHandle = rect('[data-panel="chat-list"]');
       const composer = rect(".chat-composer"), composerHandle = rect('[data-panel="composer"]');
-      return { list: listHandle.left + listHandle.width / 2 > left.right &&
-        listHandle.left + listHandle.width / 2 < right.left,
+      const nav = rect(".sidebar"), content = rect(".content"), navHandle = rect('[data-panel="sidebar"]');
+      const topbar = rect(".topbar"), body = rect(".workspace-content"), topHandle = rect('[data-panel="topbar"]');
+      const centerX = r => (r.left + r.right) / 2;
+      const centerY = r => (r.top + r.bottom) / 2;
+      return { list: Math.abs(centerX(listHandle) - (left.right + right.left) / 2) < 1,
+        sidebar: Math.abs(centerX(navHandle) - (nav.right + content.left) / 2) < 1,
+        topbar: Math.abs(centerY(topHandle) - (topbar.bottom + body.top) / 2) < 1,
         composer: Math.abs(composerHandle.bottom - composer.top) < 3 };
     });
-    assert.deepEqual(gaps, { list: true, composer: true });
+    assert.deepEqual(gaps, { list: true, sidebar: true, topbar: true, composer: true });
     const handle = await sidebar.boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
@@ -467,9 +479,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       tiles.every(tile => {
         const card = tile.getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
-        return Math.abs(visual.height / visual.width - .625) < .02 && card.height < visual.height + 50;
+        return visual.height > 0 && card.height < visual.height + 50;
       }));
-    assert.ok(await compactCards(), "mobile gallery height follows width, not content type");
+    assert.ok(await compactCards(), "mobile gallery has no empty stretched card area");
+    assert.ok(await contours(), "mobile thumbnails retain original contours");
     await gallery.evaluate(el => { el.scrollLeft = el.scrollWidth; });
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
     await gallery.evaluate(el => { el.scrollLeft = 0; });

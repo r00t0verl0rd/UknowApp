@@ -519,11 +519,11 @@
   display:block;
   width:min(100%, 420px);
   max-width:100%;
-  max-height:480px;
+  height:auto;
+  aspect-ratio:auto 16 / 9;
   margin-top:10px;
   border-radius:var(--ui-radius-md);
-  background:#111;
-  object-fit:contain;
+  background:transparent;
 }
 .chat-media-video.chat-media-video-note {
   width:min(100%, 260px);
@@ -1417,7 +1417,7 @@
 .chat-attachment-carousel {
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, max(192px, 23%)), 1fr));
-  align-items:stretch;
+  align-items:start;
   gap:6px;
   min-width:0;
 }
@@ -1427,7 +1427,7 @@
   width:100%;
   min-width:0;
   max-width:none;
-  align-self:stretch;
+  align-self:start;
   padding:6px;
   border-radius:var(--ui-radius-md);
   border-color:var(--ui-border);
@@ -1436,7 +1436,7 @@
 }
 .chat-attachment-item > .message-content {
   display:grid;
-  grid-template-rows:26px min-content minmax(32px, auto);
+  grid-template-rows:26px auto minmax(32px, auto);
   align-content:start;
   gap:4px;
   min-width:0;
@@ -1454,72 +1454,40 @@
   width:100%;
   min-width:0;
   min-height:0;
-  height:0;
-  padding-top:62.5%;
-  overflow:hidden;
   border-radius:var(--ui-radius-md);
-  background:var(--canvas);
 }
 .chat-attachment-item .chat-attachment-visual > :is(.chat-media-frame, .chat-media-video, .chat-file-preview) {
-  position:absolute;
-  inset:0;
   width:100%;
-  height:100%;
-  min-height:0;
-  max-height:100%;
+  min-width:0;
   margin:0;
-}
-.chat-attachment-item .chat-attachment-visual .chat-media-frame {
-  aspect-ratio:auto;
 }
 .chat-attachment-item .chat-attachment-visual > .chat-audio-player {
-  position:absolute;
-  inset:0;
   width:100%;
-  height:100%;
   margin:0;
-  border:0;
-  border-radius:0;
-  padding:8px;
+  padding:6px;
 }
 .chat-attachment-item .chat-attachment-visual > .chat-media-video-note {
-  width:auto;
-  max-width:100%;
+  width:min(100%, 260px);
   margin:auto;
-  aspect-ratio:1;
-  object-fit:cover;
-}
-.chat-attachment-item .chat-file-preview {
-  display:grid;
-  place-items:center;
 }
 .chat-attachment-item .chat-document-preview {
-  height:100%;
-  display:grid;
-  place-items:center;
+  display:block;
 }
 .chat-attachment-item .chat-document-thumbnail {
-  height:100%;
-  max-height:100%;
-  object-fit:contain;
+  width:100%;
+  height:auto;
+  max-height:none;
 }
 .chat-attachment-item .chat-document-excerpt {
   width:100%;
-  max-height:100%;
   box-sizing:border-box;
-}
-.chat-attachment-item .chat-document-lines {
-  max-height:none;
 }
 .chat-attachment-item .chat-attachment-footer {
   min-height:32px;
   margin:0;
-  align-self:end;
 }
 .chat-attachment-item .chat-attachment-visual > .chat-media-status {
-  position:absolute;
-  inset:0;
-  overflow:auto;
+  display:block;
   margin:0;
   padding:6px;
 }
@@ -1533,7 +1501,7 @@
 .chat-attachment-item .chat-media-frame {
   width:100%;
   margin-top:0;
-  background:var(--canvas);
+  background:transparent;
 }
 .chat-attachment-item .chat-media-video {
   width:100%;
@@ -1643,7 +1611,7 @@
   overflow:hidden;
   border:0;
   border-radius:var(--ui-radius-md);
-  background:var(--canvas);
+  background:transparent;
   color:var(--ink);
   text-align:start;
   cursor:zoom-in;
@@ -1651,8 +1619,7 @@
 .chat-document-thumbnail {
   display:block;
   width:100%;
-  max-height:210px;
-  object-fit:contain;
+  height:auto;
 }
 .chat-document-excerpt {
   display:flex;
@@ -1739,10 +1706,14 @@
   }
 }
 @media (min-width:1025px) {
-  .content > .workspace-content:has(> .chat-list) {
-    grid-template-columns:clamp(280px, var(--chat-list-width, clamp(300px, 25%, 340px)), min(480px, 45%)) minmax(0, 1fr);
+  :root .workspace-shell .workspace-content:has(> .chat-list) {
+    grid-template-columns:clamp(280px, var(--chat-list-width, clamp(300px, 25%, 340px)), min(480px, 45%)) var(--workspace-gutter) minmax(0, 1fr);
+    gap:0;
   }
+  .workspace-shell .workspace-content > .chat-list { grid-column:1; grid-row:1; }
+  .workspace-shell .workspace-content > .chat-detail { grid-column:3; grid-row:1; }
   .workspace-shell .chat-detail .chat-composer textarea {
+    resize:none;
     height:clamp(44px, var(--chat-input-height, 64px), min(320px, 30vh));
     min-height:clamp(44px, var(--chat-input-height, 64px), min(320px, 30vh));
     max-height:clamp(44px, var(--chat-input-height, 64px), min(320px, 30vh));
@@ -1757,7 +1728,7 @@
 }
 @media (pointer:coarse) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px min-content minmax(44px, auto);
+    grid-template-rows:26px auto minmax(44px, auto);
   }
   .chat-attachment-item .chat-attachment-footer {
     min-height:44px;
@@ -1850,7 +1821,7 @@
    A content tap opens the existing native dialog instead. */
 @media (max-width:1024px) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px min-content;
+    grid-template-rows:26px auto;
   }
 }
 .chat-attachment-visual:has(> .chat-media-open) {
@@ -1892,16 +1863,17 @@
 .chat-video-poster {
   position:relative;
   width:min(420px, 100%);
-  aspect-ratio:16 / 9;
   overflow:hidden;
   border-radius:var(--ui-radius-md);
-  background:var(--canvas);
+  background:transparent;
+}
+.chat-video-poster[data-poster-ready="false"] {
+  aspect-ratio:16 / 9;
 }
 .chat-video-poster > img {
   display:block;
   width:100%;
-  height:100%;
-  object-fit:contain;
+  height:auto;
 }
 .chat-video-poster-round {
   width:min(260px, 100%);
@@ -1909,10 +1881,11 @@
   border-radius:50%;
 }
 .chat-attachment-item .chat-video-poster {
-  position:absolute;
-  inset:0;
   width:100%;
+}
+.chat-video-poster-round > img {
   height:100%;
+  object-fit:cover;
 }
 .chat-media-open {
   z-index:2;
@@ -1972,4 +1945,20 @@ button.chat-media-open-play {
 }
 .chat-share-confirm > button {
   min-height:44px;
+}
+
+/* Loaded media determines its own contour; only an unloaded photo reserves space. */
+.chat-media-frame[data-ready="true"] {
+  aspect-ratio:auto;
+}
+.chat-media-frame[data-ready="true"] > .chat-media-image {
+  position:static;
+  display:block;
+  width:100%;
+  height:auto;
+  max-height:none;
+  margin:0;
+}
+.chat-media-frame:not([data-ready="true"]) {
+  aspect-ratio:var(--thumbnail-ratio, 4 / 3);
 }

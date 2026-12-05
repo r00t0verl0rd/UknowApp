@@ -118,13 +118,14 @@ export default function PanelResizer(options) {
       const size = Math.round(options.verticalSize ? panel.height : panel.width);
       drag = { id: event.pointerId, start: axis(event), size, range };
       pending = size;
-      try { handle.setPointerCapture(event.pointerId); } catch { stop(); return; }
+      // Window listeners also cover engines that reject pointer capture.
+      try { handle.setPointerCapture(event.pointerId); } catch { /* Continue with window listeners. */ }
       guide = document.createElement("div");
       guide.className = "panel-resize-guide";
       guide.setAttribute("aria-hidden", "true");
       Object.assign(guide.style, options.verticalSize
-        ? { left: rect.left + "px", top: ((options.reverse ? rect.bottom : panel.bottom) - 1) + "px", width: rect.width + "px", height: "2px" }
-        : { left: (panel.right - 1) + "px", top: rect.top + "px", width: "2px", height: rect.height + "px" });
+        ? { left: rect.left + "px", top: (rect.top + rect.height / 2 - 1) + "px", width: rect.width + "px", height: "2px" }
+        : { left: (rect.left + rect.width / 2 - 1) + "px", top: rect.top + "px", width: "2px", height: rect.height + "px" });
       document.body.appendChild(guide);
       handle.dataset.dragging = "true";
       listen(true);

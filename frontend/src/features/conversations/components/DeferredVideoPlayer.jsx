@@ -55,7 +55,7 @@ export default function DeferredVideoPlayer(options) {
       hidden={options.previewOnly} loading="lazy" controls={!options.previewOnly} playsInline preload="none"
       aria-label={options.label} src={options.src} />
     <Show when={options.previewOnly}>
-      <div class={"chat-video-poster" + (options.circular ? " chat-video-poster-round" : "")} aria-hidden="true">
+      <div class={"chat-video-poster" + (options.circular ? " chat-video-poster-round" : "")} data-poster-ready={Boolean(poster())} aria-hidden="true">
         <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
       </div>
     </Show>
