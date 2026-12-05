@@ -534,7 +534,8 @@ test("global SSE updates real counters across tabs and replays missed events", {
       await deliveryDialog.getByRole("heading", { name: "Статус отправки" }).waitFor({ state: "visible" });
       assert.equal(await deliveryDialog.getByText("Не отправлено", { exact: true }).count(), 2);
       await deliveryDialog.getByText("Учитель", { exact: true }).waitFor({ state: "visible" });
-      assert.equal(await deliveryDialog.locator(".message-delivery-summary .delivery-state").count(), 3);
+      assert.equal(await deliveryDialog.getByText("UknowApp", { exact: true }).count(), 0);
+      assert.equal(await deliveryDialog.locator(".message-delivery-summary .delivery-state").count(), 2);
       await page.getByRole("button", { name: "Закрыть подробности доставки" }).click();
       await deleteButton.click();
       await page.getByRole("alertdialog", { name: "Удалить у всех?" }).waitFor({ state: "visible" });

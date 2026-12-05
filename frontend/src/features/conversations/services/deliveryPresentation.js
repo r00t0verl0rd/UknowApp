@@ -68,3 +68,8 @@ export function getDeliveryParticipantOverview(metadata, participants = [], send
     return { name, role: person.role, sender, rows };
   });
 }
+
+// The internal channel is implicit in this dialog; surface only actual errors.
+export function hasInternalDeliveryError(status) {
+  return status === "failed";
+}

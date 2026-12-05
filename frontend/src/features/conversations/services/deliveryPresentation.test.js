@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDeliveryOverview, getDeliveryParticipantOverview } from "./deliveryPresentation.js";
+import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError } from "./deliveryPresentation.js";
 
 test("send overview shows both messengers and only binary send results", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
@@ -85,4 +85,11 @@ test("legacy aggregate send is assigned only to a single possible recipient", ()
   const personal = getDeliveryParticipantOverview(metadata, [participants[0]], "student", true);
   assert.equal(personal[0].sender, true);
   assert.deepEqual(personal[0].rows, []);
+});
+
+test("internal delivery appears in details only for an explicit failure", () => {
+  assert.equal(hasInternalDeliveryError("failed"), true);
+  for (const status of ["delivered", "pending", "unknown", "saved", null, undefined]) {
+    assert.equal(hasInternalDeliveryError(status), false);
+  }
 });

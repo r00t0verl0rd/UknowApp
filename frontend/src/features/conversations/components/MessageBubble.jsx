@@ -11,7 +11,7 @@ import {
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
-import { getDeliveryOverview, getDeliveryParticipantOverview } from "../services/deliveryPresentation.js";
+import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
@@ -224,14 +224,16 @@ function MessageBubble(options) {
     options.message.metadata, options.deliveryRecipients || [], options.message.sender_role,
     options.personalChat,
   ) : []);
-  const renderActions = () => (options.message.can_delete || (options.viewerRole === "admin" && deliveryDetails().length > 0)) && (
+  const internalDeliveryError = () => hasInternalDeliveryError(options.message.delivery_status);
+  const showDeliveryDetails = () => options.viewerRole === "admin" && (internalDeliveryError() || deliveryDetails().length > 0);
+  const renderActions = () => (options.message.can_delete || showDeliveryDetails()) && (
         <div class="message-actions">
-          {options.viewerRole === "admin" && deliveryDetails().length > 0 && (
+          {showDeliveryDetails() && (
             <IconButton
               type="button"
               size="compact"
               class="message-detail-btn"
-              data-delivery-complete={(deliveryPeople().length
+              data-delivery-complete={!internalDeliveryError() && (deliveryPeople().length
                 ? deliveryPeople().flatMap(person => person.rows)
                 : deliveryDetails()).every(detail => detail.state === "delivered") ? "true" : "false"}
               popovertarget={deliveryPopoverId}
@@ -356,7 +358,7 @@ function MessageBubble(options) {
         </Show>
       </div>
       {!options.grouped && renderActions()}
-      {options.viewerRole === "admin" && deliveryDetails().length > 0 && (
+      {showDeliveryDetails() && (
         <section
           id={deliveryPopoverId}
           popover="auto"
@@ -377,15 +379,12 @@ function MessageBubble(options) {
             </button>
           </div>
           <ul class="message-delivery-summary">
-            <li>
-              <strong>UknowApp</strong>
-              <span class={"delivery-state " + (options.message.delivery_status === "delivered" ? "delivered" :
-                options.message.delivery_status === "failed" ? "failed" : "neutral")}>
-                {options.message.delivery_status === "delivered" ? "Доставлено" :
-                  options.message.delivery_status === "failed" ? "Не доставлено" :
-                  options.message.delivery_status === "pending" ? "Отправляется" : "Сохранено"}
-              </span>
-            </li>
+            <Show when={internalDeliveryError()}>
+              <li>
+                <strong>UknowApp</strong>
+                <span class="delivery-state failed">Не доставлено</span>
+              </li>
+            </Show>
             {deliveryPeople().length ? deliveryPeople().map(person => (
               <>
                 <li class="message-delivery-person">
