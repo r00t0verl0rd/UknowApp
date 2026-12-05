@@ -344,7 +344,13 @@
     justify-self:stretch;
   }
   .workspace-shell > .content > .workspace-content {
+    /* The splitter itself is the entire gap, not an extra gutter followed
+       by another padding. The first visible panel starts at this edge. */
     padding-top:0;
+    padding-inline-start:0;
+  }
+  .workspace-shell > .content > .workspace-content:has(> .chat-list) {
+    max-width:none;
   }
   .content > .panel-resizer[data-panel="topbar"] {
     flex:0 0 var(--workspace-gutter);

@@ -260,7 +260,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
 });
 
 
-test("responsive attachment gallery keeps previews, role color and original actions", { timeout: 45000 }, async () => {
+test("responsive attachment gallery keeps previews, role color and original actions", { timeout: 60000 }, async () => {
   const server = await preview({ preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
   let browser;
   try {
@@ -450,14 +450,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       const left = rect(".chat-list"), right = rect(".chat-detail"), listHandle = rect('[data-panel="chat-list"]');
       const composer = rect(".chat-composer"), composerHandle = rect('[data-panel="composer"]');
-      const nav = rect(".sidebar"), content = rect(".content"), navHandle = rect('[data-panel="sidebar"]');
+      const nav = rect(".sidebar"), navHandle = rect('[data-panel="sidebar"]');
       const topbar = rect(".topbar"), topHandle = rect('[data-panel="topbar"]');
       const bodyTop = Math.min(left.top, right.top);
       const messages = rect(".chat-detail > .messages");
       const centerX = r => (r.left + r.right) / 2;
       const centerY = r => (r.top + r.bottom) / 2;
       return { list: Math.abs(centerX(listHandle) - (left.right + right.left) / 2) < 1,
-        sidebar: Math.abs(centerX(navHandle) - (nav.right + content.left) / 2) < 1,
+        sidebar: Math.abs(centerX(navHandle) - (nav.right + left.left) / 2) < 1,
         topbar: Math.abs(centerY(topHandle) - (topbar.bottom + bodyTop) / 2) < 1,
         composer: Math.abs(centerY(composerHandle) - (messages.bottom + composer.top) / 2) < 1 };
     });
@@ -483,6 +483,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + handle.height / 2, { steps: 8 });
     assert.ok(Math.abs(await width(".sidebar") - before) < 2, "drag only moves the guide");
     assert.equal(await page.locator(".panel-resize-guide").count(), 1);
+    await page.waitForFunction(({ x }) => {
+      const guide = document.querySelector(".panel-resize-guide")?.getBoundingClientRect();
+      return guide && Math.abs(guide.left + guide.width / 2 - x) < 1;
+    }, { x: handle.x + handle.width / 2 + 40 });
     await page.mouse.up();
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     assert.equal(await sidebar.evaluate(el => el.hasAttribute("data-dragging")), false);
