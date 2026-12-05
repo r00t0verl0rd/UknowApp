@@ -536,6 +536,8 @@
 .chat-gallery-viewer .chat-document-viewer-content {
   min-height:0;
   min-width:0;
+  max-height:none;
+  height:100%;
   overflow:auto;
   padding:0;
   overscroll-behavior:contain;

@@ -393,6 +393,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await photo.click();
     const imageViewer = page.locator("dialog.chat-image-viewer[open]");
     await imageViewer.locator("img").waitFor();
+    await page.waitForFunction(() => document.querySelector("dialog[open] img")?.naturalWidth > 0);
+    const originalGeometry = await imageViewer.locator("img").evaluate(img => {
+      const rect = img.getBoundingClientRect();
+      return { ratio: rect.width / rect.height, natural: img.naturalWidth / img.naturalHeight,
+        nativeMenu: img.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })) };
+    });
+    assert.ok(Math.abs(originalGeometry.ratio - originalGeometry.natural) < .02, "native image element retains original aspect ratio");
+    assert.equal(originalGeometry.nativeMenu, true, "native long-press is not intercepted");
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
     await imageViewer.getByRole("button", { name: "Поделиться: picture.png", exact: true }).waitFor();
     await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); });
