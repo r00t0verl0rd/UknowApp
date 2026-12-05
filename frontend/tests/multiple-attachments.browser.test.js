@@ -60,6 +60,9 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           else if (path === base + "/messages") json = messages;
           else if (path === base + "/sync") json = { messages: [], updated_messages: [],
             deleted_message_ids: [], has_more: false, summary: chat };
+          else if (/\/media$/.test(path) && new URL(req.url()).searchParams.has("document_preview")) {
+            return route.fulfill({ json: { lines: ["Lesson excerpt", "Second paragraph"] } });
+          }
           else if (/\/media$/.test(path) && new URL(req.url()).searchParams.has("download")) {
             const group = new URL(req.url()).searchParams.has("group");
             return route.fulfill({ contentType: group ? "application/zip" : "text/plain", body: group ? "zip bytes" : "original bytes" });
@@ -133,6 +136,15 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
         assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
+        const gallery = page.locator(".chat-attachment-carousel");
+        assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
+        assert.equal(await page.locator(".chat-attachment-group-heading b").getAttribute("data-chat-name-role"), "admin");
+        assert.equal(await page.locator(".chat-attachment-item .message-topline b[data-chat-name-role]").count(), 0);
+        await page.getByText("Lesson excerpt", { exact: false }).first().waitFor();
+        await page.getByRole("button", { name: "Предпросмотр: first.txt", exact: true }).click();
+        const documentDialog = page.getByRole("dialog", { name: "first.txt" });
+        await documentDialog.getByText("Second paragraph", { exact: true }).waitFor();
+        await documentDialog.getByRole("button", { name: "Закрыть документ" }).click();
         const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
         await share.click();
         await page.waitForFunction(() => window.sharedFiles.length || [...document.querySelectorAll(".chat-media-share")]

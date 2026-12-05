@@ -1643,7 +1643,7 @@
 }
 @media (min-width:1025px) {
   .content > .workspace-content:has(> .chat-list) {
-    grid-template-columns:minmax(220px, min(25%, 320px)) minmax(0, 1fr);
+    grid-template-columns:minmax(300px, min(25%, 340px)) minmax(0, 1fr);
   }
   .workspace-shell .chat-detail .chat-composer textarea {
     height:64px;

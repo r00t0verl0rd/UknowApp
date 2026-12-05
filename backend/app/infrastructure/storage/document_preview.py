@@ -143,11 +143,11 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
         extension = ".pdf"
     if extension not in _OFFICE | {".pdf", ".txt", ".csv", ".md", ".rtf"}:
         return Response(status_code=404, headers=_HEADERS)
-    if path.stat().st_size > _MAX_SOURCE:
-        return Response(status_code=413, headers=_HEADERS)
     if not _WORKER.acquire(blocking=False):
         return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})
     try:
+        if path.stat().st_size > _MAX_SOURCE:
+            return Response(status_code=413, headers=_HEADERS)
         if extension == ".pdf":
             return _pdf(path, page)
         lines = _excerpt(path, extension)

@@ -1,3 +1,4 @@
+import io
 import json
 import shutil
 from zipfile import ZipFile
@@ -5,7 +6,12 @@ from zipfile import ZipFile
 import pytest
 from PIL import Image
 
+from app.infrastructure.storage import media, uploads
 from app.infrastructure.storage.document_preview import document_preview_response
+from app.modules.panel import conversations
+from app.modules.personal_chat import operations
+from helpers import create_conversation
+from test_message_delivery import login
 
 
 def test_office_preview_is_bounded_plain_text(tmp_path):
@@ -38,3 +44,36 @@ def test_pdf_preview_first_and_second_page(tmp_path):
         assert result.headers["x-preview-pages"] == "2"
         assert result.body.startswith(b"\x89PNG")
     assert document_preview_response(path, {"file_name": "lesson.pdf"}, 3).status_code == 404
+
+
+@pytest.mark.parametrize("personal", [False, True])
+def test_document_preview_obeys_chat_permissions_and_keeps_original(api, monkeypatch, tmp_path, personal):
+    for module in (media, uploads, conversations, operations):
+        monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
+    make_client, users, sessions = api
+    admin, teacher, unrelated = [make_client() for _ in range(3)]
+    login(admin, "test-admin", "a-long-test-password-123")
+    login(teacher, "teacher-one", "teacher-password-1")
+    login(unrelated, "teacher-two", "teacher-password-2")
+    if personal:
+        chat_id = admin.post("/api/panel/personal-conversations", json={"user_id": users["teacher-one"]}).json()["id"]
+    else:
+        with sessions() as db:
+            chat_id = create_conversation(db, users["teacher-one"], users["student-one"]).id
+            db.commit()
+    base = "/api/panel/" + ("personal-" if personal else "")
+    original = io.BytesIO()
+    with ZipFile(original, "w") as archive:
+        archive.writestr("word/document.xml", "<document><p><t>Hello lesson</t></p></document>")
+    data = original.getvalue()
+    uploaded = teacher.post(base + f"conversations/{chat_id}/attachments",
+                            files={"file": ("lesson.docx", data, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")})
+    assert uploaded.status_code == 201
+    url = base + f"messages/{uploaded.json()['id']}/media"
+    preview_url = url + "?document_preview=true"
+    assert unrelated.get(preview_url).status_code in (403, 404)
+    assert make_client().get(preview_url).status_code in (401, 403)
+    assert admin.get(preview_url).json() == {"lines": ["Hello lesson"]}
+    assert teacher.get(url + "?download=true").content == data
+    assert teacher.delete(base + f"messages/{uploaded.json()['id']}").status_code == 200
+    assert admin.get(preview_url).status_code == 404

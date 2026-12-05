@@ -76,3 +76,15 @@ UknowApp хранит историю общения, пользователей,
 
 - На Android (браузер и установленный PWA) и других браузерах с поддержкой Web Share API обычное скачивание остаётся основным действием. Компактная кнопка «Поделиться» доступна при наличии `navigator.share` и `navigator.canShare`, для известных размеров до 32 МиБ; передаются оригинальные `File`, а не приватные ссылки. Для неподдерживаемых форматов остаётся скачивание; отмена системного меню не считается ошибкой. Для ZIP действует тот же лимит. При медленной загрузке требуется повторное нажатие после подготовки файла.
 - Расширение в будущем: передача выбранных оригиналов из группы через `navigator.share({files: [...]})` вместо ZIP там, где ОС поддерживает пакетный выбор. Сохранять общий лимит памяти, проверять `canShare` для реального массива и оставлять ZIP/индивидуальное скачивание независимо от наличия API. Нативное меню не гарантирует сохранение в системную галерею.
+
+
+### Preview and attachment layout
+
+The gallery uses available conversation width (responsive desktop grid, mobile snap carousel).
+Sender names use the existing role palette; individual filenames are neutral.
+The original file remains available independently of preview and native sharing support.
+PDF previews render requested pages on demand with Poppler (bounded input, dimensions, time and one worker).
+OOXML / OpenDocument files provide a bounded plain-text excerpt, not an exact Office layout.
+Code and other unsupported formats have generated SVG file covers; original uploaded SVG/HTML is never rendered.
+Previews reuse the existing authorized media routes for both conversation types. No third-party preview service.
+Documents above 32 MiB, encrypted, malformed or unsupported files fall back to original download.
