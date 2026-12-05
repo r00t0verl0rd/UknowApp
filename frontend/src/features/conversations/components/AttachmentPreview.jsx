@@ -127,7 +127,7 @@ function DocumentViewer(options) {
       <h2 title={options.fileName}>{options.fileName}</h2>
       <IconButton type="button" onClick={options.onClose} aria-label="Закрыть документ"><X size={20} /></IconButton>
     </div>
-    <div class="chat-document-viewer-content" aria-busy={state().status === "loading"}>
+    <div class="chat-document-viewer-content" aria-busy={options.format.previewable && state().status === "loading"}>
       <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + page()} /></Show>
       <Show when={state().lines?.length}>
         <small>Текстовый предпросмотр · оригинальное оформление в файле</small>

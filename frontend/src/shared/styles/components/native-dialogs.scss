@@ -461,12 +461,13 @@
     overflow:hidden;
   }
 }
-@media (pointer:coarse) {
+@media (max-width:1024px), (pointer:coarse) {
   :root dialog.native-dialog.chat-image-viewer .modal-head > .ui-icon-button {
     --icon-action-size:44px;
     flex-basis:44px;
   }
-  .chat-viewer-pagination > button {
+  .chat-viewer-pagination > button,
+  .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share) {
     min-width:44px;
     min-height:44px;
   }

@@ -43,13 +43,13 @@ export default function CachedChatImage(options) {
   return <div ref={frame} class="chat-media-frame"
     role="button" tabindex="0" aria-label="Увеличить изображение"
     onClick={event => {
-      if (event.button !== 0 || !frame.querySelector("img")?.naturalWidth) return;
+      if (event.button !== 0) return;
       options.onOpen?.();
     }}
     onKeyDown={event => {
       if (event.key !== "Enter" && event.key !== " ") return;
       event.preventDefault();
-      if (frame.querySelector("img")?.naturalWidth) options.onOpen?.();
+      options.onOpen?.();
     }}
     style={options.tile ? undefined : { width: size()[0] + "px", "aspect-ratio": size().join(" / ") }} />;
 }

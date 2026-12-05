@@ -205,6 +205,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await context.addInitScript(() => {
       localStorage.setItem("uknowapp-auth", "1");
       window.EventSource = class extends EventTarget { close() {} };
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: data =>
+        data.files?.every(file => file instanceof File) });
+      Object.defineProperty(navigator, "share", { configurable: true, value: async () => {} });
     });
     const messages = [
       ["worksheet.pdf", "application/pdf"], ["lesson.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
@@ -350,6 +353,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Поделиться: attachments.zip" }).count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
     const verifyViewer = async (viewer, body) => {
@@ -367,6 +371,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
+    await dialog.getByRole("button", { name: "Поделиться: worksheet.pdf", exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     const photo = gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame");
     await photo.scrollIntoViewIfNeeded();
@@ -376,11 +381,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const imageViewer = page.locator("dialog.chat-image-viewer[open]");
     await imageViewer.locator("img").waitFor();
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
+    await imageViewer.getByRole("button", { name: "Поделиться: picture.png", exact: true }).waitFor();
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     for (const name of ["example.py", "archive.zip", "lesson.docx", "notes.txt"]) {
       await page.getByRole("button", { name: "Предпросмотр: " + name, exact: true }).click();
       const fileViewer = page.getByRole("dialog", { name, exact: true });
       await fileViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
+      await fileViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
       await verifyViewer(fileViewer, ".chat-document-viewer-content");
       await fileViewer.getByRole("button", { name: "Закрыть документ" }).click();
     }
@@ -389,6 +396,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const mediaViewer = page.getByRole("dialog", { name, exact: true });
       await mediaViewer.locator(tag + "[controls]").waitFor();
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
+      await mediaViewer.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
       await verifyViewer(mediaViewer, ".chat-media-viewer-body");
       await mediaViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     }
