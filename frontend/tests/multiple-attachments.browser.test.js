@@ -149,8 +149,9 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const documentDialog = page.getByRole("dialog", { name: "first.txt" });
         await documentDialog.locator(".chat-document-full-text").waitFor();
         assert.match(await documentDialog.locator(".chat-document-full-text").textContent(), /Second paragraph/);
-        await documentDialog.getByRole("button", { name: "Закрыть документ" }).click();
-        const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
+        assert.equal(await gallery.locator(".chat-media-share").count(), 0, "chat cards never offer Web Share");
+        assert.equal(await page.locator(".chat-attachment-group-heading .chat-media-share").count(), 0);
+        const share = documentDialog.getByRole("button", { name: "Поделиться: first.txt", exact: true });
         const actionSize = await share.boundingBox();
         await share.click();
         await share.locator("svg").waitFor();
@@ -169,13 +170,16 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.deepEqual(await page.evaluate(() => window.sharedFiles[0]), {
           files: [{ name: "first.txt", type: "text/plain", text: "original bytes" }], hasUrl: false,
         });
-        assert.match(await page.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).getAttribute("href"), /download=true/);
+        assert.match(await documentDialog.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).getAttribute("href"), /download=true/);
         await page.evaluate(() => { window.acceptFileShare = false; });
         await share.click();
         await page.getByText(/Формат не поддерживается системным меню.*скачать обычным способом/).waitFor();
         await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
-        assert.equal(await page.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).count(), 1);
+        assert.equal(await documentDialog.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).count(), 1);
         assert.equal(await page.evaluate(() => window.sharedFiles.length), 1);
+        await documentDialog.getByRole("button", { name: "Закрыть документ" }).click();
+        assert.equal(await page.getByRole("button", { name: "Поделиться: first.txt", exact: true }).count(), 0);
+        assert.match(await gallery.getByRole("link", { name: "Скачать файл: first.txt", exact: true }).getAttribute("href"), /download=true/);
         assert.equal(await textarea.inputValue(), "");
         await input.setInputFiles([file("oversize.txt", 1025), file("empty.txt", 0), file("valid.txt")]);
         await page.getByText("valid.txt", { exact: true }).waitFor();
@@ -414,7 +418,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await aligned(), "loaded previews cannot change card height");
     // Hover at the center and at the edge, where moving or resizing a
     // control can cause an endless enter/leave loop. Use actual mouse input.
-    const playButton = gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-audio-play");
+    const playButton = gallery.getByRole("button", { name: "Воспроизвести видео: clip.mp4", exact: true });
     await playButton.scrollIntoViewIfNeeded();
     const stableHover = async (control, instant = false) => {
       await control.scrollIntoViewIfNeeded();
@@ -445,10 +449,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }
       await page.mouse.move(1, 1);
     };
-    await stableHover(playButton, true);
+    await stableHover(playButton);
     await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-media-download"));
-    await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).getByRole("button", { name: "Поделиться: audio.mp3", exact: true }));
-    assert.equal(await playButton.getAttribute("aria-label"), "Воспроизвести аудио", "hover does not start playback");
+    assert.equal(await gallery.locator(".chat-media-share").count(), 0);
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "hover does not open playback");
     const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
     await videoTile.scrollIntoViewIfNeeded();
     await videoTile.locator("video[poster]").waitFor({ timeout: 10000 });
@@ -461,13 +465,21 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }), 27 / 48, "poster has real portrait dimensions");
     assert.equal(await videoTile.locator("video").evaluate(video =>
       Number(getComputedStyle(video).getPropertyValue("--preview-ratio"))), 27 / 48, "poster contour reaches native video");
-    const nativeVideoFits = await videoTile.locator("video").evaluate(video => {
+    const nativeVideoFits = await videoTile.locator(".chat-video-poster img").evaluate(video => {
       const rect = video.getBoundingClientRect();
       const slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
       const width = Math.min(slot.width, slot.height * 27 / 48);
       return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * 48 / 27) < 2;
     });
     assert.ok(nativeVideoFits, "portrait video uses its real poster contour on desktop");
+    for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
+      await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
+      const mediaDialog = page.getByRole("dialog", { name, exact: true });
+      await mediaDialog.locator(tag).waitFor();
+      assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
+      await mediaDialog.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
+      await mediaDialog.getByRole("button", { name: "Закрыть медиа" }).click();
+    }
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
     const topbar = page.getByRole("separator", { name: "Высота верхней панели" });
@@ -635,8 +647,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Поделиться: attachments.zip" }).count(), 0);
-    assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
+    assert.equal(await gallery.locator(".chat-attachment-actions, .chat-media-share").count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
+    for (const name of ["worksheet.pdf", "notes.txt", "audio.mp3", "clip.mp4"]) {
+      const save = gallery.getByRole("link", { name: "Скачать файл: " + name, exact: true });
+      assert.match(await save.getAttribute("href"), /[?&]download=true/);
+      assert.equal(await save.getAttribute("download"), name);
+    }
     const textPreview = gallery.locator(".chat-attachment-item").filter({ hasText: "notes.txt" }).locator(".chat-document-preview");
     await textPreview.scrollIntoViewIfNeeded();
     await textPreview.locator(".chat-document-lines").waitFor();
