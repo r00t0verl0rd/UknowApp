@@ -30,3 +30,13 @@ test("an ambiguous single-file failure cannot change the id on retry", () => {
   const initial = assignAttachmentGroups([{ id: "single" }]);
   assert.equal(assignAttachmentGroups([...initial, { id: "new" }])[0].id, "single");
 });
+
+test("a standalone file remains before the later group on either device and after history reload", () => {
+  const single = { id: 41, created_at: "2026-12-05T10:00:04Z", metadata: { media: {} } };
+  const part = (id, index) => ({ id, created_at: "2026-12-05T10:00:00", metadata: { media: {}, attachment_group: { id: "next", index } } });
+  const first = part(42, 0), second = part(43, 1), third = part(44, 2);
+  for (const rows of [[single, first, second, third], [third, first, single, second], [second, third, single, first]]) {
+    assert.deepEqual(groupVisibleMessages(rows).map(row => row.messages.map(message => message.id)), [[41], [42, 43, 44]]);
+  }
+  assert.deepEqual(groupVisibleMessages([third, single]).map(row => row.messages.map(message => message.id)), [[41], [44]]);
+});

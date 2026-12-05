@@ -148,3 +148,28 @@ test("reconciliation with equal full nested metadata does not replace a message"
   const rows = [{ id: 34, metadata: { media: { kind: "photo", width: 320 }, messenger_deliveries: { max: { delivered: [] } } } }];
   assert.equal(mergeConversationMessages(rows, JSON.parse(JSON.stringify(rows))), rows);
 });
+
+test("stored messages always follow server IDs despite mixed timestamps and late events", () => {
+  const single = { id: 101, created_at: "2026-12-05T10:00:02Z", metadata: { media: {} } };
+  const part = (id, index, created_at) => ({ id, created_at, metadata: { media: {}, attachment_group: { id: "batch", index } } });
+  const first = part(102, 0, "2026-12-05T10:00:01");
+  const second = part(103, 1, "2026-12-05T03:00:01+00:00");
+  const last = part(104, 2, null);
+  const expected = [101, 102, 103, 104];
+  for (const events of [[single, first, second, last], [last, second, first, single], [first, single, last, second]]) {
+    let history = [];
+    for (const message of events) history = mergeConversationMessages(history, [message]);
+    assert.deepEqual(history.map(row => row.id), expected);
+    assert.deepEqual(mergeConversationMessages(history, [{ id: 103, created_at: "2026-12-04T00:00:00Z" }]).map(row => row.id), expected);
+    assert.equal(mergeConversationMessages(history, JSON.parse(JSON.stringify(history)).reverse()), history);
+    assert.deepEqual(mergeConversationMessages(events, []).map(row => row.id), expected);
+  }
+});
+
+test("optimistic text stays after stored rows until confirmed regardless of device clock", () => {
+  const local = { id: "local-pending", sender_role: "teacher", created_at: "2020-01-01T00:00:00Z", metadata: { client_message_id: "pending" } };
+  const saved = { id: 52, created_at: "2026-12-05T00:00:00Z" };
+  const history = mergeConversationMessages([local], [saved]);
+  assert.deepEqual(history.map(row => row.id), [52, "local-pending"]);
+  assert.deepEqual(mergeConversationMessages(history, [{ ...local, id: 53 }]).map(row => row.id), [52, 53]);
+});

@@ -19,20 +19,28 @@ export function markConversationMessageDeleted(conversationKey, messageId) {
 }
 
 const messageId = item => String(item.id);
-const timeValue = item => {
-  const value = Date.parse(item.created_at || "");
-  return Number.isFinite(value) ? value : null;
-};
-
+// The server history, pagination and SSE predecessor all use the persisted
+// message ID. Timestamps are display metadata, not an ordering key: clock
+// corrections, timezone representations and late echoes must not reorder rows.
 function compareMessages(left, right) {
-  const leftTime = timeValue(left);
-  const rightTime = timeValue(right);
-  if (leftTime !== null && rightTime !== null && leftTime !== rightTime) {
-    return leftTime - rightTime;
-  }
   const leftId = Number(left.id);
   const rightId = Number(right.id);
-  return Number.isFinite(leftId) && Number.isFinite(rightId) ? leftId - rightId : 0;
+  const leftStored = Number.isSafeInteger(leftId) && leftId > 0;
+  const rightStored = Number.isSafeInteger(rightId) && rightId > 0;
+  if (leftStored && rightStored) return leftId - rightId;
+  // Optimistic rows stay at the end until their authoritative echo arrives.
+  if (leftStored !== rightStored) return leftStored ? -1 : 1;
+  return 0;
+}
+
+export function orderConversationMessages(rows) {
+  // Fast path keeps both the array and message objects stable on status updates.
+  for (let index = 1; index < rows.length; index++) {
+    if (compareMessages(rows[index - 1], rows[index]) > 0) {
+      return [...rows].sort(compareMessages);
+    }
+  }
+  return rows;
 }
 
 // API snapshots and live events can arrive out of order. An already recorded
@@ -122,7 +130,7 @@ export function mergeConversationMessages(previous, incoming, conversationKey = 
   const visibleIncoming = deleted
     ? incoming.filter(item => !deleted.has(messageId(item)))
     : incoming;
-  if (!visibleIncoming.length) return visiblePrevious;
+  if (!visibleIncoming.length) return orderConversationMessages(visiblePrevious);
 
   const incomingById = new Map();
   for (const item of visibleIncoming) incomingById.set(messageId(item), item);
@@ -145,10 +153,10 @@ export function mergeConversationMessages(previous, incoming, conversationKey = 
   }
 
   const merged = [...mergedById.values()];
-  if (merged.length === previous.length && merged.every((item, index) => (
-    item === previous[index] && (index === 0 || compareMessages(previous[index - 1], item) <= 0)
-  ))) return previous;
-  return merged.sort(compareMessages);
+  if (merged.length === previous.length && merged.every((item, index) => item === previous[index])) {
+    return orderConversationMessages(previous);
+  }
+  return orderConversationMessages(merged);
 }
 
 export function isUnreadIncoming(message, chat, role) {

@@ -1,3 +1,5 @@
+import { orderConversationMessages } from "./messageState.js";
+
 export const MAX_ATTACHMENTS = 13;
 const collator = new Intl.Collator(["ru", "en"], { numeric: true, sensitivity: "base" });
 
@@ -24,7 +26,9 @@ export function assignAttachmentGroups(entries, newId = randomGroupId) {
 export function groupVisibleMessages(messages) {
   const result = [];
   const groups = new Map();
-  for (const message of messages) {
+  // Anchor each group to its earliest visible persisted ID, never its timestamp
+  // or the order in which the HTTP/SSE responses reached this device.
+  for (const message of orderConversationMessages(messages)) {
     const group = message.metadata?.attachment_group;
     if (!group?.id || !Number.isInteger(group.index) || !message.metadata?.media) {
       result.push({ key: "message:" + message.id, messages: [message], grouped: false });
@@ -40,6 +44,6 @@ export function groupVisibleMessages(messages) {
     item.messages.push(message);
   }
   for (const item of groups.values()) item.messages.sort((a, b) =>
-    a.metadata.attachment_group.index - b.metadata.attachment_group.index);
+    a.metadata.attachment_group.index - b.metadata.attachment_group.index || Number(a.id) - Number(b.id));
   return result;
 }

@@ -82,7 +82,9 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
                 return await route.fulfill({ status: 503, json: { detail: "Временная ошибка" } });
               }
               json = { id: messages.length + 100, sender: "Администратор", sender_role: "admin",
-                content_type: "document", text: caption || "", created_at: new Date().toISOString(),
+                content_type: "document", text: caption || "",
+                created_at: name === "standalone-order.txt" ? "2026-12-05T10:00:02Z" :
+                  name.startsWith("batch-order-") ? "2026-12-05T10:00:01" : new Date().toISOString(),
                 metadata: { client_message_id: id,
                   attachment_group: id?.startsWith("ag:") ? { id: id.split(":")[1], index: Number(id.split(":")[2]) } : undefined,
                   media: { kind: "document", file_name: name, mime_type: "text/plain",
@@ -186,6 +188,66 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await textarea.fill("");
         await page.getByRole("button", { name: "Убрать файл valid.txt" }).click();
         assert.equal(await send.isDisabled(), true);
+        // Reproduce the reported sequence on both personal and participant APIs:
+        // a separate file, then a group whose wall-clock timestamps sort earlier.
+        await input.setInputFiles([file("standalone-order.txt")]);
+        await send.click();
+        await page.locator(".composer-attachments").waitFor({ state: "detached" });
+        await page.getByRole("button", { name: "Предпросмотр: standalone-order.txt", exact: true }).waitFor();
+        await input.setInputFiles([file("batch-order-2.txt"), file("batch-order-1.txt")]);
+        await send.click();
+        await page.locator(".composer-attachments").waitFor({ state: "detached" });
+        await page.getByRole("button", { name: "Предпросмотр: batch-order-2.txt", exact: true }).waitFor();
+        const order = async browserPage => browserPage.locator(".messages > .message").evaluateAll(rows =>
+          rows.map(row => row.getAttribute("data-view-anchor")));
+        assert.deepEqual((await order(page)).slice(-2), ["message:103", "message:104"]);
+        assert.deepEqual(await page.locator(".chat-attachment-group").last().locator(".chat-attachment-filename").allTextContents(),
+          ["batch-order-1.txt", "batch-order-2.txt"]);
+        // Independent recipient session receives the same messages in reverse
+        // arrival order, then reads the canonical server history on reload.
+        const recipient = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+        try {
+          await recipient.addInitScript(() => {
+            localStorage.setItem("uknowapp-auth", "1");
+            window.EventSource = class extends EventTarget {
+              constructor() { super(); window.orderStream = this; }
+              close() {}
+            };
+          });
+          const receiver = await recipient.newPage();
+          let snapshot = messages.slice(0, 3);
+          await receiver.route("**/api/**", async route => {
+            const url = new URL(route.request().url()), path = url.pathname;
+            let json = [];
+            if (path === "/api/panel/me") json = { ...teacher, permissions: ["dialogs.own"] };
+            else if (path === "/api/panel/personal-conversations") json = chat.type === "personal" ? [{ ...personal, title: "Администратор" }] : [];
+            else if (path === "/api/panel/conversations") json = chat.type === "personal" ? [] : [participant];
+            else if (path === base + "/messages") json = url.searchParams.has("around_id") || url.searchParams.has("first_unread")
+              ? { messages: snapshot, has_older: false, has_newer: false, anchor_id: Number(url.searchParams.get("around_id")) || snapshot[0]?.id }
+              : snapshot;
+            else if (path === base + "/sync") json = { messages: [], updated_messages: [], deleted_message_ids: [], has_more: false, summary: chat };
+            else if (/\/media$/.test(path) && url.searchParams.has("document_preview")) json = { lines: ["Preview"] };
+            await route.fulfill({ json });
+          });
+          await receiver.goto(HOST + "/dialogs");
+          await receiver.locator(".chat-item").first().click();
+          await receiver.getByRole("button", { name: "Предпросмотр: first.txt", exact: true }).waitFor();
+          await receiver.waitForFunction(() => window.orderStream);
+          let eventId = 900;
+          for (const message of messages.slice(3).reverse()) {
+            await receiver.evaluate(({ message, chat, eventId }) => window.orderStream.dispatchEvent(new MessageEvent("update", {
+              data: JSON.stringify({ event_id: eventId, action: "upsert", conversation_id: chat.id,
+                conversation_type: chat.type, message_id: message.id, message, summary: chat }),
+            })), { message, chat, eventId: ++eventId });
+            await receiver.getByRole("button", { name: "Предпросмотр: " + message.metadata.media.file_name, exact: true }).waitFor();
+          }
+          assert.deepEqual(await order(receiver), await order(page), "sender and recipient converge after out-of-order SSE");
+          snapshot = messages.slice();
+          await receiver.reload();
+          await receiver.locator(".chat-item").first().waitFor();
+          await receiver.getByRole("button", { name: "Предпросмотр: batch-order-2.txt", exact: true }).waitFor();
+          assert.deepEqual(await order(receiver), await order(page), "reloading preserves the same order");
+        } finally { await recipient.close(); }
         assert.deepEqual(pageErrors, [], "opening a dialog and editing attachments must not throw");
       } finally { await context.close(); }
     }
