@@ -148,7 +148,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
         await share.click();
         await page.waitForFunction(() => window.sharedFiles.length || [...document.querySelectorAll(".chat-media-share")]
-          .some(button => button.getAttribute("aria-label") === "Поделиться: first.txt" && button.textContent.includes("Поделиться")));
+          .some(button => button.getAttribute("aria-label") === "Поделиться: first.txt" && button.dataset.shareReady === "true"));
         if (!await page.evaluate(() => window.sharedFiles.length)) await share.click();
         await page.waitForFunction(() => window.sharedFiles.length === 1);
         assert.deepEqual(await page.evaluate(() => window.sharedFiles[0]), {
@@ -249,6 +249,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByAltText("Первая страница: worksheet.pdf").waitFor();
     await page.locator('.chat-file-cover[data-file-type="py"] svg').waitFor();
     await page.getByText("Actual excerpt", { exact: false }).first().waitFor();
+    const codeTile = gallery.locator(".chat-attachment-item").filter({ hasText: "example.py" });
+    await codeTile.locator(".chat-file-preview").click({ button: "right" });
+    const menu = page.getByRole("dialog", { name: "Действия с файлом" });
+    await menu.waitFor();
+    assert.match(await menu.getByRole("link", { name: "Скачать файл" }).getAttribute("href"), /download=true/);
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
+    await codeTile.locator(".chat-attachment-filename").focus();
+    await page.keyboard.press("Shift+F10");
+    await menu.waitFor();
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "hidden" });
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
@@ -295,7 +307,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.reload();
     await page.locator(".chat-item").first().waitFor();
     assert.ok(Math.abs(await width(".sidebar") - Number(stored)) < 2);
-    if (!await gallery.isVisible()) await page.locator(".chat-item").first().click();
+    // The restored selected dialog may still be loading after the list appears.
+    // Avoid clicking it during that transition (which can close the dialog).
+    if (!await page.locator(".chat-item.selected").count()) {
+      await page.locator(".chat-item").first().click();
+    }
     await gallery.waitFor();
     await sidebar.dblclick();
     assert.equal(await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar")), null);

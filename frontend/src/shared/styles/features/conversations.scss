@@ -1560,7 +1560,7 @@
   display:flex;
   flex-wrap:wrap;
   align-items:center;
-  gap:3px;
+  gap:4px;
   min-width:0;
 }
 .chat-attachment-actions:has(> .chat-media-share) {
@@ -1577,9 +1577,10 @@
   min-width:32px;
   max-width:100%;
   padding:4px 7px;
-  border:1px solid transparent;
-  border-radius:var(--ui-radius-md);
-  background:transparent;
+  position:relative;
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
   color:var(--purple);
   font:inherit;
   font-size:12px;
@@ -1748,4 +1749,70 @@
   .chat-attachment-item .chat-attachment-footer {
     min-height:44px;
   }
+}
+
+/* Stable, friendly file controls: no text or width changes while fetching. */
+.chat-attachment-actions > :is(.chat-media-download, .chat-media-share):active {
+  background:var(--ui-control-hover);
+  transform:scale(.94);
+}
+.chat-attachment-actions > [data-share-ready="true"]::after {
+  content:"";
+  position:absolute;
+  inset:4px 4px auto auto;
+  width:5px;
+  height:5px;
+  border-radius:50%;
+  background:var(--success);
+}
+.chat-attachment-actions > [aria-busy="true"] {
+  opacity:.75;
+}
+.chat-attachment-filename,
+.chat-attachment-visual:has(.chat-file-preview, .chat-audio-player) {
+  -webkit-touch-callout:none;
+  user-select:none;
+}
+.chat-file-menu {
+  position:fixed;
+  inset:var(--file-menu-y, 0) auto auto var(--file-menu-x, 0);
+  margin:0;
+  box-sizing:border-box;
+  width:min(236px, calc(100vw - 16px));
+  padding:6px;
+  border:1px solid var(--ui-border);
+  border-radius:14px;
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:var(--ui-shadow-message);
+}
+.chat-file-menu > strong {
+  display:block;
+  padding:8px;
+  font-size:12px;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.chat-file-menu > :is(button, a) {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:100%;
+  min-height:44px;
+  box-sizing:border-box;
+  padding:8px 10px;
+  border:0;
+  border-radius:9px;
+  background:transparent;
+  color:var(--ink);
+  text-align:start;
+  font:inherit;
+  font-size:13px;
+  text-decoration:none;
+  cursor:pointer;
+}
+.chat-file-menu > :is(button, a):is(:hover, :focus-visible, :active) {
+  background:var(--ui-control-hover);
+  color:var(--purple);
 }

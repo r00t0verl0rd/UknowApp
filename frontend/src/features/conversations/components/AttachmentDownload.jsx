@@ -17,9 +17,11 @@ export default function AttachmentDownload(options) {
   const [fallback, setFallback] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
   let controller = new AbortController();
+  let request = null, actionRoot, menu;
   createEffect(() => [options.src, options.version], () => {
     controller.abort();
     const active = controller = new AbortController();
+    request = null;
     setPrepared(null);
     setBusy(false);
     setFallback(false);
@@ -46,6 +48,41 @@ export default function AttachmentDownload(options) {
       showError("Не удалось скопировать ссылку. Откройте UknowApp в Safari и скачайте файл из чата.");
     }
   };
+  // Start only on explicit intent, not on scrolling or rendering a gallery.
+  // Keep the original bytes, deduplicate a long press and the subsequent tap.
+  const getFile = () => {
+    if (prepared()) return Promise.resolve(prepared());
+    if (request) return request;
+    const active = controller;
+    const name = options.fileName;
+    request = (async () => {
+      const response = await fetch(downloadUrl(), { credentials: "include", signal: active.signal });
+      if (!response.ok) throw new Error("Не удалось получить файл");
+      const reader = response.body?.getReader();
+      if (!reader) throw new Error("Не удалось прочитать файл");
+      const chunks = [];
+      let size = 0;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          size += value.byteLength;
+          if (size > SHARE_LIMIT) throw new Error("Файл слишком большой для системного меню");
+          chunks.push(value);
+        }
+      } finally { await reader.cancel().catch(() => {}); }
+      active.signal.throwIfAborted();
+      const file = new File(chunks, name, { type: response.headers.get("content-type") || "application/octet-stream" });
+      setPrepared(file);
+      return file;
+    })().finally(() => { if (!active.signal.aborted) request = null; });
+    return request;
+  };
+  const warm = () => {
+    if (canOfferShare() && Number(options.size) > 0 && options.size <= 8 * 1024 * 1024) {
+      void getFile().catch(() => {});
+    }
+  };
   const share = async () => {
     if (busy()) return;
     if (!canOfferShare()) {
@@ -53,61 +90,109 @@ export default function AttachmentDownload(options) {
       return;
     }
     const active = controller;
-    const wasPrepared = Boolean(prepared());
     setBusy(true);
     try {
-      let file = prepared();
-      if (!file) {
-        const response = await fetch(downloadUrl(), { credentials: "include", signal: active.signal });
-        if (!response.ok) throw new Error("Не удалось получить файл");
-        const reader = response.body?.getReader();
-        if (!reader) throw new Error("Не удалось прочитать файл");
-        const chunks = [];
-        let size = 0;
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            size += value.byteLength;
-            if (size > SHARE_LIMIT) throw new Error("Файл слишком большой для системного меню");
-            chunks.push(value);
-          }
-        } finally { await reader.cancel().catch(() => {}); }
-        const blob = new Blob(chunks, { type: response.headers.get("content-type") || "application/octet-stream" });
-        if (active.signal.aborted) return;
-        file = new File([blob], options.fileName, { type: blob.type });
-        setPrepared(file);
-      }
+      const file = prepared() || await getFile();
+      if (active.signal.aborted) return;
       if (!navigator.canShare({ files: [file] })) throw new Error("Формат не поддерживается системным меню");
-      // A slow fetch may consume activation. The next tap uses the prepared file.
+      // The first user gesture may expire on a slow connection. Keep the
+      // original ready for a second tap without moving or relabeling controls.
       if (navigator.userActivation && !navigator.userActivation.isActive) return;
       try {
         await navigator.share({ files: [file] });
         if (!active.signal.aborted) setPrepared(null);
       } catch (error) {
-        if (error.name === "NotAllowedError" && !wasPrepared) return;
+        if (error.name === "NotAllowedError") return;
         if (error.name === "AbortError") { if (!active.signal.aborted) setPrepared(null); return; }
         throw error;
       }
     } catch (error) {
       if (!active.signal.aborted) {
         setPrepared(null);
-        shareUnavailable(error.message || "Не удалось поделиться файлом");
+        shareUnavailable(error.message === "Load failed" || error instanceof TypeError
+          ? "Не удалось получить файл. Проверьте соединение и повторите попытку" : error.message || "Не удалось поделиться файлом");
       }
     } finally {
       if (!active.signal.aborted) setBusy(false);
     }
   };
+  const closeMenu = () => { if (menu?.matches(":popover-open")) menu.hidePopover(); };
+  // Keep the OS image/video context menu and player controls untouched. For
+  // other attachments, a single native popover supplies equivalent file actions.
+  createEffect(() => [options.context, options.src], ([enabled]) => {
+    if (!enabled || typeof menu?.showPopover !== "function") return;
+    const card = actionRoot.closest(".message");
+    if (!card) return;
+    let timer, start, suppressUntil = 0;
+    const cancel = () => { clearTimeout(timer); start = null; };
+    const eligible = target => target instanceof Element &&
+      Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename")) &&
+      !target.closest(".chat-media-image, video, .chat-audio-seek, audio, a");
+    const open = (x, y) => {
+      cancel();
+      suppressUntil = performance.now() + 700;
+      if (!menu.matches(":popover-open")) {
+        menu.style.setProperty("--file-menu-x", Math.max(8, Math.min(x, innerWidth - 244)) + "px");
+        menu.style.setProperty("--file-menu-y", Math.max(8, Math.min(y, innerHeight - 170)) + "px");
+        menu.showPopover();
+      }
+      warm();
+    };
+    const down = event => {
+      cancel();
+      if (event.pointerType === "mouse" || !event.isPrimary || !eligible(event.target)) return;
+      const { clientX: x, clientY: y, pointerId } = event;
+      start = { x, y, pointerId };
+      timer = setTimeout(() => open(x, y), 450);
+    };
+    const move = event => {
+      if (start && event.pointerId === start.pointerId &&
+          Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel();
+    };
+    const context = event => {
+      if (!eligible(event.target)) return;
+      event.preventDefault();
+      open(event.clientX, event.clientY);
+    };
+    const click = event => {
+      if (performance.now() < suppressUntil && eligible(event.target)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    const key = event => {
+      if (!(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) || !eligible(event.target)) return;
+      event.preventDefault();
+      const rect = event.target.getBoundingClientRect();
+      open(rect.left, rect.bottom);
+    };
+    card.addEventListener("pointerdown", down);
+    card.addEventListener("pointermove", move);
+    card.addEventListener("pointerup", cancel);
+    card.addEventListener("pointercancel", cancel);
+    card.addEventListener("contextmenu", context);
+    card.addEventListener("click", click, true);
+    card.addEventListener("keydown", key);
+    return () => {
+      cancel();
+      closeMenu();
+      card.removeEventListener("pointerdown", down);
+      card.removeEventListener("pointermove", move);
+      card.removeEventListener("pointerup", cancel);
+      card.removeEventListener("pointercancel", cancel);
+      card.removeEventListener("contextmenu", context);
+      card.removeEventListener("click", click, true);
+      card.removeEventListener("keydown", key);
+    };
+  });
   return (
-    <div class="chat-attachment-actions">
+    <div ref={actionRoot} class="chat-attachment-actions">
       {requiresShareForDownload
-        ? <button class="chat-media-download" type="button" disabled={busy()} onClick={share}
-            aria-label={busy() ? "Подготовка файла" : prepared() ? "Сохранить / поделиться" : buttonLabel()}
-            title={buttonLabel()}>
+        ? <button class="chat-media-download" type="button" onPointerDown={warm} onClick={share}
+            aria-label={buttonLabel()} aria-busy={busy()} data-share-ready={prepared() ? "true" : undefined}
+            title={prepared() ? "Файл готов к сохранению" : buttonLabel()}>
             <Share size={18} />
-            <Show when={!options.compact || busy() || prepared()}>
-              <span>{busy() ? "Подготовка…" : prepared() ? "Сохранить / поделиться" : options.label || "Сохранить"}</span>
-            </Show>
+            <Show when={!options.compact}><span>{options.label || "Сохранить"}</span></Show>
           </button>
         : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
             aria-label={buttonLabel()} title={buttonLabel()}>
@@ -120,14 +205,25 @@ export default function AttachmentDownload(options) {
         </button>
       </Show>
       <Show when={!requiresShareForDownload && canOfferShare()}>
-        <button type="button" class="chat-media-share" onClick={share} disabled={busy()}
+        <button type="button" class="chat-media-share" onPointerDown={warm} onClick={share}
           aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
-          aria-busy={busy()}>
+          aria-busy={busy()} data-share-ready={prepared() ? "true" : undefined}>
           <Share size={18} />
-          <Show when={busy() || prepared()}>
-            <span>{busy() ? "Подготовка…" : "Поделиться"}</span>
-          </Show>
         </button>
+      </Show>
+      <Show when={options.context && typeof HTMLElement.prototype.showPopover === "function"}>
+        <div ref={menu} class="chat-file-menu" popover="auto" role="dialog" aria-label="Действия с файлом">
+          <strong title={options.fileName}>{options.fileName}</strong>
+          {requiresShareForDownload
+            ? <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> Сохранить файл</button>
+            : <a href={downloadUrl()} download={options.fileName} onClick={closeMenu}><Download size={18} /> Скачать файл</a>}
+          <Show when={!requiresShareForDownload && canOfferShare()}>
+            <button type="button" onClick={() => { closeMenu(); void share(); }}><Share size={18} /> Поделиться файлом</button>
+          </Show>
+          <Show when={requiresShareForDownload && fallback()}>
+            <button type="button" onClick={() => { closeMenu(); void copyLink(); }}>Скопировать ссылку для Safari</button>
+          </Show>
+        </div>
       </Show>
     </div>
   );

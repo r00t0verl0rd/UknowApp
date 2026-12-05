@@ -267,7 +267,7 @@ function MessageBubble(options) {
                 {options.message.sender}
               </AutoFitText>
             }>
-              <span class="chat-attachment-filename" title={media()?.file_name || label()}>{media()?.file_name || label()}</span>
+              <span class="chat-attachment-filename" tabindex="0" title={media()?.file_name || label()}>{media()?.file_name || label()}</span>
             </Show>
           </b>
           <div class="message-tools">
@@ -303,7 +303,7 @@ function MessageBubble(options) {
           <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
         </Show>
         <Show when={mediaUrl() && !options.grouped && media()?.file_name}>
-          <div class="chat-attachment-filename" title={fileName()}>{fileName()}</div>
+          <div class="chat-attachment-filename" tabindex="0" title={fileName()}>{fileName()}</div>
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
@@ -339,7 +339,7 @@ function MessageBubble(options) {
           <div class="chat-attachment-footer">
             <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
             <AttachmentDownload src={mediaUrl()} fileName={fileName()}
-              size={media()?.file_size} compact onError={options.onError} />
+              size={media()?.file_size} compact context onError={options.onError} />
           </div>
         )}
         <Show when={options.grouped && !mediaUrl()}>
