@@ -368,10 +368,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
       tiles.every(tile => {
         const card = tile.getBoundingClientRect();
+        const firstCard = tiles[0].getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
         const heading = tile.querySelector(".message-topline").getBoundingClientRect();
         const footer = tile.querySelector(".chat-attachment-footer")?.getBoundingClientRect();
-        return Math.abs(visual.top - heading.bottom - 4) < 2 &&
+        return Math.abs(card.height - firstCard.height) < 2 &&
+          Math.abs(visual.top - heading.bottom - 4) < 2 &&
           Math.abs(visual.width - (card.width - 14)) < 3 &&
           (!footer || Math.abs(footer.top - visual.bottom - 4) < 2);
       }));
@@ -379,13 +381,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
       images.filter(img => img.naturalWidth > 0).every(img => {
         const rect = img.getBoundingClientRect();
         const frame = img.closest(".chat-attachment-visual").getBoundingClientRect();
-        return Math.abs(rect.width / rect.height - img.naturalWidth / img.naturalHeight) < .02 &&
-          Math.abs(rect.width - frame.width) < 2 && Math.abs(rect.height - frame.height) < 2;
+        const ratio = img.naturalWidth / img.naturalHeight;
+        const expectedWidth = Math.min(frame.width, frame.height * ratio);
+        return Math.abs(rect.width / rect.height - ratio) < .02 &&
+          Math.abs(rect.width - expectedWidth) < 2 &&
+          Math.abs(rect.height - expectedWidth / ratio) < 2 &&
+          Math.abs((rect.left + rect.right) / 2 - (frame.left + frame.right) / 2) < 2 &&
+          Math.abs((rect.top + rect.bottom) / 2 - (frame.top + frame.bottom) / 2) < 2 &&
+          getComputedStyle(img.closest(".chat-attachment-visual")).backgroundColor === "rgba(0, 0, 0, 0)";
       }));
-    assert.ok(await aligned(), "mixed media retains common card structure");
+    assert.ok(await aligned(), "all cards have the same height before previews load");
     await gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
-    assert.ok(await contours(), "loaded previews retain natural aspect without letterboxing");
+    assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
+    assert.ok(await aligned(), "loaded previews cannot change card height");
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
     const topbar = page.getByRole("separator", { name: "Высота верхней панели" });
@@ -485,6 +494,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await composer.press("ArrowUp");
     assert.ok(await height(".chat-composer textarea") > inputBefore + 5);
     assert.ok(await aligned(), "gallery must remain aligned after resizing");
+    assert.ok(await contours(), "resize fits natural previews to the same fixed-height slot");
     const stored = await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar"));
     assert.ok(Number(stored) > before);
     await page.reload();
@@ -514,6 +524,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await contours(), "mobile thumbnails retain original contours");
     await gallery.evaluate(el => { el.scrollLeft = el.scrollWidth; });
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
+    assert.ok(await aligned(), "mobile cards retain identical heights after scrolling");
     await gallery.evaluate(el => { el.scrollLeft = 0; });
     assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));

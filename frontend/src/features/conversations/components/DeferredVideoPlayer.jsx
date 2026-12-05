@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
+import { setPreviewRatio } from "../services/previewRatio.js";
 
 // Only request a small poster near the viewport. The original video still has
 // preload="none"; failure to generate a poster never prevents playback.
@@ -10,7 +11,7 @@ export default function DeferredVideoPlayer(options) {
   });
   createEffect(() => [options.src], ([src]) => {
     const controller = new AbortController();
-    let observer, timer, objectUrl;
+    let observer, timer, objectUrl, posterImage;
     let attempts = 0;
     const load = async () => {
       observer?.disconnect();
@@ -30,6 +31,15 @@ export default function DeferredVideoPlayer(options) {
         objectUrl = URL.createObjectURL(blob);
         video.poster = objectUrl;
         setPoster(objectUrl);
+        // Desktop native video uses the actual poster contour before metadata.
+        // The blob is already local; no additional HTTP request.
+        if (!options.previewOnly) {
+          posterImage = new Image();
+          posterImage.onload = () => {
+            if (!controller.signal.aborted && !video.videoWidth) setPreviewRatio(video, posterImage.naturalWidth, posterImage.naturalHeight);
+          };
+          posterImage.src = objectUrl;
+        }
       } catch {
         // Native playback is available even when a poster could not be obtained.
       }
@@ -45,6 +55,8 @@ export default function DeferredVideoPlayer(options) {
       controller.abort();
       clearTimeout(timer);
       video.removeAttribute("poster");
+      video.style.removeProperty("--preview-ratio");
+      if (posterImage) posterImage.onload = null;
       setPoster("");
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
@@ -53,10 +65,15 @@ export default function DeferredVideoPlayer(options) {
     <video ref={video}
       class={"chat-media-video" + (options.circular ? " chat-media-video-note" : "")}
       hidden={options.previewOnly} loading="lazy" controls={!options.previewOnly} playsInline preload="none"
-      aria-label={options.label} src={options.src} />
+      aria-label={options.label} src={options.src}
+      onLoadedMetadata={event => setPreviewRatio(event.currentTarget, event.currentTarget.videoWidth, event.currentTarget.videoHeight)} />
     <Show when={options.previewOnly}>
       <div class={"chat-video-poster" + (options.circular ? " chat-video-poster-round" : "")} data-poster-ready={Boolean(poster())} aria-hidden="true">
-        <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
+        <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} onLoad={event => {
+          const image = event.currentTarget;
+          setPreviewRatio(image);
+          if (!video.videoWidth) setPreviewRatio(video, image.naturalWidth, image.naturalHeight);
+        }} /></Show>
       </div>
     </Show>
   </>;

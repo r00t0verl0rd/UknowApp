@@ -1,5 +1,6 @@
 import { createEffect, createSignal, For, Show } from "solid-js";
 import { observePreview, schedulePreview } from "../services/previewQueue.js";
+import { setPreviewRatio } from "../services/previewRatio.js";
 
 const CODE = new Set("js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp cs go rs sh bash zsh ps1 sql html htm css scss sass less json jsonl xml yaml yml toml ini conf dockerfile vue svelte lua r ipynb svg".split(" "));
 const OFFICE = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp"]);
@@ -152,7 +153,7 @@ export default function AttachmentPreview(options) {
             </Show>
           </div>
         }>
-          <img class="chat-document-thumbnail" src={state().image} alt={"Первая страница: " + options.fileName} decoding="async" />
+          <img class="chat-document-thumbnail" src={state().image} alt={"Первая страница: " + options.fileName} decoding="async" onLoad={event => setPreviewRatio(event.currentTarget)} />
         </Show>
         </Show>
       </button>

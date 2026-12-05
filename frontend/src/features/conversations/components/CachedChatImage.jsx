@@ -1,4 +1,5 @@
 import { createEffect } from "solid-js";
+import { setPreviewRatio } from "../services/previewRatio.js";
 
 // Резервируем место до загрузки; фото сохраняет пропорции.
 function frameSize(width, height) {
@@ -23,7 +24,10 @@ export default function CachedChatImage(options) {
       image.loading = "eager";
       frame.appendChild(image);
       const ready = () => {
-        if (image.naturalWidth > 0) frame.dataset.ready = "true";
+        if (image.naturalWidth > 0) {
+          setPreviewRatio(image);
+          frame.dataset.ready = "true";
+        }
       };
       frame.removeAttribute("data-ready");
       image.addEventListener("load", ready);

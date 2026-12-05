@@ -1415,6 +1415,7 @@
   font-size:11px;
 }
 .chat-attachment-carousel {
+  --attachment-preview-height:180px;
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, max(192px, 23%)), 1fr));
   align-items:start;
@@ -1436,7 +1437,7 @@
 }
 .chat-attachment-item > .message-content {
   display:grid;
-  grid-template-rows:26px auto minmax(32px, auto);
+  grid-template-rows:26px var(--attachment-preview-height) 32px;
   align-content:start;
   gap:4px;
   min-width:0;
@@ -1450,11 +1451,16 @@
 }
 .chat-attachment-item .chat-attachment-visual {
   position:relative;
-  display:block;
+  display:flex;
+  align-items:center;
+  justify-content:center;
   width:100%;
+  height:var(--attachment-preview-height);
   min-width:0;
   min-height:0;
+  overflow:hidden;
   border-radius:var(--ui-radius-md);
+  background:transparent;
 }
 .chat-attachment-item .chat-attachment-visual > :is(.chat-media-frame, .chat-media-video, .chat-file-preview) {
   width:100%;
@@ -1467,16 +1473,27 @@
   padding:6px;
 }
 .chat-attachment-item .chat-attachment-visual > .chat-media-video-note {
-  width:min(100%, 260px);
+  width:min(100%, var(--attachment-preview-height));
   margin:auto;
+  object-fit:contain;
+}
+.chat-attachment-item .chat-file-preview {
+  height:100%;
+  min-height:0;
 }
 .chat-attachment-item .chat-document-preview {
-  display:block;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  height:100%;
+  min-height:0;
 }
 .chat-attachment-item .chat-document-thumbnail {
-  width:100%;
+  width:min(100%, calc(var(--attachment-preview-height) * var(--preview-ratio, 1)));
   height:auto;
-  max-height:none;
+  max-height:100%;
+  border-radius:var(--ui-radius-md);
 }
 .chat-attachment-item .chat-document-excerpt {
   width:100%;
@@ -1504,8 +1521,13 @@
   background:transparent;
 }
 .chat-attachment-item .chat-media-video {
-  width:100%;
+  width:min(100%, calc(var(--attachment-preview-height) * var(--preview-ratio, 1.777778)));
+  height:auto;
+  max-height:100%;
+  aspect-ratio:var(--preview-ratio, 1.777778);
   margin-top:0;
+  object-fit:contain;
+  background:transparent;
 }
 .chat-attachment-item .chat-audio-player {
   width:100%;
@@ -1675,6 +1697,7 @@
 }
 @media (max-width:760px) {
   .chat-attachment-carousel {
+    --attachment-preview-height:200px;
     display:flex;
     overflow-x:auto;
     overflow-y:hidden;
@@ -1728,7 +1751,7 @@
 }
 @media (pointer:coarse) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px auto minmax(44px, auto);
+    grid-template-rows:26px var(--attachment-preview-height) 44px;
   }
   .chat-attachment-item .chat-attachment-footer {
     min-height:44px;
@@ -1821,7 +1844,7 @@
    A content tap opens the existing native dialog instead. */
 @media (max-width:1024px) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px auto;
+    grid-template-rows:26px var(--attachment-preview-height);
   }
 }
 .chat-attachment-visual:has(> .chat-media-open) {
@@ -1881,7 +1904,25 @@
   border-radius:50%;
 }
 .chat-attachment-item .chat-video-poster {
+  display:flex;
+  align-items:center;
+  justify-content:center;
   width:100%;
+  height:100%;
+  aspect-ratio:auto;
+}
+.chat-attachment-item .chat-video-poster > img {
+  width:min(100%, calc(var(--attachment-preview-height) * var(--preview-ratio, 1.777778)));
+  height:auto;
+  max-height:100%;
+  border-radius:var(--ui-radius-md);
+}
+.chat-attachment-item .chat-video-poster-round {
+  width:min(100%, var(--attachment-preview-height));
+  border-radius:50%;
+}
+.chat-attachment-item .chat-video-poster-round > img {
+  object-fit:contain;
 }
 .chat-video-poster-round > img {
   height:100%;
@@ -1947,7 +1988,7 @@ button.chat-media-open-play {
   min-height:44px;
 }
 
-/* Loaded media determines its own contour; only an unloaded photo reserves space. */
+/* Single photos retain their own contour. Group tiles reserve one static slot. */
 .chat-media-frame[data-ready="true"] {
   aspect-ratio:auto;
 }
@@ -1961,4 +2002,29 @@ button.chat-media-open-play {
 }
 .chat-media-frame:not([data-ready="true"]) {
   aspect-ratio:var(--thumbnail-ratio, 4 / 3);
+}
+
+/* The image element itself fits the slot, rather than a letterboxed img box.
+   No per-frame measurement, resize observer, or dark matte is needed. */
+.chat-attachment-item .chat-media-frame {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  width:100%;
+  height:100%;
+  min-height:0;
+  aspect-ratio:auto;
+}
+.chat-attachment-item .chat-media-frame[data-ready="true"] > .chat-media-image {
+  width:min(100%, calc(var(--attachment-preview-height) * var(--preview-ratio, 1)));
+  height:auto;
+  max-height:100%;
+  border-radius:var(--ui-radius-md);
+}
+.chat-attachment-item .chat-attachment-footer {
+  min-height:0;
+  flex-wrap:nowrap;
+}
+.chat-attachment-item .chat-attachment-actions {
+  flex-wrap:nowrap;
 }
