@@ -10,12 +10,21 @@ permissions:
 
 on:
   workflow_call:
+    inputs:
+      frontend:
+        type: boolean
+        default: true
+      backend:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || inputs.backend }}
+        type: boolean
+        default: true
   pull_request:
   push:
-    branches: [main, test]
+    branches: [test]
 
 jobs:
   frontend:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || inputs.frontend }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -36,6 +45,7 @@ jobs:
         run: node scripts/audit-css.mjs
 
   backup-function:
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || inputs.backend }}
     name: backup-function
     runs-on: ubuntu-latest
     env:
@@ -74,7 +84,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: backend/requirements.txt
-      - run: uv pip install --system -r requirements.txt ruff vulture bandit detect-secrets pytest httpx httpx2
+      - run: uv pip install --system -r requirements.txt ruff vulture bandit pytest httpx httpx2
         id: backend_dependencies
       - name: Install FFmpeg for video preview tests
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
@@ -83,12 +93,20 @@ jobs:
         if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
       - run: bandit -r . -ll
         if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
-      - name: Block newly introduced secrets
-        if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
-        run: git ls-files -z -- ':!.secrets.baseline' | xargs -0 detect-secrets-hook --baseline .secrets.baseline
-        working-directory: .
       # Проверки базы и резервных копий выполняются в отдельных сценариях.
       - run: python -m pytest -q --durations=10 tests --ignore=tests/test_admin_data_backup.py --ignore=tests/test_restore_startup.py --ignore=tests/test_database_storage_info.py --ignore=tests/test_admin_stats.py --ignore=tests/test_database_dialects.py --ignore=tests/test_legacy_database_upgrade.py
         if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
       - run: python -m compileall -q app
         if: ${{ !cancelled() && steps.backend_dependencies.outcome == 'success' }}
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - run: uv pip install --system detect-secrets
+      - name: Block newly introduced secrets
+        run: git ls-files -z -- ':!.secrets.baseline' | xargs -0 detect-secrets-hook --baseline .secrets.baseline

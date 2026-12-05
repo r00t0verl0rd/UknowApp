@@ -1,6 +1,6 @@
 name: Release validation
 
-# Проверяем выбранную ревизию без изменений на серверах.
+# Stable workflow name/ID: the VPS gates each exact SHA on this workflow.
 on:
   workflow_dispatch:
   push:
@@ -10,17 +10,119 @@ on:
 
 permissions:
   contents: read
+  actions: read
+
+concurrency:
+  group: release-validation-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.plan.outputs.frontend }}
+      backend: ${{ steps.plan.outputs.backend }}
+      browser: ${{ steps.plan.outputs.browser }}
+      database: ${{ steps.plan.outputs.database }}
+      gateway: ${{ steps.plan.outputs.gateway }}
+      python: ${{ steps.plan.outputs.python }}
+      images: ${{ steps.plan.outputs.images }}
+      has_images: ${{ steps.plan.outputs.has_images }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Compare with last successfully validated ancestor
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          baseline=""
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            # A canceled/failed intermediate push never counts as validated.
+            candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-ci.yml/runs?branch=main&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha') || candidates=""
+            for sha in $candidates; do
+              if [[ "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+                baseline="$sha"
+                break
+              fi
+            done
+          fi
+          python3 infrastructure/changed_components.py --ci "$baseline" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
   project:
+    needs: changes
     uses: ./.github/workflows/frontend.yml
+    with:
+      frontend: ${{ needs.changes.outputs.frontend == 'true' }}
+      backend: ${{ needs.changes.outputs.backend == 'true' }}
   browser:
+    needs: changes
+    if: needs.changes.outputs.browser == 'true'
     uses: ./.github/workflows/browser-ci.yml
   database:
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
     uses: ./.github/workflows/database-ci.yml
   gateway:
+    needs: changes
+    if: needs.changes.outputs.gateway == 'true'
     uses: ./.github/workflows/bots-gateway.yml
     with:
       full_validation: true
+      build_images: false
   python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     uses: ./.github/workflows/python-compatibility.yml
+  images:
+    needs: changes
+    if: needs.changes.outputs.has_images == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.images) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - name: Build changed image using cached layers
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          push: false
+          cache-from: type=gha,scope=uknow-${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=uknow-${{ matrix.service }}
+  validated:
+    if: always()
+    needs: [changes, project, browser, database, gateway, python, images]
+    runs-on: ubuntu-latest
+    env:
+      PLAN: ${{ needs.changes.result }}
+      PROJECT: ${{ needs.project.result }}
+      BROWSER: ${{ needs.browser.result }}
+      DATABASE: ${{ needs.database.result }}
+      GATEWAY: ${{ needs.gateway.result }}
+      PYTHON: ${{ needs.python.result }}
+      IMAGES: ${{ needs.images.result }}
+      WANT_BROWSER: ${{ needs.changes.outputs.browser }}
+      WANT_DATABASE: ${{ needs.changes.outputs.database }}
+      WANT_GATEWAY: ${{ needs.changes.outputs.gateway }}
+      WANT_PYTHON: ${{ needs.changes.outputs.python }}
+      WANT_IMAGES: ${{ needs.changes.outputs.has_images }}
+    steps:
+      - name: Require every selected check to succeed
+        run: |
+          set -eu
+          test "$PLAN" = success
+          test "$PROJECT" = success
+          check() {
+            if [ "$1" = true ]; then test "$2" = success
+            else test "$2" = skipped
+            fi
+          }
+          check "$WANT_BROWSER" "$BROWSER"
+          check "$WANT_DATABASE" "$DATABASE"
+          check "$WANT_GATEWAY" "$GATEWAY"
+          check "$WANT_PYTHON" "$PYTHON"
+          check "$WANT_IMAGES" "$IMAGES"

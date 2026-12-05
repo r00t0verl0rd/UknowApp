@@ -5,9 +5,12 @@ on:
       full_validation:
         type: boolean
         default: false
+      build_images:
+        type: boolean
+        default: true
   pull_request:
   push:
-    branches: [main, test]
+    branches: [test]
     paths:
       - "backend/**"
       - "connectors/**"
@@ -99,7 +102,7 @@ jobs:
         run: python backend/tests/benchmark_core.py --messages 100000 --clients 10 50 100 --rounds 1
 
   images:
-    if: ${{ github.event_name != 'push' || inputs.full_validation }}
+    if: ${{ (github.event_name != 'push' || inputs.full_validation) && (github.workflow != 'Release validation' || inputs.build_images) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

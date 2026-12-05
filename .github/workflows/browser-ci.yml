@@ -4,7 +4,7 @@ on:
   workflow_call:
   pull_request:
   push:
-    branches: [main, test]
+    branches: [test]
     paths:
       - "frontend/**"
       - "backend/app/**"
