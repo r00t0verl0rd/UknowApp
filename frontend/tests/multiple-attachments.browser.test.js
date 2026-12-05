@@ -284,6 +284,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // Different portrait and landscape proportions expose fixed-box letterboxing.
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAIAAAC1C5slAAAAPElEQVR4nO3OIQHAIAAAQUYYUk2tf4h5zEkQfwnuWd87bjJPB3aFpJAUkkJSSApJISkkhaSQFJJCcl3oB0njARpNQAe3AAAAAElFTkSuQmCC", "base64");
     const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
+    const videoPoster = Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAwABsDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCMAVUQAAAAAAAAAB//2Q==", "base64");
     const pdfRequests = [];
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
@@ -309,6 +310,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         }
         json = { lines: ["Actual excerpt", "Read the original file"] };
       }
+      if (path.endsWith("/508/media") && url.searchParams.has("preview")) return route.fulfill({ contentType: "image/jpeg", body: videoPoster });
       if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
       await route.fulfill({ json });
     });
@@ -395,6 +397,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
     assert.ok(await aligned(), "loaded previews cannot change card height");
+    const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
+    await videoTile.scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelector(".chat-attachment-item video")?.style.getPropertyValue("--preview-ratio") === String(27 / 48));
+    const nativeVideoFits = await videoTile.locator("video").evaluate(video => {
+      const rect = video.getBoundingClientRect();
+      const slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
+      const width = Math.min(slot.width, slot.height * 27 / 48);
+      return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * 48 / 27) < 2;
+    });
+    assert.ok(nativeVideoFits, "portrait video uses its real poster contour on desktop");
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
     const topbar = page.getByRole("separator", { name: "Высота верхней панели" });
@@ -522,6 +534,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }));
     assert.ok(await compactCards(), "mobile gallery has no empty stretched card area");
     assert.ok(await contours(), "mobile thumbnails retain original contours");
+    await videoTile.locator(".chat-video-poster img").waitFor();
+    await page.waitForFunction(() => document.querySelector(".chat-video-poster img")?.naturalWidth > 0);
+    assert.ok(await videoTile.locator(".chat-video-poster img").evaluate(img => {
+      const rect = img.getBoundingClientRect(), slot = img.closest(".chat-attachment-visual").getBoundingClientRect();
+      const width = Math.min(slot.width, slot.height * img.naturalWidth / img.naturalHeight);
+      return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * img.naturalHeight / img.naturalWidth) < 2;
+    }), "portrait poster fits the mobile slot");
     await gallery.evaluate(el => { el.scrollLeft = el.scrollWidth; });
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
     assert.ok(await aligned(), "mobile cards retain identical heights after scrolling");

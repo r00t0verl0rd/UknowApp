@@ -1462,7 +1462,7 @@
   border-radius:var(--ui-radius-md);
   background:transparent;
 }
-.chat-attachment-item .chat-attachment-visual > :is(.chat-media-frame, .chat-media-video, .chat-file-preview) {
+.chat-attachment-item .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {
   width:100%;
   min-width:0;
   margin:0;
