@@ -12,6 +12,9 @@ test("horizontal swipe selects one direction and rejects short or vertical movem
   assert.equal(swipeDirection(start,end(20,105)),1);
   assert.equal(swipeDirection(start,end(180,105)),-1);
   assert.equal(swipeDirection(start,end(75,100)),0);
+  assert.equal(swipeDirection(start,end(20,179)),1);
+  assert.equal(swipeDirection(start,end(180,179)),-1);
   assert.equal(swipeDirection(start,end(20,180)),0);
+  assert.equal(swipeDirection(start,end(20,181)),0);
   assert.equal(swipeDirection(start,end(20,105,2)),0);
 });
