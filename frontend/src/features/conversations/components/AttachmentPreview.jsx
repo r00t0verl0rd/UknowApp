@@ -33,7 +33,7 @@ export function formatFileSize(value) {
 
 // Only generated SVG shapes, never uploaded SVG or user-controlled markup.
 function FileCover(options) {
-  return <div class="chat-file-cover" data-file-category={options.format.category}>
+  return <div class="chat-file-cover" data-file-category={options.format.category} data-file-type={options.format.ext}>
     <svg viewBox="0 0 48 56" width="38" height="44" fill="none" stroke="currentColor"
       stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M9 3h20l10 10v39H9z M29 3v10h10" />
@@ -43,7 +43,15 @@ function FileCover(options) {
             <path d="M23 15v20m-3-17h6m-6 5h6m-6 5h6m-6 5h6m-6 3h6v8h-6z" />
           </Show>
         }><path d="M15 22h18v19H15zM15 28h18M15 34h18M21 22v19M27 22v19" /></Show>
-      }><path d="m19 24-6 6 6 6m10-12 6 6-6 6m-3-14-4 16" /></Show>
+      }>
+        <Show when={["sh", "bash", "zsh", "ps1"].includes(options.format.ext)} fallback={
+          <Show when={options.format.ext === "sql"} fallback={
+            <Show when={["json", "jsonl"].includes(options.format.ext)} fallback={<path d="m19 24-6 6 6 6m10-12 6 6-6 6m-3-14-4 16" />}>
+              <path d="M21 21h-3v6l-3 3 3 3v6h3m6-18h3v6l3 3-3 3v6h-3" />
+            </Show>
+          }><><ellipse cx="24" cy="24" rx="10" ry="4" /><path d="M14 24v14c0 5 20 5 20 0V24M14 31c0 5 20 5 20 0" /></></Show>
+        }><path d="m16 24 6 6-6 6m9 0h8" /></Show>
+      </Show>
     </svg>
     <strong>{options.format.label}</strong>
   </div>;

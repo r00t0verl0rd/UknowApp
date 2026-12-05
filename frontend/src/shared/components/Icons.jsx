@@ -237,6 +237,9 @@ export const IconShare2 = icon("share-2", () => (
     <path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4" />
   </>
 ));
+export const IconShareApple = icon("share-apple", () => (
+  <path d="M8 9H5v12h14V9h-3M12 15V2m-4 4 4-4 4 4" />
+));
 export const IconUpload = icon("upload", () => (
   <>
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />

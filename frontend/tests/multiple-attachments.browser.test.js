@@ -185,3 +185,84 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("responsive attachment gallery keeps previews, role color and original actions", { timeout: 45000 }, async () => {
+  const server = await preview({ preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: true });
+    const page = await context.newPage();
+    await context.addInitScript(() => {
+      localStorage.setItem("uknowapp-auth", "1");
+      window.EventSource = class extends EventTarget { close() {} };
+    });
+    const messages = [
+      ["worksheet.pdf", "application/pdf"], ["lesson.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      ["example.py", "application/octet-stream"], ["notes.txt", "text/plain"], ["archive.zip", "application/zip"],
+    ].map(([file_name, mime_type], index) => ({
+      id: 501 + index, sender: student.full_name, sender_role: "student", content_type: "document",
+      text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "gallery", index },
+        media: { kind: "document", file_name, mime_type, archive_status: "stored", file_size: 100 } },
+    }));
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==", "base64");
+    const pdfRequests = [];
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      let json = [];
+      if (path === "/api/panel/me") json = { role: "admin", full_name: "Администратор",
+        permissions: ["dialogs.observe", "dialogs.own", "structure.view", "users.manage"] };
+      else if (path === "/api/panel/conversations") json = [participant];
+      else if (path === "/api/panel/conversations/7/messages") json = messages;
+      else if (path === "/api/panel/conversations/7/sync") json = { messages: [], updated_messages: [],
+        deleted_message_ids: [], has_more: false, summary: participant };
+      else if (path === "/api/admin/overview") json = { teachers: [] };
+      else if (url.searchParams.has("document_preview")) {
+        if (path.endsWith("/501/media")) {
+          pdfRequests.push(Number(url.searchParams.get("page")));
+          return route.fulfill({ contentType: "image/png", headers: { "X-Preview-Pages": "2" }, body: png });
+        }
+        json = { lines: ["Actual excerpt", "Read the original file"] };
+      }
+      await route.fulfill({ json });
+    });
+    await page.goto(HOST + "/dialogs");
+    await page.locator(".chat-item").first().click();
+    const gallery = page.locator(".chat-attachment-carousel");
+    await gallery.waitFor();
+    assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
+    assert.ok(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    const sender = page.locator(".chat-attachment-group-heading b");
+    assert.equal(await sender.getAttribute("data-chat-name-role"), "student");
+    assert.equal(await sender.evaluate(el => {
+      const sample = document.createElement("span");
+      sample.style.color = "var(--role-student)";
+      el.appendChild(sample);
+      const matches = getComputedStyle(el).color === getComputedStyle(sample).color;
+      sample.remove();
+      return matches;
+    }), true);
+    await page.getByAltText("Первая страница: worksheet.pdf").waitFor();
+    await page.locator('.chat-file-cover[data-file-type="py"] svg').waitFor();
+    await page.getByText("Actual excerpt", { exact: false }).first().waitFor();
+    await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
+    const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
+    await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Следующая страница" }).click();
+    await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
+    assert.ok(pdfRequests.includes(2));
+    await dialog.getByRole("button", { name: "Закрыть документ" }).click();
+    assert.match(await page.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).getAttribute("href"), /download=true/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
+    assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
+    assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
+    assert.ok(await page.getByRole("link", { name: "Скачать все" }).evaluate(el => el.getBoundingClientRect().height >= 44));
+    await context.close();
+  } finally {
+    await browser?.close();
+    await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+  }
+});

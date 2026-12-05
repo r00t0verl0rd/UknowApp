@@ -1412,7 +1412,7 @@
 }
 .chat-attachment-carousel {
   display:grid;
-  grid-template-columns:repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, max(192px, 23%)), 1fr));
   align-items:start;
   gap:6px;
   min-width:0;
@@ -1574,6 +1574,16 @@
   gap:6px;
   min-height:58px;
   padding:4px;
+}
+.chat-document-excerpt .chat-file-cover {
+  flex-direction:column;
+  gap:2px;
+  padding:3px;
+  font-size:10px;
+}
+.chat-document-excerpt .chat-file-cover svg {
+  width:26px;
+  height:32px;
 }
 .chat-document-excerpt small {
   color:var(--muted);

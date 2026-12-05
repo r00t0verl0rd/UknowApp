@@ -176,7 +176,9 @@ function MessageBubble(options) {
   const mimeType = () => typeof media()?.mime_type === "string" ? media().mime_type.toLowerCase() : "";
   // Вложения мессенджеров могут содержать воспроизводимое медиа.
   const kind = createMemo(() =>
-    sourceKind() === "video_note"
+    (mimeType() === "image/svg+xml" || /\.svg$/i.test(media()?.file_name || ""))
+      ? "document"
+      : sourceKind() === "video_note"
       ? "video_note"
       : sourceKind() === "animated_sticker"
         ? "animated_sticker"

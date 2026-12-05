@@ -2,6 +2,7 @@
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -107,9 +108,15 @@ def _run_pdf(command):
     # Bound native renderer memory on Linux, output dimensions and wall time.
     limit = shutil.which("prlimit")
     if limit:
-        command = [limit, "--as=402653184", "--cpu=6", "--", *command]
-    return subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                          timeout=7, check=False)  # nosec B603 -- fixed arguments, authorized local path
+        command = [limit, "--as=402653184", "--cpu=6", "--fsize=6291456", "--", *command]
+    # A file, not a pipe: RLIMIT_FSIZE also bounds renderer stdout.
+    with tempfile.TemporaryFile(dir="/tmp") as output:
+        result = subprocess.run(  # nosec B603 -- fixed arguments, authorized local path
+            command, stdout=output, stderr=subprocess.DEVNULL, timeout=7, check=False,
+        )
+        output.seek(0)
+        result.stdout = output.read(6 * 1024**2 + 1)
+        return result
 
 
 def _pdf(path, page):
@@ -139,9 +146,13 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
     """Never expose arbitrary HTML, SVG, XML or original office markup inline."""
     extension = Path(media.get("file_name") or "").suffix.lower()
     mime = str(media.get("mime_type") or "").lower()
-    if mime == "application/pdf":
-        extension = ".pdf"
-    if extension not in _OFFICE | {".pdf", ".txt", ".csv", ".md", ".rtf"}:
+    extension = {
+        "application/pdf": ".pdf",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+    }.get(mime, extension)
+    if extension not in _OFFICE | {".pdf", ".txt", ".csv", ".md"}:
         return Response(status_code=404, headers=_HEADERS)
     if not _WORKER.acquire(blocking=False):
         return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})

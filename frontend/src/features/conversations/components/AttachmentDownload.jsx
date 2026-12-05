@@ -1,14 +1,15 @@
 import { createSignal, createEffect, Show } from "solid-js";
-import { IconDownload as Download, IconShare2 as Share } from "../../../shared/components/Icons.jsx";
+import { IconDownload as Download, IconShare2, IconShareApple } from "../../../shared/components/Icons.jsx";
 
 const SHARE_LIMIT = 32 * 1024 * 1024;
+const appleTouch = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const iosStandalone = () => navigator.standalone === true ||
-  (matchMedia("(display-mode: standalone)").matches &&
-    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)));
+  (matchMedia("(display-mode: standalone)").matches && appleTouch());
 
 export default function AttachmentDownload(options) {
   const requiresShareForDownload = iosStandalone();
+  const Share = appleTouch() || /Macintosh/.test(navigator.userAgent) ? IconShareApple : IconShare2;
   const supportsFileShare = () => typeof navigator.share === "function" && typeof navigator.canShare === "function";
   const canOfferShare = () => supportsFileShare() && !(options.size > SHARE_LIMIT);
   const [busy, setBusy] = createSignal(false);
