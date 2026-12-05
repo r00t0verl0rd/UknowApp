@@ -150,70 +150,7 @@ export default function AttachmentDownload(options) {
       closeMenu();
     };
   });
-  return (target.closest("dialog.chat-gallery-viewer") || target.closest(".message")) === card &&
-        Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename, .chat-viewer-stage")) &&
-        !target.closest(".chat-media-image, .chat-zoom-photo img, .chat-audio-seek, audio, a");
-    };
-    const open = (x, y) => {
-      cancel();
-      suppressUntil = performance.now() + 700;
-      if (!menu.matches(":popover-open")) {
-        menu.style.setProperty("--file-menu-x", Math.max(8, Math.min(x, innerWidth - 244)) + "px");
-        menu.style.setProperty("--file-menu-y", Math.max(8, Math.min(y, innerHeight - 170)) + "px");
-        menu.showPopover();
-      }
-      warm();
-    };
-    const down = event => {
-      cancel();
-      suppressUntil = 0;
-      if (event.pointerType === "mouse" || !event.isPrimary || !eligible(event)) return;
-      const { clientX: x, clientY: y, pointerId } = event;
-      const video = event.target.closest("video[controls]");
-      if (video && y > video.getBoundingClientRect().bottom - 64) return;
-      start = { x, y, pointerId };
-      timer = setTimeout(() => open(x, y), 450);
-    };
-    const move = event => {
-      if (start && event.pointerId === start.pointerId &&
-          Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) cancel();
-    };
-    const context = event => {
-      if (!eligible(event)) return;
-      event.preventDefault();
-      open(event.clientX, event.clientY);
-    };
-    const click = event => {
-      if (performance.now() < suppressUntil && eligible(event)) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    };
-    const key = event => {
-      if (!(event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) || !eligible(event)) return;
-      event.preventDefault();
-      const rect = event.target.getBoundingClientRect();
-      open(rect.left, rect.bottom);
-    };
-    card.addEventListener("pointerdown", down);
-    card.addEventListener("pointermove", move);
-    card.addEventListener("pointerup", cancel);
-    card.addEventListener("pointercancel", cancel);
-    card.addEventListener("contextmenu", context, true);
-    card.addEventListener("click", click, true);
-    card.addEventListener("keydown", key);
-    return () => {
-      cancel();
-      closeMenu();
-      card.removeEventListener("pointerdown", down);
-      card.removeEventListener("pointermove", move);
-      card.removeEventListener("pointerup", cancel);
-      card.removeEventListener("pointercancel", cancel);
-      card.removeEventListener("contextmenu", context, true);
-      card.removeEventListener("click", click, true);
-      card.removeEventListener("keydown", key);
-    };
-  });
+
   return (
     <div class={options.contextOnly ? "chat-attachment-context" : "chat-attachment-actions"}>
       <Show when={!options.contextOnly}>
