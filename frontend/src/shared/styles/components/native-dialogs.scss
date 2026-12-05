@@ -445,7 +445,7 @@
   font-size:14px;
   line-height:1.5;
 }
-@media (max-width:760px) {
+@media (max-width:1024px) {
   :root[data-theme]:has(.workspace-shell) dialog.native-dialog.modal.chat-image-viewer[open],
   :root dialog.native-dialog.modal.chat-image-viewer[open] {
     inset:var(--workspace-viewport-top, 0px) 0 auto;
@@ -470,4 +470,44 @@
     min-width:44px;
     min-height:44px;
   }
+}
+
+.chat-media-viewer-body {
+  display:grid;
+  place-items:center;
+  min-height:0;
+  min-width:0;
+  overflow:auto;
+}
+.chat-media-viewer-body > video {
+  display:block;
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:100%;
+  object-fit:contain;
+}
+.chat-media-viewer-body > audio {
+  width:min(100%, 560px);
+}
+.chat-full-file-cover {
+  display:grid;
+  place-content:center;
+  justify-items:center;
+  gap:8px;
+  min-height:100%;
+  text-align:center;
+}
+.chat-full-file-cover .chat-file-cover {
+  flex-direction:column;
+  font-size:16px;
+}
+.chat-full-file-cover .chat-file-cover svg {
+  width:80px;
+  height:94px;
+}
+.chat-full-file-cover > small,
+.chat-viewer-toolbar > small {
+  color:var(--muted);
+  font-size:12px;
 }

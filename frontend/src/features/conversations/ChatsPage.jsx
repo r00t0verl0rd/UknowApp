@@ -43,6 +43,15 @@ function ParticipantHeading(props) {
 export default function ChatsPage(options) {
   const [messageNowMs, setMessageNowMs] = createSignal(Date.now());
   const groupedMessages = createMemo(() => groupVisibleMessages(options.visibleMessages));
+  // Match the workspace breakpoint once, not once for every message.
+  const mobileQuery = matchMedia("(max-width: 1024px)");
+  const [mobileAttachments, setMobileAttachments] = createSignal(mobileQuery.matches);
+  createEffect(() => [], () => {
+    const update = () => setMobileAttachments(mobileQuery.matches);
+    mobileQuery.addEventListener("change", update);
+    update();
+    return () => mobileQuery.removeEventListener("change", update);
+  });
   const [draggingFiles, setDraggingFiles] = createSignal(false);
   const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes("Files");
   const addAttachments = files => {
@@ -165,6 +174,7 @@ export default function ChatsPage(options) {
                       ].filter(Boolean)}
                     nowMs={messageNowMs()}
                      grouped={grouped}
+                     mobileAttachments={mobileAttachments()}
                      groupMessages={groupMessages}
                      omitAnchor={omitAnchor?.()}
                   />
@@ -494,11 +504,13 @@ export default function ChatsPage(options) {
                           <b data-chat-name-role={item().messages[0].sender_role}>{item().messages[0].sender}</b>
                           <span>{item().messages.length} вложений · {formatMessageTime(item().messages[0].created_at, messageNowMs())}</span>
                         </div>
+                      <Show when={!mobileAttachments()}>
                       <AttachmentDownload src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
                         fileName="attachments.zip" size={item().messages.reduce((total, message) =>
                           total + (message.metadata?.media?.file_size || 0) + 512, 0)}
                         version={item().messages.map(message => message.id).join(",")}
                         label="Скачать все" onError={options.setError} />
+                      </Show>
                       </div>
                       <Show when={item().messages.find(message => message.text)?.text}>
                         <p class="chat-attachment-caption">{messageTextParts(item().messages.find(message => message.text)?.text || "").map(part =>

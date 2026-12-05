@@ -19,6 +19,7 @@ import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
+import MediaViewer from "./MediaViewer.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
 
@@ -63,7 +64,7 @@ function DeferredAudioPlayer(options) {
     };
   });
   return () => ready()
-    ? <ChatAudioPlayer src={options.src} label={options.label} />
+    ? <ChatAudioPlayer src={options.src} label={options.label} previewOnly={options.previewOnly} />
     : <div ref={placeholder} class="chat-audio-player chat-audio-placeholder" />;
 }
 function ChatAudioPlayer(options) {
@@ -79,6 +80,9 @@ function ChatAudioPlayer(options) {
       setDuration(0);
     },
   );
+  createEffect(() => [options.previewOnly], ([previewOnly]) => {
+    if (previewOnly) audioRef?.pause();
+  });
   const togglePlayback = async () => {
     const audio = audioRef;
     if (!audio) return;
@@ -94,7 +98,7 @@ function ChatAudioPlayer(options) {
   };
   const progress = () => (duration() > 0 ? Math.min(100, (currentTime() / duration()) * 100) : 0);
   return (
-    <div class={"chat-audio-player" + (playing() ? " is-playing" : "")}>
+    <div class={"chat-audio-player" + (playing() ? " is-playing" : "")} inert={options.previewOnly}>
       <audio
         ref={audioRef}
         class="chat-audio-native"
@@ -162,6 +166,8 @@ function ChatAudioPlayer(options) {
 function MessageBubble(options) {
   const deliveryPopoverId = createUniqueId();
   const [viewerOpen, setViewerOpen] = createSignal(false);
+  const [mediaViewerOpen, setMediaViewerOpen] = createSignal(false);
+  const [mediaPoster, setMediaPoster] = createSignal("");
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
   const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
@@ -211,7 +217,9 @@ function MessageBubble(options) {
     })[sourceKind()] || "Вложение";
   const fileName = () => media()?.file_name || label();
   const fileFormat = createMemo(() => attachmentFormat(fileName(), mimeType()));
-  const isDocument = () => !["photo", "voice", "audio", "video", "video_note", "animation"].includes(kind());
+  const isAudio = () => ["voice", "audio"].includes(kind());
+  const isVideo = () => ["video", "video_note", "animation"].includes(kind());
+  const isDocument = () => kind() !== "photo" && !isAudio() && !isVideo();
   const deliveryDetails = createMemo(() => {
     if (options.viewerRole !== "admin") return [];
     const metadata = options.message.metadata;
@@ -316,10 +324,19 @@ function MessageBubble(options) {
              onOpen={() => setViewerOpen(true)} />
         </Show>
         <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
-          <DeferredAudioPlayer src={mediaUrl()} label={label()} />
+          <DeferredAudioPlayer src={mediaUrl()} label={label()} previewOnly={options.mobileAttachments} />
         </Show>
         <Show when={mediaUrl() && ["video", "video_note", "animation"].includes(kind())}>
-          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} />
+          <DeferredVideoPlayer src={mediaUrl()} label={label()} circular={kind() === "video_note"} previewOnly={options.mobileAttachments} />
+        </Show>
+        <Show when={mediaUrl() && options.mobileAttachments && (isAudio() || isVideo())}>
+          <button type="button" class="chat-media-open" aria-label={"Открыть файл: " + fileName()}
+            onClick={event => {
+              setMediaPoster(event.currentTarget.parentElement.querySelector("video")?.poster || "");
+              setMediaViewerOpen(true);
+            }}>
+            <Show when={isVideo()}><span class="chat-media-open-play"><Play size={24} fill="currentColor" /></span></Show>
+          </button>
         </Show>
         <Show when={mediaUrl() && isDocument()}>
           <AttachmentPreview src={mediaUrl()} fileName={fileName()} format={fileFormat()}
@@ -337,15 +354,19 @@ function MessageBubble(options) {
           </div>
         </Show>
         {/* Always preserve access to the original, including codecs the browser cannot play. */}
-        {mediaUrl() && (
+        <Show when={mediaUrl() && !options.mobileAttachments}>
           <div class="chat-attachment-footer">
             <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
             <AttachmentDownload src={mediaUrl()} fileName={fileName()}
               size={media()?.file_size} compact context onError={options.onError} />
           </div>
-        )}
-        <Show when={options.grouped && !mediaUrl()}>
+        </Show>
+        <Show when={options.grouped && !mediaUrl() && !options.mobileAttachments}>
           <div class="chat-attachment-footer" aria-hidden="true" />
+        </Show>
+        <Show when={mediaViewerOpen() && mediaUrl() && (isAudio() || isVideo())}>
+          <MediaViewer src={mediaUrl()} fileName={fileName()} size={media()?.file_size} audio={isAudio()}
+            poster={mediaPoster()} onError={options.onError} onClose={() => setMediaViewerOpen(false)} />
         </Show>
         <Show when={viewerOpen() && mediaUrl() && kind() === "photo"}>
           <ImageViewer src={mediaUrl()} fileName={media()?.file_name || label()}

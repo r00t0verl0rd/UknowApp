@@ -118,7 +118,7 @@ function DocumentViewer(options) {
   const [page, setPage] = createSignal(1);
   const reuse = () => page() === 1 && options.thumbnail?.status === "ready";
   const loaded = usePreview({ get src() { return options.src; }, get page() { return page(); },
-    get enabled() { return !reuse(); } });
+    get enabled() { return options.format.previewable && !reuse(); } });
   const state = () => reuse() ? options.thumbnail : loaded();
   const [pages, setPages] = createSignal(1);
   createEffect(() => [state().pages], ([count]) => { if (count) setPages(count); });
@@ -133,8 +133,15 @@ function DocumentViewer(options) {
         <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
         <For each={state().lines}>{line => <p>{line()}</p>}</For>
       </Show>
-      <Show when={state().status !== "ready" || (!state().image && !state().lines?.length)}>
-        <p>{state().status === "loading" ? "Загрузка…" : "Предпросмотр недоступен. Скачайте оригинал."}</p>
+      <Show when={options.format.previewable} fallback={
+        <div class="chat-full-file-cover">
+          <FileCover format={options.format} />
+          <small>{formatFileSize(options.size)}</small>
+        </div>
+      }>
+        <Show when={state().status !== "ready" || (!state().image && !state().lines?.length)}>
+          <p>{state().status === "loading" ? "Загрузка…" : "Предпросмотр недоступен. Скачайте оригинал."}</p>
+        </Show>
       </Show>
     </div>
     <footer class="chat-viewer-toolbar">
@@ -155,9 +162,9 @@ export default function AttachmentPreview(options) {
   const state = usePreview({ get src() { return options.src; }, page: 1,
     get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
   return <div ref={element} class="chat-file-preview">
-    <Show when={options.format.previewable} fallback={<FileCover format={options.format} />}>
       <button type="button" class="chat-document-preview" aria-label={"Предпросмотр: " + options.fileName}
         title="Открыть предпросмотр" onClick={() => setOpen(true)}>
+        <Show when={options.format.previewable} fallback={<FileCover format={options.format} />}>
         <Show when={state().image} fallback={
           <div class="chat-document-excerpt">
             <FileCover format={options.format} />
@@ -168,9 +175,9 @@ export default function AttachmentPreview(options) {
         }>
           <img class="chat-document-thumbnail" src={state().image} alt={"Первая страница: " + options.fileName} decoding="async" />
         </Show>
+        </Show>
       </button>
       <Show when={open()}><DocumentViewer src={options.src} fileName={options.fileName} format={options.format} thumbnail={state()}
         size={options.size} onError={options.onError} onClose={() => setOpen(false)} /></Show>
-    </Show>
   </div>;
 }

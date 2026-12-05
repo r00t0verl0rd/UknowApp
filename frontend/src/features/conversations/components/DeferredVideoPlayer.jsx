@@ -4,6 +4,9 @@ import { createEffect } from "solid-js";
 // preload="none"; failure to generate a poster never prevents playback.
 export default function DeferredVideoPlayer(options) {
   let video;
+  createEffect(() => [options.previewOnly], ([previewOnly]) => {
+    if (previewOnly) video?.pause();
+  });
   createEffect(() => [options.src], ([src]) => {
     const controller = new AbortController();
     let observer, timer, objectUrl;
@@ -45,6 +48,6 @@ export default function DeferredVideoPlayer(options) {
   });
   return <video ref={video}
     class={"chat-media-video" + (options.circular ? " chat-media-video-note" : "")}
-    loading="lazy" controls playsInline preload="none"
+    loading="lazy" controls={!options.previewOnly} inert={options.previewOnly} playsInline preload="none"
     aria-label={options.label} src={options.src} />;
 }

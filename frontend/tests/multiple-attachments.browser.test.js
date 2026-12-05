@@ -65,6 +65,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           }
           else if (/\/media$/.test(path) && new URL(req.url()).searchParams.has("download")) {
             const group = new URL(req.url()).searchParams.has("group");
+            if (!group) await new Promise(resolve => setTimeout(resolve, 450));
             return route.fulfill({ contentType: group ? "application/zip" : "text/plain", body: group ? "zip bytes" : "original bytes" });
           }
           else if (path === base + "/attachments") {
@@ -148,6 +149,8 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const share = page.getByRole("button", { name: "Поделиться: first.txt", exact: true });
         const actionSize = await share.boundingBox();
         await share.click();
+        await share.locator("svg").waitFor();
+        await page.locator('.chat-media-share[data-share-preparing="true"]').waitFor();
         assert.equal(await share.textContent(), "");
         const afterAction = await share.boundingBox();
         assert.equal(afterAction.width, actionSize.width);
@@ -296,8 +299,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const sizes = tiles.map(tile => {
         const card = tile.getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
-        const footer = tile.querySelector(".chat-attachment-footer").getBoundingClientRect();
-        return [card.height, visual.height, visual.top - card.top, footer.top - card.top];
+        const footer = tile.querySelector(".chat-attachment-footer")?.getBoundingClientRect();
+        return [card.height, visual.height, visual.top - card.top, footer ? footer.top - card.top : 0];
       });
       return sizes.every(size => size.every((value, i) => Math.abs(value - sizes[0][i]) < 2));
     });
@@ -346,7 +349,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await aligned(), "mobile cards retain the same vertical grid");
     assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
-    assert.ok(await page.getByRole("link", { name: "Скачать все" }).evaluate(el => el.getBoundingClientRect().height >= 44));
+    assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
+    assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
+    assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
     const verifyViewer = async (viewer, body) => {
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
@@ -372,6 +377,24 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await imageViewer.locator("img").waitFor();
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
+    for (const name of ["example.py", "archive.zip", "lesson.docx", "notes.txt"]) {
+      await page.getByRole("button", { name: "Предпросмотр: " + name, exact: true }).click();
+      const fileViewer = page.getByRole("dialog", { name, exact: true });
+      await fileViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
+      await verifyViewer(fileViewer, ".chat-document-viewer-content");
+      await fileViewer.getByRole("button", { name: "Закрыть документ" }).click();
+    }
+    for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
+      await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click();
+      const mediaViewer = page.getByRole("dialog", { name, exact: true });
+      await mediaViewer.locator(tag + "[controls]").waitFor();
+      await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
+      await verifyViewer(mediaViewer, ".chat-media-viewer-body");
+      await mediaViewer.getByRole("button", { name: "Закрыть медиа" }).click();
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole("link", { name: "Скачать все" }).waitFor();
+    assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
     await context.close();
   } finally {
     await browser?.close();

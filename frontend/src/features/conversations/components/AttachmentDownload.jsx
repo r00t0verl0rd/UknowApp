@@ -1,5 +1,5 @@
 import { createSignal, createEffect, Show } from "solid-js";
-import { IconDownload as Download, IconShare2, IconShareApple } from "../../../shared/components/Icons.jsx";
+import { IconDownload as Download, IconShare2, IconShareApple, IconClock3 as Clock } from "../../../shared/components/Icons.jsx";
 
 const SHARE_LIMIT = 32 * 1024 * 1024;
 const appleTouch = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -13,6 +13,7 @@ export default function AttachmentDownload(options) {
   const supportsFileShare = () => typeof navigator.share === "function" && typeof navigator.canShare === "function";
   const canOfferShare = () => supportsFileShare() && !(options.size > SHARE_LIMIT);
   const [busy, setBusy] = createSignal(false);
+  const [preparing, setPreparing] = createSignal(false);
   const [prepared, setPrepared] = createSignal(null);
   const [fallback, setFallback] = createSignal(false);
   const [copied, setCopied] = createSignal(false);
@@ -24,6 +25,7 @@ export default function AttachmentDownload(options) {
     request = null;
     setPrepared(null);
     setBusy(false);
+    setPreparing(false);
     setFallback(false);
     setCopied(false);
     return () => active.abort();
@@ -91,8 +93,10 @@ export default function AttachmentDownload(options) {
     }
     const active = controller;
     setBusy(true);
+    setPreparing(!prepared());
     try {
       const file = prepared() || await getFile();
+      if (!active.signal.aborted) setPreparing(false);
       if (active.signal.aborted) return;
       if (!navigator.canShare({ files: [file] })) throw new Error("Формат не поддерживается системным меню");
       // The first user gesture may expire on a slow connection. Keep the
@@ -113,7 +117,10 @@ export default function AttachmentDownload(options) {
           ? "Не удалось получить файл. Проверьте соединение и повторите попытку" : error.message || "Не удалось поделиться файлом");
       }
     } finally {
-      if (!active.signal.aborted) setBusy(false);
+      if (!active.signal.aborted) {
+        setBusy(false);
+        setPreparing(false);
+      }
     }
   };
   const closeMenu = () => { if (menu?.matches(":popover-open")) menu.hidePopover(); };
@@ -190,9 +197,10 @@ export default function AttachmentDownload(options) {
     <div ref={actionRoot} class="chat-attachment-actions">
       {requiresShareForDownload
         ? <button class="chat-media-download" type="button" onPointerDown={warm} onClick={share}
-            aria-label={buttonLabel()} aria-busy={busy()} data-share-ready={prepared() ? "true" : undefined}
+            aria-label={buttonLabel()} aria-busy={preparing()} data-share-ready={prepared() ? "true" : undefined}
+            data-share-preparing={preparing() ? "true" : undefined}
             title={prepared() ? "Файл готов к сохранению" : buttonLabel()}>
-            <Share size={18} />
+            <Show when={preparing()} fallback={<Share size={18} />}><Clock size={18} /></Show>
             <Show when={!options.compact}><span>{options.label || "Сохранить"}</span></Show>
           </button>
         : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
@@ -208,8 +216,9 @@ export default function AttachmentDownload(options) {
       <Show when={!requiresShareForDownload && canOfferShare()}>
         <button type="button" class="chat-media-share" onPointerDown={warm} onClick={share}
           aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
-          aria-busy={busy()} data-share-ready={prepared() ? "true" : undefined}>
-          <Share size={18} />
+          aria-busy={preparing()} data-share-ready={prepared() ? "true" : undefined}
+          data-share-preparing={preparing() ? "true" : undefined}>
+          <Show when={preparing()} fallback={<Share size={18} />}><Clock size={18} /></Show>
         </button>
       </Show>
       <Show when={options.context && typeof HTMLElement.prototype.showPopover === "function"}>
