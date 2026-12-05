@@ -47,10 +47,10 @@ export default function MediaContent(options) {
       <>
         <video ref={player} controls={started()} playsInline preload="metadata" src={options.src} poster={poster() || undefined}
           aria-label={options.fileName} onError={() => setFailed(true)} />
-        <Show when={!started() && !failed()}>
+        <Show when={!started()}>
           <div class="chat-video-viewer-preview">
             <Show when={poster()}><img src={poster()} alt="" decoding="async" draggable={false} /></Show>
-            <button type="button" class="chat-viewer-play" aria-label="Воспроизвести видео" onClick={start}>
+            <button type="button" class="chat-viewer-play" aria-label="Воспроизвести видео" onClick={start} disabled={failed()}>
               <Play size={26} fill="currentColor" />
             </button>
           </div>

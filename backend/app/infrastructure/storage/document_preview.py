@@ -56,11 +56,8 @@ def _paragraphs(root):
             yield _text(node)
 
 
-def _sheet(archive):
-    strings = []
-    if "xl/sharedStrings.xml" in archive.namelist():
-        strings = [_text(node) for node in _xml(archive, "xl/sharedStrings.xml") if _tag(node) == "si"]
-    sheet = _xml(archive, "xl/worksheets/sheet1.xml")
+def _sheet(archive, name, strings):
+    sheet = _xml(archive, name)
     for row in sheet.iter():
         if _tag(row) != "row":
             continue
@@ -73,8 +70,8 @@ def _sheet(archive):
                 value = strings[int(value)] if value.isdecimal() and len(value) < 9 and int(value) < len(strings) else ""
             elif cell.get("t") == "inlineStr":
                 value = _text(cell)
-            cells.append(value[:80])
-            if len(cells) >= 8:
+            cells.append(value[:240])
+            if len(cells) >= 24:
                 break
         yield " | ".join(cells)
 
@@ -85,10 +82,25 @@ def _office_lines(path, extension):
             raise ValueError("Too many Office entries")
         if extension == ".docx":
             yield from _paragraphs(_xml(archive, "word/document.xml"))
-        elif extension == ".pptx":
-            yield from _paragraphs(_xml(archive, "ppt/slides/slide1.xml"))
-        elif extension == ".xlsx":
-            yield from _sheet(archive)
+        elif extension in {".pptx", ".xlsx"}:
+            pattern = r"ppt/slides/slide(\d+)\.xml" if extension == ".pptx" else r"xl/worksheets/sheet(\d+)\.xml"
+            entries = sorted(
+                (int(match.group(1)), name) for name in archive.namelist()
+                if (match := re.fullmatch(pattern, name))
+            )
+            strings = []
+            if extension == ".xlsx" and "xl/sharedStrings.xml" in archive.namelist():
+                strings = [_text(node) for node in _xml(archive, "xl/sharedStrings.xml") if _tag(node) == "si"]
+            # Bound work even for documents containing thousands of empty pages.
+            for number, name in entries[:8]:
+                if len(entries) > 1:
+                    yield ("Слайд " if extension == ".pptx" else "Лист ") + str(number)
+                if extension == ".pptx":
+                    yield from _paragraphs(_xml(archive, name))
+                else:
+                    yield from _sheet(archive, name, strings)
+            if len(entries) > 8:
+                yield "… Остальные страницы доступны в оригинале."
         else:
             for node in _xml(archive, "content.xml").iter():
                 if _tag(node) in {"p", "h"}:
@@ -172,7 +184,9 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
     if not extension and str(media.get("file_name") or "").lower() == "dockerfile":
         extension = ".dockerfile"
     if extension not in _OFFICE | _TEXT | {".pdf"}:
-        return Response(status_code=404, headers=_HEADERS)
+        if not mime.startswith("text/"):
+            return Response(status_code=404, headers=_HEADERS)
+        extension = ".txt"
     if not _WORKER.acquire(blocking=False):
         return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})
     try:

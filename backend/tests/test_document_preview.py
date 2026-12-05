@@ -96,3 +96,19 @@ def test_markup_preview_is_json_not_active_html(tmp_path):
     result = document_preview_response(path, {"file_name": "example.html"}, 1)
     assert result.headers["content-type"] == "application/json"
     assert json.loads(result.body) == {"lines": ["<script>alert(1)</script>"]}
+
+
+def test_presentation_excerpt_includes_multiple_slides(tmp_path):
+    path = tmp_path / "stored"
+    with ZipFile(path, "w") as archive:
+        archive.writestr("ppt/slides/slide2.xml", "<slide><p><t>Second</t></p></slide>")
+        archive.writestr("ppt/slides/slide1.xml", "<slide><p><t>First</t></p></slide>")
+    result = document_preview_response(path, {"file_name": "lesson.pptx"}, 1)
+    assert json.loads(result.body)["lines"] == ["Слайд 1", "First", "Слайд 2", "Second"]
+
+
+def test_unknown_plain_text_extension_can_be_previewed(tmp_path):
+    path = tmp_path / "stored"
+    path.write_text("hello")
+    result = document_preview_response(path, {"file_name": "notes.custom", "mime_type": "text/plain"}, 1)
+    assert json.loads(result.body) == {"lines": ["hello"]}

@@ -17,7 +17,8 @@ export function attachmentFormat(name, mime) {
   const lower = String(name || "").toLowerCase();
   const ext = MIME_EXTENSIONS[mime] || (lower.match(/\.([a-z0-9]{1,10})$/)?.[1]) || (lower === "dockerfile" ? "dockerfile" : "");
   const category = ext === "pdf" ? "pdf" : OFFICE.has(ext) ? "office" : TEXT.has(ext) ? "text" :
-    CODE.has(ext) ? "code" : ARCHIVE.has(ext) ? "archive" : "file";
+    CODE.has(ext) ? "code" : ARCHIVE.has(ext) ? "archive" :
+    String(mime || "").startsWith("text/") ? "text" : "file";
   return { ext, category, label: ext ? ext.toUpperCase() : "ФАЙЛ",
     previewable: category === "pdf" || category === "office" || category === "text" || category === "code" };
 }

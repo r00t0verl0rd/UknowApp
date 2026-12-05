@@ -141,6 +141,9 @@ export default function AttachmentDownload(options) {
     let timer, start, suppressUntil = 0;
     const cancel = () => { clearTimeout(timer); start = null; };
     const eligible = target => target instanceof Element &&
+      // The fullscreen dialog is nested in its source message. Only its own
+      // action controller handles the gesture, never the source card too.
+      (target.closest("dialog.chat-gallery-viewer") || target.closest(".message")) === card &&
       Boolean(target.closest(".chat-attachment-visual, .chat-attachment-filename, .chat-viewer-stage")) &&
       !target.closest(".chat-media-image, .chat-zoom-photo img, .chat-audio-seek, audio, a");
     const open = (x, y) => {
