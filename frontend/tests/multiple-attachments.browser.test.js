@@ -534,6 +534,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }));
     assert.ok(await compactCards(), "mobile gallery has no empty stretched card area");
     assert.ok(await contours(), "mobile thumbnails retain original contours");
+    await videoTile.scrollIntoViewIfNeeded();
     await videoTile.locator(".chat-video-poster img").waitFor();
     await page.waitForFunction(() => document.querySelector(".chat-video-poster img")?.naturalWidth > 0);
     assert.ok(await videoTile.locator(".chat-video-poster img").evaluate(img => {
