@@ -150,7 +150,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         const actionSize = await share.boundingBox();
         await share.click();
         await share.locator("svg").waitFor();
-        await page.locator('.chat-media-share[data-share-preparing="true"]').waitFor();
+        await page.locator('.chat-media-share[data-share-preparing="true"] .chat-share-progress').waitFor();
         assert.equal(await share.textContent(), "");
         const afterAction = await share.boundingBox();
         assert.equal(afterAction.width, actionSize.width);
@@ -319,7 +319,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
     await page.mouse.move(handle.x + handle.width / 2 + 40, handle.y + handle.height / 2, { steps: 8 });
+    assert.ok(Math.abs(await width(".sidebar") - before) < 2, "drag only moves the guide");
+    assert.equal(await page.locator(".panel-resize-guide").count(), 1);
     await page.mouse.up();
+    assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     assert.ok(await width(".sidebar") > before + 30);
     const listBefore = await width(".chat-list");
     await list.press("ArrowRight");
@@ -350,6 +353,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await composer.isVisible(), false);
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
     assert.ok(await aligned(), "mobile cards retain the same vertical grid");
+    const compactCards = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
+      tiles.every(tile => {
+        const card = tile.getBoundingClientRect();
+        const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
+        return Math.abs(visual.height / visual.width - .625) < .02 && card.height < visual.height + 50;
+      }));
+    assert.ok(await compactCards(), "mobile gallery height follows width, not content type");
+    await gallery.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+    assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
+    await gallery.evaluate(el => { el.scrollLeft = 0; });
     assert.ok(await gallery.evaluate(el => el.firstElementChild.getBoundingClientRect().width > el.clientWidth * 0.8));
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);

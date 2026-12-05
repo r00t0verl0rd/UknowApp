@@ -505,8 +505,11 @@
   display:block;
   position:absolute;
   inset:0;
-  width:100%;
-  height:100%;
+  margin:auto;
+  width:auto;
+  height:auto;
+  max-width:100%;
+  max-height:100%;
   object-fit:contain;
 }
 .chat-media-image:not([src]) {
@@ -1380,6 +1383,7 @@
 
 /* Content-first attachment gallery. The containing conversation determines columns. */
 .messages > .message.chat-attachment-group {
+  flex:0 0 auto;
   box-sizing:border-box;
   width:100%;
   max-width:100%;
@@ -1432,9 +1436,11 @@
 }
 .chat-attachment-item > .message-content {
   display:grid;
-  grid-template-rows:26px auto minmax(32px, auto);
+  grid-template-rows:26px min-content minmax(32px, auto);
+  align-content:start;
   gap:4px;
   min-width:0;
+  min-height:0;
 }
 .chat-attachment-item .message-topline {
   gap:4px;
@@ -1444,12 +1450,12 @@
 }
 .chat-attachment-item .chat-attachment-visual {
   position:relative;
-  display:grid;
-  place-content:center;
+  display:block;
   width:100%;
   min-width:0;
   min-height:0;
-  aspect-ratio:16 / 10;
+  height:0;
+  padding-top:62.5%;
   overflow:hidden;
   border-radius:var(--ui-radius-md);
   background:var(--canvas);
@@ -1511,6 +1517,9 @@
   align-self:end;
 }
 .chat-attachment-item .chat-attachment-visual > .chat-media-status {
+  position:absolute;
+  inset:0;
+  overflow:auto;
   margin:0;
   padding:6px;
 }
@@ -1701,12 +1710,16 @@
   .chat-attachment-carousel {
     display:flex;
     overflow-x:auto;
+    overflow-y:hidden;
     scroll-snap-type:x proximity;
-    align-items:stretch;
+    align-items:flex-start;
     padding-bottom:2px;
   }
   .chat-attachment-carousel > .message.chat-attachment-item {
     flex:0 0 88%;
+    align-self:flex-start;
+    height:auto;
+    min-height:0;
     scroll-snap-align:start;
   }
   .chat-attachment-group-heading {
@@ -1744,7 +1757,7 @@
 }
 @media (pointer:coarse) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px auto minmax(44px, auto);
+    grid-template-rows:26px min-content minmax(44px, auto);
   }
   .chat-attachment-item .chat-attachment-footer {
     min-height:44px;
@@ -1754,7 +1767,7 @@
 /* Stable, friendly file controls: no text or width changes while fetching. */
 .chat-attachment-actions > :is(.chat-media-download, .chat-media-share):active {
   background:var(--ui-control-hover);
-  transform:scale(.94);
+  /* Keep the native hit target and compositing geometry stable. */
 }
 .chat-attachment-actions > [data-share-ready="true"]::after {
   content:"";
@@ -1846,7 +1859,7 @@
    A content tap opens the existing native dialog instead. */
 @media (max-width:1024px) {
   .chat-attachment-item > .message-content {
-    grid-template-rows:26px auto;
+    grid-template-rows:26px min-content;
   }
 }
 .chat-attachment-visual:has(> .chat-media-open) {
@@ -1926,4 +1939,33 @@ button.chat-media-open-play {
   border:0;
   color:#fff;
   touch-action:manipulation;
+}
+
+/* The loading ring occupies the existing icon box; it never affects layout. */
+.chat-share-progress {
+  position:relative;
+  display:inline-grid;
+  place-items:center;
+  flex:0 0 18px;
+  width:18px;
+  height:18px;
+}
+.chat-share-progress > svg {
+  width:12px;
+  height:12px;
+}
+.chat-share-progress::after {
+  content:"";
+  position:absolute;
+  inset:-1px;
+  border:1.5px solid currentColor;
+  border-inline-end-color:transparent;
+  border-radius:50%;
+  animation:chat-share-spin .8s linear infinite;
+}
+@keyframes chat-share-spin {
+  to { transform:rotate(360deg); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .chat-share-progress::after { animation:none; }
 }

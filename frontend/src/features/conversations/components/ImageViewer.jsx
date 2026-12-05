@@ -48,13 +48,13 @@ export default function ImageViewer(options) {
     if (!(target instanceof Element) || target.closest("button, a, input, audio")) return;
     const video = target.closest("video");
     if (video && point.clientY > video.getBoundingClientRect().bottom - 64) return;
-    touch = { id: point.identifier, x: point.clientX, y: point.clientY };
+    touch = { id: point.identifier, x: point.clientX, y: point.clientY, at: performance.now() };
   };
   const touchMove = event => {
     if (!touch || event.touches.length !== 1) { touch = null; return; }
     const point = event.touches[0];
     const dx = Math.abs(point.clientX - touch.x), dy = Math.abs(point.clientY - touch.y);
-    if (dy > 18 && dy > dx * 1.3) touch = null;
+    if ((dy > 18 && dy > dx * 1.3) || (performance.now() - touch.at > 500 && dx < 12)) touch = null;
   };
   const touchEnd = event => {
     const start = touch;
@@ -70,7 +70,8 @@ export default function ImageViewer(options) {
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
     <div class="chat-viewer-stage" tabindex="0" aria-label="Область просмотра вложения"
-      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd} onTouchCancel={() => { touch = null; }}
+      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
+      onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; }}
       onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.target.closest("video, audio, input, button")) return;
         event.preventDefault();
@@ -100,13 +101,6 @@ export default function ImageViewer(options) {
             play={play()} />}
         </For>
       </Show>
-      <Show when={pdf()}>
-        <div class="chat-viewer-pagination chat-pdf-pagination" role="group" aria-label="Навигация по страницам">
-          <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => movePage(-1)} aria-label="Предыдущая страница">‹</button>
-          <span aria-live="polite">{page()} / {pages()}</span>
-          <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => movePage(1)} aria-label="Следующая страница">›</button>
-        </div>
-      </Show>
     </div>
     <footer class="chat-viewer-toolbar">
       <Show when={items().length > 1}>
@@ -116,6 +110,13 @@ export default function ImageViewer(options) {
           <span aria-live="polite">{index() + 1} / {items().length}</span>
           <button type="button" class="chat-media-download" disabled={index() === items().length - 1} onClick={() => move(1)}
             aria-label="Следующее вложение">›</button>
+        </div>
+      </Show>
+      <Show when={pdf()}>
+        <div class="chat-viewer-pagination chat-pdf-pagination" role="group" aria-label="Навигация по страницам">
+          <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => movePage(-1)} aria-label="Предыдущая страница">‹</button>
+          <span aria-live="polite">{page()} / {pages()}</span>
+          <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => movePage(1)} aria-label="Следующая страница">›</button>
         </div>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName}

@@ -2,10 +2,10 @@ import { createEffect } from "solid-js";
 
 const PREFIX = "uknowapp-panel-size:v1:";
 
-// One CSS custom property per pane; no reactive history updates during a drag.
+// A compositor-only guide follows the pointer; commit one CSS size on release.
 // Pointer capture keeps dragging local to this element, even outside the pane.
 export default function PanelResizer(options) {
-  let handle, target, frame = 0, drag = null, pending = null;
+  let handle, target, frame = 0, drag = null, pending = null, guide = null;
   const key = () => PREFIX + options.name;
   const axis = event => options.verticalSize ? event.clientY : event.clientX;
   const bounds = () => {
@@ -36,20 +36,29 @@ export default function PanelResizer(options) {
     try { localStorage.setItem(key(), String(value)); } catch { /* Storage may be disabled. */ }
   };
   const flush = () => {
+    frame = 0;
+    if (!guide || !drag || pending === null) return;
+    const delta = (pending - drag.size) * (options.reverse ? -1 : 1);
+    guide.style.transform = options.verticalSize
+      ? "translate3d(0," + delta + "px,0)"
+      : "translate3d(" + delta + "px,0,0)";
+  };
+  const removeGuide = () => {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    if (pending !== null) {
-      apply(pending);
-      pending = null;
-    }
+    guide?.remove();
+    guide = null;
+    pending = null;
   };
   const finish = event => {
     if (!drag || event.pointerId !== drag.id) return;
     if (event.type === "pointerup") {
       pending = clamp(drag.size + (axis(event) - drag.start) * (options.reverse ? -1 : 1), drag.bounds);
     }
-    flush();
+    const next = event.type === "pointerup" ? pending : null;
+    removeGuide();
     drag = null;
+    if (next !== null) apply(next);
     handle.removeAttribute("data-dragging");
     if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
     if (matchMedia("(min-width:1025px)").matches) {
@@ -77,7 +86,7 @@ export default function PanelResizer(options) {
     window.addEventListener("resize", change);
     change();
     return () => {
-      if (frame) cancelAnimationFrame(frame);
+      removeGuide();
       const id = drag?.id;
       drag = null;
       if (id != null && handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
@@ -98,6 +107,14 @@ export default function PanelResizer(options) {
       handle.focus({ preventScroll: true });
       syncAria();
       drag = { id: event.pointerId, start: axis(event), size: measure(), bounds: bounds() };
+      const rect = handle.getBoundingClientRect();
+      guide = document.createElement("div");
+      guide.className = "panel-resize-guide";
+      guide.setAttribute("aria-hidden", "true");
+      Object.assign(guide.style, options.verticalSize
+        ? { left: rect.left + "px", top: (rect.top + rect.height / 2) + "px", width: rect.width + "px", height: "2px" }
+        : { left: (rect.left + rect.width / 2) + "px", top: rect.top + "px", width: "2px", height: rect.height + "px" });
+      document.body.appendChild(guide);
       handle.setPointerCapture(event.pointerId);
       handle.dataset.dragging = "true";
     }}

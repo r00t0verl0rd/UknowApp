@@ -10,7 +10,7 @@ function frameSize(width, height) {
 }
 
 export default function CachedChatImage(options) {
-  let frame;
+  let frame, touchAt = 0, suppressUntil = 0;
   const size = () => frameSize(options.width, options.height);
   createEffect(
     () => [options.cache, options.chatKey, options.messageId, options.src, options.alt, options.width, options.height],
@@ -42,8 +42,15 @@ export default function CachedChatImage(options) {
   );
   return <div ref={frame} class="chat-media-frame"
     role="button" tabindex="0" aria-label="Увеличить изображение"
+    onTouchStart={() => { touchAt = performance.now(); suppressUntil = 0; }}
+    onTouchEnd={() => {
+      if (touchAt && performance.now() - touchAt >= 500) suppressUntil = performance.now() + 700;
+      touchAt = 0;
+    }}
+    onTouchCancel={() => { touchAt = 0; }}
+    onContextMenu={() => { suppressUntil = performance.now() + 700; }}
     onClick={event => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || performance.now() < suppressUntil) return;
       options.onOpen?.();
     }}
     onKeyDown={event => {

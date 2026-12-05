@@ -361,3 +361,13 @@
     user-select:none;
   }
 }
+
+/* No layout or message grid recalculation while the pointer is moving. */
+.panel-resize-guide {
+  position:fixed;
+  z-index:1000;
+  pointer-events:none;
+  background:var(--purple);
+  border-radius:2px;
+  will-change:transform;
+}

@@ -200,7 +200,7 @@ export default function AttachmentDownload(options) {
             aria-label={buttonLabel()} aria-busy={preparing()} data-share-ready={prepared() ? "true" : undefined}
             data-share-preparing={preparing() ? "true" : undefined}
             title={prepared() ? "Файл готов к сохранению" : buttonLabel()}>
-            <Show when={preparing()} fallback={<Share size={18} />}><Clock size={18} /></Show>
+            <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
             <Show when={!options.compact}><span>{options.label || "Сохранить"}</span></Show>
           </button>
         : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
@@ -218,7 +218,7 @@ export default function AttachmentDownload(options) {
           aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
           aria-busy={preparing()} data-share-ready={prepared() ? "true" : undefined}
           data-share-preparing={preparing() ? "true" : undefined}>
-          <Show when={preparing()} fallback={<Share size={18} />}><Clock size={18} /></Show>
+          <Show when={preparing()} fallback={<Share size={18} />}><span class="chat-share-progress" aria-hidden="true"><Clock size={12} /></span></Show>
         </button>
       </Show>
       <Show when={options.context && typeof HTMLElement.prototype.showPopover === "function"}>
