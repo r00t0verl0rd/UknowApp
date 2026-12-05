@@ -85,7 +85,7 @@ def group_zip_response(db, row, model):
     files.sort(key=lambda item: item[0])
     db.rollback()
     return StreamingResponse(iter_zip(files), media_type="application/zip", headers={
-        "Content-Disposition": 'attachment; filename="attachments.zip"',
+        "Content-Disposition": 'attachment; filename="Attachments.zip"',
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
     })
