@@ -18,7 +18,7 @@ import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble from "./components/MessageBubble.jsx";
 import AttachmentDownload from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
-import { MESSAGE_DAY_MS, parseMessageDate } from "./services/formatMessageTime.js";
+import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime } from "./services/formatMessageTime.js";
 import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
@@ -486,8 +486,15 @@ export default function ChatsPage(options) {
                     <div class={"message chat-attachment-group " + item().messages[0].sender_role}
                       data-view-anchor={"message:" + item().messages[0].id}>
                       <div class="chat-attachment-group-heading">
-                        <b>{item().messages[0].sender}</b>
-                        <span>{item().messages.length} вложений</span>
+                        <div class="chat-attachment-group-identity">
+                          <b data-chat-name-role={item().messages[0].sender_role}>{item().messages[0].sender}</b>
+                          <span>{item().messages.length} вложений · {formatMessageTime(item().messages[0].created_at, messageNowMs())}</span>
+                        </div>
+                      <AttachmentDownload src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
+                        fileName="attachments.zip" size={item().messages.reduce((total, message) =>
+                          total + (message.metadata?.media?.file_size || 0) + 512, 0)}
+                        version={item().messages.map(message => message.id).join(",")}
+                        label="Скачать все" onError={options.setError} />
                       </div>
                       <Show when={item().messages.find(message => message.text)?.text}>
                         <p class="chat-attachment-caption">{messageTextParts(item().messages.find(message => message.text)?.text || "").map(part =>
@@ -500,11 +507,7 @@ export default function ChatsPage(options) {
                             () => message().id === item().messages[0].id)}
                         </For>
                       </div>
-                      <AttachmentDownload src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
-                        fileName="attachments.zip" size={item().messages.reduce((total, message) =>
-                          total + (message.metadata?.media?.file_size || 0) + 512, 0)}
-                        version={item().messages.map(message => message.id).join(",")}
-                        label="Скачать все" onError={options.setError} />
+
                     </div>
                   </Show>
                 )}

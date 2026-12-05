@@ -97,33 +97,37 @@ export default function AttachmentDownload(options) {
       if (!active.signal.aborted) setBusy(false);
     }
   };
-  return requiresShareForDownload
-    ? <>
-        <button class="btn chat-media-download" type="button" disabled={busy()} onClick={share}
-          aria-label={busy() ? "Подготовка файла" : prepared() ? "Сохранить / поделиться" : buttonLabel()}
-          title={buttonLabel()}>
-          {busy() ? "Подготовка…" : prepared() ? "Сохранить / поделиться" : options.compact ? <Download size={18} /> : buttonLabel()}
-        </button>
-        <Show when={fallback()}>
-          <button class="btn chat-media-download" type="button" onClick={copyLink}>
-            {copied() ? "Ссылка скопирована" : "Скопировать ссылку для Safari"}
-          </button>
-        </Show>
-      </>
-    : <>
-        <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
-          aria-label={buttonLabel()} title={buttonLabel()}>
-          {options.compact ? <Download size={18} /> : buttonLabel()}
-        </a>
-        <Show when={canOfferShare()}>
-          <button type="button" class="btn chat-media-share" onClick={share} disabled={busy()}
-            aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
-            aria-busy={busy()}>
+  return (
+    <div class="chat-attachment-actions">
+      {requiresShareForDownload
+        ? <button class="chat-media-download" type="button" disabled={busy()} onClick={share}
+            aria-label={busy() ? "Подготовка файла" : prepared() ? "Сохранить / поделиться" : buttonLabel()}
+            title={buttonLabel()}>
             <Share size={18} />
-            <Show when={busy() || prepared()}>
-              <span>{busy() ? "Подготовка…" : "Поделиться"}</span>
+            <Show when={!options.compact || busy() || prepared()}>
+              <span>{busy() ? "Подготовка…" : prepared() ? "Сохранить / поделиться" : options.label || "Сохранить"}</span>
             </Show>
           </button>
-        </Show>
-      </>;
+        : <a class="chat-media-download" href={downloadUrl()} download={options.fileName}
+            aria-label={buttonLabel()} title={buttonLabel()}>
+            <Download size={18} />
+            <Show when={!options.compact}><span>{options.label || "Скачать"}</span></Show>
+          </a>}
+      <Show when={requiresShareForDownload && fallback()}>
+        <button class="chat-media-download" type="button" onClick={copyLink}>
+          {copied() ? "Ссылка скопирована" : "Скопировать ссылку для Safari"}
+        </button>
+      </Show>
+      <Show when={!requiresShareForDownload && canOfferShare()}>
+        <button type="button" class="chat-media-share" onClick={share} disabled={busy()}
+          aria-label={shareLabel()} title={prepared() ? "Файл готов. Нажмите, чтобы поделиться" : shareLabel()}
+          aria-busy={busy()}>
+          <Share size={18} />
+          <Show when={busy() || prepared()}>
+            <span>{busy() ? "Подготовка…" : "Поделиться"}</span>
+          </Show>
+        </button>
+      </Show>
+    </div>
+  );
 }

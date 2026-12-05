@@ -51,5 +51,5 @@ export default function CachedChatImage(options) {
       event.preventDefault();
       if (frame.querySelector("img")?.naturalWidth) options.onOpen?.();
     }}
-    style={{ width: size()[0] + "px", "aspect-ratio": size().join(" / ") }} />;
+    style={options.tile ? undefined : { width: size()[0] + "px", "aspect-ratio": size().join(" / ") }} />;
 }
