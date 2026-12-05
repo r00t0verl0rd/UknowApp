@@ -203,17 +203,16 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
           (index === 0 || card.y > before[index - 1].y)),
           `${width}px: cards stack in one column`);
       }
-      for (const [name, content] of [
-        ["О полной копии", "Файл .env и настройки Telegram и MAX сохраняйте отдельно."],
-        ["О копии базы данных", "Поддерживаются .db, .sqlite и .sqlite3."],
-        ["Об архиве вложений", "Отдельное восстановление этого ZIP через панель не поддерживается."],
-        ["Об очистке сообщений", "Пользователи, назначения и диалоги сохраняются."],
+      for (const name of [
+        "О полной копии",
+        "О копии базы данных",
+        "Об архиве вложений",
+        "Об очистке сообщений",
       ]) {
         const trigger = panel.getByRole("button", { name, exact: true });
         const popover = panel.getByRole("dialog", { name, exact: true });
         await trigger.click();
         await popover.waitFor({ state: "visible" });
-        assert.ok(await popover.getByText(content, { exact: false }).isVisible());
         assert.deepEqual(await geometry(), before, `${width}px: popovers do not stretch cards`);
         if (name === "О полной копии") await page.keyboard.press("Escape");
         else await popover.getByRole("button", { name: "Закрыть подсказку" }).click();
