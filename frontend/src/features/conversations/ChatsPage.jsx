@@ -547,15 +547,15 @@ export default function ChatsPage(options) {
                   <Show when={item().grouped} fallback={renderBubble(() => item().messages[0])}>
                     <div class={"message chat-attachment-group " + item().messages[0].sender_role}
                       data-view-anchor={"message:" + item().messages[0].id}>
-                      <div class="chat-attachment-group-heading">
-                        <div class="chat-attachment-group-identity">
-                          <b data-chat-name-role={item().messages[0].sender_role}>{item().messages[0].sender}</b>
-                          <span>{item().messages.length} вложений · {formatMessageTime(item().messages[0].created_at, messageNowMs())}</span>
+                      <div class="chat-attachment-group-heading message-topline">
+                        <b data-chat-name-role={item().messages[0].sender_role}>{item().messages[0].sender}</b>
+                        <div class="message-tools">
+                          <Show when={!mobileAttachments()}>
+                            <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
+                              fileName="Attachments.zip" label="Скачать все" />
+                          </Show>
+                          <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
                         </div>
-                      <Show when={!mobileAttachments()}>
-                      <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
-                        fileName="Attachments.zip" label="Скачать все" />
-                      </Show>
                       </div>
                       <Show when={item().messages.find(message => message.text)?.text}>
                         <p class="chat-attachment-caption">{messageTextParts(item().messages.find(message => message.text)?.text || "").map(part =>
