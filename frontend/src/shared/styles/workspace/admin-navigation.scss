@@ -19,13 +19,18 @@
   }
   .workspace-content .graph-add-participant.ui-menu-control {
     justify-content:center;
-    flex:0 0 auto;
+    flex:0 1 auto;
     align-self:stretch;
-    min-width:0;
+    min-width:44px;
     max-width:none;
     height:auto;
     margin-left:0;
     white-space:nowrap;
+  }
+  .workspace-content .graph-add-participant.ui-menu-control > .graph-add-label {
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
   }
   .workspace-content .graph-add-participant.ui-menu-control > svg {
     flex:0 0 18px;
@@ -103,15 +108,16 @@
 }
 
 /* Adapt the label to the actual panel width, not the device viewport. */
-@container (max-width:350px) {
+@container graph-toolbar (max-width:440px) {
   :root .workspace-shell .workspace-content .graph-add-participant.ui-menu-control {
     padding-inline:8px;
     gap:4px;
     .graph-add-detail { display:none; }
   }
 }
-@container (max-width:240px) {
+@container graph-toolbar (max-width:320px) {
   :root .workspace-shell .workspace-content .graph-add-participant.ui-menu-control {
+    flex:0 0 44px;
     width:44px;
     min-width:44px;
     padding-inline:0;

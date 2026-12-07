@@ -252,15 +252,7 @@
     margin-bottom:11px;
   }
   & .graph-legend {
-    display:flex;
-    align-items:center;
-    width:fit-content;
-    max-width:100%;
-    box-sizing:border-box;
-    flex:0 1 auto;
-    flex-wrap:wrap;
     justify-content:flex-start;
-    gap:18px;
   }
   & .graph-legend-item {
     display:inline-flex;
@@ -271,7 +263,7 @@
     font-weight:750;
     gap:9px;
   }
-  & .graph-legend-item > span {
+  & .graph-legend-item > :is(.teacher-dot, .student-dot) {
     flex:0 0 9px;
     width:9px;
     height:9px;

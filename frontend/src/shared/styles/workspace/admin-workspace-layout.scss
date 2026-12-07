@@ -2,32 +2,35 @@
   & .graph-legend-row {
     display:flex;
     flex-flow:row nowrap;
-    container-type:inline-size;
+    container:graph-toolbar / inline-size;
     justify-content:space-between;
     gap:5px;
     min-width:0;
     width:100%;
     align-items:stretch;
   }
-  & .graph-legend-row > * {
-    min-width:0;
-  }
-  & .graph-legend-row .legend {
+  & .graph-legend-row > .graph-legend {
     display:flex;
-    flex:0 1 auto;
-    flex-wrap:wrap;
+    flex:0 0 auto;
+    flex-wrap:nowrap;
     align-items:center;
-    width:fit-content;
-    max-width:100%;
+    width:max-content;
+    max-width:none;
     gap:clamp(3px, 1.2vw, 7px);
     font-size:11px;
-  } /* Форма создания участника помещается на экране. */
-  & .graph-legend-row > .graph-legend {
-    flex:0 1 auto;
-    width:fit-content;
-    max-width:100%;
     align-self:stretch;
     box-sizing:border-box;
+  }
+  & .graph-legend-row .graph-legend-item {
+    flex:0 0 auto;
+    white-space:nowrap;
+  }
+  & .graph-legend-row .graph-legend-name,
+  & .graph-legend-row .graph-legend-short {
+    font-weight:inherit;
+  }
+  & .graph-legend-row .graph-legend-short {
+    display:none;
   }
 }
 @media (min-width: 1025px) {
@@ -288,21 +291,15 @@
       gap:clamp(3px, 1vw, 8px);
     }
     & .graph-legend-row > .graph-legend {
-      flex:0 1 auto;
-      width:fit-content;
-      min-width:0;
-      max-width:100%;
       padding:clamp(4px, 1.2vw, 7px) clamp(4px, 1.2vw, 9px);
       gap:clamp(2px, 0.8vw, 6px);
     }
     & .graph-legend .graph-legend-item {
-      flex:0 1 auto;
-      min-width:0;
       gap:clamp(2px, 0.8vw, 5px);
       font-size:11px;
       white-space:nowrap;
     }
-    & .graph-legend .graph-legend-item > span {
+    & .graph-legend .graph-legend-item > :is(.teacher-dot, .student-dot) {
       flex:0 0 7px;
       width:7px;
       height:7px;
@@ -322,6 +319,25 @@
       height:32px;
       min-width:32px;
       min-height:32px;
+    }
+  }
+}
+
+/* Keep both full counts on one line even in a very narrow split panel. */
+@container graph-toolbar (max-width:250px) {
+  .workspace-content:has(.admin-card) .graph-legend-row > .graph-legend {
+    padding:3px 4px;
+    gap:4px;
+    .graph-legend-item { gap:2px; font-size:10px; }
+    .graph-legend-item > :is(.teacher-dot, .student-dot),
+    .graph-legend-name { display:none; }
+    .graph-legend-short { display:inline; }
+    .chat-tab-count {
+      margin-left:0;
+      min-width:18px;
+      height:20px;
+      padding-inline:3px;
+      font-size:10px;
     }
   }
 }

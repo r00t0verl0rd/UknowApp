@@ -57,11 +57,15 @@ export default function StructurePage(options) {
         <div class="legend graph-legend">
           <div class="graph-legend-item">
             <span class="teacher-dot" />
-            Учителя <CountBadge as="b" value={options.overview?.counts?.teachers || 0} label="учителей" />
+            <strong class="graph-legend-name">Учителя</strong>
+            <strong class="graph-legend-short" aria-hidden="true">Уч-ля</strong>
+            <CountBadge as="b" value={options.overview?.counts?.teachers || 0} label="учителей" />
           </div>
           <div class="graph-legend-item">
             <span class="student-dot" />
-            Ученики <CountBadge as="b" value={options.overview?.counts?.students || 0} label="учеников" />
+            <strong class="graph-legend-name">Ученики</strong>
+            <strong class="graph-legend-short" aria-hidden="true">Уч-ки</strong>
+            <CountBadge as="b" value={options.overview?.counts?.students || 0} label="учеников" />
           </div>
         </div>
         <Button

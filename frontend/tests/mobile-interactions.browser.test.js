@@ -191,7 +191,7 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
               ? ["structure.view", "dialogs.own", "dialogs.observe", "users.manage", "school.manage", "boards.view"]
               : role === "teacher" ? ["structure.view", "dialogs.own", "boards.view"] : ["dialogs.own", "boards.view"],
           } });
-          if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [] } });
+          if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: { teachers: 123, students: 4567 } } });
           if (path === "/api/panel/conversations" && role === "teacher") return route.fulfill({ json:
             Array.from({ length: 30 }, (_, i) => ({
               id: i + 1, type: "assignment", status: "active", unread_count: 0,
@@ -283,18 +283,26 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
           const legend = page.locator(".graph-legend-row");
           await legend.waitFor();
           const checkGraph = () => legend.evaluate(el => {
-            const a = el.querySelector(".graph-legend").getBoundingClientRect();
+            const counter = el.querySelector(".graph-legend");
+            const a = counter.getBoundingClientRect();
             const b = el.querySelector(".graph-add-participant").getBoundingClientRect();
             const r = el.getBoundingClientRect();
+            const items = [...counter.querySelectorAll(".graph-legend-item")];
+            const [teachers, students] = items.map(item => item.getBoundingClientRect());
+            const centerY = box => (box.top + box.bottom) / 2;
             return Math.abs(a.top - b.top) < 1 && a.right <= b.left + 1 &&
               a.left >= r.left - 1 && b.right <= r.right + 1 &&
-              b.width >= 44 && el.scrollWidth <= el.clientWidth + 1;
+              b.width >= 44 && el.scrollWidth <= el.clientWidth + 1 &&
+              Math.abs(centerY(teachers) - centerY(students)) < 1 &&
+              teachers.right <= students.left + 1 &&
+              students.right <= a.right + 1 && counter.scrollWidth <= counter.clientWidth + 1 &&
+              items.map(item => item.querySelector(".chat-tab-count").textContent.trim()).join(",") === "123,4567";
           });
-          assert.ok(await checkGraph(), "graph add button stays beside the legend at " + width + "px");
+          assert.ok(await checkGraph(), "both full counts and add button stay in one row at " + width + "px");
           if (width === 320) {
-            for (const narrow of [280, 220, 190]) {
+            for (const narrow of [430, 390, 375, 360, 350, 320, 280, 250, 220, 190]) {
               await legend.evaluate((el, n) => { el.style.width = n + "px"; }, narrow);
-              assert.ok(await checkGraph(), "graph add button stays in its row at " + narrow + "px panel width");
+              assert.ok(await checkGraph(), "both full counts and add button stay in one row at " + narrow + "px panel width");
             }
             await legend.evaluate(el => { el.style.removeProperty("width"); });
           }
