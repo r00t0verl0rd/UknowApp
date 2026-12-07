@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError, getMessageDeliverySummary } from "./deliveryPresentation.js";
+import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError, getMessageDeliverySummary, getReadReceiptState } from "./deliveryPresentation.js";
 
 test("send overview shows both messengers and only binary send results", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
@@ -136,4 +136,14 @@ test("group delivery requires every attachment to reach the recipient", () => {
   const missing = getMessageDeliverySummary([sent, { sender_role: "student" }], participants);
   assert.equal(missing.people[1].rows[0].state, "partial");
   assert.equal(getMessageDeliverySummary([{ sender_role: "admin" }], [participants[0]], true).visible, false);
+});
+
+test("group read receipt represents all attachments and preserves failures", () => {
+  const read = { delivery_status: "delivered", panel_read_at: "2026-12-07T10:00:00Z" };
+  const unread = { delivery_status: "delivered", panel_read_at: null };
+  assert.equal(getReadReceiptState([]), null);
+  assert.equal(getReadReceiptState([read, read]), "read");
+  assert.equal(getReadReceiptState([read, unread]), "delivered");
+  assert.equal(getReadReceiptState([read, { delivery_status: "pending" }]), "pending");
+  assert.equal(getReadReceiptState([read, { delivery_status: "failed" }]), "failed");
 });
