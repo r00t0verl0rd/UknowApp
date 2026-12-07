@@ -1,5 +1,5 @@
 import { createEffect, createSignal } from "solid-js";
-import { layoutAttachmentRows, layoutAttachmentRibbon } from "../services/attachmentLayout.js";
+import { layoutAttachmentRows, layoutAttachmentRibbon, layoutCompactAttachments } from "../services/attachmentLayout.js";
 import {
   persistentViewValue,
   readScrollPositions,
@@ -27,7 +27,8 @@ function fitAttachmentGroups(history, groups) {
     const groupStyle = getComputedStyle(group);
     const inset = parseFloat(groupStyle.paddingLeft) + parseFloat(groupStyle.paddingRight)
       + parseFloat(groupStyle.borderLeftWidth) + parseFloat(groupStyle.borderRightWidth);
-    const limit = Math.min(840, available - inset);
+    // Phone bubbles keep a small side gutter and never span the entire history.
+    const limit = Math.min(840, (mobile ? Math.floor(available * .96) : available) - inset);
     const style = getComputedStyle(gallery);
     const target = (parseFloat(style.getPropertyValue("--attachment-media-height")) || 180) +
       (parseFloat(style.getPropertyValue("--attachment-reclaimed-height")) || 36);
@@ -40,9 +41,11 @@ function fitAttachmentGroups(history, groups) {
       (sender ? nameRange.getBoundingClientRect().width : 0) + 16;
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
     const ribbon = mobile && cards.length > 4;
-    updates.push({ group, gallery, cards, inset, ribbon, layout: ribbon
-      ? layoutAttachmentRibbon(ratios, limit, target)
-      : layoutAttachmentRows(ratios, limit, mobile ? Math.min(target, 180) : target, gap, minimum, mobile ? 2 : 5) });
+    const layout = ribbon
+      ? layoutAttachmentRibbon(ratios, limit, Math.min(target, 180))
+      : mobile ? layoutCompactAttachments(ratios, limit, gap, minimum)
+        : layoutAttachmentRows(ratios, limit, target, gap, minimum, 5);
+    updates.push({ group, gallery, cards, inset, ribbon, layout });
   }
   for (const { group, gallery, cards, inset, layout, ribbon } of updates) {
     gallery.toggleAttribute("data-attachment-ribbon", ribbon);

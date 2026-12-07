@@ -1630,7 +1630,7 @@
 }
 @media (max-width:760px) {
   .chat-attachment-carousel {
-    --attachment-media-height:200px;
+    --attachment-media-height:148px;
     --attachment-max-width:100%;
   }
   .chat-attachment-carousel[data-attachment-ribbon] {
@@ -2033,7 +2033,7 @@
     column-gap:8px;
   }
   :root .workspace-shell .workspace-content > .chat-detail > .messages {
-    gap:24px;
+    gap:12px;
     padding:8px 0;
   }
 }
@@ -2206,5 +2206,29 @@
   .message-topline:not(.chat-attachment-item .message-topline) > .message-tools {
     justify-self:end;
     max-width:100%;
+  }
+}
+
+/* Limit only history thumbnails on phones. Original attachments remain
+   uncropped in the full-screen viewer and the native players stay available. */
+@media (max-width:760px) {
+  .messages > .message.chat-attachment-group {
+    max-width:96%;
+  }
+  .chat-single-attachment .chat-media-frame,
+  .chat-single-attachment .chat-video-poster,
+  .chat-single-attachment .chat-file-preview[data-file-category="pdf"] {
+    max-height:220px;
+  }
+  .chat-single-attachment .chat-video-poster:not(.chat-video-poster-round) {
+    width:min(100%, calc(220px * var(--card-layout-ratio, 1)));
+  }
+  .chat-attachment-carousel:not([data-attachment-ribbon]) .chat-attachment-visual {
+    border-radius:8px;
+    background:var(--surface);
+  }
+  .chat-attachment-carousel:not([data-attachment-ribbon]) .chat-media-open-play {
+    width:44px;
+    height:44px;
   }
 }

@@ -1354,10 +1354,11 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     const messages = ["student", "teacher", "admin"].map((role, i) => ({
       id: 700 + i, sender: role, sender_role: role, content_type: "text",
       text: "Stable " + role + " message", created_at: personal.created_at,
-    })).concat([0, 1].map(i => ({
+    })).concat([0, 1, 2].map(i => ({
       id: 710 + i, sender: "student", sender_role: "student", content_type: "document",
       text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "hover-group", index: i },
-        media: { kind: "document", file_name: "file" + i + ".zip", mime_type: "application/zip", archive_status: "stored" } },
+        media: { kind: "document", file_name: "file" + i + ".zip", mime_type: "application/zip",
+          archive_status: "stored", width: 1080, height: 1920 } },
     }))).concat([{
       id: 720, sender: "student", sender_role: "student", content_type: "document",
       text: "", created_at: personal.created_at, metadata: {
@@ -1420,6 +1421,20 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       });
       assert.deepEqual(await panel.boundingBox(), before);
     }
+    for (const width of [390, 430, 320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForFunction(() => {
+        const gallery = document.querySelector(".chat-attachment-carousel");
+        const tiles = [...gallery.children].map(card => card.getBoundingClientRect());
+        const bounds = gallery.getBoundingClientRect();
+        const history = gallery.closest(".messages").getBoundingClientRect();
+        return tiles.length === 3 && tiles.every(tile => tile.height <= 157 &&
+          tile.left >= bounds.left - 1 && tile.right <= bounds.right + 1) &&
+          bounds.width <= history.width && gallery.scrollWidth <= gallery.clientWidth + 1 &&
+          (innerWidth < 360 || new Set(tiles.map(tile => Math.round(tile.top))).size === 1);
+      });
+    }
+    await page.setViewportSize({ width:1440, height:900 });
     await page.emulateMedia({ reducedMotion:"reduce" });
     assert.equal(await page.locator(".messages > .message").first().evaluate(el => getComputedStyle(el).transitionDuration), "0s");
     await page.close();

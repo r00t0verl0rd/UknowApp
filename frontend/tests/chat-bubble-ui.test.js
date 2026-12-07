@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { attachmentLayoutRatio, layoutAttachmentRows, layoutAttachmentRibbon } from "../src/features/conversations/services/attachmentLayout.js";
+import { attachmentLayoutRatio, layoutAttachmentRows, layoutAttachmentRibbon, layoutCompactAttachments } from "../src/features/conversations/services/attachmentLayout.js";
 import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
 
@@ -237,4 +237,26 @@ test("audio thumbnail uses shared lazy native playback", () => {
   assert.match(bubble, /isAudio\(\) \? startInlineAudio : startInlineVideo/);
   assert.match(bubble, /ref=\{inlineHost\} class="chat-inline-audio-stage"/);
   assert.doesNotMatch(bubble, /<audio\b/);
+});
+
+test("small phone albums use compact complete rows even for portrait recordings", () => {
+  for (const width of [250, 280, 320, 390, 430]) {
+    for (const ratios of [[.5625,.5625,.5625], [.7,1.8,.56], [.05,9,.6,1.4], [.56,.56]]) {
+      const layout = layoutCompactAttachments(ratios, width, 3, 220);
+      assert.ok(layout.width <= width);
+      assert.equal(layout.tiles.length, ratios.length);
+      const rows = new Map();
+      for (const tile of layout.tiles) {
+        assert.ok(tile.height >= 96 && tile.height <= 156);
+        assert.ok(tile.width >= 70 && tile.width <= width);
+        rows.set(tile.row, [...(rows.get(tile.row) || []), tile]);
+      }
+      for (const row of rows.values()) {
+        const used = row.reduce((sum, tile) => sum + tile.width, 0) + (row.length - 1) * 3;
+        assert.ok(Math.abs(layout.width - used) < 1);
+      }
+      assert.ok(rows.size <= 2);
+      if (width >= 280 && ratios.length === 3 && ratios.every(ratio => ratio <= 1)) assert.equal(rows.size, 1);
+    }
+  }
 });

@@ -94,3 +94,34 @@ export function layoutAttachmentRibbon(ratios, available, target = 220) {
   });
   return { width, tiles };
 }
+
+// Small phone albums use compact, balanced thumbnail slots, not the desktop
+// justified-row algorithm. The actual photo/video/page uses object-fit:contain;
+// its original aspect ratio is never changed in the attachment viewer.
+export function layoutCompactAttachments(input, available, gap = 3, minimum = 0) {
+  if (!input.length || !Number.isFinite(available) || available < 1) return { width: 0, tiles: [] };
+  const ratios = input.map(value => Number.isFinite(value) && value > 0 ? value : 1);
+  const target = 148;
+  const maxWidth = Math.floor(available);
+  const threePortraits = ratios.length === 3 && ratios.every(ratio => ratio <= 1) && maxWidth >= 258;
+  const columns = threePortraits ? 3 : 2;
+  const width = Math.min(maxWidth, Math.ceil(Math.max(minimum, 240,
+    Math.min(columns, ratios.length) * 90 + (columns - 1) * gap,
+    Math.max(...ratios.slice(0, columns).map(ratio => Math.min(ratio, 1.6))) * target * Math.min(columns, ratios.length))));
+  const tiles = [];
+  for (let start = 0; start < ratios.length; start += columns) {
+    const row = ratios.slice(start, start + columns);
+    const usable = Math.max(1, width - gap * (row.length - 1));
+    // Clamp only slot weights, never the source image ratio. This avoids
+    // unusable narrow hit targets for screenshots next to wide documents.
+    const weights = row.map(ratio => Math.max(.75, Math.min(1.5, ratio)));
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    const height = Math.min(156, Math.max(96, usable / total));
+    row.forEach((_, index) => tiles.push({
+      width: Math.floor(usable * weights[index] / total * 10) / 10,
+      height: Math.floor(height * 10) / 10,
+      row: start,
+    }));
+  }
+  return { width, tiles };
+}
