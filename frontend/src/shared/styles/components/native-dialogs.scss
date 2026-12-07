@@ -762,7 +762,7 @@
 :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar {
   display:grid;
   grid-template-columns:minmax(0, 1fr);
-  gap:var(--dialog-edge);
+  gap:4px;
   align-items:center;
 }
 .chat-gallery-viewer .chat-viewer-file-strip {
@@ -777,7 +777,7 @@
   scrollbar-width:thin;
   overscroll-behavior-x:contain;
   touch-action:pan-x;
-  padding:2px 0;
+  padding:0;
 }
 .chat-gallery-viewer .chat-viewer-file {
   appearance:none;

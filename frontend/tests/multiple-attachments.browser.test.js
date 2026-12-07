@@ -969,14 +969,35 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
         const content = el.querySelector(selector).getBoundingClientRect();
+        const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
+        const head = el.querySelector(".modal-head").getBoundingClientRect();
+        const footer = el.querySelector(".chat-viewer-toolbar").getBoundingClientRect();
+        const strip = el.querySelector(".chat-viewer-file-strip")?.getBoundingClientRect();
+        const download = el.querySelector(".chat-viewer-toolbar .chat-media-download").getBoundingClientRect();
+        const style = getComputedStyle(el);
+        const outer = ["paddingTop", "paddingBottom", "borderTopWidth", "borderBottomWidth"]
+          .reduce((sum, key) => sum + parseFloat(style[key]), 0);
+        const gap = parseFloat(style.rowGap);
         return { width: dialog.width, height: dialog.height, contentWidth: content.width,
-          contentHeight: content.height, viewportWidth: innerWidth, viewportHeight: innerHeight };
+          contentHeight: content.height, stageHeight: stage.height, headHeight: head.height,
+          footerHeight: footer.height, stripHeight: strip?.height || 0, downloadHeight: download.height,
+          outer, gap, viewportWidth: innerWidth, viewportHeight: innerHeight };
       }, body);
       assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
       assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
       assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
-      // Two full-width action rows leave room for every touch target.
-      assert.ok(geometry.contentHeight >= geometry.height - 160, JSON.stringify(geometry));
+      // Verify the actual grid budget, including any native horizontal
+      // scrollbar, rather than assuming a fixed footer height across browsers.
+      const expectedStage = geometry.height - geometry.outer - geometry.gap * 2 -
+        geometry.headHeight - geometry.footerHeight;
+      assert.ok(geometry.headHeight <= 45, JSON.stringify(geometry));
+      assert.ok(geometry.downloadHeight >= 43 && geometry.downloadHeight <= 45, JSON.stringify(geometry));
+      assert.ok(geometry.stripHeight <= 60, JSON.stringify(geometry));
+      assert.ok(geometry.footerHeight <= geometry.downloadHeight + geometry.stripHeight +
+        (geometry.stripHeight ? 4 : 0) + 1, JSON.stringify(geometry));
+      assert.ok(Math.abs(geometry.stageHeight - expectedStage) <= 2, JSON.stringify(geometry));
+      assert.ok(geometry.contentHeight >= geometry.stageHeight - 2, JSON.stringify(geometry));
+      assert.ok(geometry.contentHeight >= geometry.height * .55, JSON.stringify(geometry));
       assert.ok(await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
         const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
@@ -1016,6 +1037,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return el.open && Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2;
       });
       assert.equal(await dialog.evaluate(el => el === window.rotationDocument), true);
+      await verifyViewer(dialog, ".chat-document-viewer-content");
     }
     await dialog.getByRole("combobox", { name: "Страница PDF" }).selectOption("2");
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
