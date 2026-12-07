@@ -564,6 +564,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }) && tiles.at(-1).getBoundingClientRect().width < tiles[5].getBoundingClientRect().width;
     });
     assert.ok(await intrinsicWidths(), "desktop cards follow decoded media ratios instead of equal columns");
+    await page.waitForFunction(() => {
+      const gallery = document.querySelector(".chat-attachment-carousel");
+      const bounds = gallery.getBoundingClientRect();
+      const group = gallery.closest(".chat-attachment-group");
+      const right = Math.max(...[...gallery.children].map(card => card.getBoundingClientRect().right));
+      const groupBounds = group.getBoundingClientRect();
+      const inset = groupBounds.right - bounds.right;
+      return Math.abs(bounds.right - right) < 3 && inset < 12;
+    }, null, { timeout: 5000 });
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
       const mediaDialog = page.getByRole("dialog", { name, exact: true });

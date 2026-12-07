@@ -5,6 +5,9 @@ export function setPreviewRatio(element, width = element.naturalWidth, height = 
     const ratio = String(width / height);
     element.style.setProperty("--preview-ratio", ratio);
     const card = element.closest?.(".chat-attachment-item");
-    if (card) card.style.setProperty("--card-preview-ratio", ratio);
+    if (card && card.style.getPropertyValue("--card-preview-ratio") !== ratio) {
+      card.style.setProperty("--card-preview-ratio", ratio);
+      card.dispatchEvent(new Event("attachment-preview-ratio", { bubbles: true }));
+    }
   }
 }

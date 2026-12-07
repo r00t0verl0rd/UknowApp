@@ -6,6 +6,52 @@ import {
   viewAccountKey,
 } from "../../../shared/services/viewSession.js";
 
+// Flex wrapping alone retains unused space in a shrink-to-fit container.
+// Pack the same intrinsic tile widths against the available history width,
+// then give the desktop gallery only the width of its longest actual row.
+function fitAttachmentGroups(history, groups) {
+  const historyStyle = getComputedStyle(history);
+  const available = history.clientWidth - parseFloat(historyStyle.paddingLeft) - parseFloat(historyStyle.paddingRight);
+  if (!(available > 0)) return;
+  const mobile = matchMedia("(max-width: 760px)").matches;
+  const updates = [];
+  for (const group of groups) {
+    if (!group.isConnected) continue;
+    const gallery = group.querySelector(":scope > .chat-attachment-carousel");
+    if (!gallery) continue;
+    if (mobile) {
+      updates.push([gallery, ""]);
+      continue;
+    }
+    const groupStyle = getComputedStyle(group);
+    const limit = available - parseFloat(groupStyle.paddingLeft) - parseFloat(groupStyle.paddingRight)
+      - parseFloat(groupStyle.borderLeftWidth) - parseFloat(groupStyle.borderRightWidth);
+    const gap = parseFloat(getComputedStyle(gallery).columnGap) || 0;
+    let row = 0, widest = 0;
+    for (const tile of gallery.children) {
+      const visual = tile.querySelector(".chat-attachment-visual");
+      if (!visual) continue;
+      const height = visual.getBoundingClientRect().height;
+      if (!(height > 0) || !(limit > 0)) continue;
+      const ratio = Number(tile.style.getPropertyValue("--card-preview-ratio")) || 1.4;
+      const width = Math.min(limit, Math.max(96, height * ratio + 14));
+      if (row && row + gap + width > limit + 0.01) {
+        widest = Math.max(widest, row);
+        row = 0;
+      }
+      row += (row ? gap : 0) + width;
+    }
+    widest = Math.max(widest, row);
+    // Round up to leave room for subpixel layout at browser zoom levels.
+    updates.push([gallery, widest > 0 ? Math.min(limit, Math.ceil(widest)) + "px" : ""]);
+  }
+  for (const [gallery, width] of updates) {
+    if (gallery.style.getPropertyValue("--attachment-row-width") === width) continue;
+    if (width) gallery.style.setProperty("--attachment-row-width", width);
+    else gallery.style.removeProperty("--attachment-row-width");
+  }
+}
+
 export function createMessageViewport(options, activeChatKey, openingRequest) {
   const [positionedKey, setPositionedKey] = createSignal("");
   const [showLatest, setShowLatest] = createSignal(false);
@@ -49,6 +95,20 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       let layoutHeight = history.clientHeight;
       let ribbon = null;
       let ribbonLeft = 0;
+      let attachmentLayoutWidth = -1;
+      const dirtyGroups = new Set();
+      const markAllGroups = () => {
+        for (const row of history.children) {
+          if (row.classList.contains("chat-attachment-group")) dirtyGroups.add(row);
+        }
+      };
+      const markGroup = event => {
+        const group = event.target.closest?.(".chat-attachment-group");
+        if (group) {
+          dirtyGroups.add(group);
+          scheduleLatest();
+        }
+      };
       const current = () => history.isConnected && history.clientHeight > 0 &&
         history.dataset.viewScrollKey === key && activeChatKey() === key &&
         options.chatState.messageFilter === filter;
@@ -92,6 +152,14 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       const apply = () => {
         frame = 0;
         if (!current()) return;
+        if (attachmentLayoutWidth !== history.clientWidth) {
+          attachmentLayoutWidth = history.clientWidth;
+          markAllGroups();
+        }
+        if (dirtyGroups.size) {
+          fitAttachmentGroups(history, dirtyGroups);
+          dirtyGroups.clear();
+        }
         if (!initialized) {
           const pending = openingRequest();
           const request = pending?.key === key ? pending : null;
@@ -258,9 +326,20 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         }
       };
       const mutationObserver = typeof MutationObserver === "function"
-        ? new MutationObserver(() => {
-            observeRows();
-            scheduleLatest();
+        ? new MutationObserver(records => {
+            let rowsChanged = false;
+            for (const record of records) {
+              if (record.target === history) rowsChanged = true;
+              else {
+                const group = record.target.closest?.(".chat-attachment-group");
+                if (group && record.target.classList.contains("chat-attachment-carousel")) dirtyGroups.add(group);
+              }
+            }
+            if (rowsChanged) {
+              observeRows();
+              markAllGroups();
+            }
+            if (rowsChanged || dirtyGroups.size) scheduleLatest();
           })
         : null;
       history.addEventListener("scroll", handleScroll, { passive: true });
@@ -268,7 +347,13 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       history.addEventListener("click", preserveNativeAction, true);
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
-      mutationObserver?.observe(history, { childList: true });
+      mutationObserver?.observe(history, { childList: true, subtree: true });
+      history.addEventListener("attachment-preview-ratio", markGroup);
+      const onAttachmentViewportChange = () => {
+        markAllGroups();
+        scheduleLatest();
+      };
+      window.addEventListener("resize", onAttachmentViewportChange, { passive: true });
       observeRows();
       capturePosition = capture;
       schedulePosition = scheduleLatest;
@@ -291,6 +376,8 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         for (const event of scrollInputs) history.removeEventListener(event, resumeScroll);
         history.removeEventListener("click", preserveNativeAction, true);
         history.removeEventListener("contextmenu", preserveNativeAction, true);
+        history.removeEventListener("attachment-preview-ratio", markGroup);
+        window.removeEventListener("resize", onAttachmentViewportChange);
         holdPosition = () => () => {};
         resizeObserver?.disconnect();
         mutationObserver?.disconnect();

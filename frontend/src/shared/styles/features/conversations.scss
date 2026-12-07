@@ -1303,11 +1303,11 @@
   flex:0 0 auto;
 }
 
-/* Content-first attachment gallery. The containing conversation determines columns. */
+/* The outer bubble follows its caption, header and widest attachment row. */
 .messages > .message.chat-attachment-group {
   flex:0 0 auto;
   box-sizing:border-box;
-  width:100%;
+  width:fit-content;
   max-width:100%;
   padding:8px;
   min-width:0;
@@ -1325,6 +1325,8 @@
   align-items:flex-start;
   align-content:flex-start;
   gap:14px;
+  width:var(--attachment-row-width, auto);
+  max-width:100%;
   min-width:0;
 }
 .chat-attachment-carousel > .message.chat-attachment-item {
@@ -1332,8 +1334,8 @@
   box-sizing:border-box;
   /* The decoded aspect ratio is shared by the preview and the outer card.
      Do not distribute spare row width or force equal-width columns. */
-  flex:0 0 clamp(min(96px, var(--attachment-max-width)), calc(var(--attachment-preview-height) * var(--card-preview-ratio, 1.4) + 14px), var(--attachment-max-width));
-  width:auto;
+  flex:0 0 auto;
+  width:max(96px, calc(var(--attachment-preview-height) * var(--card-preview-ratio, 1.4) + 14px));
   min-width:0;
   max-width:var(--attachment-max-width);
   align-self:start;
@@ -1635,6 +1637,7 @@
   .chat-attachment-carousel {
     --attachment-media-height:200px;
     --attachment-max-width:88%;
+    width:auto;
     flex-wrap:nowrap;
     overflow-x:auto;
     overflow-y:hidden;
