@@ -1,7 +1,7 @@
 """Persist logical attachment groups without changing individual delivery jobs."""
-from datetime import timedelta, timezone
 import hashlib
 import re
+from datetime import UTC, timedelta, timezone
 from zipfile import ZIP_STORED, ZipFile
 
 from fastapi import HTTPException
@@ -60,7 +60,7 @@ def iter_zip(files):
 def attachment_archive_name(created_at, tz_offset=0):
     # Match the browser's local timestamp, not the server's wall clock.
     if created_at.tzinfo is None:
-        created_at = created_at.replace(tzinfo=timezone.utc)
+        created_at = created_at.replace(tzinfo=UTC)
     local = created_at.astimezone(timezone(timedelta(minutes=tz_offset)))
     return f"Attachments ({local:%d.%m, %H:%M}).zip"
 
