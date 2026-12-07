@@ -240,6 +240,24 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
             return box.top >= 0 && box.bottom <= 350;
           });
         }
+        if (role === "admin") {
+          await page.getByRole("button", { name: "Пользователи", exact: true }).click();
+          const toolbar = page.locator(".user-toolbar");
+          await toolbar.waitFor();
+          const check = () => toolbar.evaluate(el => {
+            const a = el.querySelector(".user-add-btn").getBoundingClientRect();
+            const b = el.querySelector(".user-total").getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            return Math.abs(a.top - b.top) < 1 && Math.abs(a.height - b.height) < 1 &&
+              a.right <= b.left + 1 && a.left >= r.left - 1 && b.right <= r.right + 1 &&
+              a.width >= 44 && el.scrollWidth <= el.clientWidth + 1;
+          });
+          assert.ok(await check(), "add participant and count share one row at " + width + "px");
+          if (width === 320) {
+            await toolbar.evaluate(el => { el.closest(".users-panel").style.width = "190px"; });
+            assert.ok(await check(), "add participant remains beside the count in a very narrow panel");
+          }
+        }
         await page.close();
       }
     }

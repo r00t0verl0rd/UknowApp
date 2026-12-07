@@ -230,8 +230,8 @@
 }
 .toolbar.user-toolbar {
   display:grid;
-  grid-template-columns:minmax(0, 1fr) auto;
-  grid-template-areas:"search add" "sort count";
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  grid-template-areas:"search sort" "add count";
   align-items:center;
   gap:var(--workspace-control-gap);
   width:100%;
@@ -240,7 +240,6 @@
 }
 @container (max-width: 18rem) {
   .toolbar.user-toolbar {
-    grid-template-columns:repeat(2, minmax(0, 1fr));
     grid-template-areas:"search search" "sort sort" "add count";
   }
 }
@@ -264,6 +263,30 @@
 .user-toolbar > .user-total {
   grid-area:count;
   justify-self:stretch;
+}
+.user-toolbar > :is(.user-add-btn, .user-total) {
+  box-sizing:border-box;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  overflow:hidden;
+}
+.user-toolbar > .user-add-btn svg {
+  flex:none;
+}
+@container (max-width: 13rem) {
+  :root .user-toolbar > :is(.user-add-btn, .user-total) {
+    padding-inline:4px;
+    gap:4px;
+  }
+  .user-toolbar > .user-add-btn .user-add-label {
+    position:absolute;
+    width:1px;
+    height:1px;
+    overflow:hidden;
+    clip-path:inset(50%);
+    white-space:nowrap;
+  }
 }
 .toolbar.user-toolbar .search input {
   min-width:0;

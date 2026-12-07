@@ -51,10 +51,11 @@ export default function UsersPage(options) {
         <Button
           variant="primary"
           class="user-add-btn ui-toolbar-control"
+          title="Добавить участника"
           onClick={() => options.openCreate()}
         >
-          <Plus />
-          Добавить
+          <Plus aria-hidden="true" />
+          <span class="user-add-label">Добавить</span>
         </Button>
         <span class="user-total ui-toolbar-control ui-toolbar-total">
           Всего <CountBadge as="b" value={options.visibleUsers.length} label="пользователей" />
