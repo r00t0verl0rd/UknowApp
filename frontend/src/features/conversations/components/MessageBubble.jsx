@@ -7,6 +7,7 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
+  IconClock3 as Clock,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -121,16 +122,17 @@ export function DeliveryDetails(options) {
 // The same receipt is used by ordinary messages and the outer group header.
 export function MessageReadReceipt(options) {
   const status = createMemo(() => getReadReceiptState(options.messages || []));
+  const local = () => options.messages?.some(message => message.local_send_job);
   const visible = () => options.messages?.length > 0 &&
     options.messages[0].sender_role === options.viewerRole &&
-    (options.viewerRole !== "admin" || options.personalChat);
+    (local() || options.viewerRole !== "admin" || options.personalChat);
   const title = () => status() === "read" ? "Прочитано в UknowSchool"
     : status() === "failed" ? "Сообщение не доставлено"
-    : status() === "pending" ? "Отправлено из UknowSchool" : "Доставлено в UknowSchool";
+    : status() === "pending" ? (local() ? "Отправляется" : "Отправлено из UknowSchool") : "Доставлено в UknowSchool";
   return <Show when={visible()}>
     <span class={"message-read-status" + (status() === "read" ? " is-read" : status() === "failed" ? " is-failed" : "")}
       title={title()} aria-label={title()}>
-      {status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? <Check size={14} /> : <CheckCheck size={15} />}
+      {status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? (local() ? <Clock size={15} /> : <Check size={14} />) : <CheckCheck size={15} />}
     </span>
   </Show>;
 }
@@ -229,7 +231,10 @@ function MessageBubble(options) {
   };
   const renderActions = () => (
         <>
-          <Show when={!options.grouped && options.viewerRole === "admin" &&
+          <Show when={!options.grouped && options.message.local_send_state === "failed"}>
+            <button type="button" class="chat-send-retry" onClick={() => options.onRetry?.(options.message.local_send_job)}>Повторить</button>
+          </Show>
+          <Show when={!options.message.local_send_job && !options.grouped && options.viewerRole === "admin" &&
             (!options.personalChat || hasExternalDelivery(options.message.metadata) ||
               hasInternalDeliveryError(options.message.delivery_status))}>
             <DeliveryDetails messages={[options.message]} viewerRole={options.viewerRole}
@@ -337,7 +342,15 @@ function MessageBubble(options) {
                 : "Не удалось сохранить копию вложения. Проверьте оригинал в исходном чате."}
             </small>
           )}
-        {unavailable() && <small class="chat-media-status">Вложение недоступно</small>}
+        <Show when={options.message.local_send_job}>
+          <div class="chat-pending-attachment">
+            <Show when={options.message.local_preview}>
+              <img src={options.message.local_preview} alt={fileName()} />
+            </Show>
+            <span>{fileName()}</span>
+          </div>
+        </Show>
+        {unavailable() && !options.message.local_send_job && <small class="chat-media-status">Вложение недоступно</small>}
           </div>
         </Show>
         <Show when={viewerOpen() && mediaUrl()}>

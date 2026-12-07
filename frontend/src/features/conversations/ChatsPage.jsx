@@ -89,7 +89,6 @@ export default function ChatsPage(options) {
   const [draggingFiles, setDraggingFiles] = createSignal(false);
   const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes("Files");
   const addAttachments = files => {
-    if (options.sendingAttachments) return;
     const limit = options.profile?.max_attachment_bytes;
     const accepted = [];
     const rejected = [];
@@ -204,6 +203,7 @@ export default function ChatsPage(options) {
                     cache={options.cache}
                     chatKey={selectedChatKey()}
                     onDelete={options.setDeleteMessageCandidate}
+                    onRetry={options.retryPending}
                     viewerRole={options.profile?.role}
                     personalChat={options.selectedChat.type === "personal"}
                     deliveryRecipients={deliveryRecipients()}
@@ -546,7 +546,10 @@ export default function ChatsPage(options) {
                             personalChat={options.selectedChat.type === "personal"} />
                           <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
                             participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
-                          <Show when={item().messages.some(message =>
+                          <Show when={item().messages.find(message => message.local_send_state === "failed")}>
+                            {failed => <button type="button" class="chat-send-retry" onClick={() => options.retryPending(failed().local_send_job)}>Повторить</button>}
+                          </Show>
+                          <Show when={!item().messages.some(message => message.local_send_job) && item().messages.some(message =>
                             message.metadata?.media?.archive_status === "stored" && message.metadata.media.available !== false)}>
                             <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true&tz_offset=" + attachmentArchiveName(item().messages[0].created_at).offset}
                               fileName={attachmentArchiveName(item().messages[0].created_at).fileName} label="Скачать все" compact />
@@ -602,13 +605,13 @@ export default function ChatsPage(options) {
                 onDragEnter={event => {
                   if (!isFileDrag(event)) return;
                   event.preventDefault();
-                  if (!options.sendingAttachments) setDraggingFiles(true);
+                  setDraggingFiles(true);
                 }}
                 onDragOver={event => {
                   if (!isFileDrag(event)) return;
                   event.preventDefault();
-                  event.dataTransfer.dropEffect = options.sendingAttachments ? "none" : "copy";
-                  if (!options.sendingAttachments) setDraggingFiles(true);
+                  event.dataTransfer.dropEffect = "copy";
+                  setDraggingFiles(true);
                 }}
                 onDragLeave={event => {
                   if (!event.currentTarget.contains(event.relatedTarget)) setDraggingFiles(false);
@@ -623,7 +626,7 @@ export default function ChatsPage(options) {
               >
                 <textarea
                   value={options.draft}
-                  readOnly={options.sendingAttachments}
+
                   onInput={(event) => options.setDraft(event.target.value)}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" && !event.shiftKey) {
@@ -651,7 +654,7 @@ export default function ChatsPage(options) {
                           <span class="selected-file-name" title={entry().file.name}>{entry().file.name}</span>
                           <IconButton
                             size="compact"
-                            disabled={options.sendingAttachments}
+
                             onClick={() => options.setAttachments(current => current.filter(item => item.id !== entry().id))}
                             aria-label={"Убрать файл " + entry().file.name}
                           >
@@ -673,7 +676,7 @@ export default function ChatsPage(options) {
                       <input
                         type="file"
                         multiple
-                        disabled={options.sendingAttachments}
+
                         aria-label="Выбрать файл для сообщения"
                         onInput={event => {
                           addAttachments(Array.from(event.currentTarget.files || []));
@@ -687,10 +690,10 @@ export default function ChatsPage(options) {
                     class="btn primary composer-send"
                     aria-label="Отправить сообщение"
                     title="Отправить сообщение"
-                    disabled={options.sendingAttachments || (!options.draft.trim() && !options.attachments.length)}
+                    disabled={!options.draft.trim() && !options.attachments.length}
                   >
                     <Send size={16} />
-                    <span>{options.sendingAttachments ? "Отправляем…" : "Отправить"}</span>
+                    <span>Отправить</span>
                   </button>
                 </div>
               </form>

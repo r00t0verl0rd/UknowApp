@@ -3,7 +3,23 @@ import { createConversationCache } from "../services/conversationCache.js";
 export function createChatState() {
   const [draft, setDraft] = createSignal("");
   const [attachments, setAttachments] = createSignal([]);
-  const [sendingAttachments, setSendingAttachments] = createSignal(false);
+  // The outbox belongs to the authenticated app session, not a mounted chat.
+  // It holds File references only in memory and serializes network requests.
+  const [pendingSends, setPendingSends] = createSignal([]);
+  let sendScope = null, sendGeneration = 0, sendQueue = Promise.resolve();
+  const setSendScope = next => {
+    if (sendScope === next) return;
+    for (const job of pendingSends()) for (const part of job.parts) {
+      if (part.row.local_preview) URL.revokeObjectURL(part.row.local_preview);
+    }
+    sendScope = next;
+    sendGeneration++;
+    setPendingSends([]);
+    sendQueue = Promise.resolve();
+  };
+  const enqueueSend = task => {
+    sendQueue = sendQueue.then(task, task).catch(() => {});
+  };
   const [chats, setChats] = createSignal([]);
   const [selectedChat, setSelectedChat] = createSignal(null);
   const [messages, setMessages] = createSignal([]);
@@ -26,10 +42,11 @@ export function createChatState() {
       return attachments();
     },
     setAttachments,
-    get sendingAttachments() {
-      return sendingAttachments();
-    },
-    setSendingAttachments,
+    get pendingSends() { return pendingSends(); },
+    setPendingSends,
+    setSendScope,
+    get sendGeneration() { return sendGeneration; },
+    enqueueSend,
     get chats() {
       return chats();
     },

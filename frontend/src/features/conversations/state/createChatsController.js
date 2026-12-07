@@ -26,8 +26,6 @@ export function createChatsController(options) {
   const [olderCursor, setOlderCursor] = createSignal(cache.getHistory(initialKey)?.olderCursor || 0);
   const [loadingOlder, setLoadingOlder] = createSignal(false);
   let olderRequest;
-  let sendingMessage = false;
-  let pendingClientMessage = null;
   let openingChatRequest = null;
   let attemptedRestoreForUser = null;
   createEffect(
@@ -68,9 +66,19 @@ export function createChatsController(options) {
       if (key && !loading) cache.saveHistory(key, messages, cursor);
     },
   );
+  const allMessages = createMemo(() => {
+    const key = activeChatKey();
+    const pending = options.chatState.pendingSends.filter(job => job.key === key)
+      .flatMap(job => job.parts.map(part => ({
+        ...part.row, local_send_state: job.status,
+        delivery_status: job.status === "failed" ? "failed" : "pending",
+      })));
+    // SSE can confirm a client ID before its HTTP response arrives.
+    return mergeConversationMessages(pending, options.chatState.messages, key);
+  });
   const visibleMessages = createMemo(() => {
-    if (options.chatState.messageFilter === "all") return options.chatState.messages;
-    return options.chatState.messages.filter((message) => {
+    if (options.chatState.messageFilter === "all") return allMessages();
+    return allMessages().filter((message) => {
       const kind = message.metadata?.media?.kind || message.content_type;
       if (options.chatState.messageFilter === "media")
         return kind !== "text" || Boolean(message.metadata?.media);
@@ -367,48 +375,69 @@ export function createChatsController(options) {
       actions.setDeletingMessage(false);
     }
   };
-  const sendAttachments = async (chat, chatKey, text, entries) => {
-    const senderAccount = viewAccountKey(options.profile);
-    options.chatState.setSendingAttachments(true);
-    let caption = text;
-    let sent = 0;
-    try {
-      for (const entry of entries) {
-        if (!options.auth || viewAccountKey(options.profile) !== senderAccount) break;
-        try {
-          // Only the first position of a group carries its shared caption.
-          const entryCaption = entry.id.startsWith("ag:") && !entry.id.endsWith(":00") ? "" : caption;
-          const message = await sendConversationAttachment(
-            chat.id, entry.file, entryCaption, entry.id, chat.type === "personal",
-          );
-          sent++;
-          if (!options.auth || viewAccountKey(options.profile) !== senderAccount) break;
-          if (activeChatKey() === chatKey) {
-            options.chatState.setMessages(current => mergeConversationMessages(current, [message], chatKey));
-            // Не меняем черновик нового диалога.
-            if (options.chatState.attachments.some(item => item.id === entry.id)) {
-              options.chatState.setAttachments(current => current.filter(item => item.id !== entry.id));
-              if (entryCaption) options.chatState.setDraft(current => current.trim() === entryCaption ? "" : current);
-            }
-            viewport.scrollToLatest();
-          }
-          if (entryCaption) caption = "";
-        } catch (error) {
-          options.setError(`Не удалось отправить «${entry.file.name}»: ${error.message || "Ошибка запроса"}. Отправлено ${sent} из ${entries.length}.`);
-          break;
+  const newClientId = () => window.crypto?.randomUUID?.() ||
+    Date.now().toString(36) + Math.random().toString(36).slice(2);
+  const updateJob = (id, update) => options.chatState.setPendingSends(jobs =>
+    jobs.flatMap(job => job.id === id ? (update(job) || []) : [job]));
+  const validJob = job => options.chatState.sendGeneration === job.generation && options.auth;
+  const confirmPart = (job, part, message) => {
+    if (!validJob(job)) return;
+    const history = cache.getHistory(job.key);
+    if (activeChatKey() === job.key) {
+      options.chatState.setMessages(current => mergeConversationMessages(current, [message], job.key));
+    } else if (history) {
+      cache.saveHistory(job.key, mergeConversationMessages(history.messages, [message], job.key), history.olderCursor);
+    }
+    updateJob(job.id, current => {
+      const remaining = current.parts.filter(item => item.id !== part.id);
+      return remaining.length ? { ...current, parts: remaining } : null;
+    });
+    if (part.row.local_preview) URL.revokeObjectURL(part.row.local_preview);
+  };
+  const runJob = async id => {
+    let job = options.chatState.pendingSends.find(item => item.id === id);
+    if (!job || !validJob(job) || job.status !== "queued") return;
+    updateJob(id, current => ({ ...current, status: "sending" }));
+    for (const part of job.parts) {
+      if (!validJob(job)) return;
+      try {
+        const message = part.file
+          ? await sendConversationAttachment(job.chat.id, part.file, part.text, part.id, job.chat.type === "personal")
+          : await (job.chat.type === "personal" ? sendPersonalMessage : sendConversationText)(
+            options.request, job.chat.id, part.text, part.id);
+        if (!message || !(Number(message.id) > 0)) throw new Error("Сервер не подтвердил сообщение");
+        confirmPart(job, part, message);
+      } catch (error) {
+        if (!validJob(job)) return;
+        const known = activeChatKey() === job.key ? options.chatState.messages : cache.getHistory(job.key)?.messages || [];
+        const confirmed = known.find(message => Number(message.id) > 0 &&
+          message.sender_role === part.row.sender_role && message.metadata?.client_message_id === part.id);
+        if (confirmed) {
+          confirmPart(job, part, confirmed);
+          continue;
         }
+        // Keep the remaining files and their exact client IDs. A retry never
+        // changes another draft or uploads already confirmed group members.
+        updateJob(id, current => ({ ...current, status: "failed" }));
+        options.setError((part.file ? "Не удалось отправить «" + part.file.name + "»" : "Не удалось отправить сообщение") +
+          ": " + (error.message || "Ошибка запроса") + ". Повторите отправку в чате.");
+        return;
       }
-    } finally {
-      options.chatState.setSendingAttachments(false);
     }
   };
-  const sendChatMessage = async (event) => {
+  const retryPending = id => {
+    const job = options.chatState.pendingSends.find(item => item.id === id);
+    if (!job || job.status !== "failed" || !validJob(job)) return;
+    updateJob(id, current => ({ ...current, status: "queued" }));
+    options.chatState.enqueueSend(() => runJob(id));
+  };
+  const sendChatMessage = event => {
     event.preventDefault();
     const chat = options.chatState.selectedChat;
-    const chatKey = chat ? (chat.type === "personal" ? "personal:" : "conversation:") + chat.id : "";
+    const chatKey = activeChatKey();
     const text = options.chatState.draft.trim();
     let entries = options.chatState.attachments;
-    if (!chat || (!text && !entries.length) || sendingMessage || options.chatState.sendingAttachments) return;
+    if (!chat || !options.auth || (!text && !entries.length)) return;
     if (entries.length) {
       if (entries.length > MAX_ATTACHMENTS) {
         options.setError("До 13 файлов в сообщении");
@@ -425,77 +454,37 @@ export function createChatsController(options) {
         return;
       }
       entries = assignAttachmentGroups(entries);
-      options.chatState.setAttachments(entries);
-      await sendAttachments(chat, chatKey, text, entries);
-      return;
     }
-    sendingMessage = true;
-    const optimistic = chat.type !== "personal" && Boolean(text);
-    const senderRole = options.profile?.role;
-    const signature = [
-      chat.type,
-      chat.id,
-      text,
-    ].join(":");
-    const pending = pendingClientMessage;
-    const clientMessageId =
-      (pending?.signature === signature ? pending.id : null) ||
-      window.crypto?.randomUUID?.() ||
-      Date.now().toString(36) + Math.random().toString(36).slice(2);
-    pendingClientMessage = {
-      signature,
-      id: clientMessageId,
-    };
-    const optimisticId = clientMessageId ? "local-" + clientMessageId : null;
-    if (optimistic) {
-      options.chatState.setDraft("");
-      options.chatState.setMessages((current) => [
-        ...current,
-        {
-          id: optimisticId,
-          sender: options.profile?.full_name || "",
-          sender_role: senderRole || "",
-          can_delete: false,
-          content_type: "text",
-          text,
-          metadata: {
-            client_message_id: clientMessageId,
-          },
-          delivery_status: "pending",
-          panel_read_at: null,
-          created_at: new Date().toISOString(),
+    const jobId = newClientId();
+    const timestamp = new Date().toISOString();
+    const parts = (entries.length ? entries : [{ id: jobId }]).map((entry, index) => {
+      const file = entry.file;
+      const mime = file?.type || "application/octet-stream";
+      const kind = !file ? "text" : mime.startsWith("image/") ? "photo" :
+        mime.startsWith("video/") ? "video" : mime.startsWith("audio/") ? "audio" : "document";
+      const caption = index === 0 ? text : "";
+      const group = entry.id.startsWith("ag:") ? entry.id.split(":") : null;
+      return { id: entry.id, file, text: caption, row: {
+        id: "local-" + entry.id, sender: options.profile?.full_name || "",
+        sender_role: options.profile?.role || "", can_delete: false,
+        content_type: kind, text: caption, created_at: timestamp, panel_read_at: null,
+        delivery_status: "pending", local_send_job: jobId,
+        local_preview: kind === "photo" ? URL.createObjectURL(file) : undefined,
+        metadata: { client_message_id: entry.id,
+          ...(group ? { attachment_group: { id: group[1], index: Number(group[2]) } } : {}),
+          ...(file ? { media: { kind, file_name: file.name, file_size: file.size,
+            mime_type: mime, archive_status: "pending" } } : {}),
         },
-      ]);
-    }
-    try {
-      let sentMessage;
-      if (chat.type === "personal") {
-        sentMessage = await sendPersonalMessage(options.request, chat.id, text, clientMessageId);
-      } else {
-        sentMessage = await sendConversationText(options.request, chat.id, text, clientMessageId);
-      }
-      pendingClientMessage = null;
-      if (activeChatKey() !== chatKey) return;
-      if (!optimistic) options.chatState.setDraft(current => current.trim() === text ? "" : current);
-      options.chatState.setMessages((current) => mergeConversationMessages(current, [sentMessage], chatKey));
-      viewport.scrollToLatest();
-    } catch (error) {
-      if (clientMessageId && activeChatKey() === chatKey) {
-        // Событие может подтвердить отправку раньше ответа HTTP.
-        if (optimistic && options.chatState.messages.some(item =>
-          Number(item.id) > 0 && item.sender_role === senderRole &&
-          item.metadata?.client_message_id === clientMessageId
-        )) {
-          pendingClientMessage = null;
-          return;
-        }
-        options.chatState.setMessages(current => current.filter(item => item.id !== optimisticId));
-        options.chatState.setDraft((current) => current || text);
-      }
-      options.setError(error.message);
-    } finally {
-      sendingMessage = false;
-    }
+      }};
+    });
+    const job = { id: jobId, key: chatKey, chat, parts, generation: options.chatState.sendGeneration, status: "queued" };
+    // Update the UI before starting any request. Subsequent clicks can queue
+    // new messages while the first upload is still running.
+    options.chatState.setPendingSends(current => [...current, job]);
+    options.chatState.setDraft("");
+    options.chatState.setAttachments([]);
+    viewport.scrollToLatest();
+    options.chatState.enqueueSend(() => runJob(jobId));
   };
   return {
     get creating() {
@@ -507,6 +496,8 @@ export function createChatsController(options) {
     get visibleMessages() {
       return visibleMessages();
     },
+    get allMessages() { return allMessages(); },
+    retryPending,
     capturePosition: () => viewport.capture(),
     holdPosition: viewport.hold,
     get showLatest() { return viewport.showLatest; },

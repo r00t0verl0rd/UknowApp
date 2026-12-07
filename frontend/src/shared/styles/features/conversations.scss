@@ -2211,3 +2211,39 @@
     max-width:96%;
   }
 }
+
+/* The local outbox has no blocking progress surface. Failed sends can be
+   retried independently, and local images never fetch a server preview. */
+.chat-pending-attachment {
+  display:grid;
+  justify-items:center;
+  gap:4px;
+  min-width:0;
+  max-width:100%;
+  padding:6px;
+  overflow:hidden;
+}
+.chat-pending-attachment > img {
+  display:block;
+  max-width:100%;
+  max-height:216px;
+  object-fit:contain;
+}
+.chat-pending-attachment > span {
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  font-size:12px;
+}
+.chat-send-retry {
+  min-height:32px;
+  padding:0 6px;
+  border:1px solid var(--ui-border);
+  border-radius:8px;
+  background:var(--surface);
+  color:var(--ink);
+  font-size:11px;
+  cursor:pointer;
+}

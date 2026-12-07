@@ -58,13 +58,13 @@ export default function ChatsModule(options) {
         showLatest={state.showLatest}
         scrollToLatest={state.scrollToLatest}
         acknowledgeVisible={options.acknowledgeVisible}
-        messages={options.chatState.messages}
+        messages={state.allMessages}
         messagesLoading={options.chatState.messagesLoading}
         setDeleteMessageCandidate={state.setDeleteMessageCandidate}
         setDeletePersonalChatCandidate={state.setDeletePersonalChatCandidate}
         attachments={options.chatState.attachments}
         setAttachments={options.chatState.setAttachments}
-        sendingAttachments={options.chatState.sendingAttachments}
+        retryPending={state.retryPending}
         sendChatMessage={state.sendChatMessage}
       />
       <ChatDialogs

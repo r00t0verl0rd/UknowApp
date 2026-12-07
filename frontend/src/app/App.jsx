@@ -80,7 +80,9 @@ function Application(options) {
     () => [authState.auth, authState.profile, chatState.chats, personalState.personalChats],
     ([auth, profile, chats, personalChats]) => {
       const id = viewAccountKey(profile);
-      chatState.cache.setScope(auth && id != null ? profile.role + ":" + id : null, [
+      const scope = auth && id != null ? profile.role + ":" + id : null;
+      chatState.setSendScope(scope);
+      chatState.cache.setScope(scope, [
         ...chats.map(chat => "conversation:" + chat.id),
         ...personalChats.map(chat => "personal:" + chat.id),
       ]);
