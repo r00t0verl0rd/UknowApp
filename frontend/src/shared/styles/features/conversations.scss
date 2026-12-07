@@ -249,7 +249,7 @@
 }
 // Одинаковые спокойные иконки для мобильной и десктопной версии.
 // Селектор перекрывает общие цветные стили IconButton, включая touch-режим.
-:root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn) {
+:root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download) {
   --icon-action-size:var(--message-action-height, 28px);
   display:inline-grid;
   place-items:center;
@@ -271,31 +271,31 @@
   cursor:pointer;
   touch-action:manipulation;
 }
-:root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn) svg {
+:root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download) svg {
   width:15px;
   height:15px;
   stroke-width:1.65;
   filter:none;
 }
-:root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn):hover:not(:disabled),
-:root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn):focus-visible {
+:root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download):hover:not(:disabled),
+:root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download):focus-visible {
   color:var(--ink);
   background:color-mix(in srgb, var(--ink) 8%, transparent);
   opacity:1;
   outline-offset:1px;
 }
-:root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn):active:not(:disabled) {
+:root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download):active:not(:disabled) {
   background:var(--ui-control-hover);
 }
-:root .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn) svg {
+:root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download) svg {
   pointer-events:none;
 }
-:root[data-theme="dark-soft"] .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn) {
+:root[data-theme="dark-soft"] .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download) {
   color:var(--app-foreground);
   opacity:0.6;
 }
-:root[data-theme="dark-soft"] .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn):hover:not(:disabled),
-:root[data-theme="dark-soft"] .message .ui-icon-button:is(.message-delete-btn, .message-detail-btn):focus-visible {
+:root[data-theme="dark-soft"] .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download):hover:not(:disabled),
+:root[data-theme="dark-soft"] .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download):focus-visible {
   color:var(--app-foreground);
   background:rgba(255, 255, 255, 0.09);
   opacity:1;
@@ -1352,7 +1352,7 @@
 }
 .chat-attachment-item > .message-content {
   display:grid;
-  grid-template-rows:var(--attachment-control-size) var(--attachment-preview-height) var(--attachment-control-size);
+  grid-template-rows:var(--attachment-control-size) var(--attachment-preview-height);
   align-content:start;
   min-width:0;
   min-height:0;
@@ -1429,7 +1429,7 @@
     gap:var(--attachment-gap);
     min-width:0;
   }
-  .message-topline, .chat-attachment-footer {
+  .message-topline {
     min-height:var(--attachment-control-size);
     gap:var(--attachment-gap);
     margin:0;
@@ -1475,24 +1475,6 @@
 }
 .chat-single-attachment .chat-file-preview {
   min-width:min(220px, 100%);
-}
-.chat-attachment-footer {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:nowrap;
-  gap:4px;
-  min-height:var(--attachment-control-size, 32px);
-  margin:4px 0 0;
-}
-.chat-attachment-footer > .chat-media-download {
-  flex:none;
-  margin-inline-start:auto;
-  width:var(--attachment-control-size, 32px);
-  height:var(--attachment-control-size, 32px);
-  min-width:0;
-  min-height:0;
-  padding:0;
 }
 .chat-attachment-actions {
   display:flex;
@@ -1542,25 +1524,16 @@
   opacity:0.6;
   cursor:default;
 }
-/* In-chat save controls share the neutral header-control appearance. */
-:is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download {
-  @include primitives.control;
-  border-radius:var(--ui-radius-sm);
-  box-shadow:var(--ui-shadow-soft);
+/* The desktop group action keeps its text, but shares the same quiet
+   message-action surface and icon as individual downloads. */
+:root .message.chat-attachment-group > .chat-attachment-group-heading .message-tools > .chat-media-download {
+  --message-action-height:32px;
+  display:inline-flex;
+  width:auto;
+  max-width:none;
+  padding-inline:6px;
+  aspect-ratio:auto;
   font-weight:600;
-  transition:background-color var(--ui-transition-fast), border-color var(--ui-transition-fast), color var(--ui-transition-fast);
-}
-:is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download > svg {
-  width:15px;
-  height:15px;
-}
-:is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download:is(:hover, :focus-visible):not(:disabled) {
-  background:var(--button-bg-hover);
-  border-color:var(--button-border-hover);
-  color:var(--ui-control-text);
-}
-:root[data-theme="dark-soft"] :is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download {
-  box-shadow:none;
 }
 .chat-file-preview {
   min-width:0;
