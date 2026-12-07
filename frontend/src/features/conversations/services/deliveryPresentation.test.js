@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError } from "./deliveryPresentation.js";
+import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError, getMessageDeliverySummary } from "./deliveryPresentation.js";
 
 test("send overview shows both messengers and only binary send results", () => {
   const overview = getDeliveryOverview({ messenger_deliveries: {
@@ -113,4 +113,27 @@ test("sender precedes recipient regardless of the incoming participant order", (
   assert.equal(admin[0].sender, true);
   assert.equal(admin[1].sender, false);
   assert.equal(admin[2].sender, false);
+});
+
+test("group delivery requires every attachment to reach the recipient", () => {
+  const participants = [{ id: 2, role: "student", full_name: "Анна" },
+    { id: 3, role: "teacher", full_name: "Алина" }];
+  const sent = { sender_role: "student", sender: "Анна", metadata: { messenger_deliveries: {
+    telegram: { delivered: [{ user_id: 3 }] },
+    max: { delivered: [{ user_id: 3 }] },
+  } } };
+  const failed = { sender_role: "student", sender: "Анна", metadata: { messenger_deliveries: {
+    telegram: { delivered: [{ user_id: 3 }] },
+    max: { errors: [{ user_id: 3 }] },
+  } } };
+  const result = getMessageDeliverySummary([sent, failed], participants);
+  assert.deepEqual(result.people.map(person => person.name), ["Анна", "Алина"]);
+  assert.deepEqual(result.people[1].rows.map(row => row.state), ["delivered", "partial"]);
+  assert.equal(result.complete, false);
+  assert.equal(result.visible, true);
+  assert.equal(getMessageDeliverySummary([sent, sent], participants).complete, true);
+  assert.equal(getMessageDeliverySummary([sent, { ...sent, delivery_status: "failed" }], participants).internalError, true);
+  const missing = getMessageDeliverySummary([sent, { sender_role: "student" }], participants);
+  assert.equal(missing.people[1].rows[0].state, "partial");
+  assert.equal(getMessageDeliverySummary([{ sender_role: "admin" }], [participants[0]], true).visible, false);
 });
