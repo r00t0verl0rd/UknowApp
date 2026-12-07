@@ -37,6 +37,7 @@ test("chat header actions are usable across screen widths and delivery states ar
               </div>
               <section class="message-delivery-popover" popover="manual">
                 <span class="delivery-state sender">Отправитель</span>
+                <span class="delivery-state recipient">Получатель</span>
                 <span class="delivery-state external failed">Не отправлено</span>
                 <span class="delivery-state external delivered">Отправлено</span>
                 <span class="delivery-state failed">Не доставлено</span>
@@ -60,10 +61,11 @@ test("chat header actions are usable across screen widths and delivery states ar
           const color = selector => getComputedStyle(document.querySelector(selector)).color;
           return {
             sender:color(".delivery-state.sender"),
+            recipient:color(".delivery-state.recipient"),
             notSent:color(".delivery-state.external.failed"),
             sent:color(".delivery-state.external.delivered"),
             internalFailed:color(".delivery-state.failed:not(.external)"),
-            muted:color(".delivery-state:not(.sender):not(.external):not(.failed)"),
+            muted:color(".delivery-state:not(.sender):not(.recipient):not(.external):not(.failed)"),
             info:color('[data-color="info"]'),
             success:color('[data-color="success"]'),
             danger:color('[data-color="danger"]'),
@@ -82,6 +84,7 @@ test("chat header actions are usable across screen widths and delivery states ar
         assert.notEqual(actual.complete,actual.warning,
           `delivery states remain visually distinguishable at ${width}px (${theme})`);
         assert.equal(actual.sender, actual.info);
+        assert.equal(actual.recipient, actual.info);
         assert.equal(actual.notSent, actual.muted);
         assert.equal(actual.sent, actual.success);
         assert.equal(actual.internalFailed, actual.danger);
