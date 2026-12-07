@@ -7,7 +7,6 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
-  IconClock3 as Clock,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -134,7 +133,7 @@ export function MessageReadReceipt(options) {
   return <Show when={visible()}>
     <span class={"message-read-status" + (status() === "read" ? " is-read" : status() === "failed" ? " is-failed" : "")}
       title={title()} aria-label={title()}>
-      {status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? (local() ? <Clock size={15} /> : <Check size={14} />) : <CheckCheck size={15} />}
+      {status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? (local() ? null : <Check size={14} />) : <CheckCheck size={15} />}
     </span>
   </Show>;
 }

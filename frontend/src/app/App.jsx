@@ -74,6 +74,8 @@ function Application(options) {
   });
   const settings = createSettingsState();
   const chatState = createChatState();
+  const sendingMessages = createMemo(() => chatState.pendingSends.some(job =>
+    job.status === "queued" || job.status === "sending"));
   const personalState = createPersonalChatState();
   // Кеш живёт на уровне приложения после входа.
   createEffect(
@@ -281,6 +283,7 @@ function Application(options) {
           role={authState.profile.role}
           profile={authState.profile}
           navigation={workspace().navigation}
+          sendingMessages={sendingMessages()}
           page={workspacePage()}
           setPage={navigation.setPage}
           theme={settings.theme}

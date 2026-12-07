@@ -218,3 +218,23 @@
 
   }
 }
+
+// One animation for the whole authenticated outbox, independent of chat rows.
+.workspace-send-announcement {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+  white-space:nowrap;
+}
+@keyframes workspace-send-clock {
+  to { transform:rotate(360deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace-send-clock > path {
+    transform-box:view-box;
+    transform-origin:50% 50%;
+    animation:workspace-send-clock 1.4s linear infinite;
+  }
+}

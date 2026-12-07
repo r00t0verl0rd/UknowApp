@@ -64,9 +64,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         let active = 0;
         let peak = 0;
         let failed = false;
-        let releaseUpload, releaseText;
+        let releaseUpload, releaseText, releaseSecondText;
         const uploadGate = new Promise(resolve => { releaseUpload = resolve; });
         const textGate = new Promise(resolve => { releaseText = resolve; });
+        const secondTextGate = new Promise(resolve => { releaseSecondText = resolve; });
         const sentTexts = [];
         const base = "/api/panel/" + (chat.type === "personal" ? "personal-conversations/" : "conversations/") + chat.id;
         await page.route("**/api/**", async route => {
@@ -84,6 +85,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
             const body = req.postDataJSON();
             sentTexts.push(body);
             if (sentTexts.length === 1) await textGate;
+            if (sentTexts.length === 2) await secondTextGate;
             json = { id: messages.length + 100, sender: "Администратор", sender_role: "admin",
               content_type: "text", text: body.text, created_at: new Date().toISOString(),
               metadata: { client_message_id: body.client_message_id }, delivery_status: "delivered" };
@@ -161,26 +163,25 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(),
             ["first.txt", "drop-a.txt", "drop-b.txt"]);
           assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
-          const pendingClock = page.locator('.message-read-status[aria-label="Отправляется"] .lucide-clock-3');
+          const pendingClock = page.locator(".workspace-send-clock");
           await pendingClock.waitFor();
-          for (const reducedMotion of ["no-preference", "reduce"]) {
-            await page.emulateMedia({ reducedMotion });
-            const stable = await pendingClock.evaluate(async el => {
-              const parts = [el, el.querySelector("circle"), el.querySelector("path")];
-              const snapshot = () => parts.map(part => {
-                const { x, y, width, height } = part.getBoundingClientRect();
-                return { x, y, width, height };
-              });
-              const before = snapshot();
-              for (let frame = 0; frame < 5; frame++) {
-                await new Promise(resolve => requestAnimationFrame(resolve));
-                if (JSON.stringify(snapshot()) !== JSON.stringify(before)) return false;
-              }
-              return parts.every(part => getComputedStyle(part).animationName === "none" &&
-                getComputedStyle(part).transform === "none" && part.getAnimations().length === 0);
-            });
-            assert.ok(stable, "pending clock stays stationary with reduced motion: " + reducedMotion);
-          }
+          assert.equal(await pendingClock.count(), 1);
+          assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0);
+          assert.ok(await pendingClock.evaluate(async el => {
+            const hand = el.querySelector("path"), circle = el.querySelector("circle");
+            const animation = hand.getAnimations()[0];
+            if (!animation || animation.playState !== "running" || circle.getAnimations().length) return false;
+            const before = el.getBoundingClientRect().toJSON();
+            const time = animation.currentTime;
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            return JSON.stringify(el.getBoundingClientRect().toJSON()) === JSON.stringify(before) &&
+              animation.currentTime > time;
+          }), "one animated clock keeps its position while the queue is active");
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          await page.waitForFunction(() => {
+            const hand = document.querySelector(".workspace-send-clock > path");
+            return hand && getComputedStyle(hand).animationName === "none" && hand.getAnimations().length === 0;
+          });
           await page.emulateMedia({ reducedMotion: "no-preference" });
           assert.equal(await page.locator(".messages > .message").count(), 1);
           assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
@@ -189,7 +190,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.equal(await send.isEnabled(), true);
         } finally { releaseUpload(); }
         await page.getByText(/Не удалось отправить «drop-a.txt»/).waitFor();
-        assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "failed send stops the pending clock");
+        await page.locator(".workspace-send-clock").waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
         assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(), ["drop-a.txt", "drop-b.txt"]);
         assert.equal(await page.locator(".messages > .message").count(), 1, "partial server confirmation never splits the batch");
@@ -198,7 +199,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await textarea.inputValue(), "Следующий черновик");
         await page.getByRole("button", { name: "Повторить", exact: true }).click();
         await page.locator(".chat-pending-attachment").first().waitFor({ state: "detached" });
-        assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "confirmed send stops the pending clock");
+        await page.locator(".workspace-send-clock").waitFor({ state: "detached" });
         assert.equal(await textarea.inputValue(), "Следующий черновик", "retry does not overwrite the next draft");
         await textarea.fill("");
         assert.deepEqual(attempts.map(item => item.name), ["first.txt", "drop-a.txt", "drop-a.txt", "drop-b.txt"]);
@@ -351,13 +352,32 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await send.click();
         try {
           await page.getByText("Мгновенное сообщение 1", { exact: true }).waitFor();
+          const queueClock = page.locator(".workspace-send-clock");
+          await queueClock.waitFor();
+          await queueClock.evaluate(el => {
+            window.queueClock = el;
+            window.queueClockAnimation = el.querySelector("path").getAnimations()[0];
+            window.queueClockTime = window.queueClockAnimation.currentTime;
+            window.queueClockBox = el.getBoundingClientRect().toJSON();
+          });
           assert.equal(await textarea.inputValue(), "");
           await textarea.fill("Мгновенное сообщение 2");
           await send.click();
           await page.getByText("Мгновенное сообщение 2", { exact: true }).waitFor();
           assert.equal(await textarea.inputValue(), "");
           assert.equal(messages.some(row => row.text === "Мгновенное сообщение 1"), false);
-        } finally { releaseText(); }
+          releaseText();
+          await page.waitForFunction(() => [...document.querySelectorAll(".messages [data-view-anchor]")].some(el =>
+            el.textContent.includes("Мгновенное сообщение 1") && /^message:\d+$/.test(el.dataset.viewAnchor)));
+          assert.equal(await queueClock.count(), 1);
+          assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0);
+          assert.ok(await queueClock.evaluate(el => el === window.queueClock &&
+            el.querySelector("path").getAnimations()[0] === window.queueClockAnimation &&
+            window.queueClockAnimation.currentTime >= window.queueClockTime &&
+            JSON.stringify(el.getBoundingClientRect().toJSON()) === JSON.stringify(window.queueClockBox)),
+            "confirming the first message does not replace, restart or move the global clock");
+        } finally { releaseText(); releaseSecondText(); }
+        await page.locator(".workspace-send-clock").waitFor({ state: "detached" });
         await page.waitForFunction(() => [...document.querySelectorAll(".messages [data-view-anchor]")].filter(el =>
           el.textContent.includes("Мгновенное сообщение")).every(el => /^message:\d+$/.test(el.dataset.viewAnchor)));
         assert.deepEqual(sentTexts.map(body => body.text), ["Мгновенное сообщение 1", "Мгновенное сообщение 2"]);

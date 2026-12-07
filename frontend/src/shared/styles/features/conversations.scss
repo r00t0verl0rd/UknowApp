@@ -267,12 +267,6 @@
   height:var(--message-action-glyph);
   flex:none;
 }
-/* Keep the pending-send clock stationary until the receipt changes. */
-.message-read-status > .lucide-clock-3,
-.message-read-status > .lucide-clock-3 > :is(circle, path) {
-  animation:none;
-  transform:none;
-}
 .message-read-status.is-read {
   color:var(--info);
 }
