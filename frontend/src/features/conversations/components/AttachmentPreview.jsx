@@ -155,7 +155,7 @@ export default function AttachmentPreview(options) {
   let element;
   const state = usePreview({ get src() { return options.src; }, page: 1,
     get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
-  return <div ref={element} class="chat-file-preview">
+  return <div ref={element} class="chat-file-preview" data-file-category={options.format.category}>
       <a role="button" class="chat-document-preview chat-native-file-link" href={originalDownloadUrl(options.src)}
         download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Предпросмотр: " + options.fileName}
         title="Открыть предпросмотр" data-text-preview={state().lines?.length ? "true" : "false"}

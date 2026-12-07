@@ -195,6 +195,7 @@ test("panoramas and tall screenshots keep their full aspect ratio and bounded he
     const ratios = [9, .075, .5625, 2.8];
     const layout = layoutAttachmentRows(ratios, width, 180, 3, 0, width < 400 ? 2 : 5);
     assert.ok(layout.width <= width);
+    assert.notEqual(layout.tiles[0].row, layout.tiles[1].row, "a panorama must not compress a tall screenshot");
     layout.tiles.forEach((tile, i) => {
       assert.ok(tile.height <= 288 && tile.width <= width);
       assert.ok(Math.abs(tile.width / tile.height - ratios[i]) < .06);

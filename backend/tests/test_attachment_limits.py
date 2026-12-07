@@ -171,3 +171,13 @@ def test_legacy_image_dimensions_and_uploaded_image_preserve_display_ratio(monke
     invalid = tmp_path / "broken.png"
     invalid.write_bytes(b"not an image")
     assert media.attachment_dimensions(invalid, "image/png") == {}
+
+
+def test_legacy_video_uses_cached_poster_without_starting_a_probe(tmp_path, monkeypatch):
+    from PIL import Image
+
+    video = tmp_path / "clip.mp4"
+    video.write_bytes(b"video")
+    Image.new("RGB", (27, 48)).save(media.video_preview_path(video))
+    monkeypatch.setattr(media.subprocess, "run", lambda *args, **kwargs: pytest.fail("history must not invoke ffprobe"))
+    assert media.attachment_dimensions(video, "video/mp4") == {"width": 27, "height": 48}

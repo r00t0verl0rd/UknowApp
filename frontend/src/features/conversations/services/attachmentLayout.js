@@ -39,8 +39,17 @@ export function layoutAttachmentRows(input, available, target = 216, gap = 3, mi
       sum += ratios[end];
       const usable = width - gap * (end - start);
       if (usable <= 0) break;
+      const row = ratios.slice(start, end + 1);
+      const smallest = Math.min(...row), largest = Math.max(...row);
+      // A very tall screenshot must not become a sliver next to a panorama.
+      if (smallest < .25 && largest > 2.5) continue;
       const height = usable / sum;
-      const score = Math.log(height / target) ** 2 + Math.max(0, height / (target * 1.6) - 1) ** 2 * 4 + .12 +
+      const extreme = smallest < .25 || largest > 4;
+      const desired = extreme ? Math.min(target, width / largest) : target;
+      const scoredHeight = extreme ? Math.min(height, target * 1.6) : height;
+      const score = Math.log(scoredHeight / desired) ** 2 +
+        (extreme ? .4 * (1 - Math.min(1, scoredHeight / height)) ** 2
+          : Math.max(0, height / (target * 1.6) - 1) ** 2 * 4) + .12 +
         (end === start && n > 1 ? .35 : 0) + cost[end + 1];
       if (score < cost[start]) {
         cost[start] = score;

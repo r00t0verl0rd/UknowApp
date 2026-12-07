@@ -1480,6 +1480,23 @@
 .chat-single-attachment .chat-file-preview {
   min-width:min(220px, 100%);
 }
+/* A single PDF reserves its first-page rectangle before the preview arrives. */
+.chat-single-attachment .chat-file-preview[data-file-category="pdf"] {
+  width:min(420px, calc(360px * var(--card-layout-ratio, .70710678)), 100%);
+  min-width:0;
+  aspect-ratio:var(--card-layout-ratio, .70710678);
+}
+.chat-single-attachment .chat-file-preview[data-file-category="pdf"] > .chat-document-preview {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  height:100%;
+}
+.chat-single-attachment .chat-file-preview[data-file-category="pdf"] .chat-document-thumbnail {
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
 .chat-attachment-actions {
   display:flex;
   flex-wrap:wrap;

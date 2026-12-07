@@ -130,7 +130,9 @@ def _image_dimensions(path: Path, version: tuple):
             if image.getexif().get(274) in (5, 6, 7, 8):
                 width, height = height, width
             return width, height
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+    except Exception:
+        # Optional metadata must never reject a valid upload or a history page.
+        logger.debug("Could not read attachment dimensions", exc_info=True)
         return None
 
 

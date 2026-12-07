@@ -22,7 +22,7 @@ test("warm chats restore the same photo without waiting for network or downloadi
   const photo = {
     id: 71, sender_id: 80, sender: "Преподаватель", sender_role: "teacher",
     created_at: "2026-10-01T10:00:00Z", content_type: "photo", text: "Фото А",
-    metadata: { media: { kind: "photo", archive_status: "stored", mime_type: "image/png", width: 320, height: 240 } },
+    metadata: { media: { kind: "photo", archive_status: "stored", mime_type: "image/png", width: 96, height: 30 } },
     can_delete: false, delivery_status: "delivered",
   };
   const other = { ...photo, id: 81, text: "Текст Б", content_type: "text", metadata: {} };
@@ -46,7 +46,7 @@ test("warm chats restore the same photo without waiting for network or downloadi
         // Playwright отключает HTTP-кеш; повторно используем загруженный узел.
         return route.fulfill({
           contentType: "image/png", headers: { "Cache-Control": "no-store" },
-          body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII=", "base64"),
+          body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAGAAAAAeCAIAAABc0ozeAAAAXUlEQVR4nO3QMRHAIADAQEBRVyzgX1AV9DLS4V9BLvPZZ/Bt3Q74O4OCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFAwKBgUDAoGBYOCQcGgYFB4AcgxAO8FWVjmAAAAAElFTkSuQmCC", "base64"), // pragma: allowlist secret -- generated 96x30 PNG
         });
       }
       if (pathname.endsWith("/sync")) {
@@ -71,6 +71,12 @@ test("warm chats restore the same photo without waiting for network or downloadi
       window.firstImage = document.querySelector(".chat-media-image");
       window.firstHeight = window.firstImage.getBoundingClientRect().height;
     });
+    const checkWidePhoto = () => page.locator(".chat-media-frame").evaluate(el => {
+      const frame = el.getBoundingClientRect(), img = el.querySelector("img");
+      return getComputedStyle(img).objectFit === "contain" &&
+        Math.abs(frame.width / frame.height - img.naturalWidth / img.naturalHeight) < .04;
+    });
+    assert.ok(await checkWidePhoto(), "wide photo reserves a short rectangle matching its full image");
     assert.equal(mediaRequests, 1);
     await chatB.click();
     await page.getByText("Текст Б", { exact: true }).waitFor({ state: "visible" });
@@ -115,6 +121,7 @@ test("warm chats restore the same photo without waiting for network or downloadi
     await page.waitForFunction(() => document.querySelector(".chat-media-image") === window.firstImage &&
       getComputedStyle(document.querySelector(".messages")).visibility === "visible");
     assert.equal(mediaRequests, 1, "mobile reopen must reuse the same image");
+    assert.ok(await checkWidePhoto(), "mobile photo keeps the full wide contour");
     await page.locator(".chat-media-frame").click();
     const viewer = page.locator("dialog.chat-image-viewer[open]");
     await viewer.waitFor();
