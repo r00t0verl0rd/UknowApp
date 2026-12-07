@@ -22,25 +22,56 @@ test("initial mobile browser chrome follows the saved theme without forcing blac
   assert.doesNotMatch(html, /apple-mobile-web-app-status-bar-style/);
   const init = read("public/theme-init.js");
   const runtime = read("src/shared/state/settings/createSettingsState.js");
-  for (const [saved, theme, color] of [
-    ["light", "light", "#E7E3EB"],
-    ["dark-soft", "dark-soft", "#202938"],
-    [null, "dark-soft", "#202938"],
+  const critical = read("src/shared/styles/critical.css");
+  const tokens = read("src/shared/styles/core/tokens.scss");
+  const surface = (css, selector) => {
+    const rule = css.slice(css.indexOf(selector) + selector.length);
+    const color = rule.slice(0, rule.indexOf("}")).match(/--surface:\s*(#[\da-f]{6})\s*;/i)?.[1];
+    assert.ok(color, "missing surface in " + selector);
+    return color.toUpperCase();
+  };
+  const dark = surface(critical, "html {");
+  const light = surface(critical, 'html[data-theme="light"] {');
+  assert.equal(dark, surface(tokens, ':root[data-theme="dark-soft"] {'));
+  assert.equal(light, surface(tokens, ":root {"));
+  assert.notEqual(dark, light);
+
+  // The initializer runs in a VM without a DOM. Model the two independent
+  // meta elements and the computed CSS token, just as a real browser does.
+  for (const [saved, theme, color, scheme] of [
+    ["light", "light", light, "light"],
+    ["dark-soft", "dark-soft", dark, "dark"],
+    [null, "dark-soft", dark, "dark"],
+    ["blocked", "dark-soft", dark, "dark"],
   ]) {
-    const dataset = {};
-    let actual;
+    const documentElement = { dataset: {} };
+    const meta = new Map();
     runInNewContext(init, {
-      localStorage: { getItem: () => saved },
+      localStorage: { getItem: () => {
+        if (saved === "blocked") throw new Error("storage blocked");
+        return saved;
+      } },
+      getComputedStyle: element => {
+        assert.equal(element, documentElement);
+        return { getPropertyValue: name => {
+          assert.equal(name, "--surface");
+          return element.dataset.theme === "light" ? light : dark;
+        } };
+      },
       document: {
-        documentElement: { dataset },
-        querySelector: () => ({ setAttribute: (name, value) => {
+        documentElement,
+        querySelector: selector => ({ setAttribute: (name, value) => {
           assert.equal(name, "content");
-          actual = value;
+          meta.set(selector, value);
         } }),
       },
     });
-    assert.equal(dataset.theme, theme);
-    assert.equal(actual, color);
-    assert.ok(runtime.includes(color), "runtime uses the same browser chrome color");
+    assert.equal(documentElement.dataset.theme, theme);
+    assert.equal(meta.get('meta[name="theme-color"]'), color);
+    assert.equal(meta.get('meta[name="color-scheme"]'), scheme);
   }
+  // Runtime reads the same token; real browser tests verify computed colors
+  // after switching themes in the authenticated workspaces.
+  assert.match(runtime, /getComputedStyle\(root\)\.getPropertyValue\("--surface"\)/);
+  assert.match(runtime, /meta\[name="color-scheme"\]/);
 });
