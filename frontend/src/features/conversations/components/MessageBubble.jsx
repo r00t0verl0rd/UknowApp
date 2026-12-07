@@ -66,7 +66,7 @@ export function DeliveryDetails(options) {
           aria-label="Подробности внешней доставки"
         >
           <div class="message-delivery-popover-heading">
-            <h3>Статус отправки</h3>
+            <h3>Статус отправки в мессенджеры</h3>
             <button
               type="button"
               class="message-delivery-popover-close"
