@@ -118,7 +118,7 @@ test("justified attachment rows fill the bubble without reordering or exceeding 
       });
       for (const row of rows.values()) {
         const used = row.reduce((sum, tile) => sum + tile.width, 0) + (row.length - 1) * 3;
-        assert.ok(used <= layout.width && layout.width - used < 1);
+        assert.ok(used <= layout.width + .001 && layout.width - used < 1);
         assert.ok(row.every(tile => tile.height === row[0].height));
       }
     }

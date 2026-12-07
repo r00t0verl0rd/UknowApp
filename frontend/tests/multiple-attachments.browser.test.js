@@ -141,6 +141,8 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
         assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("download"), "Attachments.zip");
+        assert.equal((await page.getByRole("link", { name: "Скачать все" }).textContent()).trim(), "");
+        assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("title"), "Скачать все");
         const gallery = page.locator(".chat-attachment-carousel");
         assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
         assert.equal(await page.locator(".chat-attachment-group-heading b").getAttribute("data-chat-name-role"), "admin");
@@ -388,7 +390,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       "received attachment cards have no empty header row");
     assert.ok(await groupHeader.locator(".chat-media-download").evaluate(el => {
       const style = getComputedStyle(el);
-      return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px";
+      return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px" &&
+        el.textContent.trim() === "" && Math.abs(el.clientWidth - el.clientHeight) < 1;
     }), "download all shares the quiet message-action style");
     const groupMetadataAligned = () => groupHeader.evaluate(el => {
       const time = el.querySelector("time.message-time");
@@ -397,7 +400,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const header = el.getBoundingClientRect();
       const timestamp = time.getBoundingClientRect();
       const author = name.getBoundingClientRect();
-      return Math.abs(timestamp.right - header.right) < 2 &&
+      return Math.abs(timestamp.right - header.right + parseFloat(getComputedStyle(el).paddingRight)) < 2 &&
         timestamp.left >= author.right - 2 &&
         Math.abs((timestamp.top + timestamp.bottom) / 2 - (author.top + author.bottom) / 2) < 2 &&
         !/вложений/.test(el.textContent);

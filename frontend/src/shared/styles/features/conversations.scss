@@ -1530,16 +1530,9 @@
   opacity:0.6;
   cursor:default;
 }
-/* The desktop group action keeps its text, but shares the same quiet
-   message-action surface and icon as individual downloads. */
+/* The group download uses the same compact, transparent icon as other actions. */
 :root .message.chat-attachment-group > .chat-attachment-group-heading .message-tools > .chat-media-download {
   --message-action-height:32px;
-  display:inline-flex;
-  width:auto;
-  max-width:none;
-  padding-inline:6px;
-  aspect-ratio:auto;
-  font-weight:600;
 }
 .chat-file-preview {
   min-width:0;

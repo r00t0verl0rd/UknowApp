@@ -553,7 +553,7 @@ export default function ChatsPage(options) {
                         <div class="message-tools">
                           <Show when={!mobileAttachments()}>
                             <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
-                              fileName="Attachments.zip" label="Скачать все" />
+                              fileName="Attachments.zip" label="Скачать все" compact />
                           </Show>
                           <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
                             participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />

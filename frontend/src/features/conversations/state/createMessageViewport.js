@@ -38,7 +38,10 @@ function fitAttachmentGroups(history, groups) {
     const gap = parseFloat(style.columnGap) || 0;
     const tools = group.querySelector(".chat-attachment-group-heading .message-tools");
     const sender = group.querySelector(".chat-attachment-group-heading > b");
-    const minimum = (tools?.getBoundingClientRect().width || 0) + (sender?.scrollWidth || 0) + 16;
+    const nameRange = document.createRange();
+    if (sender) nameRange.selectNodeContents(sender);
+    const minimum = (tools?.getBoundingClientRect().width || 0) +
+      (sender ? nameRange.getBoundingClientRect().width : 0) + 16;
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-preview-ratio")) || 1.4);
     updates.push({ group, gallery, cards, inset, layout: layoutAttachmentRows(ratios, limit, target, gap, minimum) });
   }
