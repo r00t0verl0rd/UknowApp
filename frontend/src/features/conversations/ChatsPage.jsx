@@ -547,7 +547,8 @@ export default function ChatsPage(options) {
                           <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
                             participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
                           <Show when={item().messages.find(message => message.local_send_state === "failed")}>
-                            {failed => <button type="button" class="chat-send-retry" onClick={() => options.retryPending(failed().local_send_job)}>Повторить</button>}
+                            <button type="button" class="chat-send-retry"
+                              onClick={() => options.retryPending(item().messages.find(message => message.local_send_state === "failed")?.local_send_job)}>Повторить</button>
                           </Show>
                           <Show when={!item().messages.some(message => message.local_send_job) && item().messages.some(message =>
                             message.metadata?.media?.archive_status === "stored" && message.metadata.media.available !== false)}>

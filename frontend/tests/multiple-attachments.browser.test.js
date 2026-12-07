@@ -1,5 +1,6 @@
 import { portraitPoster, inlineTestVideo } from "./fixtures/media.js";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { chromium } from "playwright";
 import { preview } from "vite";
@@ -16,8 +17,34 @@ const participant = { id: 7, type: "conversation", teacher, student, status: "ac
 const file = (name, size = 8) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(size, 65) });
 const multipartField = (body, name) => body.match(new RegExp('name="' + name + '"\\r\\n\\r\\n([^\\r\\n]*)'))?.[1];
 
+// Real browser download requests bypass Playwright's intercepted routes.
+// Serve files from the same HTTP origin, rather than faking a download event.
+function nativeDownloadFixture() {
+  return {
+    name: "native-download-fixture",
+    configurePreviewServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const url = new URL(req.url, HOST);
+        if (!/\/api\/panel\/(?:personal-)?messages\/\d+\/media$/.test(url.pathname) ||
+            url.searchParams.get("download") !== "true") return next();
+        const group = url.searchParams.has("group");
+        const video = url.pathname.endsWith("/508/media");
+        const body = group ? Buffer.from([80,75,5,6,...Array(18).fill(0)]) :
+          video ? Buffer.from([1,2,3,4]) : Buffer.from("original bytes");
+        res.writeHead(200, {
+          "Content-Type": group ? "application/zip" : video ? "video/mp4" : "application/octet-stream",
+          "Content-Disposition": "attachment",
+          "Content-Length": body.length,
+          "Cache-Control": "no-store",
+        });
+        res.end(body);
+      });
+    },
+  };
+}
+
 test("multiple picker and file drops send once, keep unsent files, and retry with stable IDs", { timeout: 60000 }, async () => {
-  const server = await preview({ preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+  const server = await preview({ plugins: [nativeDownloadFixture()], preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -37,6 +64,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         let active = 0;
         let peak = 0;
         let failed = false;
+        let releaseUpload, releaseText;
+        const uploadGate = new Promise(resolve => { releaseUpload = resolve; });
+        const textGate = new Promise(resolve => { releaseText = resolve; });
+        const sentTexts = [];
         const base = "/api/panel/" + (chat.type === "personal" ? "personal-conversations/" : "conversations/") + chat.id;
         await page.route("**/api/**", async route => {
           const req = route.request();
@@ -49,6 +80,16 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           else if (path === "/api/panel/personal-conversations") json = [personal];
           else if (path === "/api/panel/conversations") json = [participant];
           else if (path === "/api/admin/overview") json = { teachers: [] };
+          else if (path === base + "/messages" && req.method() === "POST") {
+            const body = req.postDataJSON();
+            sentTexts.push(body);
+            if (sentTexts.length === 1) await textGate;
+            json = { id: messages.length + 100, sender: "Администратор", sender_role: "admin",
+              content_type: "text", text: body.text, created_at: new Date().toISOString(),
+              metadata: { client_message_id: body.client_message_id }, delivery_status: "delivered" };
+            messages.push(json);
+            return route.fulfill({ status: 201, json });
+          }
           else if (path === base + "/messages") json = messages;
           else if (path === base + "/sync") json = { messages: [], updated_messages: [],
             deleted_message_ids: [], has_more: false, summary: chat };
@@ -56,9 +97,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
             return route.fulfill({ json: { lines: ["Lesson excerpt", "Second paragraph"] } });
           }
           else if (/\/media$/.test(path) && new URL(req.url()).searchParams.has("download")) {
-            const group = new URL(req.url()).searchParams.has("group");
-            if (!group) await new Promise(resolve => setTimeout(resolve, 450));
-            return route.fulfill({ contentType: group ? "application/zip" : "text/plain", body: group ? "zip bytes" : "original bytes" });
+            return route.continue();
           }
           else if (path === base + "/attachments") {
             const body = req.postDataBuffer().toString("utf8");
@@ -69,6 +108,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
             active++;
             peak = Math.max(peak, active);
             try {
+              if (name === "first.txt") await uploadGate;
               if (name === "drop-a.txt" && !failed) {
                 failed = true;
                 return await route.fulfill({ status: 503, json: { detail: "Временная ошибка" } });
@@ -112,13 +152,26 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           ["first.txt", "drop-a.txt", "drop-b.txt"]);
         await textarea.fill("Общая подпись");
         await send.click();
+        try {
+          await page.locator(".composer-attachments").waitFor({ state: "detached" });
+          assert.equal(await textarea.inputValue(), "");
+          assert.equal(await textarea.isEditable(), true);
+          assert.equal(await input.isEnabled(), true);
+          await page.locator(".chat-pending-attachment").first().waitFor();
+          assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(),
+            ["first.txt", "drop-a.txt", "drop-b.txt"]);
+          assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
+          await textarea.fill("Следующий черновик");
+          assert.equal(await send.isEnabled(), true);
+        } finally { releaseUpload(); }
         await page.getByText(/Не удалось отправить «drop-a.txt»/).waitFor();
         await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
-        await page.waitForFunction(() => !document.querySelector(".composer-send").disabled);
-        assert.deepEqual(await page.locator(".selected-file-name").allTextContents(), ["drop-a.txt", "drop-b.txt"]);
-        assert.equal(await textarea.inputValue(), "");
-        await send.click();
-        await page.locator(".composer-attachments").waitFor({ state: "detached" });
+        assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(), ["drop-a.txt", "drop-b.txt"]);
+        assert.equal(await textarea.inputValue(), "Следующий черновик");
+        await page.getByRole("button", { name: "Повторить", exact: true }).click();
+        await page.locator(".chat-pending-attachment").first().waitFor({ state: "detached" });
+        assert.equal(await textarea.inputValue(), "Следующий черновик", "retry does not overwrite the next draft");
+        await textarea.fill("");
         assert.deepEqual(attempts.map(item => item.name), ["first.txt", "drop-a.txt", "drop-a.txt", "drop-b.txt"]);
         assert.deepEqual(attempts.map(item => item.caption), ["Общая подпись", "", "", ""]);
         assert.ok(attempts.every(item => item.id));
@@ -176,7 +229,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await documentDialog.getByRole("button", { name: /^Поделиться/ }).count(), 0);
         const downloaded = page.waitForEvent("download");
         await downloadLink.click();
-        assert.equal((await downloaded).suggestedFilename(), "first.txt");
+        const original = await downloaded;
+        assert.equal(original.suggestedFilename(), "first.txt");
+        assert.equal(await original.failure(), null);
+        assert.equal(await readFile(await original.path(), "utf8"), "original bytes");
         await documentDialog.getByRole("button", { name: "Закрыть документ" }).click();
         assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
         assert.equal(await gallery.getByRole("button", { name: "Предпросмотр: first.txt", exact: true }).getAttribute("download"), "first.txt");
@@ -206,6 +262,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await send.click();
         await page.locator(".composer-attachments").waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Предпросмотр: batch-order-2.txt", exact: true }).waitFor();
+        await page.locator(".chat-pending-attachment").first().waitFor({ state: "detached" });
         const order = async browserPage => browserPage.locator(".messages > .message").evaluateAll(rows =>
           rows.map(row => row.getAttribute("data-view-anchor")));
         assert.deepEqual((await order(page)).slice(-2), ["message:103", "message:104"]);
@@ -257,6 +314,23 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           await receiver.getByRole("button", { name: "Предпросмотр: batch-order-2.txt", exact: true }).waitFor();
           assert.deepEqual(await order(receiver), await order(page), "reloading preserves the same order");
         } finally { await recipient.close(); }
+        // Both personal and participant text sends appear while the first
+        // response is deliberately blocked, without changing client IDs.
+        await textarea.fill("Мгновенное сообщение 1");
+        await send.click();
+        try {
+          await page.getByText("Мгновенное сообщение 1", { exact: true }).waitFor();
+          assert.equal(await textarea.inputValue(), "");
+          await textarea.fill("Мгновенное сообщение 2");
+          await send.click();
+          await page.getByText("Мгновенное сообщение 2", { exact: true }).waitFor();
+          assert.equal(await textarea.inputValue(), "");
+          assert.equal(messages.some(row => row.text === "Мгновенное сообщение 1"), false);
+        } finally { releaseText(); }
+        await page.waitForFunction(() => [...document.querySelectorAll(".messages [data-view-anchor]")].filter(el =>
+          el.textContent.includes("Мгновенное сообщение")).every(el => /^message:\d+$/.test(el.dataset.viewAnchor)));
+        assert.deepEqual(sentTexts.map(body => body.text), ["Мгновенное сообщение 1", "Мгновенное сообщение 2"]);
+        assert.equal(new Set(sentTexts.map(body => body.client_message_id)).size, 2);
         assert.deepEqual(pageErrors, [], "opening a dialog and editing attachments must not throw");
       } finally { await context.close(); }
     }
@@ -268,7 +342,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
 
 
 test("responsive attachment gallery keeps previews, role color and original actions", { timeout: 60000 }, async () => {
-  const server = await preview({ preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+  const server = await preview({ plugins: [nativeDownloadFixture()], preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -325,12 +399,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         }
         json = { lines: ["Actual excerpt", "Read the original file", ...Array.from({ length: 60 }, (_, i) => "Line " + i)] };
       }
-      if (url.searchParams.has("group") && url.searchParams.has("download")) {
-        return route.fulfill({ contentType: "application/zip", body: Buffer.from([80, 75, 3, 4]) });
-      }
-      if (path.endsWith("/508/media") && url.searchParams.has("download")) {
-        return route.fulfill({ contentType: "video/mp4", headers: { "Content-Disposition": 'attachment; filename="clip.mp4"' }, body: Buffer.from([1, 2, 3, 4]) });
-      }
+      if (/\/media$/.test(path) && url.searchParams.has("download")) return route.continue();
       if (path.endsWith("/508/media") && url.searchParams.has("preview")) {
         posterRequests.push(path);
         await delayedPoster;
@@ -859,6 +928,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await sidebar.isVisible(), false);
     assert.equal(await list.isVisible(), false);
     assert.equal(await composer.isVisible(), false);
+    assert.ok(await page.locator(".composer-send").evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return r.width >= 110 && r.width > r.height * 2 && getComputedStyle(el.querySelector("span")).display !== "none";
+    }), "mobile send button stays wide and labelled");
+    assert.equal(await page.locator(".school-label").count(), 0);
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
     assert.ok(await aligned(), "mobile cards retain the same vertical grid");
     assert.ok(await groupMetadataAligned(), "mobile group time remains right-aligned without an attachment count");
@@ -1401,6 +1475,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const [archiveDownload] = await Promise.all([page.waitForEvent("download"), groupSave.click()]);
     assert.match(archiveDownload.suggestedFilename(), /^Attachments \(.+\)\.zip$/);
     assert.equal(await archiveDownload.failure(), null);
+    assert.deepEqual(await readFile(await archiveDownload.path()), Buffer.from([80,75,5,6,...Array(18).fill(0)]));
     assert.equal(await page.locator("dialog.chat-download-dialog").count(), 0);
     assert.equal(page.url(), chatUrl);
     assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
@@ -1413,6 +1488,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const [originalDownload] = await Promise.all([page.waitForEvent("download"), iosSave.click()]);
     assert.equal(originalDownload.suggestedFilename(), "clip.mp4");
     assert.equal(await originalDownload.failure(), null);
+    assert.deepEqual(await readFile(await originalDownload.path()), Buffer.from([1,2,3,4]));
     assert.equal(await page.locator("dialog.chat-download-dialog").count(), 0);
     assert.equal(await iosViewer.count(), 1);
     assert.equal(page.url(), chatUrl);
@@ -1457,7 +1533,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
 
 
 test("graph-style chat hover keeps message and attachment geometry stable", { timeout: 30000 }, async () => {
-  const server = await preview({ preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+  const server = await preview({ plugins: [nativeDownloadFixture()], preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
