@@ -151,7 +151,8 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
     )
 
 
-@router.api_route("/panel/messages/{message_id}/media", methods=["GET", "HEAD"])
+@router.head("/panel/messages/{message_id}/media", include_in_schema=False)
+@router.get("/panel/messages/{message_id}/media")
 def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: MediaDb, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
                         page: int = Query(1, ge=1, le=500), tz_offset: int = Query(0, ge=-840, le=840)):
     item = db.get(Message, message_id)

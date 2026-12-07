@@ -56,7 +56,8 @@ def send_personal_message(
     return operations.send_personal_message(conversation_id, payload, principal, db)
 
 
-@router.api_route("/panel/personal-messages/{message_id}/media", methods=["GET", "HEAD"])
+@router.head("/panel/personal-messages/{message_id}/media", include_in_schema=False)
+@router.get("/panel/personal-messages/{message_id}/media")
 def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: MediaDb, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
                         page: int = Query(1, ge=1, le=500), tz_offset: int = Query(0, ge=-840, le=840)):
     if group:

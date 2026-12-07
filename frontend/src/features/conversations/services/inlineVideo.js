@@ -1,8 +1,66 @@
-// A single native inline player, mounted only by an explicit user gesture.
-// Keep the original URL (Range requests, browser decoding and native controls).
+// Only one native inline player plays at a time. At most one detached video
+// may warm its metadata before a gesture; never preload an entire gallery.
 let active = null;
+let warm = null;
+
+export function releaseWarmInlineVideo(src) {
+  if (!warm || (src && warm.src !== src)) return;
+  const entry = warm;
+  warm = null;
+  clearTimeout(entry.timer);
+  entry.element.removeAttribute("src");
+  entry.element.load();
+}
+
+export function prepareInlineVideo(src, priority = true) {
+  const network = navigator.connection;
+  if (!src || active || document.hidden || network?.saveData ||
+      ["slow-2g", "2g"].includes(network?.effectiveType)) return;
+  if (warm?.src === src || (warm && !priority)) return;
+  releaseWarmInlineVideo();
+  const element = document.createElement("video");
+  element.playsInline = true;
+  element.preload = "metadata";
+  const entry = { src, element, timer: null };
+  warm = entry;
+  entry.timer = setTimeout(() => {
+    if (warm === entry) releaseWarmInlineVideo(src);
+  }, 15000);
+  element.src = src;
+}
+
+export function observeInlineVideo(element, src) {
+  if (!element || typeof IntersectionObserver !== "function") return () => {};
+  let timer;
+  const observer = new IntersectionObserver(([entry]) => {
+    clearTimeout(timer);
+    if (entry.isIntersecting) {
+      // Ignore fast scrolling. Only one visible candidate warms, without
+      // creating any player in the message history or requesting its poster.
+      timer = setTimeout(() => prepareInlineVideo(src, false), 300);
+    } else releaseWarmInlineVideo(src);
+  }, { threshold: .6 });
+  observer.observe(element);
+  const hidden = () => { if (document.hidden) releaseWarmInlineVideo(src); };
+  document.addEventListener("visibilitychange", hidden);
+  return () => {
+    clearTimeout(timer);
+    observer.disconnect();
+    document.removeEventListener("visibilitychange", hidden);
+    releaseWarmInlineVideo(src);
+  };
+}
+
+function takeWarmVideo(src) {
+  if (warm?.src !== src) return null;
+  const entry = warm;
+  warm = null;
+  clearTimeout(entry.timer);
+  return entry.element;
+}
 
 export function stopActiveInlineVideo() {
+  releaseWarmInlineVideo();
   active?.stop();
 }
 
@@ -16,8 +74,11 @@ export function startInlineVideo(host, options) {
 
 // Audio and video share the same playback owner, cleanup and user gesture.
 function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange }, audio) {
+  // Promote the exact same native element: setting src again would discard
+  // metadata and buffered bytes, forcing a second request.
+  const prepared = audio ? null : takeWarmVideo(src);
   stopActiveInlineVideo();
-  const video = audio ? document.createElement("audio") : document.createElement("video");
+  const video = prepared || (audio ? document.createElement("audio") : document.createElement("video"));
   video.className = audio ? "chat-inline-audio" : "chat-inline-video";
   video.controls = true;
   if (!audio) {
@@ -72,7 +133,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   video.addEventListener("seeked", onSeeked);
   for (const event of pauseEvents) video.addEventListener(event, notifyPaused);
   document.addEventListener("visibilitychange", onHidden);
-  video.src = src;
+  if (!prepared) video.src = src;
   host.appendChild(video);
   // Call play in the original click/keyboard event, not a delayed effect:
   // WebKit requires this gesture for playback with sound.

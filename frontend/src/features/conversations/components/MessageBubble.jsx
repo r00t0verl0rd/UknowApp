@@ -17,7 +17,7 @@ import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
-import { startInlineAudio, startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
+import { prepareInlineVideo, startInlineAudio, startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
@@ -331,6 +331,9 @@ function MessageBubble(options) {
           <Show when={isVideo()}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
               download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}
+              onPointerEnter={() => prepareInlineVideo(mediaUrl())}
+              onPointerDown={() => prepareInlineVideo(mediaUrl())}
+              onFocus={() => prepareInlineVideo(mediaUrl())}
               onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
               onClick={playInline}
               onKeyDown={event => { if (event.key === " ") playInline(event); }}><Play size={24} fill="currentColor" /></a>

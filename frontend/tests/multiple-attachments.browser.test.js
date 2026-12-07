@@ -703,7 +703,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const inset = groupBounds.right - bounds.right;
       return Math.abs(bounds.right - right) < 3 && inset < 12;
     }, null, { timeout: 5000 });
-    // A real media file must advance its native playback clock in the thumbnail.
+    // A single detached player may warm metadata, but never start playback
+    // or insert a hidden video into the history before the user clicks.
+    await playButton.hover();
+    assert.equal(await gallery.locator("video, audio").count(), 0);
     await playButton.click();
     await page.waitForFunction(() => {
       const video = document.querySelector(".chat-inline-video");

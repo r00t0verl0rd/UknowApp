@@ -24,7 +24,7 @@ test("personal chat recipient picker contains only alphabetically sorted names",
   assert.doesNotMatch(dialogs, /\{user\.role === "teacher" \? "Учитель" : "Ученик"\}/);
 });
 
-test("video posters load near the viewport without preloading the original", () => {
+test("video posters and a single detached metadata preloader stay separate from native playback", () => {
   const component = readFileSync(path.join(frontend, "src/features/conversations/components/DeferredVideoPlayer.jsx"), "utf8");
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /<DeferredVideoPlayer/);
@@ -34,6 +34,12 @@ test("video posters load near the viewport without preloading the original", () 
   assert.match(inline, /video\.playsInline = true/);
   assert.match(inline, /video\.controls = true/);
   assert.match(inline, /video\.play\(\)/);
+  assert.match(inline, /element\.preload = "metadata"/);
+  assert.match(inline, /const prepared = audio \? null : takeWarmVideo\(src\)/);
+  assert.match(inline, /if \(!prepared\) video\.src = src/);
+  assert.match(inline, /network\?\.saveData/);
+  assert.match(inline, /releaseWarmInlineVideo/);
+  assert.match(component, /observeInlineVideo\(host, src\)/);
   assert.match(inline, /video\.removeAttribute\("src"\)/);
   assert.match(bubble, /onClick=\{playInline\}/);
   assert.match(bubble, /chat-media-open-play chat-native-file-link/);
