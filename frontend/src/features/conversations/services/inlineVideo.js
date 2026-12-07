@@ -6,16 +6,27 @@ export function stopActiveInlineVideo() {
   active?.stop();
 }
 
-export function startInlineVideo(host, { src, poster, fileName, onStop, onError }) {
+export function startInlineAudio(host, options) {
+  return startInlineMedia(host, options, true);
+}
+
+export function startInlineVideo(host, options) {
+  return startInlineMedia(host, options, false);
+}
+
+// Audio and video share the same playback owner, cleanup and user gesture.
+function startInlineMedia(host, { src, poster, fileName, onStop, onError }, audio) {
   stopActiveInlineVideo();
-  const video = document.createElement("video");
-  video.className = "chat-inline-video";
+  const video = audio ? document.createElement("audio") : document.createElement("video");
+  video.className = audio ? "chat-inline-audio" : "chat-inline-video";
   video.controls = true;
-  video.playsInline = true;
-  video.setAttribute("playsinline", "");
+  if (!audio) {
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+    if (poster) video.poster = poster;
+  }
   video.preload = "auto";
   video.setAttribute("aria-label", fileName);
-  if (poster) video.poster = poster;
   const fail = () => onError?.();
   const onHidden = () => {
     if (document.hidden) video.pause();

@@ -228,3 +228,13 @@ test("focus outlines use a neutral palette rather than purple or selection color
   const icons = readFileSync(path.join(root, "components/icon-actions.scss"), "utf8");
   assert.match(icons, /\.ui-icon-button:focus-visible\s*\{[^}]*outline:2px solid var\(--ui-focus-color\);[^}]*box-shadow:none;/);
 });
+
+test("audio thumbnail uses shared lazy native playback", () => {
+  const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
+  const inline = readFileSync(path.join(frontend, "src/features/conversations/services/inlineVideo.js"), "utf8");
+  assert.match(inline, /document.createElement\("audio"\)/);
+  assert.match(bubble, /Воспроизвести аудио:/);
+  assert.match(bubble, /isAudio\(\) \? startInlineAudio : startInlineVideo/);
+  assert.match(bubble, /ref=\{inlineHost\} class="chat-inline-audio-stage"/);
+  assert.doesNotMatch(bubble, /<audio\b/);
+});

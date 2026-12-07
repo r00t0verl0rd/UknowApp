@@ -328,6 +328,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (path.endsWith("/508/media")) {
         return route.fulfill({ contentType: "video/webm", body: inlineTestVideo() });
       }
+      if (path.endsWith("/507/media")) {
+        // Three seconds of valid PCM WAV, not an empty audio element.
+        const samples = 24000;
+        const wav = Buffer.alloc(44 + samples * 2);
+        wav.write("RIFF", 0); wav.writeUInt32LE(wav.length - 8, 4);
+        wav.write("WAVEfmt ", 8); wav.writeUInt32LE(16, 16);
+        wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
+        wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
+        wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+        wav.write("data", 36); wav.writeUInt32LE(samples * 2, 40);
+        return route.fulfill({ contentType: "audio/wav", body: wav });
+      }
       if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
       await route.fulfill({ json });
     });
@@ -594,13 +606,38 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await gallery.locator(".chat-inline-video").waitFor({ state: "detached" });
     assert.ok(await playButton.isVisible());
 
+    // Audio uses the exact same explicit gesture and single-player ownership.
+    const audioPlay = gallery.getByRole("button", { name: "Воспроизвести аудио: audio.mp3", exact: true });
+    const audioVisual = audioPlay.locator("xpath=ancestor::div[contains(@class,'chat-attachment-visual')][1]");
+    await audioPlay.scrollIntoViewIfNeeded();
+    const beforeAudio = await audioVisual.boundingBox();
+    await audioPlay.click();
+    await page.waitForFunction(() => {
+      const audio = document.querySelector("audio.chat-inline-audio");
+      return audio?.controls && audio.currentTime > .1 && !audio.paused;
+    });
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
+    const afterAudio = await audioVisual.boundingBox();
+    assert.ok(Math.abs(beforeAudio.width - afterAudio.width) < 2 && Math.abs(beforeAudio.height - afterAudio.height) < 2);
+    assert.ok(await audioVisual.locator("audio").evaluate(el => {
+      const r = el.getBoundingClientRect();
+      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+    }));
+    await playButton.click();
+    await gallery.locator("video.chat-inline-video").waitFor();
+    assert.equal(await gallery.locator("audio.chat-inline-audio").count(), 0, "starting video releases inline audio");
+    await gallery.locator("video.chat-inline-video").waitFor({ state: "detached" });
+    await audioPlay.click();
+    await gallery.locator("audio.chat-inline-audio").waitFor({ state: "visible" });
+    await gallery.locator("audio.chat-inline-audio").waitFor({ state: "detached" });
+    assert.ok(await audioPlay.isVisible(), "completed audio restores the preview");
+
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
       const mediaDialog = page.getByRole("dialog", { name, exact: true });
       await mediaDialog.locator(tag).waitFor();
-      // Audio intentionally starts on tap. Only an ordinary video surface
-      // click (not its Play control) opens the separate viewer paused.
-      if (tag === "video") assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
+      // Opening the original surface previews either media type paused.
+      assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
       await mediaDialog.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaDialog.getByRole("button", { name: "Закрыть медиа" }).click();
     }
@@ -839,6 +876,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await nativeFileLink(videoSurface, "clip.mp4");
     await nativeFileLink(videoTile.locator(".chat-media-open-play"), "clip.mp4");
     await nativeFileLink(audioTile.locator(".chat-media-open"), "audio.mp3");
+    await nativeFileLink(audioTile.locator(".chat-audio-play"), "audio.mp3");
     await nativeFileLink(textPreview, "notes.txt");
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const verifyViewer = async (viewer, body) => {

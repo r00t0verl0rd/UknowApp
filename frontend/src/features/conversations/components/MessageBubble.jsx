@@ -16,7 +16,7 @@ import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
-import { startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
+import { startInlineAudio, startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
@@ -29,11 +29,18 @@ const AUDIO_WAVE_BARS = [
   4, 7, 10, 6, 13, 8, 15, 10, 6, 12, 17, 9, 5, 13, 8, 16, 11, 6, 14, 9, 17, 7, 12, 5, 15, 9, 13, 6, 11, 16, 8,
   12, 5, 14, 9, 7,
 ];
-// Playback belongs to the single native player in the attachment viewer.
-function AudioPreview() {
-  return <div class="chat-audio-player" aria-hidden="true">
-    <span class="chat-audio-play"><Play size={17} fill="currentColor" /></span>
-    <div class="chat-audio-track">
+// The play surface is a real original-file link, like the video thumbnail.
+function AudioPreview(options) {
+  return <div class="chat-audio-player">
+    <a role="button" class="chat-audio-play chat-native-file-link" href={originalDownloadUrl(options.src)}
+      download={options.fileName} target={nativeDownloadTarget()} rel="noopener"
+      aria-label={"Воспроизвести аудио: " + options.fileName}
+      onTouchStart={options.onTouchStart} onTouchEnd={options.onTouchEnd}
+      onTouchCancel={options.onTouchEnd} onContextMenu={options.onContextMenu}
+      onClick={options.onPlay} onKeyDown={event => { if (event.key === " ") options.onPlay(event); }}>
+      <Play size={17} fill="currentColor" />
+    </a>
+    <div class="chat-audio-track" aria-hidden="true">
       <div class="chat-audio-wave">
         {AUDIO_WAVE_BARS.map(height => <span style={{ height: height + "px" }} />)}
       </div>
@@ -211,7 +218,8 @@ function MessageBubble(options) {
     const visual = event.currentTarget.closest(".chat-attachment-visual");
     setInlineFailed(false);
     setInlineActive(true);
-    stopInline = startInlineVideo(inlineHost, {
+    const start = isAudio() ? startInlineAudio : startInlineVideo;
+    stopInline = start(inlineHost, {
       src: mediaUrl(), fileName: fileName(),
       poster: visual?.querySelector(".chat-video-poster img")?.src || "",
       onStop: () => { setInlineActive(false); setInlineFailed(false); stopInline = undefined; },
@@ -242,7 +250,7 @@ function MessageBubble(options) {
         </div>
       );
   return (
-    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "") + (inlineActive() ? " is-inline-video-playing" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
+    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "") + (inlineActive() && isVideo() ? " is-inline-video-playing" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
       style={{ "--card-layout-ratio": String(layoutRatio) }}>
       <div class="message-content">
         <Show when={!options.grouped || options.message.can_delete}>
@@ -271,14 +279,24 @@ function MessageBubble(options) {
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
-          <div class={"chat-attachment-visual" + (inlineActive() ? " is-inline-video-active" : "")}>
+          <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" : " is-inline-video-active") : "")}>
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={options.grouped}
              onOpen={() => openViewer()} />
         </Show>
-        <Show when={mediaUrl() && ["voice", "audio"].includes(kind())}>
-          <AudioPreview />
+        <Show when={mediaUrl() && isAudio()}>
+          <AudioPreview src={mediaUrl()} fileName={fileName()} onPlay={playInline}
+            onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onContextMenu={mediaContextMenu} />
+          <div class="chat-inline-audio-layer">
+            <div ref={inlineHost} class="chat-inline-audio-stage" />
+            <Show when={inlineActive() && inlineFailed()}>
+              <button type="button" class="chat-inline-audio-error" onClick={() => {
+                stopInline?.();
+                openViewer();
+              }}>Аудио недоступно. Открыть файл</button>
+            </Show>
+          </div>
         </Show>
         <Show when={mediaUrl() && isVideo()}>
           <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
@@ -293,8 +311,8 @@ function MessageBubble(options) {
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
             download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Открыть файл: " + fileName()}
             onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
-            onClick={event => openMedia(event, isAudio())}
-            onKeyDown={event => { if (event.key === " ") openMedia(event, isAudio()); }} />
+            onClick={event => openMedia(event)}
+            onKeyDown={event => { if (event.key === " ") openMedia(event); }} />
           <Show when={isVideo()}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
               download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}
