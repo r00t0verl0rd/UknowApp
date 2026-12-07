@@ -161,6 +161,16 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(),
             ["first.txt", "drop-a.txt", "drop-b.txt"]);
           assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
+          const pendingClock = page.locator('.message-read-status[aria-label="Отправляется"] .lucide-clock-3');
+          await pendingClock.waitFor();
+          assert.ok(await pendingClock.evaluate(el => {
+            const hand = el.querySelector("path");
+            return hand.getAnimations().some(animation => animation.playState === "running") &&
+              el.querySelector("circle").getAnimations().length === 0;
+          }), "pending send animates only the clock hands");
+          await page.emulateMedia({ reducedMotion: "reduce" });
+          assert.equal(await pendingClock.evaluate(el => el.querySelector("path").getAnimations().length), 0);
+          await page.emulateMedia({ reducedMotion: "no-preference" });
           assert.equal(await page.locator(".messages > .message").count(), 1);
           assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
           await page.locator(".chat-attachment-group").evaluate(el => { window.outgoingBatch = el; });
@@ -168,6 +178,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.equal(await send.isEnabled(), true);
         } finally { releaseUpload(); }
         await page.getByText(/Не удалось отправить «drop-a.txt»/).waitFor();
+        assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "failed send stops the pending clock");
         await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
         assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(), ["drop-a.txt", "drop-b.txt"]);
         assert.equal(await page.locator(".messages > .message").count(), 1, "partial server confirmation never splits the batch");
@@ -176,6 +187,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await textarea.inputValue(), "Следующий черновик");
         await page.getByRole("button", { name: "Повторить", exact: true }).click();
         await page.locator(".chat-pending-attachment").first().waitFor({ state: "detached" });
+        assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "confirmed send stops the pending clock");
         assert.equal(await textarea.inputValue(), "Следующий черновик", "retry does not overwrite the next draft");
         await textarea.fill("");
         assert.deepEqual(attempts.map(item => item.name), ["first.txt", "drop-a.txt", "drop-a.txt", "drop-b.txt"]);
