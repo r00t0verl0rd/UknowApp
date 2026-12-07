@@ -1235,24 +1235,19 @@
   white-space:nowrap;
 }
 .chat-name-fit-content {
-  display:inline-flex;
-  align-items:center;
-  flex-flow:row nowrap;
-  width:max-content;
-  min-width:max-content;
-  max-width:none;
-  gap:0;
+  display:block;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
   white-space:nowrap;
-  transform-origin:left center;
 }
 .chat-name-fit-content > [data-chat-name-role] {
-  display:block;
-  flex:0 0 auto;
-  width:max-content;
+  display:inline;
   white-space:nowrap;
 }
-.participant-heading-fit > .chat-name-fit-content {
-  gap:6px;
+.participant-heading-fit .participant-dialog-arrow {
+  margin-inline:6px;
 }
 
 /* Native image context menu remains available; no custom touch interception. */
