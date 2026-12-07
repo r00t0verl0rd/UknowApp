@@ -612,7 +612,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
 
     // Audio uses the exact same explicit gesture and single-player ownership.
     const audioPlay = gallery.getByRole("button", { name: "Воспроизвести аудио: audio.mp3", exact: true });
-    const audioVisual = audioPlay.locator("xpath=ancestor::div[contains(@class,'chat-attachment-visual')][1]");
+    const audioVisual = gallery.locator(".chat-attachment-visual").filter({ has: page.locator('a.chat-audio-play[download="audio.mp3"]') });
     await audioPlay.scrollIntoViewIfNeeded();
     const beforeAudio = await audioVisual.boundingBox();
     await audioPlay.click();
