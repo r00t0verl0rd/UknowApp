@@ -1369,7 +1369,6 @@
 /* Let teacher and student attachment tiles blend into their parent message. */
 .chat-attachment-carousel > .message.chat-attachment-item:is(.teacher, .student) {
   background:transparent;
-  border-color:transparent;
 }
 .chat-attachment-item > .message-content {
   display:grid;
