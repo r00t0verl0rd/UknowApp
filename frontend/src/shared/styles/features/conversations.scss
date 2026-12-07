@@ -1319,18 +1319,23 @@
   --attachment-media-height:180px;
   --attachment-reclaimed-height:36px;
   --attachment-preview-height:calc(var(--attachment-media-height) + var(--attachment-reclaimed-height));
-  display:grid;
-  grid-template-columns:repeat(auto-fit, minmax(min(100%, max(192px, 23%)), 1fr));
-  align-items:start;
+  --attachment-max-width:100%;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:flex-start;
+  align-content:flex-start;
   gap:14px;
   min-width:0;
 }
 .chat-attachment-carousel > .message.chat-attachment-item {
   display:grid;
   box-sizing:border-box;
-  width:100%;
+  /* The decoded aspect ratio is shared by the preview and the outer card.
+     Do not distribute spare row width or force equal-width columns. */
+  flex:0 0 clamp(min(96px, var(--attachment-max-width)), calc(var(--attachment-preview-height) * var(--card-preview-ratio, 1.4) + 14px), var(--attachment-max-width));
+  width:auto;
   min-width:0;
-  max-width:none;
+  max-width:var(--attachment-max-width);
   align-self:start;
   border-radius:var(--ui-radius-md);
   border-color:var(--ui-border);
@@ -1629,7 +1634,8 @@
 @media (max-width:760px) {
   .chat-attachment-carousel {
     --attachment-media-height:200px;
-    display:flex;
+    --attachment-max-width:88%;
+    flex-wrap:nowrap;
     overflow-x:auto;
     overflow-y:hidden;
     overscroll-behavior-x:none;
@@ -1638,7 +1644,6 @@
     padding-bottom:2px;
   }
   .chat-attachment-carousel > .message.chat-attachment-item {
-    flex:0 0 88%;
     align-self:flex-start;
     height:auto;
     min-height:0;
@@ -1898,12 +1903,8 @@
   object-fit:contain;
 }
 
-/* Equal heights, intrinsic widths only in the horizontal mobile ribbon. */
+/* Shared intrinsic card widths above; only mobile gesture handling differs. */
 @media (max-width:760px) {
-  .chat-attachment-carousel > .message.chat-attachment-item {
-    flex:0 0 clamp(min(190px, 88%), calc(var(--attachment-media-height) * var(--card-preview-ratio, 1.4) + 14px), 88%);
-    width:auto;
-  }
   // A nested text scroller keeps native vertical motion. The chat delegates
   // horizontal motion from these surfaces to the ribbon.
   .chat-attachment-carousel .chat-document-preview[data-text-preview="true"] {
