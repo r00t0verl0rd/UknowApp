@@ -611,7 +611,6 @@
   min-height:0;
   object-fit:contain;
   background:#000;
-  border-radius:0;
 }
 .chat-video-frame > video:fullscreen {
   max-width:none;
@@ -819,10 +818,15 @@
 }
 
 /* Match the rounded preview surfaces without shrinking native media controls. */
-.chat-gallery-viewer :is(.chat-zoom-photo > img, .chat-document-viewer-content > img) {
-  border-radius:var(--attachment-preview-radius, 6px);
+.chat-gallery-viewer :is(.chat-zoom-photo > img, .chat-document-viewer-content > img, .chat-video-frame > video) {
+  border-radius:var(--ui-radius-lg);
   outline:1px solid var(--ui-border);
   outline-offset:-1px;
+}
+/* The OS's own fullscreen player is outside the framed gallery surface. */
+.chat-gallery-viewer .chat-video-frame > video:fullscreen {
+  border-radius:0;
+  outline:none;
 }
 .chat-gallery-viewer .chat-document-viewer-content[data-selectable-text="true"] {
   box-sizing:border-box;
@@ -831,7 +835,7 @@
   max-height:100%;
   place-self:center;
   border:1px solid var(--ui-border);
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--ui-radius-lg);
   background:var(--surface);
 }
 .chat-gallery-viewer .chat-document-full-text {
@@ -848,7 +852,7 @@
   min-height:0;
   padding:20px;
   border:1px solid var(--ui-border);
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--ui-radius-lg);
   background:var(--surface);
 }
 .chat-gallery-viewer .chat-audio-viewer {
@@ -859,7 +863,7 @@
   grid-template-rows:minmax(0, 1fr) auto;
   padding:12px;
   border:1px solid var(--ui-border);
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--ui-radius-lg);
   background:var(--surface);
 }
 /* Native modal focus stays on a noninteractive entry point until Tab or a click.

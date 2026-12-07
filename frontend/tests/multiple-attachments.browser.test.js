@@ -1181,6 +1181,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(Math.abs(originalGeometry.ratio - originalGeometry.natural) < .02, "native image element retains original aspect ratio");
     assert.equal(originalGeometry.nativeMenu, true, "native long-press is not intercepted");
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
+    const photoFrameStyle = await imageViewer.locator(".chat-zoom-photo > img").evaluate(el => {
+      const style = getComputedStyle(el);
+      return { radius: style.borderRadius, outline: style.outline,
+        offset: style.outlineOffset };
+    });
+    assert.equal(photoFrameStyle.radius, "16px", "viewer uses the shared large card radius");
     const photoSurface = imageViewer.locator(".chat-zoom-photo");
     const titleBefore = await imageViewer.locator(".modal-head").boundingBox();
     await photoSurface.evaluate(el => {
@@ -1291,9 +1297,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const videoPaint = await video.evaluate(el => ({
           overflow: [el.parentElement, el.closest(".chat-viewer-stage"), el.closest(".chat-video-viewer"), el.closest("dialog")]
             .map(node => ({ className: node.className, overflow: getComputedStyle(node).overflow })),
-          radius: getComputedStyle(el).borderRadius,
+          frame: { radius: getComputedStyle(el).borderRadius, outline: getComputedStyle(el).outline,
+            offset: getComputedStyle(el).outlineOffset },
         }));
-        assert.ok(videoPaint.overflow.every(node => node.overflow === "visible") && parseFloat(videoPaint.radius) === 0,
+        assert.deepEqual(videoPaint.frame, photoFrameStyle, "video and photo share the same rounded frame");
+        assert.ok(videoPaint.overflow.every(node => node.overflow === "visible"),
           "native video compositing layer is not clipped by the viewer: " + JSON.stringify(videoPaint));
         await video.evaluate(async el => {
           el.muted = true;
@@ -1330,6 +1338,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
             box.left >= dialog.left && box.right <= dialog.right &&
             document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
         }), "decoded video surface is visible and not covered by app controls");
+        assert.equal(await video.evaluate(el => getComputedStyle(el).borderRadius), photoFrameStyle.radius,
+          "video keeps the same frame after playback");
       }
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
