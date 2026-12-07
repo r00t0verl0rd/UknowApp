@@ -363,6 +363,7 @@
   margin:auto;
   padding:var(--dialog-edge);
   overflow:hidden;
+  -webkit-overflow-scrolling:auto;
   border-radius:12px;
 }
 :root dialog.native-dialog.chat-image-viewer .modal-head {
@@ -493,6 +494,7 @@
 .chat-media-viewer-body {
   display:grid;
   place-items:center;
+  grid-template-columns:minmax(0, 1fr);
   min-height:0;
   min-width:0;
   overflow:auto;
@@ -526,6 +528,7 @@
    touch gestures select a file; vertical scrolling and pinch zoom remain native. */
 .chat-gallery-viewer .chat-viewer-stage {
   display:grid;
+  grid-template-columns:minmax(0, 1fr);
   grid-template-rows:minmax(0, 1fr);
   min-width:0;
   min-height:0;
@@ -627,35 +630,30 @@
   overflow:hidden;
 }
 .chat-video-frame {
-  display:grid;
-  place-items:center;
+  display:flex;
+  align-items:center;
+  justify-content:center;
   width:100%;
   height:100%;
   min-width:0;
   min-height:0;
-  container-type:size;
+  overflow:visible;
 }
 .chat-video-frame > video {
   -webkit-touch-callout:default;
   touch-action:auto;
   display:block;
-  width:auto;
-  height:auto;
+  flex:none;
+  width:100%;
+  height:100%;
   max-width:100%;
   max-height:100%;
   min-width:0;
   min-height:0;
-  aspect-ratio:var(--preview-ratio, 1.777778);
   object-fit:contain;
-}
-@supports (width:1cqh) {
-  .chat-video-frame > video {
-    width:min(100%, calc(100cqh * var(--preview-ratio, 1.777778)));
-  }
+  background:#000;
 }
 .chat-video-frame > video:fullscreen {
-  width:100%;
-  height:100%;
   max-width:none;
   max-height:none;
 }

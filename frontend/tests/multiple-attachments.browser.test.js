@@ -1025,7 +1025,40 @@ test("responsive attachment gallery keeps previews, role color and original acti
         video.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })) &&
         getComputedStyle(video).webkitTouchCallout !== "none" && !video.closest("a")));
       assert.equal(await mediaViewer.locator(tag).evaluate(el => el.preload), "auto", "active native player buffers progressively");
-      if (tag === "video") assert.equal(await mediaViewer.locator(tag).evaluate(el => el.paused), true, "ordinary video tap opens preview");
+      if (tag === "video") {
+        const video = mediaViewer.locator(tag);
+        assert.equal(await video.evaluate(el => el.paused), true, "ordinary video tap opens preview");
+        await video.evaluate(async el => {
+          el.muted = true;
+          const frame = new Promise((resolve, reject) => {
+            const timeout = setTimeout(() => reject(new Error("No decoded video frame")), 5000);
+            el.requestVideoFrameCallback((_, metadata) => {
+              clearTimeout(timeout);
+              resolve(metadata);
+            });
+          });
+          await el.play();
+          const metadata = await frame;
+          el.pause();
+          if (!metadata.width || !metadata.height || !el.videoWidth) throw new Error("Missing video image");
+        });
+        await page.waitForFunction(() => {
+          const video = document.querySelector("dialog[open] video");
+          const slot = video.parentElement.getBoundingClientRect();
+          const box = video.getBoundingClientRect();
+          const expected = Math.min(slot.width, slot.height * video.videoWidth / video.videoHeight);
+          return Math.abs(box.width - expected) < 2 &&
+            Math.abs(box.height - expected * video.videoHeight / video.videoWidth) < 2;
+        });
+        assert.ok(await video.evaluate(el => {
+          const box = el.getBoundingClientRect();
+          const dialog = el.closest("dialog").getBoundingClientRect();
+          return getComputedStyle(el.parentElement).containerType === "normal" &&
+            box.width > 0 && box.height > 0 &&
+            box.left >= dialog.left && box.right <= dialog.right &&
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === el;
+        }), "decoded video surface is visible and not covered by app controls");
+      }
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await verifyViewer(mediaViewer, ".chat-media-viewer-body");
