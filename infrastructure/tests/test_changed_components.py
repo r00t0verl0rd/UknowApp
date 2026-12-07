@@ -1,4 +1,4 @@
-from infrastructure.changed_components import CHECKS, IMAGES, classify, deployment_services
+from infrastructure.changed_components import CHECKS, IMAGES, browser_mode, classify, deployment_services
 
 
 def test_frontend_changes_do_not_revalidate_unchanged_backend():
@@ -52,3 +52,17 @@ def test_runtime_candidates_match_only_changed_services():
     assert deployment_services(["connectors/common/client.py"]) == {"tg_bot", "max_bot"}
     assert deployment_services(["infrastructure/nats/nats.conf"]) == {"nats"}
     assert deployment_services(["docker-compose.yml"]) == set(IMAGES) | {"nats"}
+
+
+def test_browser_selection_is_conservative():
+    chat = "frontend/src/shared/styles/features/conversations.scss"
+    assert browser_mode([chat]) == "chat-styles"
+    assert browser_mode([chat, "frontend/src/shared/styles/core/tokens.scss"]) == "styles"
+    for path in ["frontend/src/app.jsx", "frontend/src/styles.css",
+                 "frontend/tests/gallery.test.js", "frontend/package-lock.json",
+                 "backend/app/main.py", ".github/workflows/release-ci.yml", "unknown.scss"]:
+        assert browser_mode([chat, path]) == "full"
+    assert browser_mode([chat, "README.md"]) == "full"
+    assert browser_mode([], full=True) == "full"
+    assert browser_mode([]) == "none"
+    assert browser_mode(["docs/example.md"]) == "none"
