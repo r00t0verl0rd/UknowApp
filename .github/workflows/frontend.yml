@@ -17,13 +17,16 @@ on:
       backend:
         type: boolean
         default: true
+      browser_mode:
+        type: string
+        default: "none"
   pull_request:
   push:
     branches: [test]
 
 jobs:
   frontend:
-    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || inputs.frontend }}
+    if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || inputs.frontend || (inputs.browser_mode != '' && inputs.browser_mode != 'none') }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -42,6 +45,41 @@ jobs:
         run: npx --yes stylelint@16 'src/shared/styles/*.scss' --config ../.stylelintrc.json
       - name: Audit CSS selectors against SolidJS sources
         run: node scripts/audit-css.mjs
+      # Main release validation shares this exact production build and node_modules.
+      - name: Install browser test runtime
+        if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
+        run: npm install --no-save playwright@1.56.1
+      - name: Restore cached Chromium headless shell
+        if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
+        id: browser-cache
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/ms-playwright
+          key: chromium-headless-shell-1.56.1-${{ runner.os }}
+      - name: Install Chromium headless shell on cache miss
+        if: inputs.browser_mode != '' && inputs.browser_mode != 'none' && steps.browser-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --only-shell chromium
+      - name: Run selected browser integration tests
+        if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
+        env:
+          BROWSER_MODE: ${{ inputs.browser_mode }}
+        run: |
+          set -eu
+          case "$BROWSER_MODE" in
+            chat-styles)
+              node --test tests/chat-header-actions.browser.test.js tests/multiple-attachments.browser.test.js tests/mobile-interactions.browser.test.js
+              ;;
+            styles)
+              node --test tests/chat-header-actions.browser.test.js tests/multiple-attachments.browser.test.js tests/mobile-interactions.browser.test.js tests/dialog-filters-layout.browser.test.js tests/realtime.browser.test.js tests/teacher-constellation.browser.test.js
+              ;;
+            full)
+              npm run test:browser
+              ;;
+            *)
+              echo "Unknown browser test mode: $BROWSER_MODE" >&2
+              exit 1
+              ;;
+          esac
 
   backup-function:
     if: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' || inputs.backend }}
