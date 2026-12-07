@@ -1789,13 +1789,12 @@
   position:absolute;
   inset:0;
   display:none;
-  overflow:hidden;
+  overflow:visible;
   border-radius:inherit;
-  background:#000;
 }
-.chat-attachment-visual.is-inline-video-active {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual.is-inline-video-active {
   position:relative;
-  isolation:isolate;
+  overflow:visible;
   > :is(.chat-media-open, .chat-media-open-play) {
     display:none;
   }
@@ -1810,7 +1809,7 @@
   .chat-inline-video-stage {
     min-width:0;
     min-height:0;
-    overflow:hidden;
+    overflow:visible;
   }
   .chat-inline-video {
     display:block;
@@ -1819,8 +1818,14 @@
     max-height:100%;
     object-fit:contain;
     background:#000;
+    border-radius:var(--attachment-preview-radius, 6px);
     -webkit-touch-callout:default;
     touch-action:auto;
+  }
+  .chat-inline-video:fullscreen {
+    max-width:none;
+    max-height:none;
+    border-radius:0;
   }
   .chat-inline-video-error {
     display:block;

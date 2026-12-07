@@ -199,7 +199,7 @@ function MessageBubble(options) {
     });
   const openViewer = (extra = {}) => {
     if (viewerOpen()) return;
-    stopActiveInlineVideo();
+    stopActiveInlineVideo(isVideo() ? mediaUrl() : undefined);
     setViewerOpen({ ...extra, releasePosition: options.holdPosition?.(bubble) });
   };
   // A real original-file anchor exposes WebKit's native long-press menu.

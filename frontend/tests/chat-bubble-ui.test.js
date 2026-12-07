@@ -6,7 +6,7 @@ import test from "node:test";
 import { attachmentLayoutRatio, layoutAttachmentRows, layoutCompactAttachments } from "../src/features/conversations/services/attachmentLayout.js";
 import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
-import { prepareInlineVideo, startInlineVideo, releaseWarmInlineVideo, stopActiveInlineVideo } from "../src/features/conversations/services/inlineVideo.js";
+import { prepareInlineVideo, startInlineVideo, startViewerVideo, releaseWarmInlineVideo, stopActiveInlineVideo } from "../src/features/conversations/services/inlineVideo.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const countBadge = readFileSync(path.join(frontend, "src/shared/components/CountBadge.jsx"), "utf8");
@@ -289,14 +289,14 @@ test("inline playback promotes one prepared native video without reassigning its
   const previous = globalThis.document;
   const created = [];
   class NativeVideo extends EventTarget {
-    constructor() { super(); this.sourceWrites = 0; this.plays = 0; }
+    constructor() { super(); this.sourceWrites = 0; this.plays = 0; this.pauses = 0; }
     set src(value) { this.sourceWrites++; this.source = value; }
     get src() { return this.source; }
     setAttribute() {}
     removeAttribute(name) { if (name === "src") this.source = ""; }
     load() {}
     remove() {}
-    pause() {}
+    pause() { this.pauses++; }
     play() { this.plays++; return Promise.resolve(); }
   }
   const doc = new EventTarget();
@@ -323,6 +323,12 @@ test("inline playback promotes one prepared native video without reassigning its
     assert.equal(mounted.preload, "auto");
     assert.equal(mounted.plays, 1);
     assert.equal(mounted.controls, true);
+    assert.equal(mounted.disablePictureInPicture, false);
+    assert.equal(mounted.playsInline, true);
+    doc.hidden = true;
+    doc.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(mounted.pauses, 0, "native video is not paused by app visibility changes");
+    doc.hidden = false;
     prepareInlineVideo("/third");
     assert.equal(created.length, 2);
     stop();
@@ -330,6 +336,24 @@ test("inline playback promotes one prepared native video without reassigning its
     assert.equal(created.length, 3);
     releaseWarmInlineVideo("/third");
     assert.equal(created[2].src, "");
+    let viewerVideo;
+    const closeViewer = startViewerVideo({ appendChild: element => {
+      viewerVideo = element;
+      assert.equal(element.sourceWrites, 0, "cold video mounts before setting its source");
+    } }, { src: "/viewer", fileName: "clip.mp4", play: false });
+    assert.equal(viewerVideo.sourceWrites, 1);
+    assert.equal(viewerVideo.plays, 0);
+    assert.equal(viewerVideo.controls, true);
+    assert.equal(viewerVideo.playsInline, true);
+    assert.equal(viewerVideo.disablePictureInPicture, false);
+    assert.equal(viewerVideo.poster, "/viewer?preview=true");
+    doc.hidden = true;
+    doc.dispatchEvent(new Event("visibilitychange"));
+    assert.equal(viewerVideo.pauses, 0);
+    viewerVideo.dispatchEvent(new Event("ended"));
+    assert.equal(viewerVideo.src, "/viewer", "viewer stays open for replay");
+    closeViewer();
+    assert.equal(viewerVideo.src, "");
   } finally {
     stopActiveInlineVideo();
     globalThis.document = previous;

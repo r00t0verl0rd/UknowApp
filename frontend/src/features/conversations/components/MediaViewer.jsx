@@ -1,5 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { configureNativeMedia } from "../services/inlineVideo.js";
+import { configureNativeMedia, startViewerVideo } from "../services/inlineVideo.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
@@ -10,19 +10,24 @@ export default function MediaContent(options) {
   let fitVideo = () => {};
   const [failed, setFailed] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
-  // A native poster covers the metadata-only state (notably on iOS).
-  // The browser replaces it with original decoded frames during playback.
-  const poster = () => options.poster || options.src + "?preview=true";
-  // Use native controls alone, just as in inline playback.
-  const measureVideo = event => {
-    const video = event.currentTarget;
-    setPreviewRatio(video, video.videoWidth, video.videoHeight);
-    fitVideo();
-  };
   createEffect(() => [], () => {
-    const element = player;
+    // The viewer uses the exact same native video factory and lifecycle as
+    // the chat thumbnail. Audio keeps its existing dedicated viewer layout.
+    const stopVideo = !options.audio && frame ? startViewerVideo(frame, {
+      src: options.src, fileName: options.fileName, poster: options.poster,
+      play: Boolean(options.play), onError: () => setFailed(true),
+    }) : null;
+    const element = options.audio ? player : frame?.querySelector("video");
     if (!element) return;
-    configureNativeMedia(element, options.audio, options.fileName);
+    if (options.audio) configureNativeMedia(element, true, options.fileName);
+    const measureVideo = () => {
+      if (element.videoWidth && element.videoHeight) {
+        setFailed(false);
+        setPreviewRatio(element, element.videoWidth, element.videoHeight);
+      }
+      fitVideo();
+    };
+    const geometryEvents = ["loadedmetadata", "loadeddata", "resize", "playing", "seeked"];
     let observer, pending = 0;
     const scheduleFit = () => {
       if (!pending) pending = requestAnimationFrame(() => { pending = 0; fitVideo(); });
@@ -34,7 +39,8 @@ export default function MediaContent(options) {
       // and the size-containment compositing boundary around decoded frames.
       fitVideo = () => {
         if (document.fullscreenElement === element || document.webkitFullscreenElement === element ||
-            element.webkitDisplayingFullscreen || element.webkitPresentationMode === "fullscreen") return;
+            element.webkitDisplayingFullscreen || element.webkitPresentationMode === "fullscreen" ||
+            document.pictureInPictureElement === element || element.webkitPresentationMode === "picture-in-picture") return;
         const w = frame.clientWidth, h = frame.clientHeight;
         if (!w || !h) return;
         const ratio = element.videoWidth > 0 && element.videoHeight > 0
@@ -53,10 +59,11 @@ export default function MediaContent(options) {
       document.addEventListener("fullscreenchange", scheduleFit);
       document.addEventListener("webkitfullscreenchange", scheduleFit);
       for (const name of events) element.addEventListener(name, scheduleFit);
-      fitVideo();
+      for (const name of geometryEvents) element.addEventListener(name, measureVideo);
+      measureVideo();
       scheduleFit();
     }
-    if (options.play) {
+    if (options.audio && options.play) {
       // Only an explicit play action starts playback. A rejected request leaves
       // the native play control available, without replacing the player.
       const result = element?.play();
@@ -70,22 +77,19 @@ export default function MediaContent(options) {
       document.removeEventListener("fullscreenchange", scheduleFit);
       document.removeEventListener("webkitfullscreenchange", scheduleFit);
       for (const name of events) element.removeEventListener(name, scheduleFit);
+      for (const name of geometryEvents) element.removeEventListener(name, measureVideo);
       fitVideo = () => {};
-      element.pause();
-      element.removeAttribute("src");
-      element.load();
+      if (stopVideo) stopVideo();
+      else {
+        element.pause();
+        element.removeAttribute("src");
+        element.load();
+      }
     };
   });
   return <div class={"chat-media-viewer-body" + (options.audio ? " chat-audio-viewer" : " chat-video-viewer") + (playing() ? " is-playing" : "")}>
     <Show when={options.audio} fallback={
-      <div ref={frame} class="chat-video-frame">
-        <video ref={player} controls playsInline preload="auto" poster={poster()} src={options.src}
-          aria-label={options.fileName} onLoadedMetadata={event => {
-            setFailed(false);
-            measureVideo(event);
-          }} onLoadedData={measureVideo} onPlaying={measureVideo} onSeeked={measureVideo}
-          onResize={measureVideo} onError={() => setFailed(true)} />
-      </div>
+      <div ref={frame} class="chat-video-frame" />
     }>
       <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}
         download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Оригинал: " + options.fileName}

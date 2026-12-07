@@ -724,10 +724,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await gallery.locator(".chat-inline-video").evaluate(video => {
       const visual = video.closest(".chat-attachment-visual");
       const rect = video.getBoundingClientRect(), slot = visual.getBoundingClientRect();
-      return Math.abs(rect.top - slot.top) < 2 && Math.abs(rect.bottom - slot.bottom) < 2 &&
+      return video.controls && video.playsInline && !video.disablePictureInPicture &&
+        !video.hasAttribute("disablepictureinpicture") &&
+        Math.abs(rect.top - slot.top) < 2 && Math.abs(rect.bottom - slot.bottom) < 2 &&
         !visual.querySelector(".chat-inline-video-toolbar, .chat-inline-video-layer button") &&
         [...visual.querySelectorAll(".chat-media-open, .chat-media-open-play")].every(el => getComputedStyle(el).display === "none");
     }), "desktop playback has no app controls over native video");
+    assert.ok(await gallery.locator(".chat-inline-video").evaluate(async video => {
+      const frame = await new Promise(resolve => {
+        if (typeof video.requestVideoFrameCallback !== "function") return resolve(null);
+        const timer = setTimeout(() => resolve(null), 1500);
+        video.requestVideoFrameCallback((_, metadata) => { clearTimeout(timer); resolve(metadata); });
+      });
+      return frame && frame.width > 0 && frame.height > 0;
+    }), "inline native video presents a decoded frame");
     // Real playback returns to the thumbnail on completion without an app close button.
     await gallery.locator(".chat-inline-video").waitFor({ state: "detached" });
     assert.ok(await playButton.isVisible());
@@ -1320,6 +1330,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (tag === "video") {
         const video = mediaViewer.locator(tag);
         assert.equal(await video.evaluate(el => el.paused), true, "ordinary video tap opens preview");
+        assert.ok(await video.evaluate(el => el.controls && el.playsInline &&
+          !el.disablePictureInPicture && !el.hasAttribute("disablepictureinpicture")),
+          "viewer uses the same PiP-enabled native video configuration");
         assert.ok(await video.evaluate(el => el.poster.startsWith("blob:") || el.poster.includes("?preview=true")),
           "video has a native poster before the first decoded frame");
         const videoPaint = await video.evaluate(el => ({
@@ -1409,7 +1422,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const visual = video.closest(".chat-attachment-visual");
       const r = video.getBoundingClientRect(), slot = visual.getBoundingClientRect();
       const oldControls = [...visual.querySelectorAll(".chat-media-open, .chat-media-open-play")];
-      return video.controls && video.playsInline && Math.abs(r.width - slot.width) < 2 &&
+      return video.controls && video.playsInline && !video.disablePictureInPicture && Math.abs(r.width - slot.width) < 2 &&
         Math.abs(r.top - slot.top) < 2 && Math.abs(r.bottom - slot.bottom) < 2 &&
         !visual.querySelector(".chat-inline-video-toolbar, .chat-inline-video-layer button") &&
         oldControls.every(el => getComputedStyle(el).display === "none") &&

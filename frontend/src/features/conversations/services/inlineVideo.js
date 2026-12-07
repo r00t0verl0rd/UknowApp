@@ -1,4 +1,6 @@
-// Only one native inline player plays at a time. At most one detached video
+import { appleTouch } from "./originalDownloadUrl.js";
+
+// Only one native media session plays at a time. At most one detached video
 // may warm its metadata before a gesture; never preload an entire gallery.
 let active = null;
 let warm = null;
@@ -15,7 +17,8 @@ export function releaseWarmInlineVideo(src) {
 
 export function prepareInlineVideo(src, priority = true) {
   const network = globalThis.navigator?.connection;
-  if (!src || active || document.hidden || network?.saveData ||
+  // WebKit on iOS should load its video in the live document, not a detached player.
+  if (!src || active || document.hidden || appleTouch() || network?.saveData ||
       ["slow-2g", "2g"].includes(network?.effectiveType)) return;
   if (warm?.src === src || (warm && !priority)) return;
   releaseWarmInlineVideo();
@@ -66,8 +69,8 @@ function takeWarmVideo(src) {
   return entry.element;
 }
 
-export function stopActiveInlineVideo() {
-  releaseWarmInlineVideo();
+export function stopActiveInlineVideo(keepWarmSrc) {
+  if (!keepWarmSrc || warm?.src !== keepWarmSrc) releaseWarmInlineVideo();
   active?.stop();
 }
 
@@ -79,6 +82,10 @@ export function startInlineVideo(host, options) {
   return startInlineMedia(host, options, false);
 }
 
+export function startViewerVideo(host, options) {
+  return startInlineMedia(host, options, false, false);
+}
+
 // Native settings shared by inline playback and the fullscreen viewer.
 export function configureNativeMedia(video, audio, fileName) {
   video.controls = true;
@@ -87,19 +94,21 @@ export function configureNativeMedia(video, audio, fileName) {
   if (!audio) {
     video.playsInline = true;
     video.setAttribute("playsinline", "");
+    video.disablePictureInPicture = false;
+    video.removeAttribute("disablepictureinpicture");
   }
 }
 
 // Audio and video share the same playback owner, cleanup and user gesture.
-function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange }, audio) {
+function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange, play = true }, audio, inline = true) {
   // Promote the exact same native element: setting src again would discard
   // metadata and buffered bytes, forcing a second request.
   const prepared = audio ? null : takeWarmVideo(src);
   stopActiveInlineVideo();
   const video = prepared || (audio ? document.createElement("audio") : document.createElement("video"));
-  video.className = audio ? "chat-inline-audio" : "chat-inline-video";
+  video.className = audio ? "chat-inline-audio" : inline ? "chat-inline-video" : "chat-native-viewer-video";
   configureNativeMedia(video, audio, fileName);
-  if (!audio && poster) video.poster = poster;
+  if (!audio) video.poster = poster || src + (src.includes("?") ? "&" : "?") + "preview=true";
   const notifyPlaying = () => onPlaybackChange?.(true);
   const notifyPaused = () => onPlaybackChange?.(false);
   const onSeeked = () => {
@@ -139,17 +148,21 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   };
   active = { stop };
   video.addEventListener("error", fail);
-  video.addEventListener("ended", stop);
-  video.addEventListener("keydown", onKeyDown);
+  if (inline) {
+    video.addEventListener("ended", stop);
+    video.addEventListener("keydown", onKeyDown);
+  }
   video.addEventListener("playing", notifyPlaying);
   video.addEventListener("seeked", onSeeked);
   for (const event of pauseEvents) video.addEventListener(event, notifyPaused);
-  document.addEventListener("visibilitychange", onHidden);
-  if (!prepared) video.src = src;
+  // Video background/presentation behavior belongs to the browser. A page
+  // visibility change is not an instruction to pause PiP or native fullscreen.
+  if (audio) document.addEventListener("visibilitychange", onHidden);
   host.appendChild(video);
+  if (!prepared) video.src = src;
   // Call play in the original click/keyboard event, not a delayed effect:
   // WebKit requires this gesture for playback with sound.
-  void video.play()?.catch(() => {
+  if (play) void video.play()?.catch(() => {
     // Rejected autoplay still leaves the browser's own controls available.
   });
   return stop;
