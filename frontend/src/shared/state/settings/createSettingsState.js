@@ -1,6 +1,6 @@
 import { createSignal, createEffect } from "solid-js";
 export function createSettingsState() {
-  const [theme, setTheme] = createSignal(localStorage.getItem("uknowapp-theme-v2") || "dark-soft");
+  const [theme, setTheme] = createSignal(localStorage.getItem("uknowapp-theme-v2") === "light" ? "light" : "dark-soft");
   createEffect(
     () => [theme()],
     () => {
@@ -9,7 +9,7 @@ export function createSettingsState() {
       // Цвет прозрачных панелей мобильного Safari совпадает с общим фоном.
       document
         .querySelector('meta[name="theme-color"]')
-        ?.setAttribute("content", theme() === "dark-soft" ? "#202938" : "#faf8fd");
+        ?.setAttribute("content", theme() === "dark-soft" ? "#202938" : "#E7E3EB");
     },
   );
   const toggleTheme = () => {
