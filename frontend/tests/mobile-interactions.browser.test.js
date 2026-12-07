@@ -5,6 +5,39 @@ import { preview } from "vite";
 
 const HOST = "http://127.0.0.1:22236";
 
+// Validate the real painted canvas and both native browser theme hints.
+async function assertThemeCanvas(page) {
+  const result = await page.evaluate(() => {
+    const root = document.documentElement;
+    const selectors = ["html", "body", "#root", ".workspace-shell", ".workspace-shell > .sidebar",
+      ".workspace-shell > .content", ".workspace-content"];
+    const canvas = getComputedStyle(root).backgroundColor;
+    const expected = root.dataset.theme === "light" ? "light" : "dark";
+    const meta = document.querySelector('meta[name="theme-color"]').content;
+    const sample = document.createElement("span");
+    sample.style.backgroundColor = meta;
+    document.body.append(sample);
+    const chrome = getComputedStyle(sample).backgroundColor;
+    sample.remove();
+    return { canvas, chrome, expected, scheme: getComputedStyle(root).colorScheme,
+      metaScheme: document.querySelector('meta[name="color-scheme"]').content,
+      surfaces: selectors.map(selector => [selector, getComputedStyle(document.querySelector(selector)).backgroundColor]) };
+  });
+  assert.equal(result.chrome, result.canvas, JSON.stringify(result));
+  assert.equal(result.scheme, result.expected, JSON.stringify(result));
+  assert.equal(result.metaScheme, result.expected, JSON.stringify(result));
+  for (const [selector, color] of result.surfaces) assert.equal(color, result.canvas, selector + ": " + JSON.stringify(result));
+  assert.notEqual(result.canvas, "rgba(0, 0, 0, 0)");
+}
+async function checkThemeSwitch(page) {
+  const toggle = page.locator(".theme-toggle:visible");
+  for (let i = 0; i < 2; i++) {
+    await toggle.click();
+    await assertThemeCanvas(page);
+  }
+}
+
+
 test("keyboard-aware login, workspace dialogs and consistent touch buttons", { timeout: 50000 }, async () => {
   const server = await preview({ preview: { host: "127.0.0.1", port: 22236, strictPort: true }, logLevel: "error" });
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
@@ -170,6 +203,8 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
         });
         await page.goto(HOST + "/boards");
         await page.getByRole("button", { name: "Диалоги", exact: true }).waitFor();
+        await page.locator(".boards-placeholder").waitFor();
+        if (width === 390 || width === 1280) await checkThemeSwitch(page);
         if (role === "teacher" && mobile) {
           await page.getByRole("button", { name: "Структура", exact: true }).click();
           await page.locator(".teacher-zen-student").first().waitFor();
@@ -183,6 +218,7 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
         }
         await page.getByRole("button", { name: "Диалоги", exact: true }).click();
         await page.locator(".chat-list").waitFor();
+        if (width === 390 || width === 1280) await checkThemeSwitch(page);
         const geometry = await page.evaluate(async mobile => {
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const rect = el => el.getBoundingClientRect();
@@ -229,6 +265,8 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
           assert.ok(await search.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16));
           await page.locator(".chat-item").first().click();
           const composer = page.locator(".chat-composer textarea");
+          await composer.waitFor();
+          if (width === 390) await checkThemeSwitch(page);
           await composer.focus();
           await page.waitForFunction(() => document.documentElement.dataset.workspaceKeyboard === "open");
           await page.evaluate(() => {
@@ -244,6 +282,7 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
           await page.getByRole("button", { name: "Пользователи", exact: true }).click();
           const toolbar = page.locator(".user-toolbar");
           await toolbar.waitFor();
+          if (width === 390 || width === 1280) await checkThemeSwitch(page);
           const check = () => toolbar.evaluate(el => {
             const a = el.querySelector(".user-add-btn").getBoundingClientRect();
             const b = el.querySelector(".user-total").getBoundingClientRect();

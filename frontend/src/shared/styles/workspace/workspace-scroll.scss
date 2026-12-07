@@ -174,28 +174,19 @@
 }
 
 }
-:root[data-theme]:has(.workspace-shell) {
-  background:var(--workspace-background);
-
-}
-:root[data-theme] body:has(.workspace-shell),
-:root[data-theme] #root:has(.workspace-shell),
+/* Paint the actual document as well as the fixed chat shell. Safari samples
+   the document canvas for its native top and bottom chrome; a transparent
+   body or root must not reveal a different underlying theme. */
+:root[data-theme],
+:root[data-theme] body,
+:root[data-theme] #root,
 :root[data-theme] .workspace-shell,
 :root[data-theme] .workspace-shell > .sidebar,
 :root[data-theme] .workspace-shell > .content,
 :root[data-theme] .workspace-shell > .content > .topbar,
 :root[data-theme] .workspace-shell > .content > .workspace-content {
-  background:transparent;
-
+  background:var(--workspace-background);
 }
-@media (max-width: 1024px) {
-  :root[data-theme] .workspace-shell > .sidebar {
-    background:var(--workspace-background);
-  
-}
-
-}
-
 
 // Когда Safari открывает программную клавиатуру, визуальный viewport становится
 // меньше layout viewport. В этом режиме используем единый фиксированный

@@ -13,7 +13,7 @@
   --graph-panel-hover-bg: var(--ui-control-hover);
   --graph-panel-hover-border: var(--ui-border-strong);
   --app-foreground: #423C49;
-  --app-background: #DAD6E0;
+  --app-background: var(--surface);
   --surface-input: #EBE7EF;
   --surface-soft: #DFDAE4;
   --panel: #E7E3EB;
@@ -102,7 +102,6 @@
 :root[data-theme="dark-soft"] {
   color-scheme:dark;
   --app-foreground: #C9CDDB;
-  --app-background: #171b25;
   --surface-input: #202a38;
   --surface-soft: #293344;
   --panel: #202938;

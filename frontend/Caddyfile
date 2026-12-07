@@ -48,7 +48,7 @@
     header @appIcons Cache-Control "public, max-age=3600"
 
     # Обновления service worker должны быстро доходить до установленных приложений.
-    @serviceWorker path /sw.js
+    @serviceWorker path /sw.js /theme-init.js
     header @serviceWorker Cache-Control "no-cache, must-revalidate"
 
     @chatUpload {
