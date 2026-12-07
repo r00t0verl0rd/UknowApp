@@ -47,6 +47,22 @@ def classify(paths, full=False):
     return checks, images, services
 
 
+def browser_mode(paths, full=False):
+    """Only a known, non-empty styles-only diff may use a focused suite."""
+    if full:
+        return "full"
+    checks, _, _ = classify(paths)
+    if "browser" not in checks:
+        return "none"
+    if paths and all(path.startswith("frontend/src/") and path.endswith(".scss")
+                     for path in paths):
+        if all(path == "frontend/src/shared/styles/features/conversations.scss"
+               for path in paths):
+            return "chat-styles"
+        return "styles"
+    return "full"
+
+
 def deployment_services(paths, full=False):
     """Runtime inputs only; CI/test/docs edits never restart a running service.
 
@@ -110,6 +126,7 @@ def main():
     checks, images, _ = classify(paths or [], full=paths is None)
     for name in CHECKS:
         print(f"{name}={str(name in checks).lower()}")
+    print("browser_mode=" + browser_mode(paths or [], full=paths is None))
     matrix = [{"service": name, **IMAGES[name]} for name in sorted(images)]
     print("images=" + json.dumps(matrix, separators=(",", ":")))
     print(f"has_images={str(bool(matrix)).lower()}")
