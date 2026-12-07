@@ -763,7 +763,7 @@
   }
 }
 :root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):focus-visible {
-  outline:2px solid var(--purple);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:-3px;
 }
 :root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):active:not(:disabled) {
