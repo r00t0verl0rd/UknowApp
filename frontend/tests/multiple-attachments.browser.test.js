@@ -1205,3 +1205,79 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }
 });
+
+
+test("graph-style chat hover keeps message and attachment geometry stable", { timeout: 30000 }, async () => {
+  const server = await preview({ preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.addInitScript(() => {
+      localStorage.setItem("uknowapp-auth", "1");
+      window.EventSource = class extends EventTarget { close() {} };
+    });
+    const messages = ["student", "teacher", "admin"].map((role, i) => ({
+      id: 700 + i, sender: role, sender_role: role, content_type: "text",
+      text: "Stable " + role + " message", created_at: personal.created_at,
+    })).concat([0, 1].map(i => ({
+      id: 710 + i, sender: "student", sender_role: "student", content_type: "document",
+      text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "hover-group", index: i },
+        media: { kind: "document", file_name: "file" + i + ".zip", mime_type: "application/zip", archive_status: "stored" } },
+    })));
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url()), path = url.pathname;
+      let json = [];
+      if (path === "/api/panel/me") json = { role:"admin", full_name:"Администратор",
+        permissions:["dialogs.observe", "dialogs.own", "structure.view", "users.manage"] };
+      else if (path === "/api/panel/conversations") json = [participant];
+      else if (path === "/api/admin/overview") json = { teachers: [] };
+      else if (path === "/api/panel/conversations/7/messages") json = url.searchParams.has("around_id") || url.searchParams.has("first_unread")
+        ? { messages, has_older:false, has_newer:false, anchor_id:700 } : messages;
+      else if (path === "/api/panel/conversations/7/sync") json = { messages: [], updated_messages: [], deleted_message_ids: [], has_more:false, summary:participant };
+      await route.fulfill({ json });
+    });
+    await page.goto(HOST + "/dialogs");
+    if (!await page.locator(".chat-head").count()) await page.locator(".chat-item").first().click();
+    await page.locator(".chat-attachment-carousel").waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item")].every(el => el.style.getPropertyValue("--attachment-tile-width")));
+    const snapshot = el => {
+      const rect = node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
+      return { bounds: rect(el), tiles: [...el.querySelectorAll(".chat-attachment-item")].map(rect) };
+    };
+    for (const theme of ["dark-soft", "light"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      for (const selector of [".messages > .message.student:not(.chat-attachment-group)", ".messages > .message.teacher", ".messages > .message.admin", ".messages > .chat-attachment-group"]) {
+        const bubble = page.locator(selector).first();
+        await bubble.scrollIntoViewIfNeeded();
+        await page.mouse.move(1, 1);
+        await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector)).getPropertyValue("--chat-bubble-hover").trim() === "0%", selector);
+        const before = await bubble.evaluate(snapshot);
+        const fill = await bubble.evaluate(el => getComputedStyle(el).backgroundImage);
+        await bubble.hover();
+        await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector)).getPropertyValue("--chat-bubble-hover").trim() === "100%", selector);
+        assert.deepEqual(await bubble.evaluate(snapshot), before);
+        assert.notEqual(await bubble.evaluate(el => getComputedStyle(el).backgroundImage), fill);
+        assert.equal(await bubble.evaluate(el => getComputedStyle(el).transitionProperty), "--chat-bubble-hover, border-color");
+      }
+      const panel = page.locator(".chat-detail");
+      const before = await panel.boundingBox();
+      await panel.locator(".chat-head").hover();
+      await page.waitForFunction(() => {
+        const el = document.querySelector(".chat-detail"), probe = document.createElement("span");
+        probe.style.color = "var(--graph-panel-hover-bg)";
+        el.appendChild(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
+        return getComputedStyle(el).backgroundColor === expected;
+      });
+      assert.deepEqual(await panel.boundingBox(), before);
+    }
+    await page.emulateMedia({ reducedMotion:"reduce" });
+    assert.equal(await page.locator(".messages > .message").first().evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+    await page.close();
+  } finally {
+    await browser?.close();
+    await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+  }
+});

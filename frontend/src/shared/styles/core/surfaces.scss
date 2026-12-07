@@ -57,12 +57,12 @@
   & .empty-state {
     color:#9ba6b8;
   }
-  & .student-card:hover,
+  & .student-card:not(.chat-item):hover,
   & .teacher-card:hover,
   & .user-row:hover,
   & .unassigned-grid .student-card:hover {
-    background:#30394a;
-    border-color:#66728c;
+    background:var(--graph-card-hover-bg);
+    border-color:var(--graph-card-hover-border);
     box-shadow:0 4px 13px rgba(0, 0, 0, 0.2);
   }
   & .toolbar .search,

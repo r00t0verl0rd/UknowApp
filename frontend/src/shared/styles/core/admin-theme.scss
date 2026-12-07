@@ -20,8 +20,8 @@
 :root[data-theme="dark-soft"] {
   & .teacher-branch:hover {
     transform:inherit;
-    background:#262f3c;
-    border-color:#465267;
+    background:var(--graph-panel-hover-bg);
+    border-color:var(--graph-panel-hover-border);
     box-shadow:none;
   }
   & .empty-students,

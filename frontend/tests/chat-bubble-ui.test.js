@@ -156,3 +156,21 @@ test("attachment downloads use one native original-file link without application
   assert.match(download, /target=\{nativeDownloadTarget\(\)\}/);
   assert.doesNotMatch(download, /navigator\.(share|canShare)|fetch\(|new File\(|chat-media-share/);
 });
+
+
+test("chat and graph share hover colors; only top-level bubbles animate paint", () => {
+  const styles = name => readFileSync(path.join(frontend, "src/shared/styles", name), "utf8");
+  const tokens = styles("core/tokens.scss");
+  const graph = styles("core/surfaces.scss");
+  const graphPanel = styles("core/admin-theme.scss");
+  const chat = styles("features/conversations.scss");
+  assert.match(tokens, /--graph-card-hover-bg: #30394a/);
+  assert.match(tokens, /--graph-card-hover-border: #66728c/);
+  assert.match(graph, /background:var\(--graph-card-hover-bg\)/);
+  assert.match(graphPanel, /background:var\(--graph-panel-hover-bg\)/);
+  assert.match(chat, /@property --chat-bubble-hover/);
+  assert.match(chat, /\.messages > \.message:hover\s*\{\s*--chat-bubble-hover:100%;\s*border-color:var\(--graph-card-hover-border\)/);
+  assert.match(chat, /\.messages > \.message\s*\{\s*transition:\s*--chat-bubble-hover var\(--graph-hover-transition\),\s*border-color var\(--graph-hover-transition\);/);
+  assert.match(chat, /@media \(hover: hover\) and \(pointer: fine\)/);
+  assert.match(chat, /@media \(prefers-reduced-motion: reduce\)/);
+});

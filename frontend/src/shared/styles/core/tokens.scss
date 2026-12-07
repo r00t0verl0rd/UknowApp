@@ -7,6 +7,11 @@
   color-scheme:light;
   --font-family-ui: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --ui-transition-fast: 160ms ease;
+  --graph-hover-transition: 180ms ease;
+  --graph-card-hover-bg: #f5f1f8;
+  --graph-card-hover-border: #d8c8eb;
+  --graph-panel-hover-bg: var(--ui-control-hover);
+  --graph-panel-hover-border: var(--ui-border-strong);
   --app-foreground: #423C49;
   --app-background: #DAD6E0;
   --surface-input: #EBE7EF;
@@ -118,6 +123,10 @@
   --surface: #202938;
   --workspace-chat-surface: #242c38;
   --workspace-chat-border: #374253;
+  --graph-card-hover-bg: #30394a;
+  --graph-card-hover-border: #66728c;
+  --graph-panel-hover-bg: #262f3c;
+  --graph-panel-hover-border: #465267;
   --canvas: #171d28;
   --lavender-soft: #343047;
   --purple-glow: rgba(155, 144, 196, 0.11);

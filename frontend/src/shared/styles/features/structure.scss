@@ -63,8 +63,8 @@
     color:#e5c995;
   }
   & .workspace-content:has(.admin-card) .unassigned-grid .unassigned-student-card:hover {
-    background:#30394a;
-    border-color:#66728c;
+    background:var(--graph-card-hover-bg);
+    border-color:var(--graph-card-hover-border);
   }
   & .teacher-card .avatar {
     background:var(--teacher-avatar-background);
@@ -241,7 +241,7 @@
   }
   .add-student:hover {
     border-color:#d2c6df;
-    background:#f5f1f8;
+    background:var(--graph-card-hover-bg);
   }
   .unassigned {
     margin-top:23px;
@@ -357,7 +357,7 @@
     white-space:nowrap;
   }
   & .unassigned-grid .unassigned-student-card:hover {
-    border-color:#d8c8eb;
+    border-color:var(--graph-card-hover-border);
     box-shadow:0 5px 17px rgba(87, 62, 153, 0.08);
   }
   & .unassigned-student-actions > .graph-person-action {
@@ -526,5 +526,20 @@
       color:var(--muted);
       box-shadow:none;
     }
+  }
+}
+
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-content:has(.admin-card) :is(.teacher-branch, .teacher-card, .student-card) {
+    transition:
+      background-color var(--graph-hover-transition),
+      border-color var(--graph-hover-transition),
+      box-shadow var(--graph-hover-transition);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-content:has(.admin-card) :is(.teacher-branch, .teacher-card, .student-card) {
+    transition:none;
   }
 }

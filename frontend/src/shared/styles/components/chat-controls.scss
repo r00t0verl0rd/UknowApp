@@ -76,9 +76,14 @@
 }
 
 :root .workspace-shell .chat-items > button.chat-item:is(.selected, [aria-pressed="true"]) {
-  &, &:hover {
+  & {
     @include primitives.selected;
     box-shadow:inset 3px 0 0 var(--ui-selected-border), 0 0 0 1px var(--ui-selected-outline);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      background-color:color-mix(in srgb, var(--ui-selected-bg) 55%, var(--graph-card-hover-bg));
+    }
   }
   &:focus-visible {
     box-shadow:inset 3px 0 0 var(--ui-selected-border);

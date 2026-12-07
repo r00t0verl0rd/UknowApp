@@ -157,11 +157,6 @@
   border-color:var(--button-border);
   box-shadow:none;
 }
-.chat-items > .chat-item.student-card:hover:not(.selected) {
-  background:color-mix(in srgb, var(--purple) 9%, var(--button-bg));
-  border-color:color-mix(in srgb, var(--purple) 24%, var(--button-border));
-  box-shadow:none;
-}
 
 // Превью вложений используют активную тёмную тему.
 :root[data-theme="dark-soft"] .workspace-shell .chat-composer .selected-file {
