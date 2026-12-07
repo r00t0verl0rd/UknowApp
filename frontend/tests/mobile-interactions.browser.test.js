@@ -233,14 +233,6 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
             filtersTop: rect(filters).top,
             listTop: rect(list).top,
             navTop: nav.top,
-            navBottom: nav.bottom,
-            navLeft: nav.left,
-            navRight: nav.right,
-            headerLeft: rect(header).left,
-            headerRight: rect(header).right,
-            actionLeft: Math.min(...actions.map(r => r.left)),
-            actionRight: Math.max(...actions.map(r => r.right)),
-            actionTop: Math.min(...actions.map(r => r.top)),
             actionBottom: Math.max(...actions.map(r => r.bottom)),
             actionGaps: actions.slice(1).map((r, i) => r.left - actions[i].right),
             actionCount: actions.length,
@@ -252,16 +244,8 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
         assert.ok(geometry.actionGaps.every(gap => gap >= 5),
           `${role} ${width}px: icon buttons have even gaps`);
         if (mobile) {
-          if (width < 551) {
-            assert.ok(geometry.navTop < geometry.actionBottom && geometry.navBottom > geometry.actionTop,
-              `${role} ${width}px: compact navigation and quick actions share a row`);
-            assert.ok(geometry.actionLeft - geometry.navRight >= 4 && geometry.navLeft >= geometry.headerLeft &&
-              geometry.actionRight <= geometry.headerRight + 1,
-              `${role} ${width}px: compact navigation and quick actions do not overlap or overflow: ${JSON.stringify(geometry)}`);
-          } else {
-            assert.ok(geometry.navTop - geometry.actionBottom >= 6,
-              `${role} ${width}px: navigation has a clear gap below quick actions`);
-          }
+          assert.ok(geometry.navTop - geometry.actionBottom >= 6,
+            `${role} ${width}px: navigation has a clear gap below quick actions`);
           assert.ok(geometry.listTop >= geometry.headerBottom && geometry.filtersTop >= geometry.headerBottom,
             `${role} ${width}px: dialogs and filters stay below the header: ${JSON.stringify(geometry)}`);
           assert.equal(geometry.documentScroll, 0);
