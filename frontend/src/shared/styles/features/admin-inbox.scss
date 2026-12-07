@@ -49,9 +49,9 @@
     box-shadow:none;
   }
   > input:focus {
-    border-color:var(--ui-selected-border);
+    border-color:var(--ui-focus-color);
     background:var(--surface-input);
-    outline:2px solid rgba(133, 104, 184, 0.1);
+    outline:2px solid var(--ui-focus-color);
     outline-offset:1px;
   }
 }

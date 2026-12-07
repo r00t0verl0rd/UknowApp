@@ -134,7 +134,7 @@
   transform:rotate(180deg);
 }
 .data-stat-heading:focus-visible {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:3px;
   border-radius:6px;
 }
@@ -221,7 +221,7 @@
 }
 .data-info-details > summary:focus-visible {
   border-radius:5px;
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 .data-info-details > small {
@@ -388,7 +388,7 @@
 }
 .additional-panel .data-action-btn:focus-visible,
 .data-retention-select:focus-within {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 .data-upload-label {
@@ -413,7 +413,7 @@
   cursor:not-allowed;
 }
 .data-upload-label:focus-within {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 .data-important-note,

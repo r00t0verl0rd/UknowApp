@@ -376,7 +376,7 @@
     margin-top:0;
   }
   .panel-resizer:focus-visible:not([data-dragging]) {
-    outline:1px solid var(--ui-selected-border);
+    outline:1px solid var(--ui-focus-color);
     outline-offset:-1px;
   }
   .workspace-shell:has(.panel-resizer[data-dragging="true"]) {

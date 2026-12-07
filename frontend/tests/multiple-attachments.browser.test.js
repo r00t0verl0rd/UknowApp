@@ -859,6 +859,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return actions.every(action => keys.every(key => getComputedStyle(action)[key] === style[key]));
       });
       assert.ok(stylesMatch, "close and file actions have identical surfaces");
+      // showModal() can automatically focus the close button.
+      const close = viewer.locator(".modal-head > .ui-icon-button");
+      await page.keyboard.press("Tab");
+      await close.focus();
+      const focus = await close.evaluate(el => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--ui-focus-color)";
+        el.parentElement.append(probe);
+        const expected = getComputedStyle(probe).color;
+        probe.remove();
+        const style = getComputedStyle(el);
+        return { visible: el.matches(":focus-visible"), outline: style.outlineColor, expected, shadow: style.boxShadow };
+      });
+      if (focus.visible) {
+        assert.equal(focus.outline, focus.expected, "viewer keyboard focus uses the neutral palette");
+        assert.equal(focus.shadow, "none", "viewer focus never paints a second glow");
+      }
       assert.ok(Math.abs(edges.top - edges.bottom) < 1, JSON.stringify(edges));
       assert.ok(Math.abs(edges.left - edges.right) < 1, JSON.stringify(edges));
       const geometry = await viewer.evaluate((el, selector) => {

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
@@ -209,4 +209,22 @@ test("panoramas and tall screenshots keep their full aspect ratio and bounded he
       assert.ok(Math.abs(tile.width / tile.height - ratios[i]) < .00001);
     });
   }
+});
+
+
+test("focus outlines use a neutral palette rather than purple or selection colors", () => {
+  const root = path.join(frontend, "src/shared/styles");
+  const walk = dir => readdirSync(dir, { withFileTypes:true }).flatMap(entry => {
+    const file = path.join(dir, entry.name);
+    return entry.isDirectory() ? walk(file) : /\.(scss|css)$/.test(file) ? [file] : [];
+  });
+  const tokens = readFileSync(path.join(root, "core/tokens.scss"), "utf8");
+  assert.match(tokens, /--ui-focus-color: #64748b;/);
+  assert.match(tokens, /--ui-focus-color: #a0aec0;/);
+  for (const file of walk(root)) {
+    const css = readFileSync(file, "utf8");
+    assert.doesNotMatch(css, /outline:\s*\d+px solid var\(--(?:purple|ui-selected-border)\)/, file);
+  }
+  const icons = readFileSync(path.join(root, "components/icon-actions.scss"), "utf8");
+  assert.match(icons, /\.ui-icon-button:focus-visible\s*\{[^}]*outline:2px solid var\(--ui-focus-color\);[^}]*box-shadow:none;/);
 });

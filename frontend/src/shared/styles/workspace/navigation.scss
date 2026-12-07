@@ -51,7 +51,7 @@
     stroke-width:1.9;
   }
   .sidebar :is(nav, .sidebar-bottom) > button.ui-menu-control:focus-visible {
-    outline:2px solid var(--purple);
+    outline:2px solid var(--ui-focus-color);
     outline-offset:2px;
   }
 

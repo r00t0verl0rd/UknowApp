@@ -98,13 +98,13 @@
   /* Не меняем размер карточки при наведении. */
   transition:border-color 200ms ease, background-color 200ms ease, box-shadow 200ms ease;
 }
-.teacher-zen-center:is(:hover, :focus-visible) {
+.teacher-zen-center:hover {
   z-index:6;
   border-color:var(--role-teacher);
   background-color:color-mix(in srgb, var(--role-teacher-soft) 85%, var(--surface));
   outline:none;
   box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--role-teacher) 15%, transparent),
+    0 0 0 4px color-mix(in srgb, var(--ui-focus-color) 15%, transparent),
     0 17px 46px color-mix(in srgb, var(--role-teacher) 24%, transparent);
 }
 .teacher-zen-canvas.is-small-class .teacher-zen-center {
@@ -115,9 +115,9 @@
     0 16px 40px color-mix(in srgb, var(--role-teacher) 19%, transparent),
     0 0 0 9px color-mix(in srgb, var(--role-teacher) 8%, transparent);
 }
-.teacher-zen-canvas.is-small-class .teacher-zen-center:is(:hover, :focus-visible) {
+.teacher-zen-canvas.is-small-class .teacher-zen-center:hover {
   box-shadow:
-    0 0 0 5px color-mix(in srgb, var(--role-teacher) 15%, transparent),
+    0 0 0 5px color-mix(in srgb, var(--ui-focus-color) 15%, transparent),
     0 21px 46px color-mix(in srgb, var(--role-teacher) 27%, transparent);
 }
 .teacher-zen-center-avatar {
@@ -169,7 +169,7 @@
     box-shadow 200ms ease,
     background-color 200ms ease;
 }
-.teacher-zen-student:is(:hover, :focus-visible) {
+.teacher-zen-student:hover {
   border-color:var(--role-student);
   background-color:color-mix(in srgb, var(--role-student-soft) 86%, var(--surface));
   box-shadow:
@@ -298,4 +298,10 @@
   .teacher-zen-center {
     transition:none;
   }
+}
+
+/* Keyboard focus is separate from the role-colored hover state. */
+:root :is(.teacher-zen-center, .teacher-zen-student):focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:2px;
 }

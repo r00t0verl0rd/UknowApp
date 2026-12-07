@@ -31,7 +31,7 @@
   }
 }
 :root[data-theme] .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn:focus-visible {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 @media (max-width: 1024px) {
