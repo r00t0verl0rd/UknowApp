@@ -10,6 +10,9 @@ export default function MediaContent(options) {
   let fitVideo = () => {};
   const [failed, setFailed] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
+  // A native poster covers the metadata-only state (notably on iOS).
+  // The browser replaces it with original decoded frames during playback.
+  const poster = () => options.poster || options.src + "?preview=true";
   // Use native controls alone, just as in inline playback.
   const measureVideo = event => {
     const video = event.currentTarget;
@@ -46,6 +49,7 @@ export default function MediaContent(options) {
         observer.observe(frame);
       }
       window.addEventListener("resize", scheduleFit);
+      window.visualViewport?.addEventListener("resize", scheduleFit);
       document.addEventListener("fullscreenchange", scheduleFit);
       document.addEventListener("webkitfullscreenchange", scheduleFit);
       for (const name of events) element.addEventListener(name, scheduleFit);
@@ -62,6 +66,7 @@ export default function MediaContent(options) {
       observer?.disconnect();
       if (pending) cancelAnimationFrame(pending);
       window.removeEventListener("resize", scheduleFit);
+      window.visualViewport?.removeEventListener("resize", scheduleFit);
       document.removeEventListener("fullscreenchange", scheduleFit);
       document.removeEventListener("webkitfullscreenchange", scheduleFit);
       for (const name of events) element.removeEventListener(name, scheduleFit);
@@ -74,11 +79,12 @@ export default function MediaContent(options) {
   return <div class={"chat-media-viewer-body" + (options.audio ? " chat-audio-viewer" : " chat-video-viewer") + (playing() ? " is-playing" : "")}>
     <Show when={options.audio} fallback={
       <div ref={frame} class="chat-video-frame">
-        <video ref={player} controls playsInline preload="auto" src={options.src}
+        <video ref={player} controls playsInline preload="auto" poster={poster()} src={options.src}
           aria-label={options.fileName} onLoadedMetadata={event => {
             setFailed(false);
             measureVideo(event);
-          }} onLoadedData={measureVideo} onResize={measureVideo} onError={() => setFailed(true)} />
+          }} onLoadedData={measureVideo} onPlaying={measureVideo} onSeeked={measureVideo}
+          onResize={measureVideo} onError={() => setFailed(true)} />
       </div>
     }>
       <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}

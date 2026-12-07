@@ -67,10 +67,12 @@ export default function StructurePage(options) {
         <Button
           type="button"
           class="graph-add-participant ui-menu-control"
+          aria-label="Добавить участника"
+          title="Добавить участника"
           onClick={() => options.openCreate()}
         >
-          <Plus />
-          Добавить участника
+          <Plus aria-hidden="true" />
+          <span class="graph-add-label">Добавить<span class="graph-add-detail"> участника</span></span>
         </Button>
       </div>
       <div class="structure-scroll" role="region" aria-label="Структура школы">

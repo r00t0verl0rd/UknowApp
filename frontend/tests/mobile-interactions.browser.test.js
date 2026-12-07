@@ -279,6 +279,25 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
           });
         }
         if (role === "admin") {
+          await page.getByRole("button", { name: "Структура", exact: true }).click();
+          const legend = page.locator(".graph-legend-row");
+          await legend.waitFor();
+          const checkGraph = () => legend.evaluate(el => {
+            const a = el.querySelector(".graph-legend").getBoundingClientRect();
+            const b = el.querySelector(".graph-add-participant").getBoundingClientRect();
+            const r = el.getBoundingClientRect();
+            return Math.abs(a.top - b.top) < 1 && a.right <= b.left + 1 &&
+              a.left >= r.left - 1 && b.right <= r.right + 1 &&
+              b.width >= 44 && el.scrollWidth <= el.clientWidth + 1;
+          });
+          assert.ok(await checkGraph(), "graph add button stays beside the legend at " + width + "px");
+          if (width === 320) {
+            for (const narrow of [280, 220, 190]) {
+              await legend.evaluate((el, n) => { el.style.width = n + "px"; }, narrow);
+              assert.ok(await checkGraph(), "graph add button stays in its row at " + narrow + "px panel width");
+            }
+            await legend.evaluate(el => { el.style.removeProperty("width"); });
+          }
           await page.getByRole("button", { name: "Пользователи", exact: true }).click();
           const toolbar = page.locator(".user-toolbar");
           await toolbar.waitFor();

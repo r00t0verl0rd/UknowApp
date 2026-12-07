@@ -194,7 +194,8 @@ function MessageBubble(options) {
       const file = message.metadata.media;
       return { src: messageMediaUrl(message.id, options.personalChat), fileName: file.file_name ||
         (message.id === options.message.id ? fileName() : "Вложение"), size: file.file_size,
-        mime: String(file.mime_type || "").toLowerCase(), type: viewerType(attachmentKind(message)) };
+        mime: String(file.mime_type || "").toLowerCase(), type: viewerType(attachmentKind(message)),
+        ratio: attachmentLayoutRatio(message) };
     });
   const openViewer = (extra = {}) => {
     if (viewerOpen()) return;

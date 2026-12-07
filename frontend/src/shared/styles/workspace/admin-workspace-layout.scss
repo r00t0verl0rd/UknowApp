@@ -1,7 +1,8 @@
 .workspace-content:has(.admin-card) {
   & .graph-legend-row {
     display:flex;
-    flex-flow:row wrap;
+    flex-flow:row nowrap;
+    container-type:inline-size;
     justify-content:space-between;
     gap:5px;
     min-width:0;
@@ -283,7 +284,6 @@
       margin-bottom:14px;
       display:flex;
       justify-content:space-between;
-      flex-wrap:wrap;
       align-items:stretch;
       gap:clamp(3px, 1vw, 8px);
     }

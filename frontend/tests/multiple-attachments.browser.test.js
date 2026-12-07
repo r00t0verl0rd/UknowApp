@@ -549,6 +549,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       ["worksheet.pdf", "lesson.docx", "example.py", "notes.txt", "archive.zip", "picture.png", "audio.mp3", "clip.mp4"]);
     await strip.getByRole("button", { name: "Перейти к вложению: clip.mp4", exact: true }).click();
     await page.getByRole("dialog", { name: "clip.mp4" }).locator("video").waitFor();
+    assert.match(await page.getByRole("dialog", { name: "clip.mp4" }).locator("video").getAttribute("poster"), /\\?preview=true$/);
     assert.equal(await strip.locator('[aria-current="true"]').getAttribute("title"), "clip.mp4");
     await strip.getByRole("button", { name: "Перейти к вложению: worksheet.pdf", exact: true }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
@@ -1285,6 +1286,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (tag === "video") {
         const video = mediaViewer.locator(tag);
         assert.equal(await video.evaluate(el => el.paused), true, "ordinary video tap opens preview");
+        assert.ok(await video.evaluate(el => el.poster.startsWith("blob:") || el.poster.includes("?preview=true")),
+          "video has a native poster before the first decoded frame");
+        assert.ok(await video.evaluate(el => {
+          const stage = el.closest(".chat-viewer-stage");
+          return [stage, el.closest(".chat-video-viewer"), el.closest("dialog")].every(node =>
+            getComputedStyle(node).overflow === "visible") &&
+            parseFloat(getComputedStyle(el).borderRadius) === 0;
+        }), "native video compositing layer is not clipped by the viewer");
         await video.evaluate(async el => {
           el.muted = true;
           const frame = new Promise((resolve, reject) => {

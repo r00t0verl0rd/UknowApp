@@ -576,9 +576,15 @@
 
 /* Fit the actual video element (including native controls) to its content,
    rather than letterboxing a full-height control surface. */
+/* Avoid clipping the native video compositing layer inside the top-layer
+   dialog. The explicitly fitted video stays within the stage without clipping. */
+:root dialog.native-dialog.modal.chat-gallery-viewer[open]:has(.chat-video-viewer),
+.chat-gallery-viewer .chat-viewer-stage[data-file-kind="video"],
+.chat-gallery-viewer .chat-video-viewer {
+  overflow:visible;
+}
 .chat-video-viewer {
   grid-template-rows:minmax(0, 1fr) auto;
-  overflow:hidden;
 }
 .chat-video-frame {
   display:flex;
@@ -810,14 +816,10 @@
 }
 
 /* Match the rounded preview surfaces without shrinking native media controls. */
-.chat-gallery-viewer :is(.chat-zoom-photo > img, .chat-document-viewer-content > img, .chat-video-frame > video) {
+.chat-gallery-viewer :is(.chat-zoom-photo > img, .chat-document-viewer-content > img) {
   border-radius:var(--attachment-preview-radius, 6px);
   outline:1px solid var(--ui-border);
   outline-offset:-1px;
-}
-.chat-gallery-viewer .chat-video-frame > video:fullscreen {
-  border-radius:0;
-  outline:none;
 }
 .chat-gallery-viewer .chat-document-viewer-content[data-selectable-text="true"] {
   box-sizing:border-box;

@@ -207,7 +207,7 @@ export default function ImageViewer(options) {
         <For each={[item()]} keyed={value => value.src}>
           {current => <MediaContent src={current().src} fileName={current().fileName}
             audio={current().type === "audio"} poster={current().src === initialSrc ? initial.poster : ""}
-            ratio={current().src === initialSrc ? initial.ratio : 0} play={play()} />}
+            ratio={(current().src === initialSrc && initial.ratio) || current().ratio || 0} play={play()} />}
         </For>
       </Show>
     </div>

@@ -22,7 +22,7 @@
     flex:0 0 auto;
     align-self:stretch;
     min-width:0;
-    max-width:52%;
+    max-width:none;
     height:auto;
     margin-left:0;
     white-space:nowrap;
@@ -46,9 +46,7 @@
 @media (max-width: 1024px) {
   :root .workspace-shell {
     .workspace-content .graph-add-participant.ui-menu-control {
-      flex:0 1 auto;
-      min-height:38px;
-      max-width:52%;
+      min-height:var(--workspace-control-height);
       text-align:center;
     }
     .workspace-content .graph-add-participant.ui-menu-control > svg {
@@ -101,5 +99,22 @@
     background:var(--menu-hover-bg);
     border-color:var(--menu-hover-border);
     color:var(--menu-text);
+  }
+}
+
+/* Adapt the label to the actual panel width, not the device viewport. */
+@container (max-width:350px) {
+  :root .workspace-shell .workspace-content .graph-add-participant.ui-menu-control {
+    padding-inline:8px;
+    gap:4px;
+    .graph-add-detail { display:none; }
+  }
+}
+@container (max-width:240px) {
+  :root .workspace-shell .workspace-content .graph-add-participant.ui-menu-control {
+    width:44px;
+    min-width:44px;
+    padding-inline:0;
+    .graph-add-label { display:none; }
   }
 }
