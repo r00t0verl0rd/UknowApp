@@ -89,3 +89,13 @@ test("missing attachments display a neutral status rather than a broken file lin
   assert.match(bubble, /available !== false/);
   assert.match(bubble, /unavailable\(\).*Вложение недоступно/);
 });
+
+test("message deletion is silent on success and reports only errors", () => {
+  const controller = readFileSync(path.join(frontend, "src/features/conversations/state/createChatsController.js"), "utf8");
+  const handler = controller.slice(controller.indexOf("const confirmDeleteMessage ="), controller.indexOf("const sendAttachments ="));
+  assert.ok(handler.includes("await deleteChatMessage"));
+  assert.doesNotMatch(handler, /options\.notify\(/);
+  assert.match(handler, /if \(messengerFailed > 0\) \{\s*options\.setError\(/);
+  assert.match(handler, /catch \(error\) \{\s*options\.setError\(error\.message/);
+  assert.match(handler, /actions\.setDeleteMessageCandidate\(null\)/);
+});
