@@ -1,4 +1,4 @@
-import { batch, createSignal, createMemo, createEffect, For, Show } from "solid-js";
+import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { IconX as X } from "../../../shared/components/Icons.jsx";
@@ -18,11 +18,15 @@ export default function ImageViewer(options) {
   const initialSrc = options.src;
   const initial = options.initial || {};
   createEffect(() => [], () => () => initial.releasePosition?.());
-  const [selected, setSelected] = createSignal(initialSrc);
-  const [page, setPage] = createSignal(1);
-  const [pages, setPages] = createSignal(initial.thumbnail?.pages || null);
-  let enterLastPage = false;
-  const [play, setPlay] = createSignal(Boolean(initial.play));
+  // Commit a file/page transition as one signal update (Solid 2).
+  const [navigation, setNavigation] = createSignal({
+    src: initialSrc, page: 1, pages: initial.thumbnail?.pages || null,
+    play: Boolean(initial.play), enterLastPage: false,
+  });
+  const selected = () => navigation().src;
+  const page = () => navigation().page;
+  const pages = () => navigation().pages;
+  const play = () => navigation().play;
   const index = createMemo(() => Math.max(0, items().findIndex(item => item.src === selected())));
   const item = createMemo(() => items()[index()]);
   const format = createMemo(() => attachmentFormat(item().fileName, item().mime));
@@ -37,27 +41,21 @@ export default function ImageViewer(options) {
   const move = direction => {
     if (direction < 0 ? !canGoBack() : !canGoForward()) return;
     if (direction < 0 ? pageBefore() : pageAfter()) {
-      setPage(current => current + direction);
+      setNavigation(current => ({ ...current, page: current.page + direction }));
       return;
     }
     const next = items()[index() + direction];
-    enterLastPage = direction < 0 && next.type === "document" &&
-      attachmentFormat(next.fileName, next.mime).category === "pdf";
-    batch(() => {
-      setPlay(false);
-      setPage(1);
-      setPages(null);
-      setSelected(next.src);
+    setNavigation({
+      src: next.src, page: 1, pages: null, play: false,
+      enterLastPage: direction < 0 && next.type === "document" &&
+        attachmentFormat(next.fileName, next.mime).category === "pdf",
     });
   };
   const receivePages = (src, count) => {
     if (src !== selected()) return;
-    batch(() => {
-      setPages(count);
-      if (enterLastPage) {
-        enterLastPage = false;
-        setPage(count);
-      }
+    setNavigation(current => current.src !== src ? current : {
+      ...current, pages: count, page: current.enterLastPage ? count : Math.min(current.page, count),
+      enterLastPage: false,
     });
   };
   const swipe = direction => {
@@ -71,6 +69,19 @@ export default function ImageViewer(options) {
       selection.anchorNode?.parentElement?.closest('[data-selectable-text="true"]'));
   };
   let touch = null;
+  createEffect(() => [], () => {
+    const reset = () => { touch = null; };
+    window.addEventListener("resize", reset);
+    window.addEventListener("orientationchange", reset);
+    window.document.addEventListener("webkitendfullscreen", reset, true);
+    window.document.addEventListener("fullscreenchange", reset);
+    return () => {
+      window.removeEventListener("resize", reset);
+      window.removeEventListener("orientationchange", reset);
+      window.document.removeEventListener("webkitendfullscreen", reset, true);
+      window.document.removeEventListener("fullscreenchange", reset);
+    };
+  });
   const touchStart = event => {
     touch = null;
     if (event.touches.length !== 1 || selectingText()) return;
