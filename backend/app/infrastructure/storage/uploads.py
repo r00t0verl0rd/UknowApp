@@ -10,6 +10,7 @@ from fastapi import HTTPException, UploadFile
 
 from app.infrastructure.storage.media import (
     MEDIA_DIR,
+    attachment_dimensions,
     attachment_size_error,
     panel_attachment_limit,
     safe_media_type,
@@ -97,3 +98,8 @@ def store_panel_attachment(file: UploadFile, conversation_id: int, *, personal: 
     else:
         kind = "document"
     return size, original_name, relative, mime_type, kind
+
+
+def uploaded_attachment_dimensions(relative: Path, mime_type: str) -> dict:
+    # Called once at upload, before persisting the message; no frame generation.
+    return attachment_dimensions(MEDIA_DIR / relative, mime_type, probe_video=True)

@@ -443,7 +443,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const style = getComputedStyle(tile);
         const insetX = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
         const insetY = parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
-        return row.every(other => Math.abs(other.getBoundingClientRect().height - card.height) < 2) &&
+        return (tile.parentElement.hasAttribute("data-attachment-ribbon") || row.every(other => Math.abs(other.getBoundingClientRect().height - card.height) < 2)) &&
           Math.abs(visual.left - card.left - insetX) < 2 &&
           Math.abs(visual.top - card.top - insetY) < 2 &&
           Math.abs(visual.width - (card.width - 2 * insetX)) < 3 &&
@@ -454,7 +454,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       images.filter(img => img.naturalWidth > 0).every(img => {
         const rect = img.getBoundingClientRect();
         const frame = img.closest(".chat-attachment-visual").getBoundingClientRect();
-        return getComputedStyle(img).objectFit === (img.classList.contains("chat-document-thumbnail") ? "contain" : "cover") &&
+        return getComputedStyle(img).objectFit === "contain" &&
           Math.abs(rect.width - frame.width) < 2 &&
           Math.abs(rect.height - frame.height) < 2 &&
           Math.abs((rect.left + rect.right) / 2 - (frame.left + frame.right) / 2) < 2 &&
@@ -537,7 +537,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const nativeVideoFits = await videoTile.locator(".chat-video-poster img").evaluate(video => {
       const rect = video.getBoundingClientRect();
       const slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
-      return getComputedStyle(video).objectFit === "cover" &&
+      return getComputedStyle(video).objectFit === "contain" &&
         Math.abs(rect.width - slot.width) < 2 && Math.abs(rect.height - slot.height) < 2;
     });
     assert.ok(nativeVideoFits, "portrait poster fills its reserved desktop slot without resizing it");
@@ -548,7 +548,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const card = tile.getBoundingClientRect();
         const ratio = Number(tile.style.getPropertyValue("--card-layout-ratio"));
         const max = el.clientWidth * (mobile ? .88 : 1);
-        return ratio > 0 && Math.abs(card.width - Math.min(max, card.height * Math.min(3.2, Math.max(.35, ratio)))) < 3;
+        return ratio > 0 && Math.abs(card.width - Math.min(max, card.height * ratio)) < 3;
       });
     });
     assert.ok(await intrinsicWidths(), "desktop mosaic follows reserved media ratios");
@@ -797,7 +797,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => document.querySelector(".chat-video-poster img")?.naturalWidth > 0);
     assert.ok(await videoTile.locator(".chat-video-poster img").evaluate(img => {
       const rect = img.getBoundingClientRect(), slot = img.closest(".chat-attachment-visual").getBoundingClientRect();
-      return getComputedStyle(img).objectFit === "cover" &&
+      return getComputedStyle(img).objectFit === "contain" &&
         Math.abs(rect.width - slot.width) < 2 && Math.abs(rect.height - slot.height) < 2;
     }), "portrait poster fits the mobile slot");
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).scrollSnapType), "none");
@@ -812,9 +812,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return true;
     }), "both carousel edges allow free scrolling without snap");
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
-    assert.ok(await aligned(), "mobile cards retain identical heights after scrolling");
+    assert.ok(await aligned(), "mobile cards retain their reserved dimensions after scrolling");
     await gallery.evaluate(el => { el.scrollLeft = 0; });
-    assert.ok(await intrinsicWidths(), "mobile cards use the same intrinsic width calculation as desktop");
+    assert.ok(await intrinsicWidths(), "mobile cards use their original aspect ratios");
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);

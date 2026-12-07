@@ -23,7 +23,7 @@ from app.infrastructure.storage.media import (
 )
 from app.infrastructure.storage.message_metadata import encode_message_metadata
 from app.infrastructure.storage.personal_counters import personal_unread_condition
-from app.infrastructure.storage.uploads import store_panel_attachment
+from app.infrastructure.storage.uploads import store_panel_attachment, uploaded_attachment_dimensions
 from app.models import (
     PersonalConversation,
     PersonalMediaCleanup,
@@ -367,6 +367,7 @@ def send_personal_attachment(
         "file_size": size,
         "local_path": relative.as_posix(),
         "archive_status": "stored",
+        **uploaded_attachment_dimensions(relative, mime_type),
     }
     metadata_json = encode_message_metadata({
         "media": media,

@@ -12,7 +12,8 @@ function frameSize(width, height) {
 
 export default function CachedChatImage(options) {
   let frame, touchAt = 0, suppressUntil = 0;
-  const size = () => frameSize(options.width, options.height);
+  // Keep the reserved size stable across status-only updates.
+  const size = frameSize(options.width, options.height);
   createEffect(
     () => [options.cache, options.chatKey, options.messageId, options.src, options.alt, options.width, options.height],
     ([cache, chatKey, messageId, src, alt, width, height]) => {
@@ -70,5 +71,5 @@ export default function CachedChatImage(options) {
       event.preventDefault();
       options.onOpen?.();
     }}
-    style={{ width: options.tile ? "100%" : size()[0] + "px", "--thumbnail-ratio": size().join(" / ") }} />;
+    style={{ width: options.tile ? "100%" : size[0] + "px", "--thumbnail-ratio": size.join(" / ") }} />;
 }

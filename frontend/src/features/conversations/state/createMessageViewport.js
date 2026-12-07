@@ -1,5 +1,5 @@
 import { createEffect, createSignal } from "solid-js";
-import { layoutAttachmentRows } from "../services/attachmentLayout.js";
+import { layoutAttachmentRows, layoutAttachmentRibbon } from "../services/attachmentLayout.js";
 import {
   persistentViewValue,
   readScrollPositions,
@@ -24,10 +24,6 @@ function fitAttachmentGroups(history, groups) {
     const gallery = group.querySelector(":scope > .chat-attachment-carousel");
     if (!gallery) continue;
     const cards = [...gallery.children];
-    if (mobile) {
-      updates.push({ group, gallery, cards, layout: null });
-      continue;
-    }
     const groupStyle = getComputedStyle(group);
     const inset = parseFloat(groupStyle.paddingLeft) + parseFloat(groupStyle.paddingRight)
       + parseFloat(groupStyle.borderLeftWidth) + parseFloat(groupStyle.borderRightWidth);
@@ -43,9 +39,13 @@ function fitAttachmentGroups(history, groups) {
     const minimum = (tools?.getBoundingClientRect().width || 0) +
       (sender ? nameRange.getBoundingClientRect().width : 0) + 16;
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
-    updates.push({ group, gallery, cards, inset, layout: layoutAttachmentRows(ratios, limit, target, gap, minimum) });
+    const ribbon = mobile && cards.length > 4;
+    updates.push({ group, gallery, cards, inset, ribbon, layout: ribbon
+      ? layoutAttachmentRibbon(ratios, limit, target)
+      : layoutAttachmentRows(ratios, limit, mobile ? Math.min(target, 180) : target, gap, minimum, mobile ? 2 : 5) });
   }
-  for (const { group, gallery, cards, inset, layout } of updates) {
+  for (const { group, gallery, cards, inset, layout, ribbon } of updates) {
+    gallery.toggleAttribute("data-attachment-ribbon", ribbon);
     const width = layout?.width;
     set(group, "--attachment-group-width", width ? (width + inset) + "px" : "");
     set(gallery, "--attachment-row-width", width ? width + "px" : "");
@@ -53,6 +53,7 @@ function fitAttachmentGroups(history, groups) {
       const tile = layout?.tiles[index];
       set(card, "--attachment-tile-width", tile ? tile.width + "px" : "");
       set(card, "--attachment-tile-height", tile ? tile.height + "px" : "");
+      set(card, "--attachment-tile-trailing", tile?.trailing ? tile.trailing + "px" : "");
     });
   }
 }

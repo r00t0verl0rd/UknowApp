@@ -22,7 +22,7 @@ from app.infrastructure.storage.message_metadata import (
     encode_message_metadata,
     metadata_value,
 )
-from app.infrastructure.storage.uploads import store_panel_attachment
+from app.infrastructure.storage.uploads import store_panel_attachment, uploaded_attachment_dimensions
 from app.models import (
     Message,
 )
@@ -205,6 +205,7 @@ def send_panel_attachment(
         "file_size": size,
         "local_path": relative.as_posix(),
         "archive_status": "stored",
+        **uploaded_attachment_dimensions(relative, mime_type),
     }
     row = Message(
         conversation_id=conversation.id,

@@ -153,3 +153,21 @@ def test_actual_kernel_copy_from_spooled_upload(monkeypatch, tmp_path):
             SimpleNamespace(size=len(data), file=source, filename="video.mp4", content_type="video/mp4"), 1)
     assert size == len(data)
     assert (tmp_path / path).read_bytes() == data
+
+
+def test_legacy_image_dimensions_and_uploaded_image_preserve_display_ratio(monkeypatch, tmp_path):
+    from PIL import Image
+
+    monkeypatch.setattr(uploads, "MEDIA_DIR", tmp_path)
+    path = tmp_path / "wide.png"
+    Image.new("RGB", (900, 120)).save(path)
+    assert uploads.uploaded_attachment_dimensions(path.relative_to(tmp_path), "image/png") == {"width": 900, "height": 120}
+    metadata = {"media": {"archive_status": "stored", "local_path": path.name, "mime_type": "image/png"}}
+    assert media.annotate_media_availability(metadata, tmp_path)["media"] == {
+        "archive_status": "stored", "local_path": path.name, "mime_type": "image/png",
+        "available": True, "width": 900, "height": 120,
+    }
+    assert media.attachment_dimensions(path, "video/mp4") == {}
+    invalid = tmp_path / "broken.png"
+    invalid.write_bytes(b"not an image")
+    assert media.attachment_dimensions(invalid, "image/png") == {}

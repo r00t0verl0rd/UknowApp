@@ -1335,6 +1335,7 @@
   min-width:0;
   max-width:var(--attachment-max-width);
   align-self:start;
+  margin-inline-end:var(--attachment-tile-trailing, 0px);
   padding:0;
   border:0;
   border-radius:6px;
@@ -1471,7 +1472,7 @@
   display:flex;
   align-items:center;
   justify-content:center;
-  width:100%;
+  width:min(420px, calc(360px * var(--card-layout-ratio, 1)), 100%);
 }
 .chat-single-attachment .chat-file-preview {
   width:100%;
@@ -1619,22 +1620,16 @@
 @media (max-width:760px) {
   .chat-attachment-carousel {
     --attachment-media-height:200px;
+    --attachment-max-width:100%;
+  }
+  .chat-attachment-carousel[data-attachment-ribbon] {
     --attachment-max-width:88%;
-    width:auto;
     flex-wrap:nowrap;
     overflow-x:auto;
     overflow-y:hidden;
     overscroll-behavior-x:none;
     scroll-behavior:auto;
-    align-items:flex-start;
     padding-bottom:2px;
-  }
-  .chat-attachment-carousel > .message.chat-attachment-item {
-    --attachment-preview-height:var(--attachment-default-height);
-    width:calc(var(--attachment-default-height) * var(--card-layout-ratio, 1.4));
-    align-self:flex-start;
-    height:auto;
-    min-height:0;
   }
   .chat-attachment-group-heading {
     padding-bottom:3px;
@@ -1746,6 +1741,7 @@
 
 /* Keep the standalone poster's aspect ratio stable, including while loading. */
 .chat-single-attachment .chat-video-poster:not(.chat-video-poster-round) {
+  width:100%;
   aspect-ratio:var(--card-layout-ratio, 1);
 }
 .chat-single-attachment .chat-video-poster > img {
@@ -1785,7 +1781,7 @@
 .chat-attachment-item .chat-video-poster > img {
   width:100%;
   height:100%;
-  object-fit:cover;
+  object-fit:contain;
   border-radius:6px;
 }
 .chat-attachment-item .chat-video-poster-round {
@@ -1798,7 +1794,7 @@
 }
 .chat-video-poster-round > img {
   height:100%;
-  object-fit:cover;
+  object-fit:contain;
 }
 .chat-media-open {
   z-index:2;
@@ -1930,7 +1926,7 @@
 .chat-attachment-item .chat-video-poster[data-poster-ready="false"] {
   background:color-mix(in srgb, var(--ink) 5%, var(--surface));
 }
-/* Photos fill their tiles; original files and full viewers stay uncropped. */
+/* Every image and poster remains fully visible, even with missing metadata. */
 .chat-attachment-item .chat-media-frame {
   display:flex;
   align-items:center;
@@ -1943,7 +1939,7 @@
 .chat-attachment-item .chat-media-frame[data-ready="true"] > .chat-media-image {
   width:100%;
   height:100%;
-  object-fit:cover;
+  object-fit:contain;
   border-radius:6px;
 }
 

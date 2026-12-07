@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { attachmentLayoutRatio, layoutAttachmentRows } from "../src/features/conversations/services/attachmentLayout.js";
+import { attachmentLayoutRatio, layoutAttachmentRows, layoutAttachmentRibbon } from "../src/features/conversations/services/attachmentLayout.js";
 import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
 
@@ -184,4 +184,25 @@ test("inline player owns a separate stage, without application buttons over the 
   assert.match(styles, /grid-template-rows:auto minmax\(0, 1fr\) auto/);
   assert.match(styles, /> :is\(\.chat-media-open, \.chat-media-open-play\)\s*\{\s*display:none/);
   assert.match(styles, /\.chat-attachment-item\.is-inline-video-playing > \.message-content > \.message-topline\s*\{\s*visibility:hidden/);
+});
+
+
+test("panoramas and tall screenshots keep their full aspect ratio and bounded height", () => {
+  const message = (width, height) => ({ content_type:"photo", metadata:{media:{kind:"photo",width,height}} });
+  assert.equal(attachmentLayoutRatio(message(1800, 200)), 9);
+  assert.equal(attachmentLayoutRatio(message(120, 1600)), .075);
+  for (const width of [280, 420, 840]) {
+    const ratios = [9, .075, .5625, 2.8];
+    const layout = layoutAttachmentRows(ratios, width, 180, 3, 0, width < 400 ? 2 : 5);
+    assert.ok(layout.width <= width);
+    layout.tiles.forEach((tile, i) => {
+      assert.ok(tile.height <= 288 && tile.width <= width);
+      assert.ok(Math.abs(tile.width / tile.height - ratios[i]) < .06);
+    });
+    const ribbon = layoutAttachmentRibbon(ratios, width, 220);
+    ribbon.tiles.forEach((tile, i) => {
+      assert.ok(tile.height <= 220.001 && tile.width <= width * .88 + .001);
+      assert.ok(Math.abs(tile.width / tile.height - ratios[i]) < .00001);
+    });
+  }
 });

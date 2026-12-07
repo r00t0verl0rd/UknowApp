@@ -5,7 +5,12 @@ import hashlib
 import json
 import logging
 import os
+import shutil
+import subprocess
+from functools import lru_cache
 from pathlib import Path
+
+from PIL import Image
 
 from fastapi import Request, Response
 from fastapi.responses import FileResponse
@@ -115,10 +120,70 @@ def stored_media_path(media: dict, directory: Path | None = None) -> Path | None
         return None
 
 
+# Read headers only, never decode an original photo in history serialization.
+# Bound the cache by file version so deleted/replaced media cannot reuse dimensions.
+@lru_cache(maxsize=2048)
+def _image_dimensions(path: Path, version: tuple):
+    try:
+        with Image.open(path) as image:
+            width, height = image.size
+            if image.getexif().get(274) in (5, 6, 7, 8):
+                width, height = height, width
+            return width, height
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+
+
+def attachment_dimensions(path: Path, mime_type: str, *, probe_video: bool = False) -> dict:
+    """Return display dimensions without rendering or decoding video frames."""
+    try:
+        if mime_type.startswith("image/"):
+            source = path
+        elif mime_type.startswith("video/"):
+            source = video_preview_path(path)
+            if source.is_symlink() or not source.is_file() or source.stat().st_mtime_ns < path.stat().st_mtime_ns:
+                if not probe_video:
+                    return {}
+                executable = shutil.which("ffprobe")
+                if not executable:
+                    return {}
+                result = subprocess.run([
+                    executable, "-v", "error", "-max_alloc", "67108864",
+                    "-protocol_whitelist", "file",
+                    "-format_whitelist", "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,ogg,avi,mpeg,mpegts,flv",
+                    "-probesize", "2097152", "-analyzeduration", "1000000",
+                    "-select_streams", "V:0", "-show_entries",
+                    "stream=width,height,sample_aspect_ratio:stream_side_data=rotation",
+                    "-of", "json", str(path),
+                ], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=1.5, check=False)
+                if result.returncode or len(result.stdout) > 65536:
+                    return {}
+                stream = json.loads(result.stdout)["streams"][0]
+                width, height = int(stream["width"]), int(stream["height"])
+                sar = stream.get("sample_aspect_ratio", "1:1").split(":")
+                if len(sar) == 2 and sar[0].isdigit() and sar[1].isdigit() and int(sar[1]) > 0 and int(sar[0]) > 0:
+                    width = round(width * int(sar[0]) / int(sar[1]))
+                if any(abs(float(side.get("rotation", 0))) % 180 == 90 for side in stream.get("side_data_list", [])):
+                    width, height = height, width
+                return {"width": width, "height": height} if 0 < width <= 100000 and 0 < height <= 100000 else {}
+        else:
+            return {}
+        stat = source.stat()
+        size = _image_dimensions(source, (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns))
+        if size and all(0 < value <= 100000 for value in size):
+            return {"width": size[0], "height": size[1]}
+    except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError, subprocess.TimeoutExpired):
+        pass
+    return {}
+
+
 def annotate_media_availability(metadata: dict, directory: Path | None = None) -> dict:
     media = metadata.get("media")
     if isinstance(media, dict):
-        media["available"] = stored_media_path(media, directory) is not None
+        path = stored_media_path(media, directory)
+        media["available"] = path is not None
+        if path is not None and not all(type(media.get(key)) is int and media[key] > 0 for key in ("width", "height")):
+            media.update(attachment_dimensions(path, str(media.get("mime_type") or "")))
     return metadata
 
 
