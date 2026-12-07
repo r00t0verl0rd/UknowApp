@@ -539,7 +539,7 @@ export default function ChatsPage(options) {
                     <div class={"message chat-attachment-group " + item().messages[0].sender_role}
                       data-view-anchor={"message:" + item().messages[0].id}>
                       <div class="chat-attachment-group-heading message-topline">
-                        <b data-chat-name-role={item().messages[0].sender_role}>{item().messages[0].sender}</b>
+                        <b data-chat-name-role={item().messages[0].sender_role} title={item().messages[0].sender}>{item().messages[0].sender}</b>
                         <div class="message-tools">
                           <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
                           <MessageReadReceipt messages={item().messages} viewerRole={options.profile?.role}

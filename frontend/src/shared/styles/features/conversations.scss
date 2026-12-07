@@ -212,7 +212,7 @@
   font-weight:600;
   line-height:1.4;
   letter-spacing:0.005em;
-  text-overflow:clip;
+  text-overflow:ellipsis;
   white-space:nowrap;
 }
 .message-tools {
@@ -2196,16 +2196,25 @@
   outline-offset:2px;
 }
 
-/* Header actions always follow the timestamp. On narrow cards, preserve
-   the complete controls and allow the author to use a separate line. */
-@media (max-width:380px) {
-  .message-topline:not(.chat-attachment-item .message-topline) {
-    grid-template-columns:minmax(0, 1fr);
-    gap:2px;
+/* The author, timestamp and actions always occupy a single row.
+   Only the author may shrink; controls remain reachable on narrow phones. */
+@media (max-width:760px) {
+  .messages > .message > .message-content > .message-topline,
+  .chat-attachment-group-heading {
+    grid-template-columns:minmax(0, 1fr) max-content;
+    grid-template-rows:auto;
+    column-gap:4px;
   }
-  .message-topline:not(.chat-attachment-item .message-topline) > .message-tools {
-    justify-self:end;
-    max-width:100%;
+  .messages > .message:has(.message-topline .chat-media-download) {
+    min-width:min(260px, 96%);
+  }
+}
+@media (max-width:380px) {
+  .messages > .message {
+    --message-action-height:36px;
+  }
+  .messages > .message .message-tools {
+    gap:1px;
   }
 }
 

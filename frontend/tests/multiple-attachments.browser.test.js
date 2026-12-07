@@ -1421,7 +1421,7 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       });
       assert.deepEqual(await panel.boundingBox(), before);
     }
-    for (const width of [390, 430, 320, 390]) {
+    for (const width of [390, 430, 375, 320, 390]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(() => {
         const gallery = document.querySelector(".chat-attachment-carousel");
@@ -1433,6 +1433,16 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
           bounds.width <= history.width && gallery.scrollWidth <= gallery.clientWidth + 1 &&
           (innerWidth < 360 || new Set(tiles.map(tile => Math.round(tile.top))).size === 1);
       });
+      const headers = page.locator(".messages > .message > .message-content > .message-topline, .chat-attachment-group-heading");
+      assert.ok(await headers.evaluateAll(rows => rows.every(row => {
+        const name = row.querySelector(":scope > b");
+        const tools = row.querySelector(":scope > .message-tools");
+        if (!name || !tools) return true;
+        const a = name.getBoundingClientRect(), b = tools.getBoundingClientRect(), r = row.getBoundingClientRect();
+        return a.width > 0 && a.right <= b.left + 1 &&
+          Math.abs((a.top + a.bottom - b.top - b.bottom) / 2) < 2 &&
+          b.right <= r.right + 1;
+      })), "author, time and actions stay in one row at " + width + "px");
     }
     await page.setViewportSize({ width:1440, height:900 });
     await page.emulateMedia({ reducedMotion:"reduce" });
