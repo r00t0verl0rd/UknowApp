@@ -533,7 +533,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
       const deliveryDialog = page.getByRole("dialog", { name: "Подробности внешней доставки" });
       await deliveryDialog.getByText("Telegram", { exact: true }).waitFor({ state: "visible" });
       await deliveryDialog.getByText("MAX", { exact: true }).waitFor({ state: "visible" });
-      await deliveryDialog.getByRole("heading", { name: "Статус отправки" }).waitFor({ state: "visible" });
+      await deliveryDialog.getByRole("heading", { name: "Статус отправки в мессенджеры", exact: true }).waitFor({ state: "visible" });
       assert.equal(await deliveryDialog.getByText("Не отправлено", { exact: true }).count(), 2);
       await deliveryDialog.getByText("Учитель", { exact: true }).waitFor({ state: "visible" });
       assert.equal(await deliveryDialog.getByText("UknowApp", { exact: true }).count(), 0);
