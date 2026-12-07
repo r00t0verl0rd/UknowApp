@@ -1828,8 +1828,8 @@
   touch-action:auto;
 }
 
-/* The reserved thumbnail becomes a native player, with a separate action
-   strip. No application button or poster is painted over native controls. */
+/* The native player occupies the full reserved thumbnail. No custom
+   toolbar or poster competes with the browser's own controls. */
 .chat-inline-video-layer {
   position:absolute;
   inset:0;
@@ -1849,38 +1849,8 @@
   }
   .chat-inline-video-layer {
     display:grid;
-    grid-template-rows:auto minmax(0, 1fr) auto;
+    grid-template-rows:minmax(0, 1fr) auto;
     z-index:2;
-  }
-  .chat-inline-video-toolbar {
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
-    min-width:0;
-    height:32px;
-    background:var(--surface);
-    color:var(--ink);
-  }
-  .chat-inline-video-toolbar > button {
-    display:grid;
-    place-items:center;
-    flex:0 1 32px;
-    min-width:0;
-    width:32px;
-    height:100%;
-    padding:0;
-    border:0;
-    border-radius:0;
-    color:inherit;
-    background:transparent;
-    box-shadow:none;
-    cursor:pointer;
-  }
-  .chat-inline-video-toolbar > button:is(:hover, :focus-visible) {
-    background:var(--ui-control-hover);
-  }
-  .chat-inline-video-toolbar > button svg {
-    pointer-events:none;
   }
   .chat-inline-video-stage {
     min-width:0;
@@ -1912,15 +1882,6 @@
    active native player. They return as soon as the player is closed. */
 .chat-attachment-item.is-inline-video-playing > .message-content > .message-topline {
   visibility:hidden;
-}
-@media (pointer:coarse) {
-  .chat-attachment-visual.is-inline-video-active .chat-inline-video-toolbar {
-    height:44px;
-  }
-  .chat-attachment-visual.is-inline-video-active .chat-inline-video-toolbar > button {
-    flex-basis:44px;
-    width:44px;
-  }
 }
 
 /* Reserve the same photo rectangle before and after the original is decoded.

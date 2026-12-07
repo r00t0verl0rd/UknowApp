@@ -585,13 +585,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     assert.ok(await gallery.locator(".chat-inline-video").evaluate(video => {
       const visual = video.closest(".chat-attachment-visual");
-      const rect = video.getBoundingClientRect(), toolbar = visual.querySelector(".chat-inline-video-toolbar").getBoundingClientRect();
-      return toolbar.bottom <= rect.top + 1 &&
-        [...visual.querySelectorAll(".chat-inline-video-toolbar button")].every(button => button.getBoundingClientRect().bottom <= rect.top + 1) &&
+      const rect = video.getBoundingClientRect(), slot = visual.getBoundingClientRect();
+      return Math.abs(rect.top - slot.top) < 2 && Math.abs(rect.bottom - slot.bottom) < 2 &&
+        !visual.querySelector(".chat-inline-video-toolbar, .chat-inline-video-layer button") &&
         [...visual.querySelectorAll(".chat-media-open, .chat-media-open-play")].every(el => getComputedStyle(el).display === "none");
     }), "desktop playback has no app controls over native video");
-    await gallery.getByRole("button", { name: "Вернуть миниатюру: clip.mp4", exact: true }).click();
-    assert.equal(await gallery.locator(".chat-inline-video").count(), 0);
+    // Real playback returns to the thumbnail on completion without an app close button.
+    await gallery.locator(".chat-inline-video").waitFor({ state: "detached" });
+    assert.ok(await playButton.isVisible());
 
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
@@ -1048,10 +1049,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await inlinePlayer.evaluate(video => {
       const visual = video.closest(".chat-attachment-visual");
       const r = video.getBoundingClientRect(), slot = visual.getBoundingClientRect();
-      const toolbar = visual.querySelector(".chat-inline-video-toolbar").getBoundingClientRect();
       const oldControls = [...visual.querySelectorAll(".chat-media-open, .chat-media-open-play")];
       return video.controls && video.playsInline && Math.abs(r.width - slot.width) < 2 &&
-        Math.abs(toolbar.bottom - r.top) < 2 && Math.abs(r.bottom - slot.bottom) < 2 &&
+        Math.abs(r.top - slot.top) < 2 && Math.abs(r.bottom - slot.bottom) < 2 &&
+        !visual.querySelector(".chat-inline-video-toolbar, .chat-inline-video-layer button") &&
         oldControls.every(el => getComputedStyle(el).display === "none") &&
         getComputedStyle(visual.querySelector(".chat-video-preview")).visibility === "hidden" &&
         !video.closest("a");
@@ -1059,9 +1060,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const tileAfterPlay = await inlinePlayer.locator("xpath=ancestor::div[contains(@class,'chat-attachment-visual')][1]").boundingBox();
     assert.ok(Math.abs(tileBeforePlay.width - tileAfterPlay.width) < 2 &&
       Math.abs(tileBeforePlay.height - tileAfterPlay.height) < 2, "inline playback preserves the preview dimensions");
-    await gallery.getByRole("button", { name: "Вернуть миниатюру: clip.mp4", exact: true }).click();
-    assert.equal(await inlinePlayer.count(), 0, "closing inline playback releases the video element");
-    assert.ok(await playTrigger.isVisible(), "closing restores the original preview controls");
+    await inlinePlayer.dispatchEvent("ended");
+    assert.equal(await inlinePlayer.count(), 0, "completed playback releases the video element");
+    assert.ok(await playTrigger.isVisible(), "completion restores the original preview controls");
     // The existing separate viewer is still available via the original-file
     // surface; keep its rotation and scroll-restoration regression coverage.
     await gallery.getByRole("button", { name: "Открыть файл: clip.mp4", exact: true }).tap({ position: { x: 16, y: 16 } });

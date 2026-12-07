@@ -7,7 +7,6 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
-  IconMaximize2 as Maximize2,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -284,14 +283,6 @@ function MessageBubble(options) {
         <Show when={mediaUrl() && isVideo()}>
           <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
           <div class="chat-inline-video-layer">
-            <Show when={inlineActive()}>
-              <div class="chat-inline-video-toolbar">
-                <button type="button" class="chat-inline-video-expand" title="Открыть видео отдельно"
-                  aria-label={"Открыть видео отдельно: " + fileName()} onClick={event => openMedia(event)}><Maximize2 size={15} /></button>
-                <button type="button" class="chat-inline-video-close" title="Вернуть миниатюру"
-                  aria-label={"Вернуть миниатюру: " + fileName()} onClick={() => stopInline?.()}><X size={15} /></button>
-              </div>
-            </Show>
             <div ref={inlineHost} class="chat-inline-video-stage" />
             <Show when={inlineActive() && inlineFailed()}>
               <small class="chat-inline-video-error" role="status">Видео недоступно. Откройте оригинал.</small>

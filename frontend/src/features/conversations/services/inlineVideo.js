@@ -27,14 +27,26 @@ export function startInlineVideo(host, { src, poster, fileName, onStop, onError 
     if (active?.stop === stop) active = null;
     document.removeEventListener("visibilitychange", onHidden);
     video.removeEventListener("error", fail);
+    video.removeEventListener("ended", stop);
+    video.removeEventListener("keydown", onKeyDown);
     video.pause();
     video.removeAttribute("src");
     video.load();
     video.remove();
     onStop?.();
   };
+  const onKeyDown = event => {
+    // Let the browser exit its own fullscreen presentation first.
+    if (event.key === "Escape" && !document.fullscreenElement && !document.webkitFullscreenElement &&
+        !video.webkitDisplayingFullscreen && video.webkitPresentationMode !== "fullscreen" &&
+        document.pictureInPictureElement !== video && video.webkitPresentationMode !== "picture-in-picture") {
+      stop();
+    }
+  };
   active = { stop };
   video.addEventListener("error", fail);
+  video.addEventListener("ended", stop);
+  video.addEventListener("keydown", onKeyDown);
   document.addEventListener("visibilitychange", onHidden);
   video.src = src;
   host.appendChild(video);
