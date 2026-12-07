@@ -329,7 +329,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return route.fulfill({ contentType: "application/zip", body: Buffer.from([80, 75, 3, 4]) });
       }
       if (path.endsWith("/508/media") && url.searchParams.has("download")) {
-        return route.fulfill({ contentType: "video/mp4", body: Buffer.from([1, 2, 3, 4]) });
+        return route.fulfill({ contentType: "video/mp4", headers: { "Content-Disposition": 'attachment; filename="clip.mp4"' }, body: Buffer.from([1, 2, 3, 4]) });
       }
       if (path.endsWith("/508/media") && url.searchParams.has("preview")) {
         posterRequests.push(path);
@@ -452,8 +452,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
-    const pagination = dialog.locator(".chat-viewer-pagination");
-    assert.equal(await pagination.count(), 1, "PDF in a group has only one pair of navigation arrows");
+    assert.equal(await dialog.locator(".chat-viewer-arrow, .chat-viewer-pagination").count(), 0);
+    assert.equal(await dialog.getByRole("combobox", { name: "Страница PDF" }).count(), 1);
     const strip = page.locator(".chat-viewer-file-strip");
     assert.equal(await strip.locator("button").count(), 8);
     assert.deepEqual(await strip.locator("button").evaluateAll(buttons => buttons.map(button => button.title)),
@@ -463,22 +463,22 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await strip.locator('[aria-current="true"]').getAttribute("title"), "clip.mp4");
     await strip.getByRole("button", { name: "Перейти к вложению: worksheet.pdf", exact: true }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
-    await dialog.getByRole("button", { name: "Следующая страница" }).click();
+    await dialog.getByRole("combobox", { name: "Страница PDF" }).selectOption("2");
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
-    assert.equal(await dialog.locator(".chat-viewer-page-position").textContent(), "Стр. 2 / 2");
+    assert.equal(await dialog.getByRole("combobox", { name: "Страница PDF" }).inputValue(), "2");
     assert.ok(pdfRequests.includes(2));
     const pageTwoRequests = pdfRequests.filter(value => value === 2).length;
     // The page-count receipt must not restart loading the same page.
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(pdfRequests.filter(value => value === 2).length, pageTwoRequests);
     assert.equal(await dialog.getByAltText("Страница 2", { exact: true }).count(), 1);
-    await dialog.getByRole("button", { name: "Следующее вложение" }).click();
+    await dialog.locator(".chat-viewer-stage").press("ArrowRight");
     const nextDocument = page.getByRole("dialog", { name: "lesson.docx" });
     await nextDocument.getByRole("heading", { name: "lesson.docx" }).waitFor();
-    assert.equal(await nextDocument.locator(".chat-viewer-pagination").count(), 1);
-    await nextDocument.getByRole("button", { name: "Предыдущее вложение" }).click();
+    assert.equal(await nextDocument.locator(".chat-viewer-arrow, .chat-viewer-pagination").count(), 0);
+    await nextDocument.locator(".chat-viewer-stage").press("ArrowLeft");
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
-    assert.equal(await dialog.locator(".chat-viewer-page-position").textContent(), "Стр. 2 / 2");
+    assert.equal(await dialog.getByRole("combobox", { name: "Страница PDF" }).inputValue(), "2");
     assert.match(await dialog.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).getAttribute("href"), /download=true/);
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
@@ -958,28 +958,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }, body);
       assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
       assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
-      const railAllowance = await viewer.evaluate(el => {
-        const main = el.querySelector(".chat-viewer-main");
-        const arrows = [...main.querySelectorAll(".chat-viewer-arrow")];
-        return arrows.reduce((sum, button) => sum + button.getBoundingClientRect().width, 0) +
-          (arrows.length ? 2 * parseFloat(getComputedStyle(main).columnGap) : 0);
-      });
-      assert.ok(geometry.contentWidth >= geometry.width - 14 - railAllowance, JSON.stringify(geometry));
-      assert.ok(geometry.contentHeight >= geometry.height * .78, JSON.stringify(geometry));
+      assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
+      // Two full-width action rows leave room for every touch target.
+      assert.ok(geometry.contentHeight >= geometry.height - 160, JSON.stringify(geometry));
       assert.ok(await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
         const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
         const footer = el.querySelector("footer").getBoundingClientRect();
-        const left = el.querySelector(".chat-viewer-arrow-prev")?.getBoundingClientRect();
-        const right = el.querySelector(".chat-viewer-arrow-next")?.getBoundingClientRect();
         const strip = el.querySelector(".chat-viewer-file-strip");
+        const download = el.querySelector(".chat-viewer-toolbar .chat-media-download").getBoundingClientRect();
         const center = rect => (rect.left + rect.right) / 2;
-        if (left && right && (left.right > stage.left + 1 || right.left < stage.right - 1 ||
-          Math.abs((left.top + left.bottom - stage.top - stage.bottom) / 2) > 1 ||
-          Math.abs((right.top + right.bottom - stage.top - stage.bottom) / 2) > 1)) return false;
+        if (el.querySelector(".chat-viewer-arrow, .chat-viewer-pagination")) return false;
         if (strip) {
           const box = strip.getBoundingClientRect();
-          if (Math.abs(center(box) - center(footer)) > 1) return false;
+          if (Math.abs(center(box) - center(footer)) > 1 || box.bottom > download.top + 1) return false;
           if (strip.scrollWidth <= strip.clientWidth + 1) {
             const first = strip.firstElementChild.getBoundingClientRect();
             const last = strip.lastElementChild.getBoundingClientRect();
@@ -987,7 +979,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
           }
         }
         if (/Файл\s+\d+\s*\//.test(el.textContent)) return false;
-        return stage.bottom <= footer.top + 1 && [...el.querySelectorAll(".chat-viewer-arrow, .chat-viewer-toolbar .chat-attachment-actions a, .modal-head > button")].every(button => {
+        return stage.bottom <= footer.top + 1 &&
+          [...el.querySelectorAll(".chat-viewer-file")].every(button => button.getBoundingClientRect().height >= 43) &&
+          [...el.querySelectorAll(".chat-viewer-toolbar .chat-attachment-actions a, .modal-head > button")].every(button => {
           const r = button.getBoundingClientRect();
           return r.width >= 43 && r.height >= 43 && r.left >= d.left && r.right <= d.right + 1 && r.bottom <= d.bottom + 1;
         });
@@ -996,7 +990,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
-    assert.equal(await dialog.locator(".chat-viewer-pagination").count(), 1, "mobile PDF has only one navigation group");
+    assert.equal(await dialog.locator(".chat-viewer-arrow, .chat-viewer-pagination").count(), 0, "mobile PDF has no side arrows");
     await dialog.evaluate(el => { window.rotationDocument = el; });
     for (const viewport of [{ width:844, height:390 }, { width:390, height:844 }]) {
       await page.setViewportSize(viewport);
@@ -1007,9 +1001,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       });
       assert.equal(await dialog.evaluate(el => el === window.rotationDocument), true);
     }
-    await dialog.getByRole("button", { name: "Следующая страница" }).click();
+    await dialog.getByRole("combobox", { name: "Страница PDF" }).selectOption("2");
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
-    await dialog.getByRole("button", { name: "Предыдущая страница" }).click();
+    await dialog.getByRole("combobox", { name: "Страница PDF" }).selectOption("1");
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await nativeFileLink(dialog.locator(".chat-document-viewer-content"), "worksheet.pdf");
     await dialog.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).waitFor();
@@ -1069,14 +1063,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const nativeVideo = imageViewer.locator("video[controls]");
     await nativeVideo.waitFor();
     // A native media gesture must not select another attachment. Explicit
-    // gallery arrows remain available even when video fills the stage.
+    // file selector remains available even when video fills the stage.
     await nativeVideo.evaluate(video => {
       const point = (x) => new Touch({ identifier: 1, target: video, clientX: x, clientY: 100 });
       video.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [point(60)] }));
       video.dispatchEvent(new TouchEvent("touchend", { bubbles: true, changedTouches: [point(250)] }));
     });
     assert.equal(await imageViewer.getByRole("heading", { name: "clip.mp4" }).count(), 1);
-    await imageViewer.getByRole("button", { name: "Предыдущее вложение" }).click();
+    await imageViewer.getByRole("button", { name: "Перейти к вложению: audio.mp3", exact: true }).click();
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
     await swipe(-1);
     await imageViewer.getByRole("heading", { name: "picture.png" }).waitFor();
@@ -1322,15 +1316,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await photo.click();
     await imageViewer.locator("img").waitFor();
     await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); window.galleryTitle = el.querySelector("h2"); });
-    await imageViewer.getByRole("button", { name: "Следующее вложение" }).click();
+    await imageViewer.getByRole("button", { name: "Перейти к вложению: audio.mp3", exact: true }).click();
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
-    await imageViewer.getByRole("button", { name: "Следующее вложение" }).click();
+    await imageViewer.getByRole("button", { name: "Перейти к вложению: clip.mp4", exact: true }).click();
     await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
-    await imageViewer.getByRole("button", { name: "Предыдущее вложение" }).click();
+    await imageViewer.getByRole("button", { name: "Перейти к вложению: audio.mp3", exact: true }).click();
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
-    await imageViewer.getByRole("button", { name: "Предыдущее вложение" }).click();
+    await imageViewer.getByRole("button", { name: "Перейти к вложению: picture.png", exact: true }).click();
     await imageViewer.getByRole("heading", { name: "picture.png" }).waitFor();
-    assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar && el.querySelector("h2") === window.galleryTitle), true, "desktop arrows preserve the dialog and toolbar nodes");
+    assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar && el.querySelector("h2") === window.galleryTitle), true, "desktop carousel preserves the dialog and toolbar nodes");
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
     // Simulate the iOS installed-app branch without claiming to emulate
@@ -1339,9 +1333,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       Object.defineProperty(navigator, "standalone", { configurable:true, value:true });
       Object.defineProperty(navigator, "platform", { configurable:true, value:"MacIntel" });
       Object.defineProperty(navigator, "maxTouchPoints", { configurable:true, value:5 });
-      Object.defineProperty(navigator, "canShare", { configurable:true, value: data => data.files?.length === 1 });
-      Object.defineProperty(navigator, "share", { configurable:true, value: async data => {
-        window.savedFile = { name:data.files[0].name, size:data.files[0].size };
+      Object.defineProperty(navigator, "share", { configurable:true, value: () => {
+        throw new Error("Downloads must not invoke sharing");
       } });
     });
     includeLaterHistory = false;
@@ -1366,23 +1359,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }
     const chatUrl = page.url();
     const groupSave = page.getByRole("link", { name:"Скачать все", exact:true });
-    await groupSave.click();
-    const saveDialog = page.getByRole("dialog", { name:"Сохранение файла", exact:true });
-    await saveDialog.getByRole("button", { name:"Сохранить", exact:true }).click();
-    await saveDialog.waitFor({ state:"detached" });
-    assert.match(await page.evaluate(() => window.savedFile.name), /^Attachments \(.+\)\.zip$/);
+    assert.equal(await groupSave.getAttribute("target"), null);
+    const [archiveDownload] = await Promise.all([page.waitForEvent("download"), groupSave.click()]);
+    assert.match(archiveDownload.suggestedFilename(), /^Attachments \(.+\)\.zip$/);
+    assert.equal(await archiveDownload.failure(), null);
+    assert.equal(await page.locator("dialog.chat-download-dialog").count(), 0);
     assert.equal(page.url(), chatUrl);
     assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
     await iosVideo.press("Enter");
     const iosViewer = page.getByRole("dialog", { name:"clip.mp4", exact:true });
     const iosSave = iosViewer.getByRole("link", { name:"Скачать файл: clip.mp4", exact:true });
     await nativeFileLink(iosSave, "clip.mp4");
-    assert.equal(await iosSave.getAttribute("target"), "_blank", "iOS download must not replace the chat");
+    assert.equal(await iosSave.getAttribute("target"), null, "downloads must not open another window");
     assert.equal(await iosViewer.locator(".chat-attachment-actions > *").count(), 1);
-    await iosSave.click();
-    await saveDialog.getByRole("button", { name:"Сохранить", exact:true }).click();
-    await saveDialog.waitFor({ state:"detached" });
-    assert.deepEqual(await page.evaluate(() => window.savedFile), {name:"clip.mp4",size:4});
+    const [originalDownload] = await Promise.all([page.waitForEvent("download"), iosSave.click()]);
+    assert.equal(originalDownload.suggestedFilename(), "clip.mp4");
+    assert.equal(await originalDownload.failure(), null);
+    assert.equal(await page.locator("dialog.chat-download-dialog").count(), 0);
     assert.equal(await iosViewer.count(), 1);
     assert.equal(page.url(), chatUrl);
     await iosViewer.getByRole("button", { name:"Закрыть медиа" }).click();

@@ -149,16 +149,11 @@ test("mosaic geometry uses envelope dimensions and deterministic legacy fallback
 });
 
 
-test("attachment downloads retain the original link and guard iOS from file navigation", () => {
+test("attachment downloads delegate directly to native browser file downloads", () => {
   const download = readFileSync(path.join(frontend, "src/features/conversations/components/AttachmentDownload.jsx"), "utf8");
   assert.match(download, /href=\{originalDownloadUrl\(options\.src\)\}/);
   assert.match(download, /download=\{options\.fileName\}/);
-  assert.match(download, /target=\{nativeDownloadTarget\(\)\}/);
-  assert.match(download, /if \(!appleTouch\(\) && !iosStandalone\(\)\) return;/);
-  assert.match(download, /event.preventDefault\(\)/);
-  assert.match(download, /navigator.share\(\{ files: \[file\(\)\] \}\)/);
-  assert.match(download, /credentials: "include"/);
-  assert.doesNotMatch(download, /window.open\(|location.href\s*=/);
+  assert.doesNotMatch(download, /navigator\.(share|canShare)|fetch\(|new File\(|<Modal|onClick=|target=|window.open\(|location.href\s*=/);
 });
 
 

@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
-import { IconX as X, IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight } from "../../../shared/components/Icons.jsx";
+import { IconX as X } from "../../../shared/components/Icons.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
@@ -101,7 +101,11 @@ export default function ImageViewer(options) {
     if (direction) move(direction);
   };
   const pageCounter = () => pdf() && (pages() === null || pages() > 1);
-  const showArrows = () => items().length > 1 || pageCounter();
+  const selectPage = value => {
+    const next = Number(value);
+    if (!pdf() || !Number.isInteger(next) || next < 1 || next > (pages() || 1)) return;
+    setNavigation(current => ({ ...current, page: next, enterLastPage: false }));
+  };
   // Native selection owns gestures while the user is selecting or copying text.
   const selectingText = () => {
     const selection = window.getSelection();
@@ -162,15 +166,16 @@ export default function ImageViewer(options) {
         <a class="chat-native-file-link" href={originalDownloadUrl(item().src)} download={item().fileName} target={nativeDownloadTarget()} rel="noopener">{item().fileName}</a>
       </Show></h2>
       <Show when={pageCounter()}>
-        <span class="chat-viewer-page-position" aria-live="polite">Стр. {page()} / {pages() ?? "…"}</span>
+        <select class="chat-viewer-page-position" aria-label="Страница PDF"
+          disabled={pages() === null} value={String(page())}
+          onChange={event => selectPage(event.currentTarget.value)}>
+          <For each={Array.from({ length: pages() || 1 }, (_, index) => index + 1)}>
+            {number => <option value={String(number())}>Стр. {number()} / {pages() ?? "…"}</option>}
+          </For>
+        </select>
       </Show>
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
-    <div class={"chat-viewer-main" + (showArrows() ? " chat-viewer-pagination" : "")}>
-      <Show when={showArrows()}>
-        <button type="button" class="chat-media-download chat-viewer-arrow chat-viewer-arrow-prev" disabled={!canGoBack()} onClick={() => move(-1)}
-          aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}><ChevronLeft size={22} /></button>
-      </Show>
     <div class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
       onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; }}
@@ -204,11 +209,6 @@ export default function ImageViewer(options) {
             audio={current().type === "audio"} poster={current().src === initialSrc ? initial.poster : ""}
             ratio={current().src === initialSrc ? initial.ratio : 0} play={play()} />}
         </For>
-      </Show>
-    </div>
-      <Show when={showArrows()}>
-        <button type="button" class="chat-media-download chat-viewer-arrow chat-viewer-arrow-next" disabled={!canGoForward()} onClick={() => move(1)}
-          aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}><ChevronRight size={22} /></button>
       </Show>
     </div>
     <footer class="chat-viewer-toolbar">
