@@ -436,9 +436,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
+    const pagination = dialog.locator(".chat-viewer-pagination");
+    assert.equal(await pagination.count(), 1, "PDF in a group has only one pair of navigation arrows");
     await dialog.getByRole("button", { name: "Следующая страница" }).click();
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
+    assert.equal(await pagination.locator("span").textContent(), "Стр. 2 / 2");
     assert.ok(pdfRequests.includes(2));
+    await dialog.getByRole("button", { name: "Следующее вложение" }).click();
+    const nextDocument = page.getByRole("dialog", { name: "lesson.docx" });
+    await nextDocument.getByRole("heading", { name: "lesson.docx" }).waitFor();
+    assert.equal(await nextDocument.locator(".chat-viewer-pagination").count(), 1);
+    await nextDocument.getByRole("button", { name: "Предыдущее вложение" }).click();
+    await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
+    assert.equal(await pagination.locator("span").textContent(), "Стр. 2 / 2");
     assert.match(await dialog.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).getAttribute("href"), /download=true/);
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
@@ -812,6 +822,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
+    assert.equal(await dialog.locator(".chat-viewer-pagination").count(), 1, "mobile PDF has only one navigation group");
+    await dialog.getByRole("button", { name: "Следующая страница" }).click();
+    await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
+    await dialog.getByRole("button", { name: "Предыдущая страница" }).click();
+    await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await nativeFileLink(dialog.locator(".chat-document-viewer-content"), "worksheet.pdf");
     await dialog.getByRole("button", { name: "Поделиться: worksheet.pdf", exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
