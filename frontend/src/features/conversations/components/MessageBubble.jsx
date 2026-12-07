@@ -42,9 +42,11 @@ function AudioPreview(options) {
       onClick={options.onPlay} onKeyDown={event => { if (event.key === " ") options.onPlay(event); }}>
       <Play size={17} fill="currentColor" />
     </a>
+    {options.children}
     <div class="chat-audio-track" aria-hidden="true">
       <div class="chat-audio-wave">
-        {AUDIO_WAVE_BARS.map(height => <span style={{ height: height + "px" }} />)}
+        {AUDIO_WAVE_BARS.map((height, index) => <span style={{ height: height + "px",
+          "--wave-delay": -((index * 137) % 900) + "ms" }} />)}
       </div>
     </div>
   </div>;
@@ -141,6 +143,7 @@ function MessageBubble(options) {
   const [viewerOpen, setViewerOpen] = createSignal(null);
   const [inlineActive, setInlineActive] = createSignal(false);
   const [inlineFailed, setInlineFailed] = createSignal(false);
+  const [inlinePlaying, setInlinePlaying] = createSignal(false);
   let bubble, inlineHost, stopInline;
   // Freeze the geometry for this mounted message, even if SSE later enriches
   // its media metadata. A remount uses the latest envelope.
@@ -220,12 +223,14 @@ function MessageBubble(options) {
     if (inlineActive() || !inlineHost || !mediaUrl()) return;
     const visual = event.currentTarget.closest(".chat-attachment-visual");
     setInlineFailed(false);
+    setInlinePlaying(false);
     setInlineActive(true);
     const start = isAudio() ? startInlineAudio : startInlineVideo;
     stopInline = start(inlineHost, {
       src: mediaUrl(), fileName: fileName(),
       poster: visual?.querySelector(".chat-video-poster img")?.src || "",
-      onStop: () => { setInlineActive(false); setInlineFailed(false); stopInline = undefined; },
+      onPlaybackChange: setInlinePlaying,
+      onStop: () => { setInlineActive(false); setInlineFailed(false); setInlinePlaying(false); stopInline = undefined; },
       onError: () => setInlineFailed(true),
     });
   };
@@ -288,7 +293,7 @@ function MessageBubble(options) {
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
-          <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" : " is-inline-video-active") : "")}>
+          <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" + (inlinePlaying() ? " is-inline-audio-playing" : "") : " is-inline-video-active") : "")}>
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={true}
@@ -296,16 +301,17 @@ function MessageBubble(options) {
         </Show>
         <Show when={mediaUrl() && isAudio()}>
           <AudioPreview src={mediaUrl()} fileName={fileName()} onPlay={playInline}
-            onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onContextMenu={mediaContextMenu} />
-          <div class="chat-inline-audio-layer">
-            <div ref={inlineHost} class="chat-inline-audio-stage" />
-            <Show when={inlineActive() && inlineFailed()}>
-              <button type="button" class="chat-inline-audio-error" onClick={() => {
-                stopInline?.();
-                openViewer();
-              }}>Аудио недоступно. Открыть файл</button>
-            </Show>
-          </div>
+            onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onContextMenu={mediaContextMenu}>
+            <div class="chat-inline-audio-layer">
+              <div ref={inlineHost} class="chat-inline-audio-stage" />
+              <Show when={inlineActive() && inlineFailed()}>
+                <button type="button" class="chat-inline-audio-error" onClick={() => {
+                  stopInline?.();
+                  openViewer();
+                }}>Аудио недоступно. Открыть файл</button>
+              </Show>
+            </div>
+          </AudioPreview>
         </Show>
         <Show when={mediaUrl() && isVideo()}>
           <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />

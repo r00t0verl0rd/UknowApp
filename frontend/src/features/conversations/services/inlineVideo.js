@@ -15,7 +15,7 @@ export function startInlineVideo(host, options) {
 }
 
 // Audio and video share the same playback owner, cleanup and user gesture.
-function startInlineMedia(host, { src, poster, fileName, onStop, onError }, audio) {
+function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange }, audio) {
   stopActiveInlineVideo();
   const video = audio ? document.createElement("audio") : document.createElement("video");
   video.className = audio ? "chat-inline-audio" : "chat-inline-video";
@@ -27,7 +27,13 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError }, audi
   }
   video.preload = "auto";
   video.setAttribute("aria-label", fileName);
-  const fail = () => onError?.();
+  const notifyPlaying = () => onPlaybackChange?.(true);
+  const notifyPaused = () => onPlaybackChange?.(false);
+  const onSeeked = () => {
+    if (!video.paused && !video.ended && video.readyState >= 3) notifyPlaying();
+  };
+  const pauseEvents = ["pause", "waiting", "seeking", "emptied"];
+  const fail = () => { notifyPaused(); onError?.(); };
   const onHidden = () => {
     if (document.hidden) video.pause();
   };
@@ -40,6 +46,10 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError }, audi
     video.removeEventListener("error", fail);
     video.removeEventListener("ended", stop);
     video.removeEventListener("keydown", onKeyDown);
+    video.removeEventListener("playing", notifyPlaying);
+    video.removeEventListener("seeked", onSeeked);
+    for (const event of pauseEvents) video.removeEventListener(event, notifyPaused);
+    notifyPaused();
     video.pause();
     video.removeAttribute("src");
     video.load();
@@ -58,6 +68,9 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError }, audi
   video.addEventListener("error", fail);
   video.addEventListener("ended", stop);
   video.addEventListener("keydown", onKeyDown);
+  video.addEventListener("playing", notifyPlaying);
+  video.addEventListener("seeked", onSeeked);
+  for (const event of pauseEvents) video.addEventListener(event, notifyPaused);
   document.addEventListener("visibilitychange", onHidden);
   video.src = src;
   host.appendChild(video);

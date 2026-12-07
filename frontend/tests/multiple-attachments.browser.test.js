@@ -726,6 +726,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const audioVisual = gallery.locator(".chat-attachment-visual").filter({ has: page.locator('a.chat-audio-play[download="audio.mp3"]') });
     await audioPlay.scrollIntoViewIfNeeded();
     const beforeAudio = await audioVisual.boundingBox();
+    const wave = audioVisual.locator(".chat-audio-wave");
+    const beforeWave = await wave.boundingBox();
+    await wave.evaluate(el => { window.inlineWave = el; });
     await audioPlay.click();
     await page.waitForFunction(() => {
       const audio = document.querySelector("audio.chat-inline-audio");
@@ -734,6 +737,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const afterAudio = await audioVisual.boundingBox();
     assert.ok(Math.abs(beforeAudio.width - afterAudio.width) < 2 && Math.abs(beforeAudio.height - afterAudio.height) < 2);
+    assert.deepEqual(await wave.boundingBox(), beforeWave, "wave stays in place beside native playback");
+    assert.ok(await wave.evaluate(el => el === window.inlineWave), "the original wave remains mounted");
+    const nativeAudio = audioVisual.locator("audio.chat-inline-audio");
+    const animated = () => wave.evaluate(el => el.getAnimations({ subtree: true }).some(animation => animation.playState === "running"));
+    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
+    assert.equal(await animated(), true);
+    await nativeAudio.evaluate(el => el.pause());
+    await page.waitForFunction(() => !document.querySelector(".is-inline-audio-playing"));
+    assert.equal(await animated(), false, "native pause stops the waveform");
+    await nativeAudio.evaluate(el => el.play());
+    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await animated(), false, "reduced motion preference disables decorative animation");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.ok(await audioVisual.locator("audio").evaluate(el => {
       const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
