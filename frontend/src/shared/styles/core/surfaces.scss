@@ -73,8 +73,8 @@
   }
   & .search:focus-within {
     background:#2c3747;
-    border-color:#8c82ba;
-    box-shadow:0 0 0 3px rgba(170, 160, 216, 0.13);
+    border-color:var(--ui-focus-color);
+    box-shadow:var(--ui-focus);
   }
   & .search svg {
     color:#aab4c5;

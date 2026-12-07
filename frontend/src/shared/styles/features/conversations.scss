@@ -603,7 +603,7 @@
   overflow-y:auto;
 }
 .chat-composer textarea:focus {
-  border-color:var(--ui-border-strong);
+  border-color:var(--ui-focus-color);
   box-shadow:none;
 }
 .chat-composer.is-file-drag textarea {
@@ -663,7 +663,7 @@
   color:var(--purple);
 }
 .chat-composer .attach-control:focus-within {
-  outline:2px solid var(--ui-border-strong);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:1px;
 }
 .chat-composer .attach-control input {
@@ -1744,7 +1744,7 @@
   touch-action:auto;
 }
 .chat-media-open:focus-visible {
-  outline:2px solid var(--purple);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:-2px;
 }
 .chat-media-open-play {
@@ -2052,7 +2052,7 @@
   pointer-events:none;
 }
 .chat-media-open-play:focus-visible {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 
@@ -2068,7 +2068,7 @@
   pointer-events:none;
 }
 .chat-native-file-link:focus-visible {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:-2px;
 }
 

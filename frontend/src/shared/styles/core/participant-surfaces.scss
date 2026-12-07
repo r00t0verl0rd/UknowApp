@@ -109,9 +109,7 @@
   border-radius:11px;
 }
 .search:focus-within {
-  box-shadow:
-    0 0 0 3px rgba(118, 84, 189, 0.12),
-    0 0 14px rgba(194, 153, 255, 0.14);
+  box-shadow:var(--ui-focus);
 }
 .search input::placeholder {
   color:#aaa3b4;

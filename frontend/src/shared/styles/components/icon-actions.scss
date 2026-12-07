@@ -59,8 +59,8 @@
 }
 :root .ui-icon-button:focus-visible {
   outline-offset:2px;
-  outline:2px solid var(--purple);
-  box-shadow:var(--ui-focus);
+  outline:2px solid var(--ui-focus-color);
+  box-shadow:none;
 
 }
 :root .ui-icon-button.ui-icon-button--danger {
@@ -162,8 +162,8 @@
 
 }
 :root .workspace-shell .chat-head-tools > .ui-chat-head-action:is(:focus-visible, :focus-within) {
-  border-color:var(--ui-border-strong);
-  outline:2px solid var(--ui-border-strong);
+  border-color:var(--ui-focus-color);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 
 }

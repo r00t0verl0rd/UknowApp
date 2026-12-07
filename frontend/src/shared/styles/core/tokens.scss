@@ -51,7 +51,8 @@
   --ui-selected-outline: rgba(94, 72, 112, 0.07);
   --ui-shadow-soft: 0 1px 3px rgba(52, 46, 62, 0.035);
   --ui-shadow-card: 0 4px 14px rgba(54, 46, 66, 0.045);
-  --ui-focus: 0 0 0 3px rgba(101, 79, 124, 0.13);
+  --ui-focus-color: #64748b;
+  --ui-focus: 0 0 0 2px rgba(100, 116, 139, 0.24);
   --button-bg: #E0DBE5;
   --button-bg-hover: #D5CFDC;
   --button-border: #CFC7D7;
@@ -143,7 +144,8 @@
   --ui-selected-outline: rgba(143, 131, 175, 0.08);
   --ui-shadow-soft: none;
   --ui-shadow-card: 0 5px 18px rgba(0, 0, 0, 0.12);
-  --ui-focus: 0 0 0 3px rgba(155, 144, 196, 0.14);
+  --ui-focus-color: #a0aec0;
+  --ui-focus: 0 0 0 2px rgba(160, 174, 192, 0.24);
   --button-bg: #2b3443;
   --button-bg-hover: #343e50;
   --button-border: #3b4658;

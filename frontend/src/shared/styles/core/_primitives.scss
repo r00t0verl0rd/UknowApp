@@ -28,7 +28,7 @@
   color:var(--ui-control-text);
 }
 @mixin field-focus {
-  border-color:var(--ui-border-strong);
+  border-color:var(--ui-focus-color);
   box-shadow:var(--ui-focus);
 }
 

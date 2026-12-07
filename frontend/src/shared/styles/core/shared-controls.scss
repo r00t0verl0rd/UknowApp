@@ -33,7 +33,7 @@ button:not(.chat-item),
   background:var(--ui-control-bg);
 }
 :is(.user-actions, .person-actions, .modal-head) button:focus-visible {
-  outline:2px solid var(--purple);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 .btn,
@@ -350,14 +350,14 @@ textarea::placeholder {
 // Один фокусный контур вместо сочетания outline + glow от разных
 // CSS-модулей. Не показываем вторую рамку при наведении или нажатии.
 :root :is(button, a, [role="button"]):focus-visible {
-  outline:2px solid var(--ui-selected-border);
+  outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
   box-shadow:none;
 
 }
 :root .workspace-shell {
   :is(.sidebar .ui-menu-control, .chat-section-tabs .chat-section-tab, .chat-items .chat-item, .workspace-content .ui-icon-button, .workspace-content .btn):focus-visible {
-    outline:2px solid var(--ui-selected-border);
+    outline:2px solid var(--ui-focus-color);
     outline-offset:2px;
     box-shadow:none;
   }

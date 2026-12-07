@@ -252,7 +252,7 @@ button:not(.chat-item):disabled {
 }
 .stack input:focus,
 .stack select:focus {
-  box-shadow:0 0 0 3px #7856bd16;
+  box-shadow:var(--ui-focus);
 }
 .modal {
   max-width:100%;
