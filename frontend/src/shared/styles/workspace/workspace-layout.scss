@@ -190,7 +190,7 @@
     padding:14px;
   }
   .login-card h1 {
-    font-size:clamp(27px, 8vw, 32px);
+    font-size:32px;
   } /* Не допускаем масштабирования ввода на iOS. */
   .login-card .stack select {
     min-height:46px;
@@ -243,7 +243,7 @@
   }
   .modal .invite-code {
     max-width:100%;
-    font-size:clamp(20px, 7vw, 28px);
+    font-size:24px;
     letter-spacing:clamp(2px, 1vw, 4px);
     overflow-wrap:anywhere;
   }
