@@ -10,7 +10,7 @@ import {
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
-import { getMessageDeliverySummary, hasExternalDelivery, hasInternalDeliveryError } from "../services/deliveryPresentation.js";
+import { getMessageDeliverySummary, hasExternalDelivery, hasInternalDeliveryError, getReadReceiptState } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
@@ -108,6 +108,23 @@ export function DeliveryDetails(options) {
   </Show>;
 }
 
+// The same receipt is used by ordinary messages and the outer group header.
+export function MessageReadReceipt(options) {
+  const status = createMemo(() => getReadReceiptState(options.messages || []));
+  const visible = () => options.messages?.length > 0 &&
+    options.messages[0].sender_role === options.viewerRole &&
+    (options.viewerRole !== "admin" || options.personalChat);
+  const title = () => status() === "read" ? "Прочитано в UknowApp"
+    : status() === "failed" ? "Сообщение не доставлено"
+    : status() === "pending" ? "Отправлено из UknowApp" : "Доставлено в UknowApp";
+  return <Show when={visible()}>
+    <span class={"message-read-status" + (status() === "read" ? " is-read" : status() === "failed" ? " is-failed" : "")}
+      title={title()} aria-label={title()}>
+      {status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? <Check size={14} /> : <CheckCheck size={15} />}
+    </span>
+  </Show>;
+}
+
 function MessageBubble(options) {
   const [viewerOpen, setViewerOpen] = createSignal(null);
   let bubble;
@@ -176,8 +193,6 @@ function MessageBubble(options) {
     openViewer({ play, poster: visual?.querySelector(".chat-video-poster img")?.src || "",
       ratio: Number(visual?.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0 });
   };
-  const showOwnReadStatus = () => options.message.sender_role === options.viewerRole &&
-    (options.viewerRole !== "admin" || options.personalChat);
   const renderActions = () => (options.message.can_delete ||
     (!options.grouped && options.viewerRole === "admin" &&
       (!options.personalChat || hasExternalDelivery(options.message.metadata) ||
@@ -204,7 +219,7 @@ function MessageBubble(options) {
   return (
     <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
       <div class="message-content">
-        <Show when={!options.grouped || options.message.can_delete || showOwnReadStatus()}>
+        <Show when={!options.grouped || options.message.can_delete}>
         <div class="message-topline">
           <Show when={!options.grouped}>
             <b data-chat-name-role={options.message.sender_role}>
@@ -215,25 +230,9 @@ function MessageBubble(options) {
           </Show>
           <div class="message-tools">
             <Show when={!options.grouped}><time class="message-time">{formatMessageTime(options.message.created_at, options.nowMs)}</time></Show>
-            {showOwnReadStatus() && (() => {
-                const status = options.message.delivery_status || "unknown";
-                const read = Boolean(options.message.panel_read_at);
-                const pending = status === "pending";
-                const failed = status === "failed";
-                const title = read
-                  ? "Прочитано в UknowApp"
-                  : failed
-                    ? "Сообщение не доставлено"
-                    : pending
-                      ? "Отправлено из UknowApp"
-                      : "Доставлено в UknowApp";
-                const statusClass = read ? " is-read" : failed ? " is-failed" : "";
-                return (
-                  <span class={"message-read-status" + statusClass} title={title} aria-label={title}>
-                    {failed ? <CircleX size={15} /> : pending ? <Check size={14} /> : <CheckCheck size={15} />}
-                  </span>
-                );
-              })()}
+            <Show when={!options.grouped}>
+              <MessageReadReceipt messages={[options.message]} viewerRole={options.viewerRole} personalChat={options.personalChat} />
+            </Show>
             {renderActions()}
           </div>
         </div>
