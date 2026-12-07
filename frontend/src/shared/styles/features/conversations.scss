@@ -142,6 +142,8 @@
 .message {
   /* Высоту сообщения определяет загруженное содержимое. */
   --message-action-height:32px;
+  --message-action-glyph:15px;
+  --message-action-gap:2px;
   width:fit-content;
   max-width:min(92%, 760px);
   min-width:0;
@@ -215,18 +217,28 @@
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+/* One optical axis and pitch for the timestamp and all header controls.
+   The time reserves the same trailing inset as the centered icon glyphs,
+   making the visible text-to-icon gap match the icon-to-icon gap. */
 .message-tools {
   display:inline-flex;
   flex:0 0 auto;
+  flex-wrap:nowrap;
   align-items:center;
   justify-content:flex-end;
-  gap:2px;
+  min-height:var(--message-action-height);
+  gap:var(--message-action-gap);
   white-space:nowrap;
 }
 .message-time {
   display:inline-grid;
+  box-sizing:border-box;
   place-items:center;
   align-self:center;
+  flex:none;
+  height:var(--message-action-height);
+  margin:0;
+  padding:0;
   color:var(--muted);
   font-size:10.5px;
   font-weight:400;
@@ -234,14 +246,26 @@
   line-height:1;
   white-space:nowrap;
 }
+.message-time:not(:last-child) {
+  padding-inline-end:calc((var(--message-action-height) - var(--message-action-glyph)) / 2);
+}
 .message-read-status {
   display:inline-grid;
+  box-sizing:border-box;
   place-items:center;
-  flex:0 0 20px;
-  width:20px;
-  height:18px;
+  flex:0 0 var(--message-action-height);
+  width:var(--message-action-height);
+  height:var(--message-action-height);
+  margin:0;
+  padding:0;
   color:var(--muted);
   line-height:1;
+}
+.message-read-status > svg {
+  display:block;
+  width:var(--message-action-glyph);
+  height:var(--message-action-glyph);
+  flex:none;
 }
 .message-read-status.is-read {
   color:var(--info);
@@ -252,16 +276,23 @@
 // Одинаковые спокойные иконки для мобильной и десктопной версии.
 // Селектор перекрывает общие цветные стили IconButton, включая touch-режим.
 :root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download) {
-  --icon-action-size:var(--message-action-height, 28px);
+  --icon-action-size:var(--message-action-height);
+  appearance:none;
+  box-sizing:border-box;
   display:inline-grid;
   place-items:center;
-  flex:none;
+  align-self:center;
+  flex:0 0 var(--icon-action-size);
   width:var(--icon-action-size);
   min-width:var(--icon-action-size);
   max-width:var(--icon-action-size);
   height:var(--icon-action-size);
   min-height:var(--icon-action-size);
+  max-height:var(--icon-action-size);
   aspect-ratio:1;
+  gap:0;
+  line-height:1;
+  transform:none;
   padding:0;
   margin:0;
   border:0;
@@ -274,9 +305,12 @@
   touch-action:manipulation;
 }
 :root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download) svg {
-  width:15px;
-  height:15px;
+  display:block;
+  flex:none;
+  width:var(--message-action-glyph);
+  height:var(--message-action-glyph);
   stroke-width:1.65;
+  transform:none;
   filter:none;
 }
 :root .message :is(.ui-icon-button:is(.message-delete-btn, .message-detail-btn), .message-tools > .chat-media-download):hover:not(:disabled),
@@ -2171,9 +2205,6 @@
 @media (max-width:380px) {
   .messages > .message {
     --message-action-height:36px;
-  }
-  .messages > .message .message-tools {
-    gap:1px;
   }
 }
 

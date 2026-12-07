@@ -393,7 +393,17 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const author = name.getBoundingClientRect();
       const info = el.querySelector(".message-detail-btn").getBoundingClientRect();
       const download = el.querySelector(".chat-media-download").getBoundingClientRect();
-      return Math.abs(download.right - header.right + parseFloat(getComputedStyle(el).paddingRight)) < 2 &&
+      const range = document.createRange();
+      range.selectNodeContents(time);
+      const text = range.getBoundingClientRect();
+      const a = el.querySelector(".message-detail-btn > svg").getBoundingClientRect();
+      const b = el.querySelector(".chat-media-download > svg").getBoundingClientRect();
+      const centerY = rect => (rect.top + rect.bottom) / 2;
+      return Math.abs(a.left - text.right - (b.left - a.right)) < 2 &&
+        Math.abs(centerY(a) - centerY(b)) < 1 &&
+        Math.abs(centerY(a) - centerY(text)) < 2 &&
+        Math.abs(timestamp.height - info.height) < 1 &&
+        Math.abs(download.right - header.right + parseFloat(getComputedStyle(el).paddingRight)) < 2 &&
         timestamp.right <= info.left + 1 && info.right <= download.left + 1 &&
         Math.abs(info.width - download.width) < 1 && Math.abs(info.height - download.height) < 1 &&
         timestamp.left >= author.right - 2 &&
@@ -1503,9 +1513,24 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
         const tools = row.querySelector(":scope > .message-tools");
         if (!name || !tools) return true;
         const a = name.getBoundingClientRect(), b = tools.getBoundingClientRect(), r = row.getBoundingClientRect();
+        const controls = [...tools.querySelectorAll(":scope > .message-time, :scope > .message-read-status, :scope > .message-detail-btn, :scope > .chat-media-download, :scope > .message-delete-btn")];
+        const rects = controls.map(control => control.getBoundingClientRect());
+        const glyphs = controls.map(control => {
+          if (control.matches("time")) {
+            const range = document.createRange();
+            range.selectNodeContents(control);
+            return range.getBoundingClientRect();
+          }
+          return control.querySelector("svg").getBoundingClientRect();
+        });
+        const gaps = glyphs.slice(1).map((glyph, i) => glyph.left - glyphs[i].right);
         return a.width > 0 && a.right <= b.left + 1 &&
           Math.abs((a.top + a.bottom - b.top - b.bottom) / 2) < 2 &&
-          b.right <= r.right + 1;
+          b.right <= r.right + 1 &&
+          rects.every(rect => Math.abs(rect.height - b.height) < 1 &&
+            Math.abs((rect.top + rect.bottom - b.top - b.bottom) / 2) < 1) &&
+          glyphs.every(glyph => Math.abs((glyph.top + glyph.bottom - b.top - b.bottom) / 2) < 2) &&
+          gaps.every(gap => Math.abs(gap - gaps[0]) < 2);
       })), "author, time and actions stay in one row at " + width + "px");
     }
     await page.setViewportSize({ width:1440, height:900 });
