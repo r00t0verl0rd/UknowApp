@@ -156,11 +156,13 @@ test("mosaic geometry uses envelope dimensions and deterministic legacy fallback
 });
 
 
-test("attachment downloads delegate directly to native browser file downloads", () => {
+test("normal attachment downloads stay native; iOS standalone never navigates the chat", () => {
   const download = readFileSync(path.join(frontend, "src/features/conversations/components/AttachmentDownload.jsx"), "utf8");
   assert.match(download, /href=\{originalDownloadUrl\(options\.src\)\}/);
   assert.match(download, /download=\{options\.fileName\}/);
-  assert.doesNotMatch(download, /navigator\.(share|canShare)|fetch\(|new File\(|<Modal|onClick=|target=|window.open\(|location.href\s*=/);
+  assert.match(download, /if \(!iosStandalone\(\)\) return;\s*event\.preventDefault\(\)/);
+  assert.match(download, /navigator\.share\(\{ files: \[file\(\)\] \}\)/);
+  assert.doesNotMatch(download, /window\.open\(|location\.href\s*=/);
 });
 
 
@@ -357,5 +359,30 @@ test("inline playback promotes one prepared native video without reassigning its
   } finally {
     stopActiveInlineVideo();
     globalThis.document = previous;
+  }
+});
+
+test("iOS share preparation preserves file bytes and bounds streaming archives", async () => {
+  const { readShareFile } = await import("../src/features/conversations/services/standaloneDownload.js");
+  const previous = globalThis.fetch;
+  try {
+    const headers = { "content-disposition": "attachment; filename=sample.zip", "content-type": "application/zip" };
+    globalThis.fetch = async () => new Response(Uint8Array.of(80, 75, 5, 6), { headers });
+    const file = await readShareFile("/media", "sample.zip", undefined, 4);
+    assert.equal(file.name, "sample.zip");
+    assert.equal(file.type, "application/zip");
+    assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [80, 75, 5, 6]);
+    await assert.rejects(readShareFile("/media", "sample.zip", undefined, 3), /64 МиБ/);
+    let cancelled = false;
+    globalThis.fetch = async () => new Response(new ReadableStream({
+      pull(controller) { controller.enqueue(Uint8Array.of(1, 2)); },
+      cancel() { cancelled = true; },
+    }), { headers });
+    await assert.rejects(readShareFile("/media", "sample.zip", undefined, 3), /64 МиБ/);
+    assert.equal(cancelled, true);
+    globalThis.fetch = async () => new Response("login", { headers: { "content-type": "text/html" } });
+    await assert.rejects(readShareFile("/media", "sample.zip", undefined, 4), /Не удалось получить оригинал/);
+  } finally {
+    globalThis.fetch = previous;
   }
 });
