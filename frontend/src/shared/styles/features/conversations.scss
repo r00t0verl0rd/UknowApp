@@ -1321,7 +1321,9 @@
   padding-bottom:6px;
 }
 .chat-attachment-carousel {
-  --attachment-preview-height:180px;
+  --attachment-media-height:180px;
+  --attachment-reclaimed-height:36px;
+  --attachment-preview-height:calc(var(--attachment-media-height) + var(--attachment-reclaimed-height));
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, max(192px, 23%)), 1fr));
   align-items:start;
@@ -1346,7 +1348,8 @@
 }
 .chat-attachment-item > .message-content {
   display:grid;
-  grid-template-rows:var(--attachment-control-size) var(--attachment-preview-height);
+  position:relative;
+  grid-template-rows:var(--attachment-preview-height);
   align-content:start;
   min-width:0;
   min-height:0;
@@ -1431,8 +1434,22 @@
     align-items:center;
   }
 }
+/* A grouped card is all preview. Only genuine message actions remain,
+   overlaid in a corner without reserving an otherwise empty header row. */
 .chat-attachment-item .message-topline {
+  position:absolute;
+  inset-block-start:0;
+  inset-inline-end:0;
+  z-index:4;
+  display:flex;
+  width:auto;
+  min-height:0;
   height:var(--attachment-control-size);
+  border-radius:var(--ui-radius-md);
+  background:var(--surface);
+}
+.chat-attachment-item .message-topline .message-tools {
+  height:100%;
 }
 .message:is(.chat-single-attachment, .chat-attachment-item) .message-tools,
 .message:is(.chat-single-attachment, .chat-attachment-item) .message-actions {
@@ -1613,7 +1630,7 @@
 }
 @media (max-width:760px) {
   .chat-attachment-carousel {
-    --attachment-preview-height:200px;
+    --attachment-media-height:200px;
     display:flex;
     overflow-x:auto;
     overflow-y:hidden;
@@ -1665,6 +1682,9 @@
   }
 }
 @media (max-width:1024px), (pointer:coarse) {
+  .chat-attachment-carousel {
+    --attachment-reclaimed-height:48px;
+  }
   .message:is(.chat-single-attachment, .chat-attachment-item) {
     --attachment-control-size:44px;
   }
@@ -1883,7 +1903,7 @@
 /* Equal heights, intrinsic widths only in the horizontal mobile ribbon. */
 @media (max-width:760px) {
   .chat-attachment-carousel > .message.chat-attachment-item {
-    flex:0 0 clamp(min(190px, 88%), calc(var(--attachment-preview-height) * var(--card-preview-ratio, 1.4) + 14px), 88%);
+    flex:0 0 clamp(min(190px, 88%), calc(var(--attachment-media-height) * var(--card-preview-ratio, 1.4) + 14px), 88%);
     width:auto;
   }
   // A nested text scroller keeps native vertical motion. The chat delegates
