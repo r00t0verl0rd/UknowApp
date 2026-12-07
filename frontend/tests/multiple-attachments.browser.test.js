@@ -221,7 +221,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           rows.map(row => row.getAttribute("data-view-anchor")));
         assert.deepEqual((await order(page)).slice(-2), ["message:103", "message:104"]);
         assert.deepEqual(await page.locator(".chat-attachment-group").last().locator(".chat-attachment-filename").allTextContents(),
-          ["batch-order-1.txt", "batch-order-2.txt"]);
+          ["batch-order-1", "batch-order-2"]);
         // Independent recipient session receives the same messages in reverse
         // arrival order, then reads the canonical server history on reload.
         const recipient = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -357,6 +357,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     const sender = page.locator(".chat-attachment-group-heading b");
     const groupHeader = page.locator(".chat-attachment-group-heading");
+    assert.deepEqual(await gallery.locator(".chat-attachment-filename").allTextContents(),
+      messages.map(message => message.metadata.media.file_name.replace(/^(.+)\.[^.]+$/, "$1")));
+    assert.ok(await groupHeader.locator(".chat-media-download").evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px";
+    }), "download all shares the quiet message-action style");
     const groupMetadataAligned = () => groupHeader.evaluate(el => {
       const time = el.querySelector("time.message-time");
       const name = el.querySelector("b");
@@ -385,7 +391,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.locator('.chat-file-cover[data-file-type="py"] svg').waitFor();
     await page.getByRole("button", { name: "Предпросмотр: lesson.docx", exact: true }).scrollIntoViewIfNeeded();
     await page.getByText("Actual excerpt", { exact: false }).first().waitFor();
-    const codeTile = gallery.locator(".chat-attachment-item").filter({ hasText: "example.py" });
+    const codeTile = gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="example.py"]') });
     // Scroll and resolve this specific preview, not a different document's
     // excerpt. Lazy loading may replace the clicked child while the browser
     // is dispatching the mouse gesture.
@@ -407,8 +413,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     };
     await nativeFileLink(codePreview, "example.py");
     await nativeFileLink(codeTile.locator(".chat-attachment-filename"), "example.py");
-    await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ hasText: "worksheet.pdf" }).locator(".chat-document-preview"), "worksheet.pdf");
-    await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ hasText: "lesson.docx" }).locator(".chat-document-preview"), "lesson.docx");
+    await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="worksheet.pdf"]') }).locator(".chat-document-preview"), "worksheet.pdf");
+    await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="lesson.docx"]') }).locator(".chat-document-preview"), "lesson.docx");
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
@@ -423,9 +429,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const firstCard = tiles[0].getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
         const heading = tile.querySelector(".message-topline").getBoundingClientRect();
-        const footer = tile.querySelector(".chat-attachment-footer")?.getBoundingClientRect();
         const name = tile.querySelector(".chat-attachment-filename").getBoundingClientRect();
-        const save = tile.querySelector(".chat-attachment-footer > .chat-media-download")?.getBoundingClientRect();
+        const save = tile.querySelector(".message-tools > .chat-media-download")?.getBoundingClientRect();
         const tools = tile.querySelector(".message-tools").getBoundingClientRect();
         const center = rect => (rect.top + rect.bottom) / 2;
         const inset = parseFloat(getComputedStyle(tile).paddingLeft) + parseFloat(getComputedStyle(tile).borderLeftWidth);
@@ -435,11 +440,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
           Math.abs(name.left - card.left - inset) < 2 &&
           Math.abs(center(name) - center(heading)) < 2 &&
           Math.abs(tools.right - (card.right - inset)) < 2 &&
-          (!footer || (Math.abs(footer.top - visual.bottom - 4) < 2 &&
-            Math.abs(heading.height - footer.height) < 2 &&
-            Math.abs(heading.top - card.top - inset) < 2 &&
-            Math.abs(card.bottom - footer.bottom - inset) < 2)) &&
-          (!save || (Math.abs(save.right - tools.right) < 2 && Math.abs(center(save) - center(footer)) < 2));
+          Math.abs(heading.top - card.top - inset) < 2 &&
+          Math.abs(card.bottom - visual.bottom - inset) < 2 &&
+          (!save || (save.left >= tools.left - 1 && save.right <= tools.right + 1 &&
+            Math.abs(center(save) - center(heading)) < 2 && Math.abs(save.height - heading.height) < 2));
       }));
     const contours = () => gallery.locator(".chat-media-image, .chat-document-thumbnail").evaluateAll(images =>
       images.filter(img => img.naturalWidth > 0).every(img => {
@@ -455,7 +459,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
           getComputedStyle(img.closest(".chat-attachment-visual")).backgroundColor === "rgba(0, 0, 0, 0)";
       }));
     assert.ok(await aligned(), "all cards have the same height before previews load");
-    await gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame").scrollIntoViewIfNeeded();
+    await gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="picture.png"]') }).locator(".chat-media-frame").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
     assert.ok(await aligned(), "loaded previews cannot change card height");
@@ -493,10 +497,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await page.mouse.move(1, 1);
     };
     await stableHover(playButton);
-    await stableHover(gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" }).locator(".chat-media-download"));
+    await stableHover(gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="audio.mp3"]') }).locator(".chat-media-download"));
     assert.equal(await gallery.locator(".chat-media-share").count(), 0);
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "hover does not open playback");
-    const videoTile = gallery.locator(".chat-attachment-item").filter({ hasText: "clip.mp4" });
+    const videoTile = gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="clip.mp4"]') });
     await videoTile.scrollIntoViewIfNeeded();
     await videoTile.locator(".chat-video-poster img").waitFor({ timeout: 10000 });
     assert.equal(await gallery.locator("video, audio").count(), 0, "history contains previews, not hidden media players");
@@ -702,8 +706,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const card = tile.getBoundingClientRect();
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
         const head = tile.querySelector(".message-topline").getBoundingClientRect();
-        const foot = tile.querySelector(".chat-attachment-footer").getBoundingClientRect();
-        return visual.height > 0 && Math.abs(card.height - visual.height - head.height - foot.height - 22) < 3;
+        return visual.height > 0 && Math.abs(card.height - visual.height - head.height - 18) < 3;
 
       }));
     assert.ok(await compactCards(), "mobile gallery has no empty stretched card area");
@@ -738,20 +741,24 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Поделиться: Attachments.zip" }).count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-actions, .chat-media-share").count(), 0);
-    assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
-    assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
+    assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
+    assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), messages.length);
     assert.ok(await gallery.locator(".chat-attachment-item").evaluateAll(tiles => tiles.every(tile => {
-      const card = tile.getBoundingClientRect();
-      const save = tile.querySelector(".chat-attachment-footer > .chat-media-download").getBoundingClientRect();
-      const inset = Number.parseFloat(getComputedStyle(tile).paddingRight) + Number.parseFloat(getComputedStyle(tile).borderRightWidth);
-      return Math.abs(card.right - save.right - inset) < 2 && Math.abs(card.bottom - save.bottom - inset) < 2;
-    })), "save buttons share the same bottom and right inset");
+      const heading = tile.querySelector(".message-topline").getBoundingClientRect();
+      const save = tile.querySelector(".message-tools > .chat-media-download");
+      const details = tile.querySelector(".message-detail-btn");
+      const rect = save.getBoundingClientRect();
+      const style = getComputedStyle(save);
+      return Math.abs(rect.top - heading.top) < 2 && Math.abs(rect.bottom - heading.bottom) < 2 &&
+        style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px" &&
+        (!details || rect.right <= details.getBoundingClientRect().left + 1);
+    })), "save buttons use the same top row and quiet surface as message details");
     for (const name of ["worksheet.pdf", "notes.txt", "audio.mp3", "clip.mp4"]) {
       const save = gallery.getByRole("link", { name: "Скачать файл: " + name, exact: true });
       assert.match(await save.getAttribute("href"), /[?&]download=true/);
       assert.equal(await save.getAttribute("download"), name);
     }
-    const textPreview = gallery.locator(".chat-attachment-item").filter({ hasText: "notes.txt" }).locator(".chat-document-preview");
+    const textPreview = gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="notes.txt"]') }).locator(".chat-document-preview");
     await textPreview.scrollIntoViewIfNeeded();
     await textPreview.locator(".chat-document-lines").waitFor();
     assert.ok(await textPreview.evaluate(el => el.scrollHeight > el.clientHeight), JSON.stringify(await textPreview.evaluate(el => ({
@@ -760,7 +767,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }))));
     await textPreview.evaluate(el => { el.scrollTop = el.scrollHeight; });
     assert.ok(await textPreview.evaluate(el => el.scrollTop > 0));
-    const audioTile = gallery.locator(".chat-attachment-item").filter({ hasText: "audio.mp3" });
+    const audioTile = gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="audio.mp3"]') });
     assert.ok(await audioTile.locator(".chat-audio-player").evaluate(el =>
       Math.abs(el.getBoundingClientRect().height - el.closest(".chat-attachment-visual").getBoundingClientRect().height) < 2));
     const videoSurface = videoTile.locator(".chat-media-open");
@@ -807,7 +814,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await nativeFileLink(dialog.locator(".chat-document-viewer-content"), "worksheet.pdf");
     await dialog.getByRole("button", { name: "Поделиться: worksheet.pdf", exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
-    const photo = gallery.locator(".chat-attachment-item").filter({ hasText: "picture.png" }).locator(".chat-media-frame");
+    const photo = gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-filename[title="picture.png"]') }).locator(".chat-media-frame");
     await photo.scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image")]
       .some(img => img.naturalWidth > 0));
@@ -1034,7 +1041,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await imageViewer.getByRole("heading", { name: "picture.png" }).waitFor();
     assert.equal(await imageViewer.evaluate(el => el === window.galleryDialog && el.querySelector("footer") === window.galleryToolbar && el.querySelector("h2") === window.galleryTitle), true, "desktop arrows preserve the dialog and toolbar nodes");
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
-    assert.equal(await gallery.locator(".chat-attachment-footer").count(), messages.length);
+    assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), messages.length);
     // Simulate the iOS installed-app branch without claiming to emulate
     // the actual Photos or Files menu. The browser remains on the chat.
     await page.addInitScript(() => {
