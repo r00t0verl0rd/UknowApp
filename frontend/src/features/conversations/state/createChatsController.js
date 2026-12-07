@@ -354,17 +354,12 @@ export function createChatsController(options) {
         options.chatState.setMessages((current) => current.filter((item) => item.id !== message.id));
       }
       actions.setDeleteMessageCandidate(null);
+      // Successful deletion (including queued external cleanup) is silent.
       const messengerFailed = Number(result.messenger_failed ?? result.telegram_failed ?? 0);
-      const messengerQueued = Number(result.messenger_delete_queued ?? 0);
-      if (messengerQueued > 0) {
-        options.notify("Сообщение удалено из UknowApp. Внешние копии поставлены в очередь удаления (" + messengerQueued + ")." + (messengerFailed ? " Неизвестных результатов отправки: " + messengerFailed + "." : ""));
-      } else if (messengerFailed > 0) {
-        options.notify(
-          "Сообщение удалено из UknowApp. " +
-            "Часть копий в мессенджерах удалить не удалось (" + messengerFailed + ").",
+      if (messengerFailed > 0) {
+        options.setError(
+          "Сообщение удалено из UknowApp, но удаление части копий в мессенджерах не подтверждено (" + messengerFailed + ").",
         );
-      } else {
-        options.notify("Сообщение удалено из UknowApp");
       }
     } catch (error) {
       options.setError(error.message || "Не удалось удалить сообщение");
