@@ -100,6 +100,9 @@ export default function ImageViewer(options) {
     if (direction) move(direction);
   };
   const pageCounter = () => pdf() && (pages() === null || pages() > 1);
+  const pageOptions = createMemo(() => Array.from({ length: pages() || 1 }, (_, index) => ({
+    number: index + 1,
+  })));
   const selectPage = value => {
     const next = Number(value);
     if (!pdf() || !Number.isInteger(next) || next < 1 || next > (pages() || 1)) return;
@@ -166,8 +169,8 @@ export default function ImageViewer(options) {
         <select class="chat-viewer-page-position" aria-label="Страница PDF"
           disabled={pages() === null} value={String(page())}
           onChange={event => selectPage(event.currentTarget.value)}>
-          <For each={Array.from({ length: pages() || 1 }, (_, index) => index + 1)}>
-            {number => <option value={String(number())}>Стр. {number()} / {pages() ?? "…"}</option>}
+          <For each={pageOptions()}>
+            {option => <option value={String(option.number)} selected={option.number === page()}>Стр. {option.number} / {pages() ?? "…"}</option>}
           </For>
         </select>
       </Show>

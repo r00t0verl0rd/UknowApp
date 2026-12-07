@@ -449,11 +449,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await nativeFileLink(codePreview, "example.py");
     await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-visual [download="worksheet.pdf"]') }).locator(".chat-document-preview"), "worksheet.pdf");
     await nativeFileLink(gallery.locator(".chat-attachment-item").filter({ has: page.locator('.chat-attachment-visual [download="lesson.docx"]') }).locator(".chat-document-preview"), "lesson.docx");
+    const viewerErrors = [];
+    const captureViewerError = error => viewerErrors.push(error.message);
+    page.on("pageerror", captureViewerError);
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     const dialog = page.getByRole("dialog", { name: "worksheet.pdf" });
-    await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
+    try {
+      await dialog.getByAltText("Страница 1", { exact: true }).waitFor({ timeout: 5000 });
+    } catch (error) {
+      throw new Error("Opening PDF viewer failed: " + (viewerErrors.join("; ") || error.message), { cause: error });
+    }
+    assert.deepEqual(viewerErrors, [], "opening PDF viewer must not throw");
+    page.off("pageerror", captureViewerError);
     assert.equal(await dialog.locator(".chat-viewer-arrow, .chat-viewer-pagination").count(), 0);
-    assert.equal(await dialog.getByRole("combobox", { name: "Страница PDF" }).count(), 1);
+    const pageSelector = dialog.getByRole("combobox", { name: "Страница PDF" });
+    assert.equal(await pageSelector.count(), 1);
+    assert.deepEqual(await pageSelector.locator("option").evaluateAll(options => options.map(option => option.value)), ["1", "2"]);
+    assert.equal(await pageSelector.inputValue(), "1");
     const strip = page.locator(".chat-viewer-file-strip");
     assert.equal(await strip.locator("button").count(), 8);
     assert.deepEqual(await strip.locator("button").evaluateAll(buttons => buttons.map(button => button.title)),
