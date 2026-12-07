@@ -10,7 +10,7 @@ import {
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
-import { getDeliveryOverview, getDeliveryParticipantOverview, hasInternalDeliveryError } from "../services/deliveryPresentation.js";
+import { getMessageDeliverySummary, hasExternalDelivery, hasInternalDeliveryError } from "../services/deliveryPresentation.js";
 import AutoFitText from "./AutoFitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
@@ -39,8 +39,77 @@ function AudioPreview() {
     </div>
   </div>;
 }
-function MessageBubble(options) {
+// One native popover is shared by a standalone message or an attachment group.
+export function DeliveryDetails(options) {
   const deliveryPopoverId = createUniqueId();
+  const summary = createMemo(() => getMessageDeliverySummary(
+    options.messages || [], options.participants || [], options.personalChat,
+  ));
+  return <Show when={options.viewerRole === "admin" && summary().visible}>
+    <IconButton
+              type="button"
+              size="compact"
+              class="message-detail-btn"
+              data-delivery-complete={summary().complete ? "true" : "false"}
+              popovertarget={deliveryPopoverId}
+              aria-controls={deliveryPopoverId}
+              aria-haspopup="dialog"
+              title="Подробности внешней доставки"
+              aria-label="Подробности внешней доставки"
+            >
+              <Info aria-hidden="true" />
+            </IconButton>
+    <section
+          id={deliveryPopoverId}
+          popover="auto"
+          class="message-delivery-popover"
+          role="dialog"
+          aria-label="Подробности внешней доставки"
+        >
+          <div class="message-delivery-popover-heading">
+            <h3>Статус отправки</h3>
+            <button
+              type="button"
+              class="message-delivery-popover-close"
+              popovertarget={deliveryPopoverId}
+              popovertargetaction="hide"
+              aria-label="Закрыть подробности доставки"
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          </div>
+          <ul class="message-delivery-summary">
+            {summary().people.map(person => (
+              <li class="message-delivery-person">
+                <strong data-chat-name-role={person.role}>{person.name}</strong>
+                {person.sender
+                  ? <span class="delivery-state sender">Отправитель</span>
+                  : <span class="delivery-state recipient">Получатель</span>}
+              </li>
+            ))}
+            <Show when={summary().internalError}>
+              <li>
+                <strong>UknowApp</strong>
+                <span class="delivery-state failed">Не доставлено</span>
+              </li>
+            </Show>
+            {summary().people.length ? summary().people.flatMap(person => person.rows.map(group => (
+              <li>
+                <strong>{group.channel}{summary().people.filter(item => item.rows.length).length > 1 ? " · " + person.name : ""}</strong>
+                <span class={"delivery-state external " + group.state}>{group.label}</span>
+              </li>
+            ))) : summary().details.map(group => (
+              <li>
+                <strong>{group.channel}</strong>
+                <span class={"delivery-state external " + group.state}>{group.label}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+  </Show>;
+}
+
+function MessageBubble(options) {
   const [viewerOpen, setViewerOpen] = createSignal(null);
   let bubble;
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
@@ -109,39 +178,15 @@ function MessageBubble(options) {
     openViewer({ play, poster: visual?.querySelector(".chat-video-poster img")?.src || "",
       ratio: Number(visual?.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0 });
   };
-  const deliveryDetails = createMemo(() => {
-    if (options.viewerRole !== "admin") return [];
-    const metadata = options.message.metadata;
-    // Internal personal chats have no external routes unless historical data records one.
-    if (options.personalChat && !Object.keys(metadata?.messenger_deliveries || {}).length &&
-      !metadata?.telegram_deliveries?.length && !metadata?.telegram_delivery_errors?.length) return [];
-    return getDeliveryOverview(metadata);
-  });
-  const deliveryPeople = createMemo(() => deliveryDetails().length ? getDeliveryParticipantOverview(
-    options.message.metadata, options.deliveryRecipients || [], options.message.sender_role,
-    options.personalChat, options.message.sender,
-  ) : []);
-  const internalDeliveryError = () => hasInternalDeliveryError(options.message.delivery_status);
-  const showDeliveryDetails = () => options.viewerRole === "admin" && (internalDeliveryError() || deliveryDetails().length > 0);
-  const renderActions = () => (options.message.can_delete || showDeliveryDetails()) && (
+  const renderActions = () => (options.message.can_delete ||
+    (!options.grouped && options.viewerRole === "admin" &&
+      (!options.personalChat || hasExternalDelivery(options.message.metadata) ||
+        hasInternalDeliveryError(options.message.delivery_status)))) && (
         <div class="message-actions">
-          {showDeliveryDetails() && (
-            <IconButton
-              type="button"
-              size="compact"
-              class="message-detail-btn"
-              data-delivery-complete={!internalDeliveryError() && (deliveryPeople().length
-                ? deliveryPeople().flatMap(person => person.rows)
-                : deliveryDetails()).every(detail => detail.state === "delivered") ? "true" : "false"}
-              popovertarget={deliveryPopoverId}
-              aria-controls={deliveryPopoverId}
-              aria-haspopup="dialog"
-              title="Подробности внешней доставки"
-              aria-label="Подробности внешней доставки"
-            >
-              <Info aria-hidden="true" />
-            </IconButton>
-          )}
+          <Show when={!options.grouped}>
+            <DeliveryDetails messages={[options.message]} viewerRole={options.viewerRole}
+              participants={options.deliveryRecipients} personalChat={options.personalChat} />
+          </Show>
           {options.message.can_delete && (
             <IconButton
               type="button"
@@ -258,55 +303,7 @@ function MessageBubble(options) {
             onClose={() => setViewerOpen(null)} />
         </Show>
       </div>
-      {showDeliveryDetails() && (
-        <section
-          id={deliveryPopoverId}
-          popover="auto"
-          class="message-delivery-popover"
-          role="dialog"
-          aria-label="Подробности внешней доставки"
-        >
-          <div class="message-delivery-popover-heading">
-            <h3>Статус отправки</h3>
-            <button
-              type="button"
-              class="message-delivery-popover-close"
-              popovertarget={deliveryPopoverId}
-              popovertargetaction="hide"
-              aria-label="Закрыть подробности доставки"
-            >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
-          <ul class="message-delivery-summary">
-            {deliveryPeople().map(person => (
-              <li class="message-delivery-person">
-                <strong data-chat-name-role={person.role}>{person.name}</strong>
-                {person.sender
-                  ? <span class="delivery-state sender">Отправитель</span>
-                  : <span class="delivery-state recipient">Получатель</span>}
-              </li>
-            ))}
-            <Show when={internalDeliveryError()}>
-              <li>
-                <strong>UknowApp</strong>
-                <span class="delivery-state failed">Не доставлено</span>
-              </li>
-            </Show>
-            {deliveryPeople().length ? deliveryPeople().flatMap(person => person.rows.map(group => (
-              <li>
-                <strong>{group.channel}{deliveryPeople().filter(item => item.rows.length).length > 1 ? " · " + person.name : ""}</strong>
-                <span class={"delivery-state external " + group.state}>{group.label}</span>
-              </li>
-            ))) : deliveryDetails().map(group => (
-              <li>
-                <strong>{group.channel}</strong>
-                <span class={"delivery-state external " + group.state}>{group.label}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+
     </div>
   );
 }
