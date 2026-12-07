@@ -23,7 +23,10 @@ from app.infrastructure.storage.media import (
 )
 from app.infrastructure.storage.message_metadata import encode_message_metadata
 from app.infrastructure.storage.personal_counters import personal_unread_condition
-from app.infrastructure.storage.uploads import store_panel_attachment, uploaded_attachment_dimensions
+from app.infrastructure.storage.uploads import (
+    store_panel_attachment,
+    uploaded_attachment_dimensions,
+)
 from app.models import (
     PersonalConversation,
     PersonalMediaCleanup,

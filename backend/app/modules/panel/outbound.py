@@ -22,7 +22,10 @@ from app.infrastructure.storage.message_metadata import (
     encode_message_metadata,
     metadata_value,
 )
-from app.infrastructure.storage.uploads import store_panel_attachment, uploaded_attachment_dimensions
+from app.infrastructure.storage.uploads import (
+    store_panel_attachment,
+    uploaded_attachment_dimensions,
+)
 from app.models import (
     Message,
 )

@@ -6,14 +6,14 @@ import json
 import logging
 import os
 import shutil
+import struct
 import subprocess
 from functools import lru_cache
 from pathlib import Path
 
-from PIL import Image
-
 from fastapi import Request, Response
 from fastapi.responses import FileResponse
+from PIL import Image
 
 from app.core.config import ROOT_DIR
 
@@ -130,7 +130,8 @@ def _image_dimensions(path: Path, version: tuple):
             if image.getexif().get(274) in (5, 6, 7, 8):
                 width, height = height, width
             return width, height
-    except Exception:
+    except (OSError, ValueError, SyntaxError, TypeError, IndexError, OverflowError, RuntimeError,
+            struct.error, Image.DecompressionBombError, Image.DecompressionBombWarning):
         # Optional metadata must never reject a valid upload or a history page.
         logger.debug("Could not read attachment dimensions", exc_info=True)
         return None
