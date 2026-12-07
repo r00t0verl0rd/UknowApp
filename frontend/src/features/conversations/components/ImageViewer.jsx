@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
+import { batch, createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { IconX as X } from "../../../shared/components/Icons.jsx";
@@ -20,7 +20,8 @@ export default function ImageViewer(options) {
   createEffect(() => [], () => () => initial.releasePosition?.());
   const [selected, setSelected] = createSignal(initialSrc);
   const [page, setPage] = createSignal(1);
-  const [pages, setPages] = createSignal(1);
+  const [pages, setPages] = createSignal(initial.thumbnail?.pages || null);
+  let enterLastPage = false;
   const [play, setPlay] = createSignal(Boolean(initial.play));
   const index = createMemo(() => Math.max(0, items().findIndex(item => item.src === selected())));
   const item = createMemo(() => items()[index()]);
@@ -28,20 +29,41 @@ export default function ImageViewer(options) {
   const document = () => item().type === "document";
   const pdf = () => document() && format().category === "pdf";
   const media = () => item().type === "video" || item().type === "audio";
-  const movePage = delta => setPage(current => Math.max(1, Math.min(pages(), current + delta)));
+  const pageBefore = () => pdf() && page() > 1;
+  const pageAfter = () => pdf() && pages() !== null && page() < pages();
+  const canGoBack = () => pageBefore() || index() > 0;
+  const canGoForward = () => !(pdf() && pages() === null) &&
+    (pageAfter() || index() < items().length - 1);
   const move = direction => {
-    const next = index() + direction;
-    if (next < 0 || next >= items().length) return;
-    setPlay(false);
-    setPage(1);
-    setPages(1);
-    setSelected(items()[next].src);
+    if (direction < 0 ? !canGoBack() : !canGoForward()) return;
+    if (direction < 0 ? pageBefore() : pageAfter()) {
+      setPage(current => current + direction);
+      return;
+    }
+    const next = items()[index() + direction];
+    enterLastPage = direction < 0 && next.type === "document" &&
+      attachmentFormat(next.fileName, next.mime).category === "pdf";
+    batch(() => {
+      setPlay(false);
+      setPage(1);
+      setPages(null);
+      setSelected(next.src);
+    });
+  };
+  const receivePages = (src, count) => {
+    if (src !== selected()) return;
+    batch(() => {
+      setPages(count);
+      if (enterLastPage) {
+        enterLastPage = false;
+        setPage(count);
+      }
+    });
   };
   const swipe = direction => {
-    if (!direction) return;
-    if (items().length > 1) move(direction);
-    else if (pdf()) movePage(direction);
+    if (direction) move(direction);
   };
+  const pageCounter = () => pdf() && (pages() === null || pages() > 1);
   // Native selection owns gestures while the user is selecting or copying text.
   const selectingText = () => {
     const selection = window.getSelection();
@@ -110,7 +132,7 @@ export default function ImageViewer(options) {
           {current => <DocumentContent src={current().src} fileName={current().fileName}
             format={attachmentFormat(current().fileName, current().mime)} size={current().size}
             thumbnail={current().src === initialSrc ? initial.thumbnail : undefined}
-            page={page()} onPages={setPages} />}
+            page={page()} onPages={count => receivePages(current().src, count)} />}
         </For>
       </Show>
       <Show when={media()}>
@@ -122,20 +144,13 @@ export default function ImageViewer(options) {
       </Show>
     </div>
     <footer class="chat-viewer-toolbar">
-      <Show when={items().length > 1}>
-        <div class="chat-viewer-pagination" role="group" aria-label="Навигация по вложениям">
-          <button type="button" class="chat-media-download" disabled={index() === 0} onClick={() => move(-1)}
-            aria-label="Предыдущее вложение">‹</button>
-          <span aria-live="polite">{index() + 1} / {items().length}</span>
-          <button type="button" class="chat-media-download" disabled={index() === items().length - 1} onClick={() => move(1)}
-            aria-label="Следующее вложение">›</button>
-        </div>
-      </Show>
-      <Show when={pdf()}>
-        <div class="chat-viewer-pagination chat-pdf-pagination" role="group" aria-label="Навигация по страницам">
-          <button type="button" class="chat-media-download" disabled={page() <= 1} onClick={() => movePage(-1)} aria-label="Предыдущая страница">‹</button>
-          <span aria-live="polite">{page()} / {pages()}</span>
-          <button type="button" class="chat-media-download" disabled={page() >= pages()} onClick={() => movePage(1)} aria-label="Следующая страница">›</button>
+      <Show when={items().length > 1 || pageCounter()}>
+        <div class="chat-viewer-pagination" role="group" aria-label="Навигация по вложениям и страницам">
+          <button type="button" class="chat-media-download" disabled={!canGoBack()} onClick={() => move(-1)}
+            aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}>‹</button>
+          <span aria-live="polite">{pageCounter() ? "Стр. " + page() + " / " + (pages() ?? "…") : "Файл " + (index() + 1) + " / " + items().length}</span>
+          <button type="button" class="chat-media-download" disabled={!canGoForward()} onClick={() => move(1)}
+            aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}>›</button>
         </div>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName}
