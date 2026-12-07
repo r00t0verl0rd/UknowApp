@@ -410,9 +410,9 @@ def delete_personal_message(message_id: int, principal: dict, db: Session):
     publish_personal_update(db, item, message_id=message_id, action="delete")
     return {"ok": True, "deleted_message_id": message_id}
 
-def personal_attachment_group(message_id: int, principal: dict, db: Session):
+def personal_attachment_group(message_id: int, principal: dict, db: Session, tz_offset=0):
     row = db.get(PersonalMessage, message_id)
     if not row:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     personal_conversation(db, principal, row.conversation_id)
-    return group_zip_response(db, row, PersonalMessage)
+    return group_zip_response(db, row, PersonalMessage, tz_offset)

@@ -131,7 +131,15 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
         assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
-        assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("download"), "Attachments.zip");
+        const archiveLink = page.getByRole("link", { name: "Скачать все" });
+        const expectedArchive = await page.evaluate(value => {
+          const date = new Date(value);
+          return { name: "Attachments (" + date.toLocaleString("ru-RU", {
+            day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+          }) + ").zip", offset: String(-date.getTimezoneOffset()) };
+        }, messages[0].created_at);
+        assert.equal(await archiveLink.getAttribute("download"), expectedArchive.name);
+        assert.equal(new URL(await archiveLink.getAttribute("href"), HOST).searchParams.get("tz_offset"), expectedArchive.offset);
         assert.equal((await page.getByRole("link", { name: "Скачать все" }).textContent()).trim(), "");
         assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("title"), "Скачать все");
         const gallery = page.locator(".chat-attachment-carousel");

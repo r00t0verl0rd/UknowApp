@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatMessageTime, MESSAGE_DAY_MS, parseMessageDate } from "./formatMessageTime.js";
+import { formatMessageTime, MESSAGE_DAY_MS, parseMessageDate, attachmentArchiveName } from "./formatMessageTime.js";
 
 test("recent messages show only the local hour and minute", () => {
   const now = Date.UTC(2026, 10, 22, 12, 30);
@@ -27,4 +27,14 @@ test("naive timestamps are interpreted as UTC and offsets are preserved", () => 
   assert.equal(parseMessageDate("2026-11-22T12:15:00+03:00"), Date.parse("2026-11-22T09:15:00Z"));
   assert.equal(formatMessageTime(null), "");
   assert.equal(formatMessageTime("not-a-date"), "");
+});
+
+test("archive filename always contains the local message date and minute", () => {
+  const stamp = "2026-12-05T10:22:00Z";
+  const date = new Date(stamp);
+  assert.deepEqual(attachmentArchiveName(stamp), {
+    fileName: "Attachments (" + formatMessageTime(stamp, date.getTime() + MESSAGE_DAY_MS) + ").zip",
+    offset: -date.getTimezoneOffset(),
+  });
+  assert.equal(attachmentArchiveName("invalid").fileName, "Attachments.zip");
 });

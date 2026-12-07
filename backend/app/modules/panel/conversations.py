@@ -153,13 +153,13 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
 
 @router.get("/panel/messages/{message_id}/media")
 def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
-                        page: int = Query(1, ge=1, le=500)):
+                        page: int = Query(1, ge=1, le=500), tz_offset: int = Query(0, ge=-840, le=840)):
     item = db.get(Message, message_id)
     if not item:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     panel_visible_conversation(db, principal, item.conversation_id)
     if group:
-        return group_zip_response(db, item, Message)
+        return group_zip_response(db, item, Message, tz_offset)
     metadata = decode_attachment_metadata(item.metadata_json)
     media = metadata.get("media") or {}
     path = stored_media_path(media, MEDIA_DIR)

@@ -18,7 +18,7 @@ import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble, { DeliveryDetails, MessageReadReceipt } from "./components/MessageBubble.jsx";
 import { AttachmentDownloadLink } from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
-import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime } from "./services/formatMessageTime.js";
+import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime, attachmentArchiveName } from "./services/formatMessageTime.js";
 import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
@@ -548,8 +548,8 @@ export default function ChatsPage(options) {
                             participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
                           <Show when={item().messages.some(message =>
                             message.metadata?.media?.archive_status === "stored" && message.metadata.media.available !== false)}>
-                            <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
-                              fileName="Attachments.zip" label="Скачать все" compact />
+                            <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true&tz_offset=" + attachmentArchiveName(item().messages[0].created_at).offset}
+                              fileName={attachmentArchiveName(item().messages[0].created_at).fileName} label="Скачать все" compact />
                           </Show>
                         </div>
                       </div>

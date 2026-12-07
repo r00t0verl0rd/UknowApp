@@ -1,4 +1,5 @@
 """Persist logical attachment groups without changing individual delivery jobs."""
+from datetime import timedelta, timezone
 import hashlib
 import re
 from zipfile import ZIP_STORED, ZipFile
@@ -56,7 +57,15 @@ def iter_zip(files):
     yield from sink.drain()
 
 
-def group_zip_response(db, row, model):
+def attachment_archive_name(created_at, tz_offset=0):
+    # Match the browser's local timestamp, not the server's wall clock.
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(tzinfo=timezone.utc)
+    local = created_at.astimezone(timezone(timedelta(minutes=tz_offset)))
+    return f"Attachments ({local:%d.%m, %H:%M}).zip"
+
+
+def group_zip_response(db, row, model, tz_offset=0):
     """Call only after checking access to row.conversation_id."""
     match = _GROUP_ID.fullmatch(row.client_message_id or "")
     group = decode_attachment_metadata(row.metadata_json).get("attachment_group")
@@ -83,9 +92,10 @@ def group_zip_response(db, row, model):
     if not files:
         raise HTTPException(status_code=404, detail="Группа вложений не найдена")
     files.sort(key=lambda item: item[0])
+    filename = attachment_archive_name(row.created_at, tz_offset)
     db.rollback()
     return StreamingResponse(iter_zip(files), media_type="application/zip", headers={
-        "Content-Disposition": 'attachment; filename="Attachments.zip"',
+        "Content-Disposition": f'attachment; filename="{filename}"',
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
     })

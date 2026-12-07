@@ -17,3 +17,14 @@ export function formatMessageTime(value, nowMs = Date.now()) {
     : { hour: "2-digit", minute: "2-digit" };
   return new Date(timestamp).toLocaleString("ru-RU", options);
 }
+
+// The archive always includes the message date, including today's messages.
+export function attachmentArchiveName(value) {
+  const timestamp = parseMessageDate(value);
+  if (timestamp === null) return { fileName: "Attachments.zip", offset: 0 };
+  const date = new Date(timestamp);
+  const two = number => String(number).padStart(2, "0");
+  const stamp = two(date.getDate()) + "." + two(date.getMonth() + 1) + ", " +
+    two(date.getHours()) + ":" + two(date.getMinutes());
+  return { fileName: "Attachments (" + stamp + ").zip", offset: -date.getTimezoneOffset() };
+}

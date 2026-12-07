@@ -1,10 +1,11 @@
 import io
+from datetime import datetime, timezone
 from zipfile import ZipFile
 
 import pytest
 from fastapi import HTTPException
 
-from app.infrastructure.storage.attachment_groups import attachment_group_metadata, iter_zip
+from app.infrastructure.storage.attachment_groups import attachment_group_metadata, iter_zip, attachment_archive_name
 
 
 def test_group_identity_and_limit():
@@ -28,3 +29,10 @@ def test_zip_preserves_order_original_bytes_and_duplicate_names(tmp_path):
         assert archive.namelist() == ["01_lesson.txt", "02_lesson.txt"]
         assert archive.read("01_lesson.txt") == b"first"
         assert archive.read("02_lesson.txt") == b"second"
+
+
+def test_archive_name_uses_message_date_in_browser_timezone():
+    stamp = datetime(2026, 12, 5, 10, 22, tzinfo=timezone.utc)
+    assert attachment_archive_name(stamp) == "Attachments (05.12, 10:22).zip"
+    assert attachment_archive_name(stamp, 180) == "Attachments (05.12, 13:22).zip"
+    assert attachment_archive_name(stamp.replace(tzinfo=None), -660) == "Attachments (04.12, 23:22).zip"
