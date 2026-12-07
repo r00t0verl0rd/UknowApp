@@ -145,7 +145,6 @@ function MessageBubble(options) {
       animation: "Анимация",
     })[sourceKind()] || "Вложение";
   const fileName = () => media()?.file_name || label();
-  const displayFileName = () => fileName().replace(/^(.+)\.[^.]+$/, "$1");
   const fileFormat = createMemo(() => attachmentFormat(fileName(), mimeType()));
   const isAudio = () => viewerType(kind()) === "audio";
   const isVideo = () => viewerType(kind()) === "video";
@@ -205,16 +204,13 @@ function MessageBubble(options) {
     <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
       <div class="message-content">
         <div class="message-topline">
-          <b data-chat-name-role={options.grouped ? undefined : options.message.sender_role}>
-            <Show when={options.grouped} fallback={
+          <Show when={!options.grouped} fallback={<span aria-hidden="true" />}>
+            <b data-chat-name-role={options.message.sender_role}>
               <AutoFitText text={options.message.sender} baseSize={13} minSize={11}>
                 {options.message.sender}
               </AutoFitText>
-            }>
-              <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
-                download={mediaUrl() ? fileName() : undefined} target={nativeDownloadTarget()} rel="noopener" title={fileName()}>{displayFileName()}</a>
-            </Show>
-          </b>
+            </b>
+          </Show>
           <div class="message-tools">
             <Show when={!options.grouped}><time class="message-time">{formatMessageTime(options.message.created_at, options.nowMs)}</time></Show>
             {options.message.sender_role === options.viewerRole &&
@@ -250,9 +246,6 @@ function MessageBubble(options) {
         )}</p>}
         <Show when={!options.grouped && firstLink() && Number(options.message.id) > 0}>
           <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
-        </Show>
-        <Show when={mediaUrl() && !options.grouped && media()?.file_name}>
-          <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())} download={fileName()} target={nativeDownloadTarget()} rel="noopener" title={fileName()}>{displayFileName()}</a>
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
