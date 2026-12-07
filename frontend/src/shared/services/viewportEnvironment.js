@@ -8,6 +8,8 @@ export function installViewportEnvironment(win = window, doc = document) {
   let animationFrame = 0;
   let previousHeight = -1;
   let previousTop = NaN;
+  let previousWidth = win.innerWidth;
+  let settleTimers = [];
   let baselineHeight = Math.max(win.innerHeight, viewport?.height || 0);
   let loginHeight = null;
   let keyboardOpen = false;
@@ -20,11 +22,25 @@ export function installViewportEnvironment(win = window, doc = document) {
 
   const measure = () => {
     animationFrame = 0;
-    const height = Math.round(viewport?.height || win.innerHeight);
-    const top = Math.round(viewport?.offsetTop || 0);
+    const layoutWidth = win.innerWidth;
+    const layoutHeight = win.innerHeight;
+    // During rotation WebKit can briefly expose the previous visual viewport.
+    const stale = viewport && Math.abs((viewport.width || layoutWidth) * (viewport.scale || 1) - layoutWidth) > 24;
+    const height = Math.round(stale ? layoutHeight : viewport?.height || layoutHeight);
+    const top = Math.round(stale ? 0 : viewport?.offsetTop || 0);
+    if (previousWidth !== layoutWidth) {
+      previousWidth = layoutWidth;
+      baselineHeight = Math.max(layoutHeight, height);
+      keyboardOpen = false;
+      workspaceKeyboardOpen = false;
+      root.removeAttribute("data-app-keyboard");
+      root.removeAttribute("data-workspace-keyboard");
+      loginHeight = null;
+      root.style.removeProperty("--login-height");
+    }
     if (!Number.isFinite(height) || height <= 0) return;
     const focused = isEditorFocused();
-    const mobile = mobileQuery.matches;
+    const mobile = mobileQuery.matches && touchQuery.matches;
     const inBrowser = mobile && browserQuery.matches;
     // Сохраняем высоту, пока Safari закрывает клавиатуру.
     if ((!focused && !keyboardOpen) || !mobile) baselineHeight = Math.max(win.innerHeight, height);
@@ -89,11 +105,16 @@ export function installViewportEnvironment(win = window, doc = document) {
   const schedule = () => {
     if (!animationFrame) animationFrame = win.requestAnimationFrame(measure);
   };
+  const settleViewport = () => {
+    for (const timer of settleTimers) win.clearTimeout(timer);
+    schedule();
+    settleTimers = [80, 250, 500].map(delay => win.setTimeout(schedule, delay));
+  };
   const onOrientationChange = () => {
     loginHeight = null;
     root.style.removeProperty("--login-height");
-    baselineHeight = Math.max(win.innerHeight, viewport?.height || 0);
-    schedule();
+    baselineHeight = win.innerHeight;
+    settleViewport();
   };
   const onViewportScroll = () => {
     // При снятом фокусе обновляем layout только при изменении размера.
@@ -107,7 +128,7 @@ export function installViewportEnvironment(win = window, doc = document) {
   const presentationEvents = ["fullscreenchange", "webkitfullscreenchange", "webkitendfullscreen",
     "webkitpresentationmodechanged", "leavepictureinpicture", "visibilitychange"];
   measure();
-  for (const event of presentationEvents) doc.addEventListener(event, schedule, true);
+  for (const event of presentationEvents) doc.addEventListener(event, settleViewport, true);
   viewport?.addEventListener("resize", schedule);
   viewport?.addEventListener("scroll", onViewportScroll, { passive: true });
   win.addEventListener("resize", schedule);
@@ -118,7 +139,8 @@ export function installViewportEnvironment(win = window, doc = document) {
 
   return () => {
     if (animationFrame) win.cancelAnimationFrame(animationFrame);
-    for (const event of presentationEvents) doc.removeEventListener(event, schedule, true);
+    for (const timer of settleTimers) win.clearTimeout(timer);
+    for (const event of presentationEvents) doc.removeEventListener(event, settleViewport, true);
     viewport?.removeEventListener("resize", schedule);
     viewport?.removeEventListener("scroll", onViewportScroll);
     win.removeEventListener("resize", schedule);
