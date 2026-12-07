@@ -158,7 +158,9 @@ export function createPanelDataState(options) {
       let active = true;
       let task = null;
       const updateUsers = () => {
-        if (!active || document.visibilityState !== "visible" || task) return;
+        // The account bootstrap already fetches the directory. Avoid
+        // competing with it for a second identical users request.
+        if (!active || document.visibilityState !== "visible" || task || refreshTask) return;
         task = request("/api/admin/users")
           .then((users) => {
             if (active && Array.isArray(users)) options.setUsers(users);

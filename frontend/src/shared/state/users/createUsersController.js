@@ -83,10 +83,9 @@ export function createUsersController(options) {
     editor.setTelegramId("");
     editor.setMaxId("");
   };
-  const openEdit = (user, focusTelegram = false) => {
+  const openEdit = user => {
     options.setModal({
       mode: "edit",
-      focusTelegram,
       original: user,
       id: user.id,
     });

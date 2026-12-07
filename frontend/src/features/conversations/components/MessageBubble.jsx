@@ -271,7 +271,7 @@ function MessageBubble(options) {
         <div class="message-topline">
           <Show when={!options.grouped}>
             <b data-chat-name-role={options.message.sender_role}>
-              <AutoFitText text={options.message.sender} baseSize={13} minSize={11}>
+              <AutoFitText text={options.message.sender} baseSize={13}>
                 {options.message.sender}
               </AutoFitText>
             </b>

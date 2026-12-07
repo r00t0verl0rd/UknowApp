@@ -30,7 +30,7 @@ function ParticipantHeading(props) {
   const title = () => props.student + " ↔ " + props.teacher;
   return (
     <b class="participant-dialog-title" title={title()} aria-label={title()}>
-      <AutoFitText text={title()} baseSize={15} mobileSize={14} minSize={11}
+      <AutoFitText text={title()} baseSize={15}
         class="participant-heading-fit">
         <span data-chat-name-role="student">{props.student}</span>
         <span class="participant-dialog-arrow" aria-hidden="true">↔</span>
@@ -364,16 +364,16 @@ export default function ChatsPage(options) {
                     <div class={"person-info" + (showMessageCount() ? " participant-chat-names" : "")}>
                       {showMessageCount() ? (
                         <>
-                          <b><AutoFitText text={row().teacher.full_name} baseSize={14} minSize={12}>
+                          <b><AutoFitText text={row().teacher.full_name} baseSize={14}>
                             <span data-chat-name-role="teacher">{row().teacher.full_name}</span>
                           </AutoFitText></b>
-                          <b><AutoFitText text={row().student.full_name} baseSize={14} minSize={12}>
+                          <b><AutoFitText text={row().student.full_name} baseSize={14}>
                             <span data-chat-name-role="student">{row().student.full_name}</span>
                           </AutoFitText></b>
                         </>
                       ) : (
                         <>
-                          <b><AutoFitText text={title()} baseSize={14} minSize={12}>
+                          <b><AutoFitText text={title()} baseSize={14}>
                             <span data-chat-name-role={titleRole(row())}>{title()}</span>
                           </AutoFitText></b>
                           {secondary() && <small>{secondary()}</small>}
@@ -458,7 +458,7 @@ export default function ChatsPage(options) {
                       ? options.selectedChat.title
                       : options.profile?.role === "student"
                         ? options.selectedChat.teacher.full_name
-                        : options.selectedChat.student.full_name} baseSize={15} mobileSize={14} minSize={12}>
+                        : options.selectedChat.student.full_name} baseSize={15}>
                       {options.selectedChat.type === "personal"
                       ? options.selectedChat.title
                       : options.profile?.role === "student"
