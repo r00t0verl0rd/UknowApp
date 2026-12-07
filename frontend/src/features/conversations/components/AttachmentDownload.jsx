@@ -58,7 +58,7 @@ function StandaloneDownload(options) {
     <Show when={!error()}>
       <div class="chat-download-progress" role="progressbar" aria-label="Загрузка файла"
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent() ?? undefined}
-        data-indeterminate={percent() === null}>
+        data-indeterminate={percent() === null ? "true" : "false"}>
         <span class="chat-download-progress-fill" style={{ width: percent() === null ? undefined : percent() + "%" }} />
       </div>
     </Show>

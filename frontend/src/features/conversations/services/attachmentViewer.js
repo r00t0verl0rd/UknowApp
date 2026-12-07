@@ -23,3 +23,11 @@ export function swipeDirection(start, end) {
   if (Math.abs(dx) < 44 || Math.abs(dx) <= Math.abs(dy)) return 0;
   return dx < 0 ? 1 : -1;
 }
+
+
+// A bounded, diminishing resistance curve (no layout or scroll position
+// changes at the edge). The sign follows the direction of the finger.
+export function carouselResistance(distance, width) {
+  const limit = Math.max(12, Math.min(64, width * .18));
+  return Math.sign(distance) * limit * (1 - 1 / (1 + Math.abs(distance) / limit * .6));
+}

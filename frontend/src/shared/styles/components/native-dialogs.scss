@@ -754,17 +754,29 @@
 }
 .chat-gallery-viewer .chat-viewer-file-strip {
   grid-column:1;
-  display:flex;
-  align-items:center;
-  justify-content:flex-start;
-  gap:4px;
   min-width:0;
   overflow-x:auto;
   overflow-y:hidden;
   scrollbar-width:thin;
-  overscroll-behavior-x:contain;
+  overscroll-behavior-x:none;
   touch-action:pan-x;
   padding:0;
+}
+.chat-gallery-viewer .chat-viewer-file-track {
+  display:flex;
+  align-items:center;
+  justify-content:flex-start;
+  gap:4px;
+  width:max-content;
+  min-width:100%;
+}
+.chat-gallery-viewer .chat-viewer-file-track.is-edge-returning {
+  transition:transform 360ms cubic-bezier(.18,.8,.28,1.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-gallery-viewer .chat-viewer-file-track.is-edge-returning {
+    transition:none;
+  }
 }
 .chat-gallery-viewer .chat-viewer-file {
   appearance:none;
@@ -790,8 +802,8 @@
 }
 /* Auto margins absorb spare space only; they never hide leading items
    when the strip overflows on a narrow phone. */
-.chat-gallery-viewer .chat-viewer-file:first-child { margin-inline-start:auto; }
-.chat-gallery-viewer .chat-viewer-file:last-child { margin-inline-end:auto; }
+.chat-gallery-viewer .chat-viewer-file-track > .chat-viewer-file:first-child { margin-inline-start:auto; }
+.chat-gallery-viewer .chat-viewer-file-track > .chat-viewer-file:last-child { margin-inline-end:auto; }
 .chat-gallery-viewer .chat-viewer-file strong {
   font-size:13px;
   font-variant-numeric:tabular-nums;

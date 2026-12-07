@@ -1203,8 +1203,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
           const box = strip.getBoundingClientRect();
           if (Math.abs(center(box) - center(footer)) > 1 || box.bottom > download.top + 1) return false;
           if (strip.scrollWidth <= strip.clientWidth + 1) {
-            const first = strip.firstElementChild.getBoundingClientRect();
-            const last = strip.lastElementChild.getBoundingClientRect();
+            const track = strip.querySelector(".chat-viewer-file-track");
+            const first = track.firstElementChild.getBoundingClientRect();
+            const last = track.lastElementChild.getBoundingClientRect();
             if (Math.abs((first.left + last.right) / 2 - center(footer)) > 1) return false;
           }
         }
@@ -1278,6 +1279,34 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await imageViewer.getByRole("link", { name: "Скачать файл: picture.png", exact: true }).waitFor();
     await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); });
     const stage = imageViewer.locator(".chat-viewer-stage");
+    const carousel = imageViewer.locator(".chat-viewer-file-strip");
+    // The thumbnails themselves scroll, not the native player or toolbar.
+    await carousel.evaluate(el => { el.scrollLeft = 0; });
+    await page.waitForFunction(() => document.querySelector(".chat-viewer-file-strip").scrollLeft < 1);
+    const testEdge = async end => {
+      await carousel.evaluate((el, end) => {
+        el.scrollLeft = end ? el.scrollWidth - el.clientWidth : 0;
+        const track = el.querySelector(".chat-viewer-file-track");
+        const fire = (type, x) => {
+          const p = new Touch({ identifier: 5, target: el, clientX: x, clientY: 100 });
+          el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
+            touches: type === "touchend" ? [] : [p], changedTouches:[p] }));
+        };
+        fire("touchstart", 120);
+        fire("touchmove", end ? 30 : 210);
+        window.carouselEdge = { transform: track.style.transform, selected: el.querySelector('[aria-current="true"]').title };
+        fire("touchend", end ? 30 : 210);
+      }, end);
+      const edge = await page.evaluate(() => window.carouselEdge);
+      assert.match(edge.transform, /translate3d\(.+scaleX\(/);
+      assert.equal(edge.selected, "picture.png", "edge stretch does not change the selected attachment");
+      await page.waitForFunction(() => {
+        const track = document.querySelector(".chat-viewer-file-track");
+        return getComputedStyle(track).transform === "none";
+      });
+    };
+    await testEdge(false);
+    await testEdge(true);
     // Actual browser touch input, not a synthetic click on the arrow.
     const session = await context.newCDPSession(page);
     const swipe = async direction => {
@@ -1637,11 +1666,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await progress.waitFor();
     assert.equal(await progress.getAttribute("aria-valuenow"), null, "unknown total has no invented percentage");
     assert.equal(await shareButton.isEnabled(), false);
-    assert.ok(await progress.evaluate(el => {
-      const fill = el.firstElementChild;
-      return getComputedStyle(fill).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+    await page.waitForFunction(() => {
+      const fill = document.querySelector(".chat-download-dialog .chat-download-progress-fill");
+      return fill && getComputedStyle(fill).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        getComputedStyle(fill).animationName === "chat-download-indeterminate" &&
         fill.getAnimations().some(animation => animation.playState === "running");
-    }), "unknown total shows an animated colored progress bar");
+    }, null, { timeout: 5000 });
     await page.waitForFunction(() => typeof window.releaseFilePreparation === "function");
     await page.evaluate(() => { window.holdFilePreparation = false; window.releaseFilePreparation(); });
     await page.waitForFunction(() => !document.querySelector("dialog.chat-download-dialog .btn.primary").disabled);

@@ -5,7 +5,7 @@ import { IconX as X } from "../../../shared/components/Icons.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
-import { swipeDirection } from "../services/attachmentViewer.js";
+import { swipeDirection, carouselResistance } from "../services/attachmentViewer.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
 
 // The dialog, title element, and action toolbar live for the entire session.
@@ -63,10 +63,13 @@ export default function ImageViewer(options) {
     const extension = value.fileName.split(".").pop();
     return extension && extension !== value.fileName && extension.length <= 6 ? extension.toUpperCase() : "Файл";
   };
-  let fileStrip;
-  createEffect(() => [selected(), items().length], () => {
+  let fileStrip, fileTrack, previousStripSelection;
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  createEffect(() => [selected(), items().length], ([src]) => {
     let frame = 0;
-    const reveal = () => {
+    const animate = previousStripSelection !== undefined && previousStripSelection !== src;
+    previousStripSelection = src;
+    const reveal = (smooth = false) => {
       if (frame) cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         frame = 0;
@@ -75,15 +78,89 @@ export default function ImageViewer(options) {
         if (!active) return;
         const a = active.getBoundingClientRect(), b = strip.getBoundingClientRect();
         if (a.left < b.left || a.right > b.right) {
-          strip.scrollLeft += (a.left + a.right - b.left - b.right) / 2;
+          const left = Math.max(0, Math.min(strip.scrollWidth - strip.clientWidth,
+            strip.scrollLeft + (a.left + a.right - b.left - b.right) / 2));
+          strip.scrollTo({ left, behavior: smooth && !reducedMotion() ? "smooth" : "auto" });
         }
       });
     };
-    reveal();
-    window.addEventListener("resize", reveal);
+    const resize = () => reveal(false);
+    reveal(animate);
+    window.addEventListener("resize", resize);
     return () => {
       if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener("resize", reveal);
+      window.removeEventListener("resize", resize);
+    };
+  });
+
+  // Preserve native momentum scrolling inside the strip. Only claim an
+  // outward horizontal gesture at a boundary, and only on the thumbnail
+  // track; never transform, preload or replace the active video surface.
+  createEffect(() => [items().length > 1], ([hasStrip]) => {
+    if (!hasStrip || !fileStrip || !fileTrack) return;
+    const strip = fileStrip, track = fileTrack;
+    let gesture = null, suppressUntil = 0;
+    const release = (animate = true) => {
+      if (gesture?.claimed) suppressUntil = performance.now() + 450;
+      gesture = null;
+      track.classList.toggle("is-edge-returning", animate && !reducedMotion());
+      track.style.removeProperty("transform");
+      track.style.removeProperty("transform-origin");
+    };
+    const begin = event => {
+      release(false);
+      if (event.touches.length !== 1 || reducedMotion()) return;
+      const p = event.touches[0];
+      const max = Math.max(0, strip.scrollWidth - strip.clientWidth);
+      gesture = { id: p.identifier, x: p.clientX, y: p.clientY, max,
+        atStart: strip.scrollLeft <= 1, atEnd: strip.scrollLeft >= max - 1, claimed: false };
+    };
+    const drag = event => {
+      if (!gesture || event.touches.length !== 1 || reducedMotion()) { release(); return; }
+      const p = event.touches[0];
+      if (p.identifier !== gesture.id) { release(); return; }
+      const dx = p.clientX - gesture.x, dy = p.clientY - gesture.y;
+      if (!gesture.claimed) {
+        if (Math.abs(dx) < 7 && Math.abs(dy) < 7) return;
+        if (Math.abs(dy) >= Math.abs(dx) || !((dx > 0 && gesture.atStart) || (dx < 0 && gesture.atEnd)) ||
+            !event.cancelable) { gesture = null; return; }
+        gesture.claimed = true;
+      }
+      if (event.cancelable) event.preventDefault();
+      const outward = gesture.atStart && dx > 0 || gesture.atEnd && dx < 0;
+      const offset = outward ? carouselResistance(dx, strip.clientWidth) : 0;
+      track.style.transformOrigin = offset >= 0 ? "right center" : "left center";
+      track.style.transform = "translate3d(" + offset + "px,0,0) scaleX(" +
+        (1 + Math.abs(offset) / Math.max(1, strip.clientWidth) * .15) + ")";
+    };
+    const end = event => {
+      if (gesture?.claimed && event.cancelable) event.preventDefault();
+      release();
+    };
+    const cancel = () => release();
+    const suppressClick = event => {
+      if (performance.now() < suppressUntil && event.detail !== 0) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    const reset = () => release(false);
+    strip.addEventListener("touchstart", begin, { passive:true });
+    strip.addEventListener("touchmove", drag, { passive:false });
+    strip.addEventListener("touchend", end, { passive:false });
+    strip.addEventListener("touchcancel", cancel);
+    strip.addEventListener("contextmenu", reset);
+    strip.addEventListener("click", suppressClick, true);
+    window.addEventListener("resize", reset);
+    return () => {
+      reset();
+      strip.removeEventListener("touchstart", begin);
+      strip.removeEventListener("touchmove", drag);
+      strip.removeEventListener("touchend", end);
+      strip.removeEventListener("touchcancel", cancel);
+      strip.removeEventListener("contextmenu", reset);
+      strip.removeEventListener("click", suppressClick, true);
+      window.removeEventListener("resize", reset);
     };
   });
   const receivePages = (src, count) => {
@@ -213,6 +290,7 @@ export default function ImageViewer(options) {
     <footer class="chat-viewer-toolbar">
       <Show when={items().length > 1}>
         <div ref={fileStrip} class="chat-viewer-file-strip" role="group" aria-label="Все вложения сообщения">
+          <div ref={fileTrack} class="chat-viewer-file-track">
           <For each={items()} keyed={value => value.src}>
             {current => <button type="button" class="chat-viewer-file"
               aria-current={current().src === selected() ? "true" : undefined}
@@ -222,6 +300,7 @@ export default function ImageViewer(options) {
               <small>{kindLabel(current())}</small>
             </button>}
           </For>
+          </div>
         </div>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName} compact />
