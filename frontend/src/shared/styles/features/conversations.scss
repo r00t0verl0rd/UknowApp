@@ -1315,10 +1315,12 @@
 .chat-attachment-group-heading {
   padding:2px 4px 4px;
 }
-.chat-attachment-carousel {
+:is(.chat-attachment-carousel, .chat-single-attachment) {
   --attachment-media-height:180px;
   --attachment-reclaimed-height:36px;
   --attachment-default-height:calc(var(--attachment-media-height) + var(--attachment-reclaimed-height));
+}
+.chat-attachment-carousel {
   --attachment-max-width:100%;
   display:flex;
   flex-wrap:wrap;
@@ -1332,7 +1334,6 @@
 .chat-attachment-carousel > .message.chat-attachment-item {
   display:grid;
   box-sizing:border-box;
-  --attachment-preview-height:var(--attachment-tile-height, var(--attachment-default-height));
   flex:0 0 auto;
   width:var(--attachment-tile-width, calc(var(--attachment-default-height) * var(--card-layout-ratio, 1.4)));
   min-width:0;
@@ -1344,6 +1345,16 @@
   border-radius:6px;
   background:transparent;
   box-shadow:none;
+}
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) {
+  --attachment-preview-height:var(--attachment-tile-height, var(--attachment-default-height));
+}
+.messages > .message.chat-single-attachment[data-attachment-available="true"] {
+  box-sizing:border-box;
+  width:var(--attachment-card-width, fit-content);
+  max-width:100%;
+  min-width:0;
+  flex:0 0 auto;
 }
 /* Let teacher and student attachment tiles blend into their parent message. */
 .chat-attachment-carousel > .message.chat-attachment-item:is(.teacher, .student) {
@@ -1357,7 +1368,7 @@
   min-width:0;
   min-height:0;
 }
-.chat-attachment-item .chat-attachment-visual {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual {
   position:relative;
   display:flex;
   align-items:center;
@@ -1370,21 +1381,21 @@
   border-radius:6px;
   background:transparent;
 }
-.chat-attachment-item .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {
   width:100%;
   min-width:0;
   margin:0;
 }
-.chat-attachment-item .chat-attachment-visual > .chat-audio-player {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-audio-player {
   width:100%;
   margin:0;
   padding:6px;
 }
-.chat-attachment-item .chat-file-preview {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-file-preview {
   height:100%;
   min-height:0;
 }
-.chat-attachment-item .chat-document-preview {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-document-preview {
   display:flex;
   align-items:center;
   justify-content:center;
@@ -1392,27 +1403,27 @@
   height:100%;
   min-height:0;
 }
-.chat-attachment-item .chat-document-thumbnail {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-document-thumbnail {
   width:100%;
   height:100%;
   object-fit:contain;
   border-radius:6px;
 }
-.chat-attachment-item .chat-document-excerpt {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-document-excerpt {
   width:100%;
   box-sizing:border-box;
 }
-.chat-attachment-item .chat-attachment-visual > .chat-media-status {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-media-status {
   display:block;
   margin:0;
   padding:6px;
 }
-.chat-attachment-item .chat-media-frame {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-media-frame {
   width:100%;
   margin-top:0;
   background:transparent;
 }
-.chat-attachment-item .chat-audio-player {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-player {
   width:100%;
   margin-top:0;
   padding:6px;
@@ -1455,45 +1466,6 @@
 }
 .chat-attachment-item .message-topline .message-delete-btn {
   pointer-events:auto;
-}
-.chat-single-attachment .chat-attachment-visual {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  min-width:0;
-}
-.chat-single-attachment .chat-attachment-visual > :is(.chat-video-preview, .chat-media-frame, .chat-audio-player) {
-  margin:0;
-  max-width:100%;
-}
-.chat-single-attachment .chat-video-preview {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  width:min(420px, calc(360px * var(--card-layout-ratio, 1)), 100%);
-}
-.chat-single-attachment .chat-file-preview {
-  width:100%;
-}
-.chat-single-attachment .chat-file-preview {
-  min-width:min(220px, 100%);
-}
-/* A single PDF reserves its first-page rectangle before the preview arrives. */
-.chat-single-attachment .chat-file-preview[data-file-category="pdf"] {
-  width:min(420px, calc(360px * var(--card-layout-ratio, .70710678)), 100%);
-  min-width:0;
-  aspect-ratio:var(--card-layout-ratio, .70710678);
-}
-.chat-single-attachment .chat-file-preview[data-file-category="pdf"] > .chat-document-preview {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  height:100%;
-}
-.chat-single-attachment .chat-file-preview[data-file-category="pdf"] .chat-document-thumbnail {
-  width:100%;
-  height:100%;
-  object-fit:contain;
 }
 .chat-attachment-actions {
   display:flex;
@@ -1629,7 +1601,7 @@
   color:var(--muted);
 }
 @media (max-width:760px) {
-  .chat-attachment-carousel {
+  :is(.chat-attachment-carousel, .chat-single-attachment) {
     --attachment-media-height:148px;
     --attachment-max-width:100%;
   }
@@ -1678,7 +1650,7 @@
   }
 }
 @media (max-width:1024px), (pointer:coarse) {
-  .chat-attachment-carousel {
+  :is(.chat-attachment-carousel, .chat-single-attachment) {
     --attachment-reclaimed-height:48px;
   }
   .message {
@@ -1750,16 +1722,6 @@
   background:rgb(0 0 0 / 55%);
 }
 
-/* Keep the standalone poster's aspect ratio stable, including while loading. */
-.chat-single-attachment .chat-video-poster:not(.chat-video-poster-round) {
-  width:100%;
-  aspect-ratio:var(--card-layout-ratio, 1);
-}
-.chat-single-attachment .chat-video-poster > img {
-  width:100%;
-  height:100%;
-  object-fit:contain;
-}
 /* The poster stays visually separate from the native original-file links. */
 .chat-video-poster {
   position:relative;
@@ -1781,7 +1743,7 @@
   aspect-ratio:1;
   border-radius:50%;
 }
-.chat-attachment-item .chat-video-poster {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster {
   display:flex;
   align-items:center;
   justify-content:center;
@@ -1789,18 +1751,18 @@
   height:100%;
   aspect-ratio:auto;
 }
-.chat-attachment-item .chat-video-poster > img {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster > img {
   width:100%;
   height:100%;
   object-fit:contain;
   border-radius:6px;
 }
-.chat-attachment-item .chat-video-poster-round {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster-round {
   width:min(100%, var(--attachment-preview-height));
   height:min(100%, var(--attachment-preview-height));
   border-radius:50%;
 }
-.chat-attachment-item .chat-video-poster-round > img {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster-round > img {
   object-fit:contain;
 }
 .chat-video-poster-round > img {
@@ -1894,12 +1856,12 @@
 }
 
 /* Static loading surfaces: no animated skeleton and no geometry change on load. */
-.chat-attachment-item .chat-media-frame:not([data-ready="true"]),
-.chat-attachment-item .chat-video-poster[data-poster-ready="false"] {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-media-frame:not([data-ready="true"]),
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster[data-poster-ready="false"] {
   background:color-mix(in srgb, var(--ink) 5%, var(--surface));
 }
 /* Every image and poster remains fully visible, even with missing metadata. */
-.chat-attachment-item .chat-media-frame {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-media-frame {
   display:flex;
   align-items:center;
   justify-content:center;
@@ -1908,7 +1870,7 @@
   min-height:0;
   aspect-ratio:auto;
 }
-.chat-attachment-item .chat-media-frame[data-ready="true"] > .chat-media-image {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-media-frame[data-ready="true"] > .chat-media-image {
   width:100%;
   height:100%;
   object-fit:contain;
@@ -1919,7 +1881,7 @@
 .chat-video-preview {
   min-width:0;
 }
-.chat-attachment-item .chat-video-preview {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-preview {
   display:flex;
   align-items:center;
   justify-content:center;
@@ -1927,7 +1889,7 @@
   height:100%;
   min-height:0;
 }
-.chat-attachment-item .chat-video-poster-round > img {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster-round > img {
   height:auto;
   max-height:100%;
   object-fit:contain;
@@ -1981,20 +1943,20 @@
   font:inherit;
   line-height:1.5;
 }
-.chat-attachment-item .chat-attachment-visual > .chat-audio-player {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-audio-player {
   height:100%;
   flex-direction:column;
   justify-content:center;
   gap:12px;
   padding:10px;
 }
-.chat-attachment-item .chat-audio-track {
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-track {
   flex:0 1 auto;
   width:100%;
 }
-.chat-attachment-item .chat-audio-wave { height:56px; align-items:center; }
-.chat-attachment-item .chat-audio-wave span { transform:scaleY(2); }
-.chat-attachment-item .chat-audio-player > .chat-audio-play { flex:0 0 44px; width:44px; height:44px; }
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave { height:56px; align-items:center; }
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave span { transform:scaleY(2); }
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-player > .chat-audio-play { flex:0 0 44px; width:44px; height:44px; }
 
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct
@@ -2205,9 +2167,6 @@
     grid-template-rows:auto;
     column-gap:4px;
   }
-  .messages > .message:has(.message-topline .chat-media-download) {
-    min-width:min(260px, 96%);
-  }
 }
 @media (max-width:380px) {
   .messages > .message {
@@ -2221,22 +2180,14 @@
 /* Limit only history thumbnails on phones. Original attachments remain
    uncropped in the full-screen viewer and the native players stay available. */
 @media (max-width:760px) {
-  .messages > .message.chat-attachment-group {
+  .messages > .message:is(.chat-attachment-group, .chat-single-attachment[data-attachment-available="true"]) {
     max-width:96%;
   }
-  .chat-single-attachment .chat-media-frame,
-  .chat-single-attachment .chat-video-poster,
-  .chat-single-attachment .chat-file-preview[data-file-category="pdf"] {
-    max-height:220px;
-  }
-  .chat-single-attachment .chat-video-poster:not(.chat-video-poster-round) {
-    width:min(100%, calc(220px * var(--card-layout-ratio, 1)));
-  }
-  .chat-attachment-carousel:not([data-attachment-ribbon]) .chat-attachment-visual {
+  :is(.chat-attachment-carousel:not([data-attachment-ribbon]), .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual {
     border-radius:8px;
     background:var(--surface);
   }
-  .chat-attachment-carousel:not([data-attachment-ribbon]) .chat-media-open-play {
+  :is(.chat-attachment-carousel:not([data-attachment-ribbon]), .chat-single-attachment[data-attachment-available="true"]) .chat-media-open-play {
     width:44px;
     height:44px;
   }

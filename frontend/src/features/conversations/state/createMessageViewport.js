@@ -22,36 +22,38 @@ function fitAttachmentGroups(history, groups) {
   for (const group of groups) {
     if (!group.isConnected) continue;
     const gallery = group.querySelector(":scope > .chat-attachment-carousel");
-    if (!gallery) continue;
-    const cards = [...gallery.children];
+    const single = !gallery && group.matches('.chat-single-attachment[data-attachment-available="true"]');
+    if (!gallery && !single) continue;
+    const cards = single ? [group] : [...gallery.children];
     const groupStyle = getComputedStyle(group);
     const inset = parseFloat(groupStyle.paddingLeft) + parseFloat(groupStyle.paddingRight)
       + parseFloat(groupStyle.borderLeftWidth) + parseFloat(groupStyle.borderRightWidth);
     // Phone bubbles keep a small side gutter and never span the entire history.
     const limit = Math.min(840, (mobile ? Math.floor(available * .96) : available) - inset);
-    const style = getComputedStyle(gallery);
+    const style = getComputedStyle(gallery || group);
     const target = (parseFloat(style.getPropertyValue("--attachment-media-height")) || 180) +
       (parseFloat(style.getPropertyValue("--attachment-reclaimed-height")) || 36);
     const gap = parseFloat(style.columnGap) || 0;
-    const tools = group.querySelector(".chat-attachment-group-heading .message-tools");
-    const sender = group.querySelector(".chat-attachment-group-heading > b");
+    const header = group.querySelector(single ? ":scope > .message-content > .message-topline" : ":scope > .chat-attachment-group-heading");
+    const tools = header?.querySelector(".message-tools");
+    const sender = header?.querySelector(":scope > b");
     const nameRange = document.createRange();
     if (sender) nameRange.selectNodeContents(sender);
     const minimum = (tools?.getBoundingClientRect().width || 0) +
-      (sender ? nameRange.getBoundingClientRect().width : 0) + 16;
+      (sender ? (single ? Math.min(92, nameRange.getBoundingClientRect().width) : nameRange.getBoundingClientRect().width) : 0) + (single ? 8 : 16);
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
     const ribbon = mobile && cards.length > 4;
     const layout = ribbon
       ? layoutAttachmentRibbon(ratios, limit, Math.min(target, 180))
       : mobile ? layoutCompactAttachments(ratios, limit, gap, minimum)
         : layoutAttachmentRows(ratios, limit, target, gap, minimum, 5);
-    updates.push({ group, gallery, cards, inset, ribbon, layout });
+    updates.push({ group, gallery, cards, inset, ribbon, layout, single });
   }
-  for (const { group, gallery, cards, inset, layout, ribbon } of updates) {
-    gallery.toggleAttribute("data-attachment-ribbon", ribbon);
+  for (const { group, gallery, cards, inset, layout, ribbon, single } of updates) {
+    gallery?.toggleAttribute("data-attachment-ribbon", ribbon);
     const width = layout?.width;
-    set(group, "--attachment-group-width", width ? (width + inset) + "px" : "");
-    set(gallery, "--attachment-row-width", width ? width + "px" : "");
+    set(group, single ? "--attachment-card-width" : "--attachment-group-width", width ? (width + inset) + "px" : "");
+    if (gallery) set(gallery, "--attachment-row-width", width ? width + "px" : "");
     cards.forEach((card, index) => {
       const tile = layout?.tiles[index];
       set(card, "--attachment-tile-width", tile ? tile.width + "px" : "");
@@ -108,7 +110,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       const dirtyGroups = new Set();
       const markAllGroups = () => {
         for (const row of history.children) {
-          if (row.classList.contains("chat-attachment-group")) dirtyGroups.add(row);
+          if (row.matches(".chat-attachment-group, .chat-single-attachment")) dirtyGroups.add(row);
         }
       };
       const current = () => history.isConnected && history.clientHeight > 0 &&
@@ -337,12 +339,15 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
               if (record.target === history) {
                 rowsChanged = true;
                 for (const row of record.addedNodes) {
-                  if (row.nodeType === 1 && row.classList.contains("chat-attachment-group")) dirtyGroups.add(row);
+                  if (row.nodeType === 1 && row.matches(".chat-attachment-group, .chat-single-attachment")) dirtyGroups.add(row);
                 }
               }
               else {
-                const group = record.target.closest?.(".chat-attachment-group");
-                if (group && record.target.classList.contains("chat-attachment-carousel")) dirtyGroups.add(group);
+                const group = record.target.closest?.(".chat-attachment-group, .chat-single-attachment");
+                if (group && (record.target.classList.contains("chat-attachment-carousel") ||
+                    (group.classList.contains("chat-single-attachment") &&
+                      (record.target === group || record.target.classList.contains("message-tools") ||
+                       record.target.classList.contains("message-content") || record.attributeName === "data-attachment-available")))) dirtyGroups.add(group);
               }
             }
             if (rowsChanged) observeRows();
@@ -354,7 +359,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       history.addEventListener("click", preserveNativeAction, true);
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
-      mutationObserver?.observe(history, { childList: true, subtree: true });
+      mutationObserver?.observe(history, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-attachment-available"] });
       const onAttachmentViewportChange = () => scheduleLatest();
       window.addEventListener("resize", onAttachmentViewportChange, { passive: true });
       observeRows();

@@ -260,3 +260,19 @@ test("small phone albums use compact complete rows even for portrait recordings"
     }
   }
 });
+
+test("single attachments share the album size budget without stretching a portrait", () => {
+  for (const width of [250, 320, 390, 840]) {
+    for (const ratio of [.05, .46, .5625, 1, 1.8, 9]) {
+      for (const [layout, cap] of [
+        [layoutCompactAttachments([ratio], width, 3, 180), 148],
+        [layoutAttachmentRows([ratio], width, 216, 3, 180), 216],
+      ]) {
+        assert.equal(layout.tiles.length, 1);
+        assert.ok(layout.width <= width && layout.width >= 180);
+        assert.equal(layout.tiles[0].width, layout.width);
+        assert.ok(layout.tiles[0].height > 0 && layout.tiles[0].height <= cap);
+      }
+    }
+  }
+});

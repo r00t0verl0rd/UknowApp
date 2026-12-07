@@ -1380,7 +1380,7 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     }))).concat([{
       id: 720, sender: "student", sender_role: "student", content_type: "document",
       text: "", created_at: personal.created_at, metadata: {
-        media: { kind: "document", file_name: "single.zip", mime_type: "application/zip", archive_status: "stored" },
+        media: { kind: "document", file_name: "single.zip", mime_type: "application/zip", archive_status: "stored", width: 1080, height: 1920 },
       },
     }]);
     await page.route("**/api/**", async route => {
@@ -1401,6 +1401,12 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item")].every(el => el.style.getPropertyValue("--attachment-tile-width")));
     const single = page.locator(".messages > .chat-single-attachment");
     await single.getByRole("link", { name: "Скачать файл: single.zip" }).waitFor();
+    await page.waitForFunction(() => {
+      const row = document.querySelector(".chat-single-attachment");
+      const tile = row?.querySelector(".chat-attachment-visual");
+      return row?.style.getPropertyValue("--attachment-tile-width") &&
+        Math.abs(tile.getBoundingClientRect().height - 216) < 2;
+    });
     assert.ok(await single.evaluate(el => {
       const time = el.querySelector(".message-time").getBoundingClientRect();
       const info = el.querySelector(".message-detail-btn")?.getBoundingClientRect();
@@ -1450,6 +1456,15 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
           tile.left >= bounds.left - 1 && tile.right <= bounds.right + 1) &&
           bounds.width <= history.width && gallery.scrollWidth <= gallery.clientWidth + 1 &&
           (innerWidth < 360 || new Set(tiles.map(tile => Math.round(tile.top))).size === 1);
+      });
+      await page.waitForFunction(() => {
+        const row = document.querySelector(".chat-single-attachment");
+        const tile = row?.querySelector(".chat-attachment-visual");
+        if (!tile) return false;
+        const r = row.getBoundingClientRect(), box = tile.getBoundingClientRect();
+        return Math.abs(box.height - 148) < 2 &&
+          Math.abs(box.width - parseFloat(row.style.getPropertyValue("--attachment-tile-width"))) < 2 &&
+          r.width - box.width < 12 && box.width <= r.width;
       });
       const headers = page.locator(".messages > .message > .message-content > .message-topline, .chat-attachment-group-heading");
       assert.ok(await headers.evaluateAll(rows => rows.every(row => {

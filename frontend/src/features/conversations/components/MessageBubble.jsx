@@ -254,6 +254,7 @@ function MessageBubble(options) {
       );
   return (
     <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "") + (inlineActive() && isVideo() ? " is-inline-video-playing" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
+      data-attachment-available={mediaUrl() ? "true" : undefined}
       style={{ "--card-layout-ratio": String(layoutRatio) }}>
       <div class="message-content">
         <Show when={!options.grouped || options.message.can_delete}>
@@ -285,7 +286,7 @@ function MessageBubble(options) {
           <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" : " is-inline-video-active") : "")}>
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
-            src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={options.grouped}
+            src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={true}
              onOpen={() => openViewer()} />
         </Show>
         <Show when={mediaUrl() && isAudio()}>

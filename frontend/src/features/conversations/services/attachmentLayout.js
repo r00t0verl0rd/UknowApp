@@ -21,12 +21,21 @@ export function attachmentLayoutRatio(message) {
   return 1;
 }
 
+// A one-file row uses the same slot geometry and height budget as albums.
+// The header may set a minimum width, but never increase the image height.
+function singleAttachment(ratio, available, target, minimum) {
+  const width = Math.min(Math.floor(available), Math.ceil(Math.max(minimum, 1, target * Math.min(ratio, 4))));
+  const height = Math.max(1, Math.min(target, width / ratio));
+  return { width, tiles: [{ width, height: Math.floor(height * 10) / 10, row: 0 }] };
+}
+
 // Justified rows preserve order. Extreme aspect ratios may leave some unused
 // horizontal space rather than crop, stretch, or create excessively tall rows.
 export function layoutAttachmentRows(input, available, target = 216, gap = 3, minimum = 0, maxColumns = 5) {
   const ratios = input.map(value => Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 1.4);
   if (!ratios.length || !Number.isFinite(available) || available < 1) return { width: 0, tiles: [] };
   const n = ratios.length;
+  if (n === 1) return singleAttachment(ratios[0], available, target, minimum);
   const rows = Math.ceil(n / Math.min(3, maxColumns));
   const preferred = ratios.reduce((sum, ratio) => sum + ratio, 0) * target / rows +
     gap * (n / rows - 1);
@@ -102,6 +111,7 @@ export function layoutCompactAttachments(input, available, gap = 3, minimum = 0)
   if (!input.length || !Number.isFinite(available) || available < 1) return { width: 0, tiles: [] };
   const ratios = input.map(value => Number.isFinite(value) && value > 0 ? value : 1);
   const target = 148;
+  if (ratios.length === 1) return singleAttachment(ratios[0], available, target, minimum);
   const maxWidth = Math.floor(available);
   const threePortraits = ratios.length === 3 && ratios.every(ratio => ratio <= 1) && maxWidth >= 258;
   const columns = threePortraits ? 3 : 2;
