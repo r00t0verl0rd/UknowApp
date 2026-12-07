@@ -118,3 +118,14 @@ export function getMessageDeliverySummary(messages, participants = [], personalC
   return { people, details, internalError, visible: internalError || external,
     complete: !internalError && rows.every(row => row.state === "delivered") };
 }
+
+// One receipt per outgoing message or attachment group. Never mark the
+// whole group as read when only some of its files have been read.
+export function getReadReceiptState(messages) {
+  const items = messages.filter(Boolean);
+  if (!items.length) return null;
+  if (items.some(message => message.delivery_status === "failed")) return "failed";
+  if (items.every(message => Boolean(message.panel_read_at))) return "read";
+  if (items.some(message => message.delivery_status === "pending")) return "pending";
+  return "delivered";
+}
