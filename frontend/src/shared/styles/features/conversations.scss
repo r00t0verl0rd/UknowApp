@@ -1295,12 +1295,6 @@
   justify-content:center;
   scroll-snap-align:start;
 }
-.chat-attachment-filename {
-  display:block;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
 .chat-attachment-caption {
   margin:4px 0;
   white-space:pre-wrap;
@@ -1435,16 +1429,6 @@
     margin:0;
     padding:0;
     align-items:center;
-  }
-  .chat-attachment-filename {
-    margin:0;
-    padding:0;
-    line-height:1.4;
-    min-width:0;
-  }
-  .chat-attachment-filename {
-    color:var(--ink);
-    font-size:12px;
   }
 }
 .chat-attachment-item .message-topline {
@@ -1694,7 +1678,6 @@
 .chat-attachment-actions > [aria-busy="true"] {
   opacity:.75;
 }
-.chat-attachment-filename,
 .chat-attachment-visual:has(.chat-file-preview, .chat-audio-player) {
   -webkit-touch-callout:none;
   user-select:none;
@@ -1903,19 +1886,10 @@
     flex:0 0 clamp(min(190px, 88%), calc(var(--attachment-preview-height) * var(--card-preview-ratio, 1.4) + 14px), 88%);
     width:auto;
   }
-  .chat-attachment-item .message-topline > b { white-space:normal; overflow:visible; }
   // A nested text scroller keeps native vertical motion. The chat delegates
   // horizontal motion from these surfaces to the ribbon.
-  .chat-attachment-carousel :is(.chat-document-preview[data-text-preview="true"], .chat-attachment-filename) {
+  .chat-attachment-carousel .chat-document-preview[data-text-preview="true"] {
     touch-action:pan-y pinch-zoom;
-  }
-  .chat-attachment-item .chat-attachment-filename {
-    white-space:normal;
-    overflow-wrap:anywhere;
-    overflow:auto;
-    max-height:var(--attachment-control-size);
-    line-height:1.4;
-    text-overflow:clip;
   }
 }
 /* Scroll the actual text inside the fixed-height card. Keep markup inert. */
@@ -2034,9 +2008,6 @@
   -webkit-user-select:none;
   user-select:none;
   text-decoration:none;
-}
-.chat-attachment-filename.chat-native-file-link {
-  color:var(--ink);
 }
 .chat-native-file-link :is(.chat-document-thumbnail, .chat-file-cover svg, .chat-file-cover svg *, .chat-image-full, img) {
   pointer-events:none;
