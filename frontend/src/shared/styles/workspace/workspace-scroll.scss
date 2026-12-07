@@ -399,7 +399,7 @@
   will-change:transform;
 }
 
-/* Brand follows the actual sidebar width without a resize observer. */
+/* Brand uses stable typography; only the panel geometry adapts. */
 @media (min-width:1025px) {
   :root .workspace-shell > .sidebar .brand {
     display:flex;
@@ -413,17 +413,21 @@
     container-type:inline-size;
   }
   :root .workspace-shell > .sidebar .brand img {
-    width:clamp(72px, 42cqi, 156px);
+    width:104px;
+    max-width:100%;
     height:auto;
     aspect-ratio:1;
     object-fit:contain;
     flex:none;
   }
   :root .workspace-shell > .sidebar .brand > span {
-    font-size:clamp(18px, 10.5cqi, 34px);
+    font-size:22px;
     line-height:1.15;
     white-space:nowrap;
     text-align:center;
+    max-width:100%;
+    overflow:hidden;
+    text-overflow:ellipsis;
   }
 }
 @media (max-width:1024px) {
@@ -433,7 +437,7 @@
     gap:5px;
   }
   :root .workspace-shell > .sidebar .brand > span {
-    font-size:clamp(15px, 4.2vw, 22px);
+    font-size:22px;
     white-space:nowrap;
   }
 }
