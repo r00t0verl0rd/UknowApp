@@ -493,15 +493,18 @@ export default function ChatsPage(options) {
                 {item => (
                   <Show when={item().grouped} fallback={renderBubble(() => item().messages[0])}>
                     <div class={"message chat-attachment-group " + item().messages[0].sender_role}
+                      data-send-pending={item().messages.some(message => message.local_send_job && message.local_send_state !== "failed") ? "true" : undefined}
                       data-view-anchor={"message:" + item().messages[0].id}>
                       <div class="chat-attachment-group-heading message-topline">
                         <b data-chat-name-role={item().messages[0].sender_role} title={item().messages[0].sender}>{item().messages[0].sender}</b>
                         <div class="message-tools">
-                          <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
+                          <time class="message-time">{formatMessageTime((item().messages.find(message => message.local_send_job && message.local_send_state !== "failed") || item().messages[0]).created_at, messageNowMs())}</time>
                           <MessageReadReceipt messages={item().messages} viewerRole={options.profile?.role}
                             personalChat={options.selectedChat.type === "personal"} />
-                          <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
-                            participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
+                          <Show when={options.selectedChat.type !== "personal" || !item().messages.some(message => message.local_send_job && message.local_send_state !== "failed")}>
+                            <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
+                              participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
+                          </Show>
                           <Show when={item().messages.find(message => message.local_send_state === "failed")}>
                             <button type="button" class="chat-send-retry"
                               onClick={() => options.retryPending(item().messages.find(message => message.local_send_state === "failed")?.local_send_job)}>Повторить</button>

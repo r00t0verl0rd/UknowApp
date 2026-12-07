@@ -8,7 +8,7 @@ import {
 } from "../../../shared/services/viewSession.js";
 
 // Recompute only for structural group changes or a genuine pane width/breakpoint change.
-function fitAttachmentGroups(history, groups) {
+function fitAttachmentGroups(history, groups, pendingLayouts) {
   const historyStyle = getComputedStyle(history);
   const available = history.clientWidth - parseFloat(historyStyle.paddingLeft) - parseFloat(historyStyle.paddingRight);
   if (!(available > 0)) return;
@@ -42,7 +42,18 @@ function fitAttachmentGroups(history, groups) {
     const minimum = (tools?.getBoundingClientRect().width || 0) +
       (sender ? (single ? Math.min(92, nameRange.getBoundingClientRect().width) : nameRange.getBoundingClientRect().width) : 0) + (single ? 8 : 16);
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
-    const layout = layoutCompactAttachments(ratios, limit, gap, minimum, target);
+    // Server confirmations may enrich dimensions one file at a time. Keep
+    // the same batch geometry until its last upload completes (resize still works).
+    const pending = !single && group.dataset.sendPending === "true";
+    let frozen = pendingLayouts.get(group);
+    if (pending && (!frozen || frozen.ratios.length !== ratios.length)) {
+      frozen = { ratios, minimum };
+      pendingLayouts.set(group, frozen);
+    } else if (!pending) {
+      pendingLayouts.delete(group);
+      frozen = undefined;
+    }
+    const layout = layoutCompactAttachments(frozen?.ratios || ratios, limit, gap, frozen?.minimum ?? minimum, target);
     updates.push({ group, gallery, cards, inset, layout, single });
   }
   for (const { group, gallery, cards, inset, layout, single } of updates) {
@@ -101,6 +112,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       let layoutHeight = history.clientHeight;
       let attachmentLayoutKey = "";
       const dirtyGroups = new Set();
+      const pendingLayouts = new WeakMap();
       const markAllGroups = () => {
         for (const row of history.children) {
           if (row.matches(".chat-attachment-group, .chat-single-attachment")) dirtyGroups.add(row);
@@ -157,7 +169,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           markAllGroups();
         }
         if (dirtyGroups.size) {
-          fitAttachmentGroups(history, dirtyGroups);
+          fitAttachmentGroups(history, dirtyGroups, pendingLayouts);
           dirtyGroups.clear();
         }
         if (!initialized) {
@@ -329,7 +341,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
               }
               else {
                 const group = record.target.closest?.(".chat-attachment-group, .chat-single-attachment");
-                if (group && (record.target.classList.contains("chat-attachment-grid") ||
+                if (group && (record.attributeName === "data-send-pending" || record.target.classList.contains("chat-attachment-grid") ||
                     (group.classList.contains("chat-single-attachment") &&
                       (record.target === group || record.target.classList.contains("message-tools") ||
                        record.target.classList.contains("message-content") || record.attributeName === "data-attachment-available")))) dirtyGroups.add(group);
@@ -344,7 +356,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       history.addEventListener("click", preserveNativeAction, true);
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
-      mutationObserver?.observe(history, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-attachment-available"] });
+      mutationObserver?.observe(history, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-attachment-available", "data-send-pending"] });
       const onAttachmentViewportChange = () => scheduleLatest();
       window.addEventListener("resize", onAttachmentViewportChange, { passive: true });
       observeRows();

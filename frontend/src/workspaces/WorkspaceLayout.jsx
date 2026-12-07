@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import { createSignal, createEffect } from "solid-js";
 import {
@@ -6,7 +6,6 @@ import {
   IconMoon as Moon,
   IconSun as Sun,
   IconInfo as Info,
-  IconClock3 as Clock,
 } from "../shared/components/Icons.jsx";
 import Button from "../shared/components/Button.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
@@ -22,12 +21,9 @@ function SidebarControl(options) {
       type="button"
       class={["ui-menu-control", options.class ?? ""].filter(Boolean).join(" ")}
       aria-current={(options.current ?? false) ? "page" : undefined}
-      title={options.sending ? "Отправляются сообщения" : undefined}
       onClick={options.onClick}
     >
-      <Show when={options.sending} fallback={<Icon size={18} aria-hidden="true" />}>
-        <Clock size={18} class="workspace-send-clock" aria-hidden="true" />
-      </Show>
+      <Icon size={18} aria-hidden="true" />
       {options.children}
     </button>
   );
@@ -140,7 +136,6 @@ export default function WorkspaceLayout(options) {
               <SidebarControl
                 icon={item.icon}
                 current={options.page === item.page}
-                sending={item.page === "chats" && options.sendingMessages}
                 onClick={() => navigate(item.page)}
               >
                 {item.label}
@@ -175,7 +170,6 @@ export default function WorkspaceLayout(options) {
           </div>
         </div>
       </aside>
-      <span class="workspace-send-announcement" role="status">{options.sendingMessages ? "Отправляются сообщения" : ""}</span>
       <PanelResizer name="sidebar" label="Ширина навигации" property="--workspace-sidebar-width"
         container=".workspace-shell" measure=".sidebar" min={200} max={420} fraction={0.35} fallback={260} />
       <main class="content">

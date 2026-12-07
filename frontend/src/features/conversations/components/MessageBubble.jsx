@@ -7,6 +7,7 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
+  IconClock3 as Clock,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -123,7 +124,9 @@ export function DeliveryDetails(options) {
 // The same receipt is used by ordinary messages and the outer group header.
 export function MessageReadReceipt(options) {
   const status = createMemo(() => getReadReceiptState(options.messages || []));
-  const local = () => options.messages?.some(message => message.local_send_job);
+  const local = createMemo(() => Boolean(options.messages?.some(message => message.local_send_job)));
+  // The pending flag only changes at the batch boundary, never on a partial confirmation.
+  const pending = createMemo(() => status() === "pending" && local());
   const visible = () => options.messages?.length > 0 &&
     options.messages[0].sender_role === options.viewerRole &&
     (local() || options.viewerRole !== "admin" || options.personalChat);
@@ -133,7 +136,9 @@ export function MessageReadReceipt(options) {
   return <Show when={visible()}>
     <span class={"message-read-status" + (status() === "read" ? " is-read" : status() === "failed" ? " is-failed" : "")}
       title={title()} aria-label={title()}>
-      {status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? (local() ? null : <Check size={14} />) : <CheckCheck size={15} />}
+      <Show when={pending()} fallback={status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? <Check size={14} /> : <CheckCheck size={15} />}>
+        <Clock size={15} />
+      </Show>
     </span>
   </Show>;
 }
