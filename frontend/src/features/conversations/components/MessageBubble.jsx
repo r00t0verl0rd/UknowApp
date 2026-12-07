@@ -7,7 +7,6 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
-  IconClock3 as Clock,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -121,6 +120,41 @@ export function DeliveryDetails(options) {
   </Show>;
 }
 
+// Use the browser's monotonic clock, not a component-local animation timeline.
+// SVG coordinates avoid transform-origin/interpolation differences in WebKit.
+// Even a remounted receipt draws the same clockwise phase on its first frame.
+function AnimatedSendClock() {
+  let hands;
+  createEffect(() => [], () => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let frame = null;
+    const paint = () => {
+      const angle = (performance.now() % 1400) * 2 * Math.PI / 1400;
+      const x = 6 * Math.sin(angle), y = 6 * Math.cos(angle);
+      hands.setAttribute("d", `M${12 + x} ${12 - y} L12 12 L${12 + y} ${12 + x}`);
+      frame = requestAnimationFrame(paint);
+    };
+    const sync = () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      frame = null;
+      if (motion.matches) hands.setAttribute("d", "M12 6V12H18");
+      else paint();
+    };
+    motion.addEventListener("change", sync);
+    sync();
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      motion.removeEventListener("change", sync);
+    };
+  });
+  return <svg class="lucide lucide-clock-3" width="15" height="15" viewBox="0 0 24 24"
+    fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+    stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="10" />
+    <path ref={hands} d="M12 6V12H18" />
+  </svg>;
+}
+
 // The same receipt is used by ordinary messages and the outer group header.
 export function MessageReadReceipt(options) {
   const status = createMemo(() => getReadReceiptState(options.messages || []));
@@ -137,7 +171,7 @@ export function MessageReadReceipt(options) {
     <span class={"message-read-status" + (status() === "read" ? " is-read" : status() === "failed" ? " is-failed" : "")}
       title={title()} aria-label={title()}>
       <Show when={pending()} fallback={status() === "failed" ? <CircleX size={15} /> : status() === "pending" ? <Check size={14} /> : <CheckCheck size={15} />}>
-        <Clock size={15} />
+        <AnimatedSendClock />
       </Show>
     </span>
   </Show>;

@@ -15,6 +15,30 @@ const participant = { id: 7, type: "conversation", teacher, student, status: "ac
   unread_count: 0, admin_unread_count: 0, message_count: 0, created_at: personal.created_at };
 
 const file = (name, size = 8) => ({ name, mimeType: "text/plain", buffer: Buffer.alloc(size, 65) });
+// Sample the rendered SVG hand, not a CSS animation object's identity.
+// Compare against the document clock through full turns and UI remounts.
+async function assertClockPhase(clock) {
+  assert.ok(await clock.evaluate(async el => {
+    const hand = el.querySelector("path");
+    const samples = [];
+    for (let frame = 0; frame < 5; frame++) {
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const p = hand.getPointAtLength(0);
+      const angle = (Math.atan2(p.x - 12, 12 - p.y) * 180 / Math.PI + 360) % 360;
+      samples.push({ angle, time: performance.now() });
+    }
+    const error = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+    return samples.every(s => error(s.angle, (s.time % 1400) * 360 / 1400) < 25) &&
+      samples.slice(1).every((s, i) => {
+        const previous = samples[i];
+        const expected = (s.time - previous.time) * 360 / 1400;
+        const actual = (s.angle - previous.angle + 360) % 360;
+        return error(actual, expected % 360) < 20 &&
+          (expected >= 180 || actual < 180);
+      });
+  }), "the rendered hand follows one clockwise document timeline");
+}
+
 const multipartField = (body, name) => body.match(new RegExp('name="' + name + '"\\r\\n\\r\\n([^\\r\\n]*)'))?.[1];
 
 // Real browser download requests bypass Playwright's intercepted routes.
@@ -175,16 +199,14 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           await page.emulateMedia({ reducedMotion: "reduce" });
           await page.waitForFunction(() => {
             const hand = document.querySelector(".chat-attachment-group-heading .lucide-clock-3 > path");
-            return hand && getComputedStyle(hand).animationName === "none" && hand.getAnimations().length === 0;
+            return hand && hand.getAttribute("d") === "M12 6V12H18";
           });
           await page.emulateMedia({ reducedMotion: "no-preference" });
-          await page.waitForFunction(() => document.querySelector(".chat-attachment-group-heading .lucide-clock-3 > path")?.getAnimations()[0]?.playState === "running");
+          await assertClockPhase(pendingClock);
           await pendingClock.evaluate(async el => {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const group = el.closest(".chat-attachment-group");
             window.batchClock = el;
-            window.batchAnimation = el.querySelector("path").getAnimations()[0];
-            window.batchClockTime = window.batchAnimation.currentTime;
             const a = el.getBoundingClientRect(), b = group.getBoundingClientRect();
             window.batchClockOffset = [a.x - b.x, a.y - b.y, a.width, a.height, b.width, b.height];
           });
@@ -201,11 +223,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
             const a = el.getBoundingClientRect(), b = el.closest(".chat-attachment-group").getBoundingClientRect();
             const offset = [a.x - b.x, a.y - b.y, a.width, a.height, b.width, b.height];
             return el === window.batchClock &&
-              el.querySelector("path").getAnimations()[0] === window.batchAnimation &&
-              window.batchAnimation.currentTime > window.batchClockTime &&
               el.querySelector("circle").getAnimations().length === 0 &&
               offset.every((value, i) => Math.abs(value - window.batchClockOffset[i]) < 1);
-          }), "one clock keeps its animation and batch geometry across individual confirmations");
+          }), "one clock keeps its batch geometry across individual confirmations");
+          await assertClockPhase(pendingClock);
         } finally { releaseUpload(); releaseSecondUpload(); }
         await page.getByText(/Не удалось отправить «drop-a.txt»/).waitFor();
         assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "failed send stops the pending clock");
@@ -389,15 +410,30 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         try {
           const clock = page.locator('.chat-attachment-group-heading .message-read-status[aria-label="Отправляется"] .lucide-clock-3');
           await clock.waitFor();
-          await page.waitForFunction(() => document.querySelector(".chat-attachment-group-heading .lucide-clock-3 > path")?.getAnimations()[0]?.playState === "running");
+          await assertClockPhase(clock);
           await clock.evaluate(async el => {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
             const group = el.closest(".chat-attachment-group");
             const a = el.getBoundingClientRect(), b = group.getBoundingClientRect();
-            window.largeBatchClock = { el, group, animation: el.querySelector("path").getAnimations()[0],
+            window.largeBatchClock = { el, group,
               offset: [a.x - b.x, a.y - b.y, a.width, a.height, b.width, b.height] };
           });
           assert.equal(await clock.count(), 1);
+          // Hide the batch and remount it while the network is still blocked.
+          // Its visible phase must not reset to a new component-local zero.
+          const filter = page.getByLabel("Фильтр сообщений");
+          await filter.selectOption("audio");
+          await clock.waitFor({ state: "detached" });
+          await filter.selectOption("all");
+          await clock.waitFor();
+          await assertClockPhase(clock);
+          await clock.evaluate(async el => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const group = el.closest(".chat-attachment-group");
+            const a = el.getBoundingClientRect(), b = group.getBoundingClientRect();
+            window.largeBatchClock = { el, group,
+              offset: [a.x - b.x, a.y - b.y, a.width, a.height, b.width, b.height] };
+          });
           for (let index = 0; index < names.length - 1; index++) {
             batchReleases[index]();
             await page.getByRole("button", { name: "Предпросмотр: " + names[index], exact: true }).waitFor();
@@ -407,9 +443,9 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
               const saved = window.largeBatchClock, group = el.closest(".chat-attachment-group");
               const a = el.getBoundingClientRect(), b = group.getBoundingClientRect();
               return el === saved.el && group === saved.group &&
-                el.querySelector("path").getAnimations()[0] === saved.animation &&
                 [a.x - b.x, a.y - b.y, a.width, a.height, b.width, b.height].every((value, i) => Math.abs(value - saved.offset[i]) < 1);
             }), "batch clock stays stable after file " + (index + 1));
+            await assertClockPhase(clock);
           }
         } finally { batchReleases.forEach(release => release()); }
         await page.locator(".message-read-status .lucide-clock-3").waitFor({ state: "detached" });
