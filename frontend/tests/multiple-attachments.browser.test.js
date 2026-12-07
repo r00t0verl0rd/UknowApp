@@ -823,6 +823,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
     assert.equal(await dialog.locator(".chat-viewer-pagination").count(), 1, "mobile PDF has only one navigation group");
+    await dialog.evaluate(el => { window.rotationDocument = el; });
+    for (const viewport of [{ width:844, height:390 }, { width:390, height:844 }]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
+      await page.waitForFunction(() => {
+        const el = window.rotationDocument, r = el.getBoundingClientRect();
+        return el.open && Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2;
+      });
+      assert.equal(await dialog.evaluate(el => el === window.rotationDocument), true);
+    }
     await dialog.getByRole("button", { name: "Следующая страница" }).click();
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Предыдущая страница" }).click();
