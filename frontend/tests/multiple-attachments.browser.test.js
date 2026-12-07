@@ -1034,10 +1034,28 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return { top: el.scrollTop, offset: row.getBoundingClientRect().top - el.getBoundingClientRect().top,
         left: row.querySelector(".chat-attachment-carousel").scrollLeft };
     });
+    const tileBeforePlay = await playTrigger.locator("..").boundingBox();
     await playTrigger.tap();
+    const inlinePlayer = gallery.locator("video.chat-inline-video");
+    await inlinePlayer.waitFor();
+    await page.waitForFunction(() => window.explicitPlays === 1);
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0, "play starts directly in the chat");
+    assert.ok(await inlinePlayer.evaluate(video => {
+      const r = video.getBoundingClientRect(), slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
+      return video.controls && video.playsInline && Math.abs(r.width - slot.width) < 2 &&
+        Math.abs(r.height - slot.height) < 2 && !video.closest("a");
+    }));
+    const tileAfterPlay = await inlinePlayer.locator("../..").boundingBox();
+    assert.ok(Math.abs(tileBeforePlay.width - tileAfterPlay.width) < 2 &&
+      Math.abs(tileBeforePlay.height - tileAfterPlay.height) < 2, "inline playback preserves the preview dimensions");
+    await gallery.getByRole("button", { name: "Вернуть миниатюру: clip.mp4", exact: true }).click();
+    assert.equal(await inlinePlayer.count(), 0, "closing inline playback releases the video element");
+    // The existing separate viewer is still available via the original-file
+    // surface; keep its rotation and scroll-restoration regression coverage.
+    await gallery.getByRole("button", { name: "Открыть файл: clip.mp4", exact: true }).tap({ position: { x: 16, y: 16 } });
     const playingViewer = page.getByRole("dialog", { name: "clip.mp4", exact: true });
     await playingViewer.locator("video[controls]").waitFor();
-    await page.waitForFunction(() => window.explicitPlays === 1);
+    assert.equal(await page.evaluate(() => window.explicitPlays), 1);
     // The mocked original is not decodable media. Supply the intrinsic metadata
     // to exercise real CSS geometry and native presentation event handling.
     const activeVideo = playingViewer.locator("video[controls]");

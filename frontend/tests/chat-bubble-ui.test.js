@@ -28,6 +28,13 @@ test("video posters load near the viewport without preloading the original", () 
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /<DeferredVideoPlayer/);
   assert.doesNotMatch(component, /<video\b|previewOnly/);
+  const inline = readFileSync(path.join(frontend, "src/features/conversations/services/inlineVideo.js"), "utf8");
+  assert.match(inline, /document.createElement\("video"\)/);
+  assert.match(inline, /video\.playsInline = true/);
+  assert.match(inline, /video\.controls = true/);
+  assert.match(inline, /video\.play\(\)/);
+  assert.match(inline, /video\.removeAttribute\("src"\)/);
+  assert.match(bubble, /onClick=\{playInline\}/);
   assert.match(bubble, /chat-media-open-play chat-native-file-link/);
   assert.match(bubble, /onContextMenu=\{mediaContextMenu\}/);
   assert.doesNotMatch(bubble, /<audio\b|previewOnly/);

@@ -3,7 +3,7 @@ import { setPreviewRatio } from "../services/previewRatio.js";
 import { observePreview } from "../services/previewQueue.js";
 
 // Load only the poster near the viewport. The original-file link belongs
-// to the message surface; the native player exists only in the viewer.
+// to the message surface; a native player is created only on explicit play.
 export default function DeferredVideoPlayer(options) {
   let host;
   const [poster, setPoster] = createSignal("");

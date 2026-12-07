@@ -1,4 +1,4 @@
-import { createSignal, createMemo, createUniqueId, Show } from "solid-js";
+import { createSignal, createMemo, createUniqueId, createEffect, Show } from "solid-js";
 import {
   IconTrash2 as Trash2,
   IconInfo as Info,
@@ -7,6 +7,7 @@ import {
   IconCheckCheck as CheckCheck,
   IconCircleX as CircleX,
   IconPlay as Play,
+  IconMaximize2 as Maximize2,
 } from "../../../shared/components/Icons.jsx";
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
@@ -16,6 +17,7 @@ import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
+import { startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
@@ -127,7 +129,9 @@ export function MessageReadReceipt(options) {
 
 function MessageBubble(options) {
   const [viewerOpen, setViewerOpen] = createSignal(null);
-  let bubble;
+  const [inlineActive, setInlineActive] = createSignal(false);
+  const [inlineFailed, setInlineFailed] = createSignal(false);
+  let bubble, inlineHost, stopInline;
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
   const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
@@ -165,6 +169,9 @@ function MessageBubble(options) {
   const isAudio = () => viewerType(kind()) === "audio";
   const isVideo = () => viewerType(kind()) === "video";
   const isDocument = () => viewerType(kind()) === "document";
+  createEffect(() => [mediaUrl(), options.chatKey], () => {
+    return () => stopInline?.();
+  });
   const viewerItems = () => (options.groupMessages?.() || [options.message])
     .filter(message => message.metadata?.media?.archive_status === "stored" && message.metadata.media.available !== false)
     .map(message => {
@@ -175,6 +182,7 @@ function MessageBubble(options) {
     });
   const openViewer = (extra = {}) => {
     if (viewerOpen()) return;
+    stopActiveInlineVideo();
     setViewerOpen({ ...extra, releasePosition: options.holdPosition?.(bubble) });
   };
   // A real original-file anchor exposes WebKit's native long-press menu.
@@ -192,6 +200,20 @@ function MessageBubble(options) {
     const visual = event.currentTarget.closest(".chat-attachment-visual");
     openViewer({ play, poster: visual?.querySelector(".chat-video-poster img")?.src || "",
       ratio: Number(visual?.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0 });
+  };
+  const playInline = event => {
+    event.preventDefault();
+    if (event.type === "click" && event.detail !== 0 && performance.now() < suppressUntil) return;
+    if (inlineActive() || !inlineHost || !mediaUrl()) return;
+    const visual = event.currentTarget.closest(".chat-attachment-visual");
+    setInlineFailed(false);
+    setInlineActive(true);
+    stopInline = startInlineVideo(inlineHost, {
+      src: mediaUrl(), fileName: fileName(),
+      poster: visual?.querySelector(".chat-video-poster img")?.src || "",
+      onStop: () => { setInlineActive(false); setInlineFailed(false); stopInline = undefined; },
+      onError: () => setInlineFailed(true),
+    });
   };
   const renderActions = () => (options.message.can_delete ||
     (!options.grouped && options.viewerRole === "admin" &&
@@ -245,7 +267,7 @@ function MessageBubble(options) {
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
-          <div class="chat-attachment-visual">
+          <div class={"chat-attachment-visual" + (inlineActive() ? " is-inline-video-active" : "")}>
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={options.grouped}
@@ -256,19 +278,27 @@ function MessageBubble(options) {
         </Show>
         <Show when={mediaUrl() && isVideo()}>
           <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
+          <div ref={inlineHost} class="chat-inline-video-layer" />
+          <Show when={inlineActive()}>
+            <button type="button" class="chat-inline-video-close" title="Вернуть миниатюру"
+              aria-label={"Вернуть миниатюру: " + fileName()} onClick={() => stopInline?.()}><X size={15} /></button>
+            <Show when={inlineFailed()}><small class="chat-inline-video-error" role="status">Видео недоступно для воспроизведения. Откройте или скачайте оригинал.</small></Show>
+          </Show>
         </Show>
         <Show when={mediaUrl() && (isAudio() || isVideo())}>
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
             download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Открыть файл: " + fileName()}
             onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
             onClick={event => openMedia(event, isAudio())}
-            onKeyDown={event => { if (event.key === " ") openMedia(event, isAudio()); }} />
+            onKeyDown={event => { if (event.key === " ") openMedia(event, isAudio()); }}>
+            <Show when={inlineActive()}><Maximize2 size={15} /></Show>
+          </a>
           <Show when={isVideo()}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
               download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}
               onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
-              onClick={event => openMedia(event, true)}
-              onKeyDown={event => { if (event.key === " ") openMedia(event, true); }}><Play size={24} fill="currentColor" /></a>
+              onClick={playInline}
+              onKeyDown={event => { if (event.key === " ") playInline(event); }}><Play size={24} fill="currentColor" /></a>
           </Show>
         </Show>
         <Show when={mediaUrl() && isDocument()}>

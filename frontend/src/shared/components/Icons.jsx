@@ -19,6 +19,9 @@ function icon(name, paths) {
     );
   };
 }
+export const IconMaximize2 = icon("maximize-2", () => (
+  <path d="M15 3h6v6M21 3l-7 7M9 21H3v-6m0 6 7-7" />
+));
 export const IconChevronRight = icon("chevron-right", () => (
   <path d="m9 18 6-6-6-6" />
 ));

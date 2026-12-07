@@ -1821,6 +1821,74 @@
   touch-action:auto;
 }
 
+/* Playback overlays the existing poster without changing bubble geometry.
+   Native video controls remain directly interactive, including fullscreen. */
+.chat-inline-video-layer {
+  position:absolute;
+  inset:0;
+  display:none;
+  z-index:2;
+  overflow:hidden;
+  border-radius:inherit;
+  background:#000;
+}
+.chat-attachment-visual.is-inline-video-active {
+  position:relative;
+  .chat-inline-video-layer {
+    display:block;
+  }
+  .chat-media-open-play {
+    display:none;
+  }
+  .chat-inline-video {
+    display:block;
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    background:#000;
+    -webkit-touch-callout:default;
+    touch-action:auto;
+  }
+  > :is(.chat-media-open, .chat-inline-video-close) {
+    position:absolute;
+    inset:auto;
+    top:4px;
+    left:4px;
+    z-index:3;
+    display:grid;
+    place-items:center;
+    width:32px;
+    height:32px;
+    min-width:0;
+    min-height:0;
+    padding:0;
+    border:0;
+    border-radius:50%;
+    color:#fff;
+    background:rgb(0 0 0 / 65%);
+    box-shadow:none;
+    cursor:pointer;
+  }
+  > .chat-inline-video-close {
+    left:40px;
+  }
+  > :is(.chat-media-open, .chat-inline-video-close) svg {
+    pointer-events:none;
+  }
+  .chat-inline-video-error {
+    position:absolute;
+    inset-inline:4px;
+    top:42px;
+    z-index:3;
+    padding:4px;
+    border-radius:4px;
+    background:rgb(0 0 0 / 75%);
+    color:#fff;
+    font-size:11px;
+    pointer-events:none;
+  }
+}
+
 /* The loading ring occupies the existing icon box; it never affects layout. */
 .chat-share-progress {
   position:relative;
