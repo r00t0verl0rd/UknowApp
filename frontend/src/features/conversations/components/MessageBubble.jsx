@@ -118,7 +118,7 @@ function MessageBubble(options) {
   });
   const deliveryPeople = createMemo(() => deliveryDetails().length ? getDeliveryParticipantOverview(
     options.message.metadata, options.deliveryRecipients || [], options.message.sender_role,
-    options.personalChat,
+    options.personalChat, options.message.sender,
   ) : []);
   const internalDeliveryError = () => hasInternalDeliveryError(options.message.delivery_status);
   const showDeliveryDetails = () => options.viewerRole === "admin" && (internalDeliveryError() || deliveryDetails().length > 0);
@@ -283,26 +283,26 @@ function MessageBubble(options) {
             </button>
           </div>
           <ul class="message-delivery-summary">
+            {deliveryPeople().map(person => (
+              <li class="message-delivery-person">
+                <strong data-chat-name-role={person.role}>{person.name}</strong>
+                {person.sender
+                  ? <span class="delivery-state sender">Отправитель</span>
+                  : <span class="delivery-state recipient">Получатель</span>}
+              </li>
+            ))}
             <Show when={internalDeliveryError()}>
               <li>
                 <strong>UknowApp</strong>
                 <span class="delivery-state failed">Не доставлено</span>
               </li>
             </Show>
-            {deliveryPeople().length ? deliveryPeople().map(person => (
-              <>
-                <li class="message-delivery-person">
-                  <strong data-chat-name-role={person.role}>{person.name}</strong>
-                  {person.sender && <span class="delivery-state sender">Отправитель</span>}
-                </li>
-                {person.rows.map(group => (
-                  <li>
-                    <strong>{group.channel}</strong>
-                    <span class={"delivery-state external " + group.state}>{group.label}</span>
-                  </li>
-                ))}
-              </>
-            )) : deliveryDetails().map(group => (
+            {deliveryPeople().length ? deliveryPeople().flatMap(person => person.rows.map(group => (
+              <li>
+                <strong>{group.channel}{deliveryPeople().filter(item => item.rows.length).length > 1 ? " · " + person.name : ""}</strong>
+                <span class={"delivery-state external " + group.state}>{group.label}</span>
+              </li>
+            ))) : deliveryDetails().map(group => (
               <li>
                 <strong>{group.channel}</strong>
                 <span class={"delivery-state external " + group.state}>{group.label}</span>
