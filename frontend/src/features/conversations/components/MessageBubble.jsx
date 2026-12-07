@@ -339,7 +339,7 @@ function MessageBubble(options) {
         </Show>
         <Show when={mediaUrl() && isDocument()}>
           <AttachmentPreview src={mediaUrl()} fileName={fileName()} format={fileFormat()}
-            size={media()?.file_size} onOpen={thumbnail => openViewer({ thumbnail })} />
+            size={media()?.file_size} onOpen={() => openViewer()} />
         </Show>
         {!mediaUrl() &&
           ["too_large_for_telegram_download", "download_failed"].includes(media()?.archive_status) && (

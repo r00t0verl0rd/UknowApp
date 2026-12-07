@@ -19,7 +19,7 @@ export default function ImageViewer(options) {
   createEffect(() => [], () => () => initial.releasePosition?.());
   // Commit a file/page transition as one signal update (Solid 2).
   const [navigation, setNavigation] = createSignal({
-    src: initialSrc, page: 1, pages: initial.thumbnail?.pages || null,
+    src: initialSrc, page: 1, pages: null,
     play: Boolean(initial.play), enterLastPage: false,
   });
   // Scalar memos isolate the preview loader from unrelated navigation changes.
@@ -199,7 +199,6 @@ export default function ImageViewer(options) {
         <For each={[item()]} keyed={value => value.src}>
           {current => <DocumentContent src={current().src} fileName={current().fileName}
             format={attachmentFormat(current().fileName, current().mime)} size={current().size}
-            thumbnail={current().src === initialSrc ? initial.thumbnail : undefined}
             page={page()} onPages={count => receivePages(current().src, count)} />}
         </For>
       </Show>

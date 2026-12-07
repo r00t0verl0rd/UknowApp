@@ -564,6 +564,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
     assert.equal(pdfRequests.filter(value => value === 2).length, pageTwoRequests);
     assert.equal(await dialog.getByAltText("Страница 2", { exact: true }).count(), 1);
+    assert.equal(pdfRequests.filter(value => value === 1).length, 1, "thumbnail and reopened viewer share the first page");
     await dialog.locator(".chat-viewer-stage").press("ArrowRight");
     const nextDocument = page.getByRole("dialog", { name: "lesson.docx" });
     await nextDocument.getByRole("heading", { name: "lesson.docx" }).waitFor();
@@ -821,8 +822,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await audioPlay.click();
     assert.equal(await gallery.locator("video.chat-inline-video").count(), 0, "starting audio releases the previous video");
     await gallery.locator("audio.chat-inline-audio").waitFor({ state: "visible" });
-    await gallery.locator("audio.chat-inline-audio").waitFor({ state: "detached" });
-    assert.ok(await audioPlay.isVisible(), "completed audio restores the preview");
+    await page.waitForFunction(() => document.querySelector("audio.chat-inline-audio")?.ended);
+    const audioReplay = gallery.locator("audio.chat-inline-audio");
+    await audioReplay.evaluate(el => { window.audioReplay = el; window.audioReplaySource = el.getAttribute("src"); });
+    assert.equal(await animated(), false, "ended audio stops the waveform");
+    await audioReplay.evaluate(el => el.play());
+    await page.waitForFunction(() => !window.audioReplay.paused && window.audioReplay.currentTime > .1);
+    assert.ok(await audioReplay.evaluate(el => el === window.audioReplay && el.getAttribute("src") === window.audioReplaySource),
+      "audio replay keeps its native player and source");
+    await audioReplay.dispatchEvent("keydown", { key: "Escape" });
+    assert.ok(await audioPlay.isVisible(), "explicit dismissal restores audio preview");
 
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });

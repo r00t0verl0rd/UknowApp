@@ -1,5 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { observePreview, schedulePreview } from "../services/previewQueue.js";
+import { observePreview, schedulePreview, createSharedPreview } from "../services/previewQueue.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
@@ -60,64 +60,72 @@ function FileCover(options) {
 
 // The same authenticated route serves chat thumbnails and the document viewer.
 // No original document is embedded in an iframe or interpreted as HTML.
+const acquireDocumentPreview = createSharedPreview({
+  dispose: value => { if (value.image) URL.revokeObjectURL(value.image); },
+});
+
+async function loadDocumentPreview(url, signal, priority) {
+  for (let attempt = 1; attempt <= 12; attempt++) {
+    const result = await schedulePreview(async () => {
+      const response = await fetch(url, { credentials: "include", signal });
+      if (response.status === 503) return null;
+      if (!response.ok) throw new Error("preview unavailable");
+      const type = response.headers.get("content-type") || "";
+      if (type.startsWith("image/png")) return {
+        blob: await response.blob(), pages: Math.max(1, Number(response.headers.get("x-preview-pages")) || 1),
+      };
+      if (type.startsWith("application/json")) {
+        const json = await response.json();
+        return { lines: Array.isArray(json.lines) ? json.lines.filter(line => typeof line === "string") : [], truncated: json.truncated === true };
+      }
+      throw new Error("unsupported preview");
+    }, signal, priority);
+    signal.throwIfAborted();
+    if (result) return result.blob
+      ? { status: "ready", image: URL.createObjectURL(result.blob), pages: result.pages }
+      : { status: "ready", ...result };
+    if (attempt === 12) break;
+    await new Promise((resolve, reject) => {
+      const abort = () => { clearTimeout(timer); reject(signal.reason); };
+      const timer = setTimeout(() => {
+        signal.removeEventListener("abort", abort);
+        resolve();
+      }, 900 + Math.random() * 600);
+      signal.addEventListener("abort", abort, { once: true });
+    });
+  }
+  throw new Error("preview unavailable");
+}
+
 function usePreview(options, element) {
   const [state, setState] = createSignal({ status: "loading" });
   createEffect(() => [options.src, options.page, options.enabled], ([src, page, enabled]) => {
     setState({ status: "loading" });
     if (!enabled) return;
-    const controller = new AbortController();
-    let stopObserving, timer, objectUrl;
-    let attempts = 0;
-    const load = async () => {
-      stopObserving?.();
-      attempts++;
-      try {
-        const result = await schedulePreview(async () => {
-          const response = await fetch(src + "?document_preview=true&page=" + (page || 1), {
-            credentials: "include", signal: controller.signal,
-          });
-          if (response.status === 503) return { retry: true };
-          if (!response.ok) throw new Error("preview unavailable");
-          const type = response.headers.get("content-type") || "";
-          if (type.startsWith("image/png")) return {
-            blob: await response.blob(), pages: Math.max(1, Number(response.headers.get("x-preview-pages")) || 1),
-          };
-          if (type.startsWith("application/json")) {
-            const json = await response.json();
-            return { lines: Array.isArray(json.lines) ? json.lines.filter(line => typeof line === "string") : [], truncated: json.truncated === true };
-          }
-          throw new Error("unsupported preview");
-        }, controller.signal, !element);
-        if (controller.signal.aborted) return;
-        if (result.retry && attempts < 12) {
-          timer = setTimeout(load, 900 + Math.random() * 600);
-          return;
-        }
-        if (result.retry) throw new Error("preview unavailable");
-        if (result.blob) {
-          objectUrl = URL.createObjectURL(result.blob);
-          setState({ status: "ready", image: objectUrl, pages: result.pages });
-        } else setState({ status: "ready", lines: result.lines, truncated: result.truncated });
-      } catch {
-        if (!controller.signal.aborted) setState({ status: "error" });
-      }
+    let live = true, lease;
+    const url = src + "?document_preview=true&page=" + (page || 1);
+    const load = () => {
+      if (!live || lease) return;
+      lease = acquireDocumentPreview(url, signal => loadDocumentPreview(url, signal, !element));
+      void lease.promise.then(result => {
+        if (live) setState(result);
+      }).catch(() => {
+        if (live) setState({ status: "error" });
+      });
     };
-    if (element) stopObserving = observePreview(element(), load);
-    else void load();
+    const stopObserving = element ? observePreview(element(), load) : undefined;
+    if (!element) load();
     return () => {
+      live = false;
       stopObserving?.();
-      controller.abort();
-      clearTimeout(timer);
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      lease?.release();
     };
   });
   return state;
 }
 export function DocumentContent(options) {
-  const reuse = () => options.page === 1 && options.thumbnail?.status === "ready";
-  const loaded = usePreview({ get src() { return options.src; }, get page() { return options.page; },
-    get enabled() { return options.format.previewable && !reuse(); } });
-  const state = () => reuse() ? options.thumbnail : loaded();
+  const state = usePreview({ get src() { return options.src; }, get page() { return options.page; },
+    get enabled() { return options.format.previewable; } });
   createEffect(() => [state().status, state().pages, options.format.previewable], ([status, count, previewable]) => {
     // Unavailable previews still allow navigation to the next attachment.
     if (count || status === "ready" || status === "error" || !previewable) options.onPages(count || 1);
@@ -158,11 +166,11 @@ export default function AttachmentPreview(options) {
       <a role="button" class="chat-document-preview chat-native-file-link" href={originalDownloadUrl(options.src)}
         download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Предпросмотр: " + options.fileName}
         title="Открыть предпросмотр" data-text-preview={state().lines?.length ? "true" : "false"}
-        onClick={event => { event.preventDefault(); options.onOpen?.(state()); }}
+        onClick={event => { event.preventDefault(); options.onOpen?.(); }}
         onKeyDown={event => {
           if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
-            options.onOpen?.(state());
+            options.onOpen?.();
           }
         }}>
         <Show when={options.format.previewable} fallback={<FileCover format={options.format} />}>

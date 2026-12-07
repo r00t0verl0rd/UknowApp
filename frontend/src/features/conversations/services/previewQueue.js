@@ -60,3 +60,44 @@ export function observePreview(element, load) {
     observer.unobserve(element);
   };
 }
+
+
+// Coalesce identical preview work only while a mounted consumer needs it.
+// No persistent or cross-chat file cache; the last release aborts/revokes.
+export function createSharedPreview({ dispose = () => {} } = {}) {
+  const entries = new Map();
+  return (key, load) => {
+    let entry = entries.get(key);
+    if (!entry) {
+      const controller = new AbortController();
+      entry = { controller, refs: 0 };
+      const current = entry;
+      entries.set(key, current);
+      current.promise = Promise.resolve().then(() => {
+        controller.signal.throwIfAborted();
+        return load(controller.signal);
+      }).then(value => {
+        if (controller.signal.aborted) {
+          dispose(value);
+          controller.signal.throwIfAborted();
+        }
+        current.value = value;
+        return value;
+      }).catch(error => {
+        if (entries.get(key) === current) entries.delete(key);
+        throw error;
+      });
+    }
+    const current = entry;
+    current.refs++;
+    let released = false;
+    return { promise: current.promise, release() {
+      if (released) return;
+      released = true;
+      if (--current.refs) return;
+      if (entries.get(key) === current) entries.delete(key);
+      current.controller.abort();
+      if (current.value !== undefined) dispose(current.value);
+    } };
+  };
+}

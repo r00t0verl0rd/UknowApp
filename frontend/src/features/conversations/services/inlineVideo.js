@@ -55,7 +55,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
     if (active?.stop === stop) active = null;
     document.removeEventListener("visibilitychange", onHidden);
     video.removeEventListener("error", fail);
-    video.removeEventListener("ended", stop);
+    video.removeEventListener("ended", notifyPaused);
     video.removeEventListener("keydown", onKeyDown);
     video.removeEventListener("playing", notifyPlaying);
     video.removeEventListener("seeked", onSeeked);
@@ -77,9 +77,8 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   };
   active = { stop };
   video.addEventListener("error", fail);
-  // Keep the ended video and its buffered ranges for native Replay.
-  // Inline audio retains the existing return-to-waveform behavior.
-  if (inline && audio) video.addEventListener("ended", stop);
+  // Keep the native audio/video element and its buffered ranges for replay.
+  video.addEventListener("ended", notifyPaused);
   if (inline) video.addEventListener("keydown", onKeyDown);
   video.addEventListener("playing", notifyPlaying);
   video.addEventListener("seeked", onSeeked);

@@ -187,8 +187,8 @@ test("inline player owns a separate stage, without application buttons over the 
   assert.doesNotMatch(bubble + styles, /chat-inline-video-(toolbar|expand|close)/);
   assert.match(bubble, /ref=\{inlineHost\} class="chat-inline-video-stage"/);
   assert.match(styles, /grid-template-rows:minmax\(0, 1fr\) auto/);
-  assert.match(inline, /video\.addEventListener\("ended", stop\)/);
-  assert.match(inline, /video\.removeEventListener\("ended", stop\)/);
+  assert.match(inline, /video\.addEventListener\("ended", notifyPaused\)/);
+  assert.match(inline, /video\.removeEventListener\("ended", notifyPaused\)/);
   assert.match(styles, /> :is\(\.chat-media-open, \.chat-media-open-play\)\s*\{\s*display:none/);
   assert.match(styles, /\.chat-attachment-item\.is-inline-video-playing > \.message-content > \.message-topline\s*\{\s*visibility:hidden/);
 });
@@ -379,4 +379,10 @@ test("iOS share preparation preserves file bytes and bounds streaming archives",
   } finally {
     globalThis.fetch = previous;
   }
+});
+
+test("photo lease is keyed by identity and original source, not display metadata", () => {
+  const photo = readFileSync(path.join(frontend, "src/features/conversations/components/CachedChatImage.jsx"), "utf8");
+  assert.match(photo, /\(\) => \[options\.cache, options\.chatKey, options\.messageId, options\.src\]/);
+  assert.match(photo, /\(\) => \[options\.alt\]/);
 });

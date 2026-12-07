@@ -12,16 +12,17 @@ function frameSize(width, height) {
 }
 
 export default function CachedChatImage(options) {
-  let frame, touchAt = 0, suppressUntil = 0;
+  let frame, currentImage, touchAt = 0, suppressUntil = 0;
   // Keep the reserved size stable across status-only updates.
   const size = frameSize(options.width, options.height);
   createEffect(
-    () => [options.cache, options.chatKey, options.messageId, options.src, options.alt, options.width, options.height],
-    ([cache, chatKey, messageId, src, alt, width, height]) => {
-      const lease = cache.acquireImage(chatKey, messageId, src, Number(width), Number(height));
+    () => [options.cache, options.chatKey, options.messageId, options.src],
+    ([cache, chatKey, messageId, src]) => {
+      const lease = cache.acquireImage(chatKey, messageId, src, Number(options.width), Number(options.height));
       const image = lease.image;
+      currentImage = image;
       image.className = "chat-media-image";
-      image.alt = alt;
+      image.alt = options.alt;
       image.decoding = "async";
       image.loading = "eager";
       frame.appendChild(image);
@@ -43,10 +44,15 @@ export default function CachedChatImage(options) {
         image.removeEventListener("load", ready);
         frame.removeAttribute("data-ready");
         image.remove();
+        currentImage = undefined;
         cache.releaseImage(lease);
       };
     },
   );
+  // Metadata enrichment changes neither the leased node nor its source.
+  createEffect(() => [options.alt], ([alt]) => {
+    if (currentImage) currentImage.alt = alt;
+  });
   return <div ref={frame} class="chat-media-frame"
     role="button" tabindex="0" aria-label="Увеличить изображение"
     onTouchStart={() => { touchAt = performance.now(); suppressUntil = 0; }}
