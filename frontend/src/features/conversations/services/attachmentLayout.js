@@ -1,3 +1,26 @@
+import { attachmentKind, viewerType } from "./attachmentViewer.js";
+
+// Layout is decided from the message envelope, never from a network/decode event.
+// Old messages without dimensions use a predictable, type-specific placeholder.
+export function attachmentLayoutRatio(message) {
+  const media = message.metadata?.media || {};
+  const kind = attachmentKind(message);
+  const type = viewerType(kind);
+  if (kind === "video_note") return 1;
+  if (type === "photo" || type === "video" || type === "document") {
+    const width = Number(media.width), height = Number(media.height);
+    if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+      return Math.min(3.2, Math.max(.35, width / height));
+    }
+  }
+  if (type === "video") return 1;
+  if (type === "photo") return 4 / 3;
+  if (type === "audio") return 1.4;
+  if (/\.pdf$/i.test(media.file_name || "") || media.mime_type === "application/pdf") return 1 / Math.SQRT2;
+  if (/\.(docx?|odt|txt|md|rtf|py|js|ts|json|xml|csv)$/i.test(media.file_name || "")) return .85;
+  return 1;
+}
+
 // Justified rows preserve attachment order and fill a shared width.
 export function layoutAttachmentRows(input, available, target = 216, gap = 3, minimum = 0) {
   const ratios = input.map(value => Math.min(3.2, Math.max(.35, Number(value) || 1.4)));

@@ -51,7 +51,7 @@ export function observePreview(element, load) {
       pending.delete(entry.target);
       if (callback) void callback();
     }
-  }, { rootMargin: "160px" });
+  }, { rootMargin: "480px 160px" });
   pending.set(element, load);
   observer.observe(element);
   return () => {

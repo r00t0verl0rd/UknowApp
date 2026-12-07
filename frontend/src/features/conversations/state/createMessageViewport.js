@@ -7,7 +7,7 @@ import {
   viewAccountKey,
 } from "../../../shared/services/viewSession.js";
 
-// Recompute only on history/viewport resize or decoded preview changes.
+// Recompute only for structural group changes or a genuine pane width/breakpoint change.
 function fitAttachmentGroups(history, groups) {
   const historyStyle = getComputedStyle(history);
   const available = history.clientWidth - parseFloat(historyStyle.paddingLeft) - parseFloat(historyStyle.paddingRight);
@@ -42,7 +42,7 @@ function fitAttachmentGroups(history, groups) {
     if (sender) nameRange.selectNodeContents(sender);
     const minimum = (tools?.getBoundingClientRect().width || 0) +
       (sender ? nameRange.getBoundingClientRect().width : 0) + 16;
-    const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-preview-ratio")) || 1.4);
+    const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
     updates.push({ group, gallery, cards, inset, layout: layoutAttachmentRows(ratios, limit, target, gap, minimum) });
   }
   for (const { group, gallery, cards, inset, layout } of updates) {
@@ -100,18 +100,11 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       let layoutHeight = history.clientHeight;
       let ribbon = null;
       let ribbonLeft = 0;
-      let attachmentLayoutWidth = -1;
+      let attachmentLayoutKey = "";
       const dirtyGroups = new Set();
       const markAllGroups = () => {
         for (const row of history.children) {
           if (row.classList.contains("chat-attachment-group")) dirtyGroups.add(row);
-        }
-      };
-      const markGroup = event => {
-        const group = event.target.closest?.(".chat-attachment-group");
-        if (group) {
-          dirtyGroups.add(group);
-          scheduleLatest();
         }
       };
       const current = () => history.isConnected && history.clientHeight > 0 &&
@@ -157,8 +150,11 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       const apply = () => {
         frame = 0;
         if (!current()) return;
-        if (attachmentLayoutWidth !== history.clientWidth) {
-          attachmentLayoutWidth = history.clientWidth;
+        const nextLayoutKey = [history.clientWidth,
+          matchMedia("(max-width: 760px)").matches,
+          matchMedia("(max-width: 1024px), (pointer: coarse)").matches].join(":");
+        if (attachmentLayoutKey !== nextLayoutKey) {
+          attachmentLayoutKey = nextLayoutKey;
           markAllGroups();
         }
         if (dirtyGroups.size) {
@@ -334,16 +330,18 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         ? new MutationObserver(records => {
             let rowsChanged = false;
             for (const record of records) {
-              if (record.target === history) rowsChanged = true;
+              if (record.target === history) {
+                rowsChanged = true;
+                for (const row of record.addedNodes) {
+                  if (row.nodeType === 1 && row.classList.contains("chat-attachment-group")) dirtyGroups.add(row);
+                }
+              }
               else {
                 const group = record.target.closest?.(".chat-attachment-group");
                 if (group && record.target.classList.contains("chat-attachment-carousel")) dirtyGroups.add(group);
               }
             }
-            if (rowsChanged) {
-              observeRows();
-              markAllGroups();
-            }
+            if (rowsChanged) observeRows();
             if (rowsChanged || dirtyGroups.size) scheduleLatest();
           })
         : null;
@@ -353,11 +351,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
       mutationObserver?.observe(history, { childList: true, subtree: true });
-      history.addEventListener("attachment-preview-ratio", markGroup);
-      const onAttachmentViewportChange = () => {
-        markAllGroups();
-        scheduleLatest();
-      };
+      const onAttachmentViewportChange = () => scheduleLatest();
       window.addEventListener("resize", onAttachmentViewportChange, { passive: true });
       observeRows();
       capturePosition = capture;
@@ -381,7 +375,6 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         for (const event of scrollInputs) history.removeEventListener(event, resumeScroll);
         history.removeEventListener("click", preserveNativeAction, true);
         history.removeEventListener("contextmenu", preserveNativeAction, true);
-        history.removeEventListener("attachment-preview-ratio", markGroup);
         window.removeEventListener("resize", onAttachmentViewportChange);
         holdPosition = () => () => {};
         resizeObserver?.disconnect();

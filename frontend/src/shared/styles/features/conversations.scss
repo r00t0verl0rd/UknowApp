@@ -130,6 +130,7 @@
 .messages {
   /* Сохраняем якорь сообщения при прокрутке. */
   overflow-anchor:none;
+  scrollbar-gutter:stable;
   display:flex;
   flex:1 0 auto;
   flex-direction:column;
@@ -1334,7 +1335,7 @@
   box-sizing:border-box;
   --attachment-preview-height:var(--attachment-tile-height, var(--attachment-default-height));
   flex:0 0 auto;
-  width:var(--attachment-tile-width, calc(var(--attachment-default-height) * var(--card-preview-ratio, 1.4)));
+  width:var(--attachment-tile-width, calc(var(--attachment-default-height) * var(--card-layout-ratio, 1.4)));
   min-width:0;
   max-width:var(--attachment-max-width);
   align-self:start;
@@ -1641,7 +1642,7 @@
   }
   .chat-attachment-carousel > .message.chat-attachment-item {
     --attachment-preview-height:var(--attachment-default-height);
-    width:calc(var(--attachment-default-height) * var(--card-preview-ratio, 1.4));
+    width:calc(var(--attachment-default-height) * var(--card-layout-ratio, 1.4));
     align-self:flex-start;
     height:auto;
     min-height:0;
@@ -1759,6 +1760,15 @@
   background:rgb(0 0 0 / 55%);
 }
 
+/* Keep the standalone poster's aspect ratio stable, including while loading. */
+.chat-single-attachment .chat-video-poster:not(.chat-video-poster-round) {
+  aspect-ratio:var(--card-layout-ratio, 1);
+}
+.chat-single-attachment .chat-video-poster > img {
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
 /* The poster stays visually separate from the native original-file links. */
 .chat-video-poster {
   position:relative;
@@ -1918,22 +1928,26 @@
   .chat-share-progress::after { animation:none; }
 }
 
-/* Single photos retain their own contour; mosaic tiles fill their allocated area. */
-.chat-media-frame[data-ready="true"] {
-  aspect-ratio:auto;
+/* Reserve the same photo rectangle before and after the original is decoded.
+   Grouped photos use their mosaic slot instead of an intrinsic ratio. */
+.chat-media-frame {
+  aspect-ratio:var(--thumbnail-ratio, 4 / 3);
 }
 .chat-media-frame[data-ready="true"] > .chat-media-image {
   position:static;
   display:block;
   width:100%;
-  height:auto;
-  max-height:none;
+  height:100%;
+  max-height:100%;
+  object-fit:contain;
   margin:0;
 }
-.chat-media-frame:not([data-ready="true"]) {
-  aspect-ratio:var(--thumbnail-ratio, 4 / 3);
-}
 
+/* Static loading surfaces: no animated skeleton and no geometry change on load. */
+.chat-attachment-item .chat-media-frame:not([data-ready="true"]),
+.chat-attachment-item .chat-video-poster[data-poster-ready="false"] {
+  background:color-mix(in srgb, var(--ink) 5%, var(--surface));
+}
 /* Photos fill their tiles; original files and full viewers stay uncropped. */
 .chat-attachment-item .chat-media-frame {
   display:flex;

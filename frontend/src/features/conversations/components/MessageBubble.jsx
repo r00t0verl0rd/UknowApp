@@ -21,6 +21,7 @@ import { startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
+import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
 
@@ -132,6 +133,9 @@ function MessageBubble(options) {
   const [inlineActive, setInlineActive] = createSignal(false);
   const [inlineFailed, setInlineFailed] = createSignal(false);
   let bubble, inlineHost, stopInline;
+  // Freeze the geometry for this mounted message, even if SSE later enriches
+  // its media metadata. A remount uses the latest envelope.
+  const layoutRatio = attachmentLayoutRatio(options.message);
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
   const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
   const media = () => options.message.metadata?.media;
@@ -239,7 +243,8 @@ function MessageBubble(options) {
         </div>
       );
   return (
-    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
+    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
+      style={{ "--card-layout-ratio": String(layoutRatio) }}>
       <div class="message-content">
         <Show when={!options.grouped || options.message.can_delete}>
         <div class="message-topline">

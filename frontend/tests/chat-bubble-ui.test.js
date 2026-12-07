@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { layoutAttachmentRows } from "../src/features/conversations/services/attachmentLayout.js";
+import { attachmentLayoutRatio, layoutAttachmentRows } from "../src/features/conversations/services/attachmentLayout.js";
+import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -131,4 +132,18 @@ test("justified attachment rows fill the bubble without reordering or exceeding 
     }
   }
   assert.ok(layoutAttachmentRows([.56, .56], 840).width < 300);
+});
+
+
+test("mosaic geometry uses envelope dimensions and deterministic legacy fallbacks, not decoded previews", () => {
+  const message = (media) => ({ content_type: media.kind, metadata: { media } });
+  assert.equal(attachmentLayoutRatio(message({kind:"video", width:1080, height:1920})), .5625);
+  assert.equal(attachmentLayoutRatio(message({kind:"photo", width:1920, height:1080})), 1920 / 1080);
+  assert.equal(attachmentLayoutRatio(message({kind:"video_note", width:1920, height:1080})), 1);
+  assert.equal(attachmentLayoutRatio(message({kind:"video"})), 1);
+  assert.equal(attachmentLayoutRatio(message({kind:"document", file_name:"lesson.pdf"})), 1 / Math.SQRT2);
+  assert.equal(attachmentLayoutRatio(message({kind:"photo", width:0, height:0})), 4 / 3);
+  const values = new Map();
+  setPreviewRatio({style:{setProperty:(name,value) => values.set(name,value)}, closest:() => { throw Error("must not access the tile"); }}, 27, 48);
+  assert.deepEqual([...values], [["--preview-ratio", String(27/48)]]);
 });

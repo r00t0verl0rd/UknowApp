@@ -329,6 +329,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
     const videoPoster = portraitPoster();
     const pdfRequests = [], posterRequests = [];
+    let releasePoster;
+    const delayedPoster = new Promise(resolve => { releasePoster = resolve; });
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
       const path = url.pathname;
@@ -358,6 +360,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }
       if (path.endsWith("/508/media") && url.searchParams.has("preview")) {
         posterRequests.push(path);
+        await delayedPoster;
         return route.fulfill({ contentType: "image/jpeg", body: videoPoster });
       }
       if (path.endsWith("/508/media")) {
@@ -501,6 +504,26 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
     assert.ok(await aligned(), "decoded previews preserve row alignment");
+    // A deliberately late poster has a different ratio from its reserved
+    // slot. The group and every card must stay pixel-stable on decode.
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".chat-attachment-carousel");
+      return el && [...el.children].every(card => card.style.getPropertyValue("--attachment-tile-width"));
+    });
+    const geometry = () => gallery.evaluate(el => {
+      const origin = el.getBoundingClientRect();
+      const group = el.closest(".chat-attachment-group").getBoundingClientRect();
+      return { width: group.width, height: group.height, tiles: [...el.children].map(card => {
+        const r = card.getBoundingClientRect();
+        return [r.left - origin.left, r.top - origin.top, r.width, r.height];
+      }) };
+    });
+    const beforePoster = await geometry();
+    assert.equal(await gallery.locator(".chat-video-poster img").count(), 0);
+    releasePoster();
+    await gallery.locator(".chat-video-poster img").waitFor();
+    await page.waitForFunction(() => document.querySelector(".chat-video-poster img")?.naturalWidth > 0);
+    assert.deepEqual(await geometry(), beforePoster, "late decoding must not resize or repack any message tile");
     // Hover at the center and at the edge, where moving or resizing a
     // control can cause an endless enter/leave loop. Use actual mouse input.
     const playButton = gallery.getByRole("button", { name: "Воспроизвести видео: clip.mp4", exact: true });
@@ -555,18 +578,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return getComputedStyle(video).objectFit === "cover" &&
         Math.abs(rect.width - slot.width) < 2 && Math.abs(rect.height - slot.height) < 2;
     });
-    assert.ok(nativeVideoFits, "portrait video uses its real poster contour on desktop");
+    assert.ok(nativeVideoFits, "portrait poster fills its reserved desktop slot without resizing it");
     const intrinsicWidths = () => gallery.evaluate(el => {
       const tiles = [...el.querySelectorAll(".chat-attachment-item")];
       const mobile = getComputedStyle(el).flexWrap === "nowrap";
       return [tiles[0], tiles[5], tiles.at(-1)].every(tile => {
         const card = tile.getBoundingClientRect();
-        const ratio = Number(tile.style.getPropertyValue("--card-preview-ratio"));
+        const ratio = Number(tile.style.getPropertyValue("--card-layout-ratio"));
         const max = el.clientWidth * (mobile ? .88 : 1);
         return ratio > 0 && Math.abs(card.width - Math.min(max, card.height * Math.min(3.2, Math.max(.35, ratio)))) < 3;
       });
     });
-    assert.ok(await intrinsicWidths(), "desktop mosaic follows decoded media ratios");
+    assert.ok(await intrinsicWidths(), "desktop mosaic follows reserved media ratios");
     const filledRows = () => gallery.evaluate(el => {
       const bounds = el.getBoundingClientRect();
       const rows = new Map();
