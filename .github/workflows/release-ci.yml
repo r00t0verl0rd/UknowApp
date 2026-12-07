@@ -22,7 +22,7 @@ jobs:
     outputs:
       frontend: ${{ steps.plan.outputs.frontend }}
       backend: ${{ steps.plan.outputs.backend }}
-      browser: ${{ steps.plan.outputs.browser }}
+      browser_mode: ${{ steps.plan.outputs.browser_mode }}
       database: ${{ steps.plan.outputs.database }}
       gateway: ${{ steps.plan.outputs.gateway }}
       python: ${{ steps.plan.outputs.python }}
@@ -55,10 +55,7 @@ jobs:
     with:
       frontend: ${{ needs.changes.outputs.frontend == 'true' }}
       backend: ${{ needs.changes.outputs.backend == 'true' }}
-  browser:
-    needs: changes
-    if: needs.changes.outputs.browser == 'true'
-    uses: ./.github/workflows/browser-ci.yml
+      browser_mode: ${{ needs.changes.outputs.browser_mode }}
   database:
     needs: changes
     if: needs.changes.outputs.database == 'true'
@@ -95,17 +92,15 @@ jobs:
           cache-to: type=gha,mode=max,scope=uknow-${{ matrix.service }}
   validated:
     if: always()
-    needs: [changes, project, browser, database, gateway, python, images]
+    needs: [changes, project, database, gateway, python, images]
     runs-on: ubuntu-latest
     env:
       PLAN: ${{ needs.changes.result }}
       PROJECT: ${{ needs.project.result }}
-      BROWSER: ${{ needs.browser.result }}
       DATABASE: ${{ needs.database.result }}
       GATEWAY: ${{ needs.gateway.result }}
       PYTHON: ${{ needs.python.result }}
       IMAGES: ${{ needs.images.result }}
-      WANT_BROWSER: ${{ needs.changes.outputs.browser }}
       WANT_DATABASE: ${{ needs.changes.outputs.database }}
       WANT_GATEWAY: ${{ needs.changes.outputs.gateway }}
       WANT_PYTHON: ${{ needs.changes.outputs.python }}
@@ -121,7 +116,6 @@ jobs:
             else test "$2" = skipped
             fi
           }
-          check "$WANT_BROWSER" "$BROWSER"
           check "$WANT_DATABASE" "$DATABASE"
           check "$WANT_GATEWAY" "$GATEWAY"
           check "$WANT_PYTHON" "$PYTHON"
