@@ -19,7 +19,7 @@
     width:fit-content;
     max-width:100%;
     gap:clamp(3px, 1.2vw, 7px);
-    font-size:clamp(9px, 2.7vw, 12px);
+    font-size:11px;
   } /* Форма создания участника помещается на экране. */
   & .graph-legend-row > .graph-legend {
     flex:0 1 auto;
@@ -240,7 +240,7 @@
       margin-bottom:clamp(11px, 2.5vw, 14px);
     }
     .modal-head h2 {
-      font-size:clamp(17px, 5vw, 19px);
+      font-size:20px;
     }
     .stack label {
       gap:5px;
@@ -299,7 +299,7 @@
       flex:0 1 auto;
       min-width:0;
       gap:clamp(2px, 0.8vw, 5px);
-      font-size:clamp(9px, 2.8vw, 12px);
+      font-size:11px;
       white-space:nowrap;
     }
     & .graph-legend .graph-legend-item > span {
