@@ -75,6 +75,7 @@ test("all archived bot attachments retain a download fallback", () => {
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /<div class="message-tools">[\s\S]*?<Show when=\{mediaUrl\(\)\}>\s*<AttachmentDownloadLink/);
   assert.doesNotMatch(bubble, /chat-attachment-footer/);
+  assert.doesNotMatch(bubble, /chat-attachment-filename/);
   assert.match(bubble, /<ImageViewer src=\{mediaUrl\(\)\}/);
   assert.match(bubble, /<AttachmentPreview src=\{mediaUrl\(\)\}/);
   const viewer = readFileSync(path.join(frontend, "src/features/conversations/components/ImageViewer.jsx"), "utf8");
