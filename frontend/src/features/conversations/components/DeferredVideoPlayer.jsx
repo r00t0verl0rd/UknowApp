@@ -1,10 +1,9 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { observePreview } from "../services/previewQueue.js";
-import { observeInlineVideo } from "../services/inlineVideo.js";
 
-// Load small posters near the viewport. One visible video may prepare
-// metadata in a detached native element; playback still requires a gesture.
+// Load only small posters near the viewport. Original video loading starts
+// when the user explicitly opens or plays the native player.
 export default function DeferredVideoPlayer(options) {
   let host;
   const [poster, setPoster] = createSignal("");
@@ -38,10 +37,8 @@ export default function DeferredVideoPlayer(options) {
       }
     };
     const unobserve = observePreview(host, load);
-    const stopWarm = observeInlineVideo(host, src);
     return () => {
       unobserve();
-      stopWarm();
       controller.abort();
       clearTimeout(timer);
       host.style.removeProperty("--preview-ratio");

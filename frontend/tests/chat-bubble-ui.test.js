@@ -6,7 +6,7 @@ import test from "node:test";
 import { attachmentLayoutRatio, layoutAttachmentRows, layoutCompactAttachments } from "../src/features/conversations/services/attachmentLayout.js";
 import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
-import { prepareInlineVideo, startInlineVideo, startViewerVideo, releaseWarmInlineVideo, stopActiveInlineVideo } from "../src/features/conversations/services/inlineVideo.js";
+import { startInlineVideo, startViewerVideo, stopActiveInlineVideo } from "../src/features/conversations/services/inlineVideo.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const countBadge = readFileSync(path.join(frontend, "src/shared/components/CountBadge.jsx"), "utf8");
@@ -25,7 +25,7 @@ test("personal chat recipient picker contains only alphabetically sorted names",
   assert.doesNotMatch(dialogs, /\{user\.role === "teacher" \? "Учитель" : "Ученик"\}/);
 });
 
-test("video posters and a single detached metadata preloader stay separate from native playback", () => {
+test("video posters do not preload the original video", () => {
   const component = readFileSync(path.join(frontend, "src/features/conversations/components/DeferredVideoPlayer.jsx"), "utf8");
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
   assert.match(bubble, /<DeferredVideoPlayer/);
@@ -35,12 +35,8 @@ test("video posters and a single detached metadata preloader stay separate from 
   assert.match(inline, /video\.playsInline = true/);
   assert.match(inline, /video\.controls = true/);
   assert.match(inline, /video\.play\(\)/);
-  assert.match(inline, /element\.preload = "metadata"/);
-  assert.match(inline, /const prepared = audio \? null : takeWarmVideo\(src\)/);
-  assert.match(inline, /if \(!prepared\) video\.src = src/);
-  assert.match(inline, /network\?\.saveData/);
-  assert.match(inline, /releaseWarmInlineVideo/);
-  assert.match(component, /observeInlineVideo\(host, src\)/);
+  assert.doesNotMatch(inline + component + bubble, /prepareInlineVideo|releaseWarmInlineVideo|observeInlineVideo|takeWarmVideo/);
+  assert.match(inline, /host\.appendChild\(video\);\s*video\.src = src;/);
   assert.match(inline, /video\.removeAttribute\("src"\)/);
   assert.match(bubble, /onClick=\{playInline\}/);
   assert.match(bubble, /chat-media-open-play chat-native-file-link/);
@@ -287,16 +283,16 @@ test("single portraits expand to the header width while keeping full readable co
   }
 });
 
-test("inline playback promotes one prepared native video without reassigning its source", () => {
+test("native video survives completion and replay without resetting its source", () => {
   const previous = globalThis.document;
   const created = [];
   class NativeVideo extends EventTarget {
-    constructor() { super(); this.sourceWrites = 0; this.plays = 0; this.pauses = 0; }
+    constructor() { super(); this.sourceWrites = 0; this.plays = 0; this.pauses = 0; this.loads = 0; }
     set src(value) { this.sourceWrites++; this.source = value; }
     get src() { return this.source; }
     setAttribute() {}
     removeAttribute(name) { if (name === "src") this.source = ""; }
-    load() {}
+    load() { this.loads++; }
     remove() {}
     pause() { this.pauses++; }
     play() { this.plays++; return Promise.resolve(); }
@@ -310,17 +306,12 @@ test("inline playback promotes one prepared native video without reassigning its
   };
   globalThis.document = doc;
   try {
-    prepareInlineVideo("/first");
-    prepareInlineVideo("/other", false);
-    assert.equal(created.length, 1);
-    assert.equal(created[0].preload, "metadata");
-    assert.equal(created[0].plays, 0);
-    prepareInlineVideo("/second");
-    assert.equal(created[0].src, "");
-    assert.equal(created.length, 2);
     let mounted;
-    const stop = startInlineVideo({ appendChild: element => { mounted = element; } }, { src: "/second", fileName: "clip.mp4" });
-    assert.equal(mounted, created[1]);
+    const stop = startInlineVideo({ appendChild: element => {
+      mounted = element;
+      assert.equal(element.sourceWrites, 0, "video mounts before source assignment");
+    } }, { src: "/first", fileName: "clip.mp4" });
+    assert.equal(created.length, 1);
     assert.equal(mounted.sourceWrites, 1);
     assert.equal(mounted.preload, "auto");
     assert.equal(mounted.plays, 1);
@@ -331,13 +322,16 @@ test("inline playback promotes one prepared native video without reassigning its
     doc.dispatchEvent(new Event("visibilitychange"));
     assert.equal(mounted.pauses, 0, "native video is not paused by app visibility changes");
     doc.hidden = false;
-    prepareInlineVideo("/third");
-    assert.equal(created.length, 2);
+    mounted.dispatchEvent(new Event("ended"));
+    assert.equal(mounted.src, "/first", "completion preserves the loaded original");
+    assert.equal(mounted.loads, 0);
+    mounted.play();
+    assert.equal(mounted.plays, 2);
+    assert.equal(mounted.sourceWrites, 1);
+    assert.equal(created.length, 1);
     stop();
-    prepareInlineVideo("/third");
-    assert.equal(created.length, 3);
-    releaseWarmInlineVideo("/third");
-    assert.equal(created[2].src, "");
+    assert.equal(mounted.src, "");
+    assert.equal(mounted.loads, 1);
     let viewerVideo;
     const closeViewer = startViewerVideo({ appendChild: element => {
       viewerVideo = element;

@@ -380,7 +380,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAbCAIAAAC1C5slAAAAPElEQVR4nO3OIQHAIAAAQUYYUk2tf4h5zEkQfwnuWd87bjJPB3aFpJAUkkJSSApJISkkhaSQFJJCcl3oB0njARpNQAe3AAAAAElFTkSuQmCC", "base64");
     const pdfPng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==", "base64");
     const videoPoster = portraitPoster();
-    const pdfRequests = [], posterRequests = [];
+    const pdfRequests = [], posterRequests = [], videoRequests = [];
     let releasePoster;
     const delayedPoster = new Promise(resolve => { releasePoster = resolve; });
     await page.route("**/api/**", async route => {
@@ -414,6 +414,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return route.fulfill({ contentType: "image/jpeg", body: videoPoster });
       }
       if (path.endsWith("/508/media")) {
+        videoRequests.push(route.request().headers()["range"] || "full");
         return route.fulfill({ contentType: "video/webm", body: inlineTestVideo() });
       }
       if (path.endsWith("/507/media")) {
@@ -711,10 +712,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const inset = groupBounds.right - bounds.right;
       return Math.abs(bounds.right - right) < 3 && inset < 12;
     }, null, { timeout: 5000 });
-    // A single detached player may warm metadata, but never start playback
-    // or insert a hidden video into the history before the user clicks.
+    // Neither scrolling nor hover may request an original video.
     await playButton.hover();
     assert.equal(await gallery.locator("video, audio").count(), 0);
+    assert.equal(videoRequests.length, 0, "no original video request before Play");
     await playButton.click();
     await page.waitForFunction(() => {
       const video = document.querySelector(".chat-inline-video");
@@ -738,9 +739,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
       });
       return frame && frame.width > 0 && frame.height > 0;
     }), "inline native video presents a decoded frame");
-    // Real playback returns to the thumbnail on completion without an app close button.
-    await gallery.locator(".chat-inline-video").waitFor({ state: "detached" });
-    assert.ok(await playButton.isVisible());
+    // Real playback retains its mounted native player and original source.
+    const replayVideo = gallery.locator("video.chat-inline-video");
+    await replayVideo.evaluate(el => { window.replayVideo = el; window.replaySource = el.getAttribute("src"); });
+    await page.waitForFunction(() => window.replayVideo.ended);
+    const beforeReplayRequests = videoRequests.length;
+    await replayVideo.evaluate(el => el.play());
+    await page.waitForFunction(() => !window.replayVideo.paused && window.replayVideo.currentTime > .1);
+    assert.ok(await replayVideo.evaluate(el => el === window.replayVideo && el.getAttribute("src") === window.replaySource));
+    assert.equal(videoRequests.length, beforeReplayRequests, "fully buffered fixture replays without another original request");
+    await page.waitForFunction(() => window.replayVideo.ended);
 
     // Audio uses the exact same explicit gesture and single-player ownership.
     const audioPlay = gallery.getByRole("button", { name: "Воспроизвести аудио: audio.mp3", exact: true });
@@ -806,8 +814,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await playButton.click();
     await gallery.locator("video.chat-inline-video").waitFor();
     assert.equal(await gallery.locator("audio.chat-inline-audio").count(), 0, "starting video releases inline audio");
-    await gallery.locator("video.chat-inline-video").waitFor({ state: "detached" });
+    await page.waitForFunction(() => document.querySelector("video.chat-inline-video")?.ended);
     await audioPlay.click();
+    assert.equal(await gallery.locator("video.chat-inline-video").count(), 0, "starting audio releases the previous video");
     await gallery.locator("audio.chat-inline-audio").waitFor({ state: "visible" });
     await gallery.locator("audio.chat-inline-audio").waitFor({ state: "detached" });
     assert.ok(await audioPlay.isVisible(), "completed audio restores the preview");
@@ -1432,11 +1441,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const tileAfterPlay = await inlinePlayer.locator("xpath=ancestor::div[contains(@class,'chat-attachment-visual')][1]").boundingBox();
     assert.ok(Math.abs(tileBeforePlay.width - tileAfterPlay.width) < 2 &&
       Math.abs(tileBeforePlay.height - tileAfterPlay.height) < 2, "inline playback preserves the preview dimensions");
+    await inlinePlayer.evaluate(el => { window.finishedInlineVideo = el; window.finishedInlineSource = el.getAttribute("src"); });
     await inlinePlayer.dispatchEvent("ended");
-    assert.equal(await inlinePlayer.count(), 0, "completed playback releases the video element");
-    assert.ok(await playTrigger.isVisible(), "completion restores the original preview controls");
-    // The existing separate viewer is still available via the original-file
-    // surface; keep its rotation and scroll-restoration regression coverage.
+    assert.ok(await inlinePlayer.evaluate(el => el === window.finishedInlineVideo && el.getAttribute("src") === window.finishedInlineSource),
+      "completion preserves the native player for replay");
+    await inlinePlayer.dispatchEvent("keydown", { key: "Escape" });
+    assert.equal(await inlinePlayer.count(), 0, "explicit dismissal releases the video");
+    assert.ok(await playTrigger.isVisible(), "dismissal restores the original preview controls");
+    // Keep viewer rotation and scroll-restoration regression coverage.
     await gallery.getByRole("button", { name: "Открыть файл: clip.mp4", exact: true }).tap({ position: { x: 16, y: 16 } });
     const playingViewer = page.getByRole("dialog", { name: "clip.mp4", exact: true });
     await playingViewer.locator("video[controls]").waitFor();

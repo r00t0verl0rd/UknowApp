@@ -1,76 +1,8 @@
-import { appleTouch } from "./originalDownloadUrl.js";
-
-// Only one native media session plays at a time. At most one detached video
-// may warm its metadata before a gesture; never preload an entire gallery.
+// Only one native media session at a time. Never load the original until
+// the user explicitly opens it; let the browser buffer and replay it.
 let active = null;
-let warm = null;
 
-export function releaseWarmInlineVideo(src) {
-  if (!warm || (src && warm.src !== src)) return;
-  const entry = warm;
-  warm = null;
-  clearTimeout(entry.timer);
-  document.removeEventListener("visibilitychange", entry.hidden);
-  entry.element.removeAttribute("src");
-  entry.element.load();
-}
-
-export function prepareInlineVideo(src, priority = true) {
-  const network = globalThis.navigator?.connection;
-  // WebKit on iOS should load its video in the live document, not a detached player.
-  if (!src || active || document.hidden || appleTouch() || network?.saveData ||
-      ["slow-2g", "2g"].includes(network?.effectiveType)) return;
-  if (warm?.src === src || (warm && !priority)) return;
-  releaseWarmInlineVideo();
-  const element = document.createElement("video");
-  element.playsInline = true;
-  element.preload = "metadata";
-  const entry = { src, element, timer: null,
-    hidden: () => { if (document.hidden && warm?.element === element) releaseWarmInlineVideo(src); } };
-  warm = entry;
-  document.addEventListener("visibilitychange", entry.hidden);
-  entry.timer = setTimeout(() => {
-    if (warm === entry) releaseWarmInlineVideo(src);
-  }, 15000);
-  element.src = src;
-}
-
-const candidates = new WeakMap();
-let warmObserver;
-export function observeInlineVideo(element, src) {
-  if (!element || typeof IntersectionObserver !== "function") return () => {};
-  let timer;
-  const update = entry => {
-    clearTimeout(timer);
-    if (entry.isIntersecting && entry.intersectionRatio >= .6) {
-      timer = setTimeout(() => prepareInlineVideo(src, false), 300);
-    } else releaseWarmInlineVideo(src);
-  };
-  warmObserver ??= new IntersectionObserver(entries => {
-    for (const entry of entries) candidates.get(entry.target)?.(entry);
-  }, { threshold: .6 });
-  candidates.set(element, update);
-  warmObserver.observe(element);
-  return () => {
-    clearTimeout(timer);
-    if (candidates.get(element) !== update) return;
-    candidates.delete(element);
-    warmObserver.unobserve(element);
-    releaseWarmInlineVideo(src);
-  };
-}
-
-function takeWarmVideo(src) {
-  if (warm?.src !== src) return null;
-  const entry = warm;
-  warm = null;
-  clearTimeout(entry.timer);
-  document.removeEventListener("visibilitychange", entry.hidden);
-  return entry.element;
-}
-
-export function stopActiveInlineVideo(keepWarmSrc) {
-  if (!keepWarmSrc || warm?.src !== keepWarmSrc) releaseWarmInlineVideo();
+export function stopActiveInlineVideo() {
   active?.stop();
 }
 
@@ -101,11 +33,8 @@ export function configureNativeMedia(video, audio, fileName) {
 
 // Audio and video share the same playback owner, cleanup and user gesture.
 function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange, play = true }, audio, inline = true) {
-  // Promote the exact same native element: setting src again would discard
-  // metadata and buffered bytes, forcing a second request.
-  const prepared = audio ? null : takeWarmVideo(src);
   stopActiveInlineVideo();
-  const video = prepared || (audio ? document.createElement("audio") : document.createElement("video"));
+  const video = audio ? document.createElement("audio") : document.createElement("video");
   video.className = audio ? "chat-inline-audio" : inline ? "chat-inline-video" : "chat-native-viewer-video";
   configureNativeMedia(video, audio, fileName);
   if (!audio) video.poster = poster || src + (src.includes("?") ? "&" : "?") + "preview=true";
@@ -148,10 +77,10 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   };
   active = { stop };
   video.addEventListener("error", fail);
-  if (inline) {
-    video.addEventListener("ended", stop);
-    video.addEventListener("keydown", onKeyDown);
-  }
+  // Keep the ended video and its buffered ranges for native Replay.
+  // Inline audio retains the existing return-to-waveform behavior.
+  if (inline && audio) video.addEventListener("ended", stop);
+  if (inline) video.addEventListener("keydown", onKeyDown);
   video.addEventListener("playing", notifyPlaying);
   video.addEventListener("seeked", onSeeked);
   for (const event of pauseEvents) video.addEventListener(event, notifyPaused);
@@ -159,7 +88,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   // visibility change is not an instruction to pause PiP or native fullscreen.
   if (audio) document.addEventListener("visibilitychange", onHidden);
   host.appendChild(video);
-  if (!prepared) video.src = src;
+  video.src = src;
   // Call play in the original click/keyboard event, not a delayed effect:
   // WebKit requires this gesture for playback with sound.
   if (play) void video.play()?.catch(() => {
