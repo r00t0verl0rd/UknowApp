@@ -2,7 +2,7 @@
 
 from app.core import config
 
-# Нейтральный заголовок: iOS сама подписывает уведомление «from UknowApp».
+# Нейтральный заголовок: iOS сама подписывает уведомление «from UknowSchool».
 PUSH_TITLE = "Сообщение"
 
 _MEDIA_LABELS = {

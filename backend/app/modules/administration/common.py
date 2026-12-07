@@ -246,5 +246,5 @@ def validate_database(path: Path) -> None:
     ):
         raise HTTPException(
             status_code=400,
-            detail="Архив не содержит корректную базу данных UknowApp",
+            detail="Архив не содержит корректную базу данных UknowSchool",
         )

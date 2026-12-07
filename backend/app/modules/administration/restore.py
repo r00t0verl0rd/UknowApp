@@ -171,7 +171,7 @@ def _prepare_restore_archive(archive_path: Path, staged_data: Path) -> dict:
             common.require_backup_space(archive_path.parent, sum(item.file_size for item in entries))
             manifest = _read_archive_manifest(archive)
             if manifest.get("format") != common.FULL_BACKUP_FORMAT:
-                raise HTTPException(status_code=400, detail="Формат резервной копии UknowApp не поддерживается")
+                raise HTTPException(status_code=400, detail="Формат резервной копии UknowSchool не поддерживается")
             _extract_v2_archive(archive, entries, manifest, staged_data, expected_database)
             return manifest
     except zipfile.BadZipFile as exc:

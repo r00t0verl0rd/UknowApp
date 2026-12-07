@@ -127,8 +127,8 @@ async def _start_services(app: FastAPI, restoring: bool):
 
 
 app = FastAPI(
-    title="UknowApp API",
-    description="Школьная система переписки: UknowApp — источник истины, внешние мессенджеры — подключаемые каналы.",
+    title="UknowSchool API",
+    description="Школьная система переписки: UknowSchool — источник истины, внешние мессенджеры — подключаемые каналы.",
     version="0.1.0",
     lifespan=lifespan,
 )
