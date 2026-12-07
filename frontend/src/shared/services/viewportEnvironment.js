@@ -25,9 +25,15 @@ export function installViewportEnvironment(win = window, doc = document) {
     const layoutWidth = win.innerWidth;
     const layoutHeight = win.innerHeight;
     // During rotation WebKit can briefly expose the previous visual viewport.
-    const stale = viewport && Math.abs((viewport.width || layoutWidth) * (viewport.scale || 1) - layoutWidth) > 24;
-    const height = Math.round(stale ? layoutHeight : viewport?.height || layoutHeight);
-    const top = Math.round(stale ? 0 : viewport?.offsetTop || 0);
+    const scale = viewport?.scale || 1;
+    const visualHeight = viewport?.height || layoutHeight;
+    // A zoomed or transient fullscreen viewport is not the application viewport.
+    // In particular, Safari may report the old landscape dimensions on exit.
+    const stale = viewport && (Math.abs(scale - 1) > 0.05 ||
+      Math.abs((viewport.width || layoutWidth) - layoutWidth) > 24 ||
+      visualHeight > layoutHeight + 24);
+    const height = Math.round(stale ? layoutHeight : visualHeight);
+    const visualTop = Math.round(stale ? 0 : viewport?.offsetTop || 0);
     if (previousWidth !== layoutWidth) {
       previousWidth = layoutWidth;
       baselineHeight = Math.max(layoutHeight, height);
@@ -83,14 +89,26 @@ export function installViewportEnvironment(win = window, doc = document) {
     if (height !== previousHeight) {
       const value = `${height}px`;
       root.style.setProperty("--app-viewport-height", value);
-      root.style.setProperty("--workspace-viewport-height", value);
       previousHeight = height;
     }
+    // A visual viewport offset without an editor is browser pan/zoom, not
+    // an instruction to translate the entire application.
+    const top = open ? Math.max(0, visualTop) : 0;
     if (top !== previousTop) {
       const value = `${top}px`;
       root.style.setProperty("--app-viewport-top", value);
-      root.style.setProperty("--workspace-viewport-top", value);
       previousTop = top;
+    }
+    // Normal workspace geometry is owned by CSS dynamic viewport units.
+    // JS overrides it only while a workspace editor needs keyboard avoidance.
+    // Removing the override on close prevents stale WebKit values from
+    // compressing the navigation or moving the whole chat.
+    if (workspaceOpen) {
+      root.style.setProperty("--workspace-viewport-height", `${height}px`);
+      root.style.setProperty("--workspace-viewport-top", `${top}px`);
+    } else {
+      root.style.removeProperty("--workspace-viewport-height");
+      root.style.removeProperty("--workspace-viewport-top");
     }
 
     if (open && focused && form?.matches("dialog.native-dialog") && form.scrollHeight > form.clientHeight) {
@@ -108,7 +126,7 @@ export function installViewportEnvironment(win = window, doc = document) {
   const settleViewport = () => {
     for (const timer of settleTimers) win.clearTimeout(timer);
     schedule();
-    settleTimers = [80, 250, 500].map(delay => win.setTimeout(schedule, delay));
+    settleTimers = [80, 250, 500, 900].map(delay => win.setTimeout(schedule, delay));
   };
   const onOrientationChange = () => {
     loginHeight = null;
@@ -133,7 +151,9 @@ export function installViewportEnvironment(win = window, doc = document) {
   viewport?.addEventListener("scroll", onViewportScroll, { passive: true });
   win.addEventListener("resize", schedule);
   win.addEventListener("orientationchange", onOrientationChange);
-  win.addEventListener("pageshow", schedule);
+  win.addEventListener("pageshow", settleViewport);
+  win.addEventListener("uknow:viewportsettle", settleViewport);
+  win.screen?.orientation?.addEventListener?.("change", onOrientationChange);
   doc.addEventListener("focusin", schedule);
   doc.addEventListener("focusout", schedule);
 
@@ -145,7 +165,9 @@ export function installViewportEnvironment(win = window, doc = document) {
     viewport?.removeEventListener("scroll", onViewportScroll);
     win.removeEventListener("resize", schedule);
     win.removeEventListener("orientationchange", onOrientationChange);
-    win.removeEventListener("pageshow", schedule);
+    win.removeEventListener("pageshow", settleViewport);
+    win.removeEventListener("uknow:viewportsettle", settleViewport);
+    win.screen?.orientation?.removeEventListener?.("change", onOrientationChange);
     doc.removeEventListener("focusin", schedule);
     doc.removeEventListener("focusout", schedule);
     root.removeAttribute("data-app-keyboard");

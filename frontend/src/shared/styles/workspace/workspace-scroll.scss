@@ -81,7 +81,7 @@
 @media (max-width: 1024px) {
   .workspace-shell {
     grid-template-columns:minmax(0, 1fr);
-    grid-template-rows:auto minmax(0, 1fr);
+    grid-template-rows:max-content minmax(0, 1fr);
   
 }
   :root[data-theme] .workspace-shell > .sidebar {
@@ -91,8 +91,9 @@
     grid-row:1;
     z-index:50;
     width:100%;
-    min-height:0;
-    max-height:100%;
+    min-height:min-content;
+    max-height:none;
+    grid-template-rows:max-content max-content;
     overflow:hidden;
     overscroll-behavior:none;
     touch-action:pan-x;

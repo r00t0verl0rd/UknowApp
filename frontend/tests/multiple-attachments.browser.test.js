@@ -1113,8 +1113,35 @@ test("responsive attachment gallery keeps previews, role color and original acti
         assert.deepEqual(layout, { same:true, fit:true, centered:true, contained:true, controls:true, plays:1 });
       }
     }
+    // Safari can leave a zoomed/panned visual viewport behind after native
+    // presentation, even when the layout viewport has returned to portrait.
+    await page.evaluate(() => {
+      Object.defineProperties(window.visualViewport, {
+        scale: { configurable: true, value: 2 },
+        width: { configurable: true, value: innerWidth / 2 },
+        height: { configurable: true, value: innerHeight / 2 },
+        offsetTop: { configurable: true, value: 120 },
+      });
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
     await playingViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
+    await page.waitForFunction(() => {
+      const root = document.documentElement;
+      const shell = document.querySelector(".workspace-shell");
+      const sidebar = shell.querySelector(".sidebar");
+      const nav = sidebar.querySelector("nav").getBoundingClientRect();
+      const bounds = sidebar.getBoundingClientRect();
+      const content = shell.querySelector(".content").getBoundingClientRect();
+      return !root.style.getPropertyValue("--workspace-viewport-height") &&
+        !root.style.getPropertyValue("--workspace-viewport-top") &&
+        Math.abs(shell.getBoundingClientRect().height - innerHeight) < 2 &&
+        nav.bottom <= bounds.bottom + 1 && content.top >= nav.bottom - 1;
+    });
+    await page.evaluate(() => {
+      for (const key of ["scale", "width", "height", "offsetTop"]) delete window.visualViewport[key];
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
     await page.waitForFunction(before => {
       const el = document.querySelector(".messages"), row = el.querySelector(".chat-attachment-group");
       return Math.abs(el.scrollTop - before.top) < 3 &&

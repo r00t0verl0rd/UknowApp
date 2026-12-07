@@ -76,11 +76,15 @@ export default function ImageViewer(options) {
   createEffect(() => [], () => {
     const reset = () => { touch = null; };
     window.addEventListener("resize", reset);
+    window.visualViewport?.addEventListener("resize", reset);
+    window.addEventListener("uknow:viewportsettle", reset);
     window.addEventListener("orientationchange", reset);
     window.document.addEventListener("webkitendfullscreen", reset, true);
     window.document.addEventListener("fullscreenchange", reset);
     return () => {
       window.removeEventListener("resize", reset);
+      window.visualViewport?.removeEventListener("resize", reset);
+      window.removeEventListener("uknow:viewportsettle", reset);
       window.removeEventListener("orientationchange", reset);
       window.document.removeEventListener("webkitendfullscreen", reset, true);
       window.document.removeEventListener("fullscreenchange", reset);
@@ -129,7 +133,7 @@ export default function ImageViewer(options) {
       onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.shiftKey || event.ctrlKey ||
             event.metaKey || event.altKey || selectingText() ||
-            event.target.closest('video, audio, input, button, [data-selectable-text="true"]')) return;
+            event.target.closest('video, audio, input, button, a, [data-selectable-text="true"]')) return;
         event.preventDefault();
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>

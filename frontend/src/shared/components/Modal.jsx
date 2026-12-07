@@ -19,6 +19,11 @@ export default function Modal(options) {
       }
       return () => {
         if (dialog.open) dialog.close();
+        // Native dialog focus restoration and iOS media dismissal can change
+        // the viewport without firing a normal window resize.
+        if (dialog.classList.contains("chat-gallery-viewer")) {
+          window.dispatchEvent(new Event("uknow:viewportsettle"));
+        }
       };
     },
   );
