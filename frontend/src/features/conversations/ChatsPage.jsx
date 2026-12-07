@@ -61,7 +61,7 @@ export default function ChatsPage(options) {
   const startCarouselGesture = event => {
     finishCarouselGesture();
     if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
-    const text = event.target.closest('.chat-document-preview[data-text-preview="true"], .chat-attachment-filename');
+    const text = event.target.closest('.chat-document-preview[data-text-preview="true"]');
     const carousel = text?.closest(".chat-attachment-carousel");
     if (!carousel || carousel.scrollWidth <= carousel.clientWidth + 1) return;
     const point = event.touches[0];
