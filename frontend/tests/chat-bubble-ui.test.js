@@ -6,6 +6,7 @@ import test from "node:test";
 import { attachmentLayoutRatio, layoutAttachmentRows, layoutAttachmentRibbon, layoutCompactAttachments } from "../src/features/conversations/services/attachmentLayout.js";
 import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
+import { prepareInlineVideo, startInlineVideo, releaseWarmInlineVideo, stopActiveInlineVideo } from "../src/features/conversations/services/inlineVideo.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const countBadge = readFileSync(path.join(frontend, "src/shared/components/CountBadge.jsx"), "utf8");
@@ -286,5 +287,56 @@ test("single portraits expand to the header width while keeping full readable co
         if (ratio >= .46 && ratio <= .5625) assert.ok(tile.height >= 320);
       }
     }
+  }
+});
+
+test("inline playback promotes one prepared native video without reassigning its source", () => {
+  const previous = globalThis.document;
+  const created = [];
+  class NativeVideo extends EventTarget {
+    constructor() { super(); this.sourceWrites = 0; this.plays = 0; }
+    set src(value) { this.sourceWrites++; this.source = value; }
+    get src() { return this.source; }
+    setAttribute() {}
+    removeAttribute(name) { if (name === "src") this.source = ""; }
+    load() {}
+    remove() {}
+    pause() {}
+    play() { this.plays++; return Promise.resolve(); }
+  }
+  const doc = new EventTarget();
+  doc.hidden = false;
+  doc.createElement = () => {
+    const element = new NativeVideo();
+    created.push(element);
+    return element;
+  };
+  globalThis.document = doc;
+  try {
+    prepareInlineVideo("/first");
+    prepareInlineVideo("/other", false);
+    assert.equal(created.length, 1);
+    assert.equal(created[0].preload, "metadata");
+    assert.equal(created[0].plays, 0);
+    prepareInlineVideo("/second");
+    assert.equal(created[0].src, "");
+    assert.equal(created.length, 2);
+    let mounted;
+    const stop = startInlineVideo({ appendChild: element => { mounted = element; } }, { src: "/second", fileName: "clip.mp4" });
+    assert.equal(mounted, created[1]);
+    assert.equal(mounted.sourceWrites, 1);
+    assert.equal(mounted.preload, "auto");
+    assert.equal(mounted.plays, 1);
+    assert.equal(mounted.controls, true);
+    prepareInlineVideo("/third");
+    assert.equal(created.length, 2);
+    stop();
+    prepareInlineVideo("/third");
+    assert.equal(created.length, 3);
+    releaseWarmInlineVideo("/third");
+    assert.equal(created[2].src, "");
+  } finally {
+    stopActiveInlineVideo();
+    globalThis.document = previous;
   }
 });

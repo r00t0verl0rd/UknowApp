@@ -8,12 +8,13 @@ export function releaseWarmInlineVideo(src) {
   const entry = warm;
   warm = null;
   clearTimeout(entry.timer);
+  document.removeEventListener("visibilitychange", entry.hidden);
   entry.element.removeAttribute("src");
   entry.element.load();
 }
 
 export function prepareInlineVideo(src, priority = true) {
-  const network = navigator.connection;
+  const network = globalThis.navigator?.connection;
   if (!src || active || document.hidden || network?.saveData ||
       ["slow-2g", "2g"].includes(network?.effectiveType)) return;
   if (warm?.src === src || (warm && !priority)) return;
@@ -21,32 +22,37 @@ export function prepareInlineVideo(src, priority = true) {
   const element = document.createElement("video");
   element.playsInline = true;
   element.preload = "metadata";
-  const entry = { src, element, timer: null };
+  const entry = { src, element, timer: null,
+    hidden: () => { if (document.hidden && warm?.element === element) releaseWarmInlineVideo(src); } };
   warm = entry;
+  document.addEventListener("visibilitychange", entry.hidden);
   entry.timer = setTimeout(() => {
     if (warm === entry) releaseWarmInlineVideo(src);
   }, 15000);
   element.src = src;
 }
 
+const candidates = new WeakMap();
+let warmObserver;
 export function observeInlineVideo(element, src) {
   if (!element || typeof IntersectionObserver !== "function") return () => {};
   let timer;
-  const observer = new IntersectionObserver(([entry]) => {
+  const update = entry => {
     clearTimeout(timer);
-    if (entry.isIntersecting) {
-      // Ignore fast scrolling. Only one visible candidate warms, without
-      // creating any player in the message history or requesting its poster.
+    if (entry.isIntersecting && entry.intersectionRatio >= .6) {
       timer = setTimeout(() => prepareInlineVideo(src, false), 300);
     } else releaseWarmInlineVideo(src);
+  };
+  warmObserver ??= new IntersectionObserver(entries => {
+    for (const entry of entries) candidates.get(entry.target)?.(entry);
   }, { threshold: .6 });
-  observer.observe(element);
-  const hidden = () => { if (document.hidden) releaseWarmInlineVideo(src); };
-  document.addEventListener("visibilitychange", hidden);
+  candidates.set(element, update);
+  warmObserver.observe(element);
   return () => {
     clearTimeout(timer);
-    observer.disconnect();
-    document.removeEventListener("visibilitychange", hidden);
+    if (candidates.get(element) !== update) return;
+    candidates.delete(element);
+    warmObserver.unobserve(element);
     releaseWarmInlineVideo(src);
   };
 }
@@ -56,6 +62,7 @@ function takeWarmVideo(src) {
   const entry = warm;
   warm = null;
   clearTimeout(entry.timer);
+  document.removeEventListener("visibilitychange", entry.hidden);
   return entry.element;
 }
 
@@ -72,6 +79,17 @@ export function startInlineVideo(host, options) {
   return startInlineMedia(host, options, false);
 }
 
+// Native settings shared by inline playback and the fullscreen viewer.
+export function configureNativeMedia(video, audio, fileName) {
+  video.controls = true;
+  video.preload = "auto";
+  video.setAttribute("aria-label", fileName);
+  if (!audio) {
+    video.playsInline = true;
+    video.setAttribute("playsinline", "");
+  }
+}
+
 // Audio and video share the same playback owner, cleanup and user gesture.
 function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange }, audio) {
   // Promote the exact same native element: setting src again would discard
@@ -80,14 +98,8 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   stopActiveInlineVideo();
   const video = prepared || (audio ? document.createElement("audio") : document.createElement("video"));
   video.className = audio ? "chat-inline-audio" : "chat-inline-video";
-  video.controls = true;
-  if (!audio) {
-    video.playsInline = true;
-    video.setAttribute("playsinline", "");
-    if (poster) video.poster = poster;
-  }
-  video.preload = "auto";
-  video.setAttribute("aria-label", fileName);
+  configureNativeMedia(video, audio, fileName);
+  if (!audio && poster) video.poster = poster;
   const notifyPlaying = () => onPlaybackChange?.(true);
   const notifyPaused = () => onPlaybackChange?.(false);
   const onSeeked = () => {

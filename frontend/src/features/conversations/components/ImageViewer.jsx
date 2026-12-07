@@ -139,7 +139,7 @@ export default function ImageViewer(options) {
     const target = event.target;
     // Native media controls own the entire video surface, not just its lower
     // scrubber. Gallery navigation remains available in the margins and toolbar.
-    if (!(target instanceof Element) || target.closest("button, a:not(.chat-native-file-link), input, audio, video")) return;
+    if (!(target instanceof Element) || target.closest("button, a:not(.chat-native-file-link), input, select, audio, video")) return;
     touch = { id: point.identifier, x: point.clientX, y: point.clientY, at: performance.now(),
       text: Boolean(target.closest('[data-selectable-text="true"]')), horizontal: false };
   };
@@ -182,7 +182,7 @@ export default function ImageViewer(options) {
       onKeyDown={event => {
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.shiftKey || event.ctrlKey ||
             event.metaKey || event.altKey || selectingText() ||
-            event.target.closest('video, audio, input, button, a, [data-selectable-text="true"]')) return;
+            event.target.closest('video, audio, input, select, button, a, [data-selectable-text="true"]')) return;
         event.preventDefault();
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>

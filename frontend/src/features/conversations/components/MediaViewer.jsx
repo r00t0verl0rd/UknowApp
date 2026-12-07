@@ -1,5 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { IconPlay as Play } from "../../../shared/components/Icons.jsx";
+import { configureNativeMedia } from "../services/inlineVideo.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
@@ -10,13 +10,7 @@ export default function MediaContent(options) {
   let fitVideo = () => {};
   const [failed, setFailed] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
-  const [started, setStarted] = createSignal(false);
-  // A 320px history poster is not a full-screen frame. Let the native video
-  // decode its original at full resolution; never stretch the history JPEG.
-  const startVideo = () => {
-    if (!player) return;
-    void player.play()?.catch(() => {});
-  };
+  // Use native controls alone, just as in inline playback.
   const measureVideo = event => {
     const video = event.currentTarget;
     setPreviewRatio(video, video.videoWidth, video.videoHeight);
@@ -25,6 +19,7 @@ export default function MediaContent(options) {
   createEffect(() => [], () => {
     const element = player;
     if (!element) return;
+    configureNativeMedia(element, options.audio, options.fileName);
     let observer, pending = 0;
     const scheduleFit = () => {
       if (!pending) pending = requestAnimationFrame(() => { pending = 0; fitVideo(); });
@@ -80,14 +75,10 @@ export default function MediaContent(options) {
     <Show when={options.audio} fallback={
       <div ref={frame} class="chat-video-frame">
         <video ref={player} controls playsInline preload="auto" src={options.src}
-          onPlay={() => setStarted(true)} onPlaying={() => setStarted(true)}
           aria-label={options.fileName} onLoadedMetadata={event => {
             setFailed(false);
             measureVideo(event);
           }} onLoadedData={measureVideo} onResize={measureVideo} onError={() => setFailed(true)} />
-        <Show when={!started() && !failed()}>
-          <button type="button" class="chat-viewer-start-video" aria-label="Воспроизвести видео" onClick={startVideo}><Play size={26} /></button>
-        </Show>
       </div>
     }>
       <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}
