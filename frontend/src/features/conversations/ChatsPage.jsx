@@ -15,7 +15,7 @@ import {
 import { chatUnreadCount } from "../../shared/services/inboxState.js";
 import { isUnreadIncoming } from "./services/messageState.js";
 import { messageTextParts } from "./services/messageTextParts.js";
-import MessageBubble from "./components/MessageBubble.jsx";
+import MessageBubble, { DeliveryDetails } from "./components/MessageBubble.jsx";
 import { AttachmentDownloadLink } from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
 import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime } from "./services/formatMessageTime.js";
@@ -200,6 +200,12 @@ export default function ChatsPage(options) {
       return () => window.clearTimeout(timeout);
     },
   );
+  const deliveryRecipients = () => options.selectedChat.type === "personal"
+    ? [options.selectedChat.participant].filter(Boolean)
+    : [
+      options.selectedChat.student && { ...options.selectedChat.student, role: "student" },
+      options.selectedChat.teacher && { ...options.selectedChat.teacher, role: "teacher" },
+    ].filter(Boolean);
   const renderBubble = (message, grouped = false, groupMessages, omitAnchor) => (
                   <MessageBubble
                     onError={options.setError}
@@ -210,12 +216,7 @@ export default function ChatsPage(options) {
                     onDelete={options.setDeleteMessageCandidate}
                     viewerRole={options.profile?.role}
                     personalChat={options.selectedChat.type === "personal"}
-                    deliveryRecipients={options.selectedChat.type === "personal"
-                      ? [options.selectedChat.participant].filter(Boolean)
-                      : [
-                        options.selectedChat.student && { ...options.selectedChat.student, role: "student" },
-                        options.selectedChat.teacher && { ...options.selectedChat.teacher, role: "teacher" },
-                      ].filter(Boolean)}
+                    deliveryRecipients={deliveryRecipients()}
                     nowMs={messageNowMs()}
                      grouped={grouped}
                      groupMessages={groupMessages}
@@ -554,6 +555,8 @@ export default function ChatsPage(options) {
                             <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
                               fileName="Attachments.zip" label="Скачать все" />
                           </Show>
+                          <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
+                            participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
                           <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
                         </div>
                       </div>
