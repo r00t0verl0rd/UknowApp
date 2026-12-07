@@ -20,7 +20,7 @@ function StandaloneDownload(options) {
     if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
       setError("Сохранение файлов здесь недоступно. Откройте этот чат в Safari.");
     } else {
-      void readShareFile(options.url, options.fileName, controller.signal, undefined, (received, total) => {
+      void readShareFile(options.url, options.fileName, controller.signal, (received, total) => {
         if (live) setProgress(total && received <= total ? Math.min(99, Math.floor(received / total * 100)) : null);
       }).then(result => {
         if (!live) return;

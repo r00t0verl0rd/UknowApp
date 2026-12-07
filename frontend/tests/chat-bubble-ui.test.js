@@ -356,32 +356,43 @@ test("native video survives completion and replay without resetting its source",
   }
 });
 
-test("iOS share preparation preserves file bytes and bounds streaming archives", async () => {
+test("iOS share preparation preserves file bytes and accepts large streaming archives", async () => {
   const { readShareFile } = await import("../src/features/conversations/services/standaloneDownload.js");
   const previous = globalThis.fetch;
   try {
     const headers = { "content-disposition": "attachment; filename=sample.zip", "content-type": "application/zip" };
     const progress = [];
     globalThis.fetch = async () => new Response(Uint8Array.of(80, 75, 5, 6), { headers: { ...headers, "content-length": "4" } });
-    const file = await readShareFile("/media", "sample.zip", undefined, 4, (received, total) => progress.push([received, total]));
+    const file = await readShareFile("/media", "sample.zip", undefined, (received, total) => progress.push([received, total]));
     assert.deepEqual(progress, [[0, 4], [4, 4]]);
     globalThis.fetch = async () => new Response(Uint8Array.of(80, 75, 5, 6), { headers });
     const unknownProgress = [];
-    await readShareFile("/media", "sample.zip", undefined, 4, (received, total) => unknownProgress.push([received, total]));
+    await readShareFile("/media", "sample.zip", undefined, (received, total) => unknownProgress.push([received, total]));
     assert.deepEqual(unknownProgress, [[0, null], [4, null]]);
     assert.equal(file.name, "sample.zip");
     assert.equal(file.type, "application/zip");
     assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [80, 75, 5, 6]);
-    await assert.rejects(readShareFile("/media", "sample.zip", undefined, 3), /64 МиБ/);
-    let cancelled = false;
-    globalThis.fetch = async () => new Response(new ReadableStream({
-      pull(controller) { controller.enqueue(Uint8Array.of(1, 2)); },
-      cancel() { cancelled = true; },
-    }), { headers });
-    await assert.rejects(readShareFile("/media", "sample.zip", undefined, 3), /64 МиБ/);
-    assert.equal(cancelled, true);
+    // A real 65 MiB stream crosses the old threshold without truncation,
+    // both when the server knows its length and when a ZIP is streamed.
+    const chunk = new Uint8Array(1024 * 1024).fill(42);
+    const largeSize = 65 * chunk.length;
+    for (const knownLength of [true, false]) {
+      let remaining = 65;
+      globalThis.fetch = async () => new Response(new ReadableStream({
+        pull(controller) {
+          if (remaining-- > 0) controller.enqueue(chunk);
+          else controller.close();
+        },
+      }), { headers: knownLength ? { ...headers, "content-length": String(largeSize) } : headers });
+      let lastProgress;
+      const large = await readShareFile("/media", "large.zip", undefined,
+        (received, total) => { lastProgress = [received, total]; });
+      assert.equal(large.size, largeSize);
+      assert.deepEqual(lastProgress, [largeSize, knownLength ? largeSize : null]);
+      assert.equal(new Uint8Array(await large.slice(-1).arrayBuffer())[0], 42);
+    }
     globalThis.fetch = async () => new Response("login", { headers: { "content-type": "text/html" } });
-    await assert.rejects(readShareFile("/media", "sample.zip", undefined, 4), /Не удалось получить оригинал/);
+    await assert.rejects(readShareFile("/media", "sample.zip"), /Не удалось получить оригинал/);
   } finally {
     globalThis.fetch = previous;
   }
