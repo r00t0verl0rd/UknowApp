@@ -37,7 +37,7 @@ export function getDeliveryOverview(metadata) {
 
 // A successful send belongs to its recipient. Legacy aggregate-only statuses
 // may be attributed only when there is exactly one possible recipient.
-export function getDeliveryParticipantOverview(metadata, participants = [], senderRole, personalChat = false) {
+export function getDeliveryParticipantOverview(metadata, participants = [], senderRole, personalChat = false, senderName) {
   const data = metadata || {};
   const people = participants.filter(Boolean);
   const isSender = person => personalChat ? senderRole !== "admin" : person.role === senderRole;
@@ -59,7 +59,7 @@ export function getDeliveryParticipantOverview(metadata, participants = [], send
     return singleRecipient;
   }
 
-  return people.map(person => {
+  const overview = people.map(person => {
     const sender = isSender(person);
     const name = person.full_name || person.name ||
       ({ teacher: "Преподаватель", student: "Ученик", admin: "Администратор" })[person.role] || "Получатель";
@@ -67,6 +67,12 @@ export function getDeliveryParticipantOverview(metadata, participants = [], send
       sendRow(platform, sent.some(entry => matches(entry, person)) || (singleRecipient && aggregateSent)));
     return { name, role: person.role, sender, rows };
   });
+  // An administrator can send into a student/teacher conversation without
+  // being included in the list of external recipients.
+  if (!overview.some(person => person.sender) && senderName) {
+    overview.unshift({ name: senderName, role: senderRole, sender: true, rows: [] });
+  }
+  return overview.sort((a, b) => Number(b.sender) - Number(a.sender));
 }
 
 // The internal channel is implicit in this dialog; surface only actual errors.
