@@ -2208,18 +2208,10 @@
   }
 }
 
-/* Limit only history thumbnails on phones. Original attachments remain
-   uncropped in the full-screen viewer and the native players stay available. */
+/* Only geometry adapts to narrow screens. Thumbnail paint, rounding and
+   playback controls use the shared desktop styles at every viewport width. */
 @media (max-width:760px) {
   .messages > .message:is(.chat-attachment-group, .chat-single-attachment[data-attachment-available="true"]) {
     max-width:96%;
-  }
-  :is(.chat-attachment-carousel:not([data-attachment-ribbon]), .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual {
-    border-radius:8px;
-    background:var(--surface);
-  }
-  :is(.chat-attachment-carousel:not([data-attachment-ribbon]), .chat-single-attachment[data-attachment-available="true"]) .chat-media-open-play {
-    width:44px;
-    height:44px;
   }
 }

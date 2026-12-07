@@ -1511,7 +1511,24 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       });
       assert.deepEqual(await panel.boundingBox(), before);
     }
-    for (const width of [390, 430, 375, 320, 390]) {
+    // Capture the actual desktop paint of both individual attachments and
+    // small albums (large mobile ribbons alone did not cover this regression).
+    const attachmentPaint = () => page.locator(
+      ".messages > .chat-single-attachment .chat-attachment-visual, .chat-attachment-carousel .chat-attachment-visual"
+    ).evaluateAll(nodes => nodes.map(node => {
+      const style = getComputedStyle(node);
+      return { background: style.backgroundColor, image: style.backgroundImage,
+        radius: style.borderRadius, border: style.borderWidth, shadow: style.boxShadow };
+    }));
+    const desktopPaint = {};
+    for (const theme of ["dark-soft", "light"]) {
+      await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+      desktopPaint[theme] = await attachmentPaint();
+      assert.equal(desktopPaint[theme].length, 4);
+      assert.ok(desktopPaint[theme].every(style => style.background === "rgba(0, 0, 0, 0)" &&
+        style.image === "none"), "desktop thumbnails blend into their message bubbles");
+    }
+    for (const width of [390, 430, 375, 320, 390, 704]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(() => {
         const gallery = document.querySelector(".chat-attachment-carousel");
@@ -1532,6 +1549,11 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
           Math.abs(box.width - parseFloat(row.style.getPropertyValue("--attachment-tile-width"))) < 2 &&
           r.width - box.width < 12 && box.width <= r.width;
       });
+      for (const theme of ["dark-soft", "light"]) {
+        await page.evaluate(theme => { document.documentElement.dataset.theme = theme; }, theme);
+        assert.deepEqual(await attachmentPaint(), desktopPaint[theme],
+          "individual and grouped thumbnails keep desktop paint at " + width + "px in " + theme);
+      }
       const headers = page.locator(".messages > .message > .message-content > .message-topline, .chat-attachment-group-heading");
       assert.ok(await headers.evaluateAll(rows => rows.every(row => {
         const name = row.querySelector(":scope > b");
