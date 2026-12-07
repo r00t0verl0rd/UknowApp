@@ -130,7 +130,6 @@ export default function WorkspaceLayout(options) {
             Uknow<span>School</span>
           </span>
         </div>
-        <div class="school-label">{options.label}</div>
         <nav aria-label="Основная навигация">
           <For each={options.navigation.filter((item) => item.page !== "additional")}>
             {(item) => (

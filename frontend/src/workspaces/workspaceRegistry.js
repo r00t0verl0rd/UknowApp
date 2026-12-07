@@ -10,7 +10,6 @@ const StudentWorkspace = lazy(() => import("./StudentWorkspace.jsx"));
 export const workspaceRegistry = Object.freeze({
   admin: {
     Component: AdminWorkspace,
-    label: "Управление школой",
     pages: ["graph", "chats", "users", "boards", "additional"],
     navigation: [{
       page: "graph",
@@ -36,7 +35,6 @@ export const workspaceRegistry = Object.freeze({
   },
   teacher: {
     Component: TeacherWorkspace,
-    label: "Личный кабинет учителя",
     pages: ["graph", "chats", "boards"],
     navigation: [{
       page: "graph",
@@ -50,7 +48,6 @@ export const workspaceRegistry = Object.freeze({
   },
   student: {
     Component: StudentWorkspace,
-    label: "Личный кабинет ученика",
     pages: ["chats", "boards"],
     navigation: [{
       page: "chats",

@@ -56,17 +56,6 @@ button:not(.chat-item):disabled {
 .eyebrow {
   font-weight:800;
 }
-.school-label {
-  padding:0 8px 12px;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  line-height:1.35;
-  font-family:var(--font-family-ui);
-  font-size:12px;
-  font-weight:600;
-  letter-spacing:0.1px;
-}
 .shell {
   min-height:100vh;
 }

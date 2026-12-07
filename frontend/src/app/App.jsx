@@ -278,7 +278,6 @@ function Application(options) {
         <WorkspaceLayout
           role={authState.profile.role}
           profile={authState.profile}
-          label={workspace().label}
           navigation={workspace().navigation}
           page={workspacePage()}
           setPage={navigation.setPage}

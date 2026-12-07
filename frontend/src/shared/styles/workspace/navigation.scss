@@ -88,9 +88,6 @@
     .sidebar .brand img {
       flex-shrink:0;
     }
-    .sidebar .school-label {
-      display:none;
-    }
     .sidebar nav {
       grid-column:1 / -1;
       grid-row:2;
@@ -167,7 +164,7 @@
 }
 
 }
-:root .workspace-shell :is(.person-info b, .admin-card b, .school-label, .graph-legend) {
+:root .workspace-shell :is(.person-info b, .admin-card b, .graph-legend) {
   font-family:var(--font-family-ui);
 
 }
