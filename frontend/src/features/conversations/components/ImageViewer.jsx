@@ -7,7 +7,6 @@ import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
 import { swipeDirection } from "../services/attachmentViewer.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
-import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
 // The dialog, title element, and action toolbar live for the entire session.
 // Navigation changes only the active file and its content.
@@ -162,9 +161,7 @@ export default function ImageViewer(options) {
   const closeLabel = () => document() ? "Закрыть документ" : media() ? "Закрыть медиа" : "Закрыть изображение";
   return <Modal class="chat-image-viewer chat-gallery-viewer" onClose={options.onClose}>
     <div class="modal-head">
-      <h2 title={item().fileName}><Show when={item().type !== "photo"} fallback={item().fileName}>
-        <a class="chat-native-file-link" href={originalDownloadUrl(item().src)} download={item().fileName} target={nativeDownloadTarget()} rel="noopener">{item().fileName}</a>
-      </Show></h2>
+      <h2 class="chat-viewer-accessible-title">{item().fileName}</h2>
       <Show when={pageCounter()}>
         <select class="chat-viewer-page-position" aria-label="Страница PDF"
           disabled={pages() === null} value={String(page())}

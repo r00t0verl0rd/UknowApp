@@ -919,9 +919,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const head = el.querySelector(".modal-head").getBoundingClientRect();
         const foot = el.querySelector(".chat-viewer-toolbar").getBoundingClientRect();
         const close = el.querySelector(".modal-head > .ui-icon-button").getBoundingClientRect();
-        const title = el.querySelector(".modal-head h2").getBoundingClientRect();
+        const title = el.querySelector(".chat-viewer-accessible-title");
+        const bounds = title.getBoundingClientRect();
+        const hiddenTitle = getComputedStyle(title).clipPath === "inset(50%)" &&
+          bounds.width <= 1 && bounds.height <= 1 && !title.querySelector("a");
         return { top: head.top - d.top, bottom: d.bottom - foot.bottom,
-          right: d.right - close.right, left: title.left - d.left };
+          right: d.right - close.right, left: head.left - d.left, hiddenTitle };
       });
       const stylesMatch = await viewer.evaluate(el => {
         const close = el.querySelector(".modal-head > .ui-icon-button");
@@ -948,6 +951,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         assert.equal(focus.outline, focus.expected, "viewer keyboard focus uses the neutral palette");
         assert.equal(focus.shadow, "none", "viewer focus never paints a second glow");
       }
+      assert.ok(edges.hiddenTitle, "filename is accessible but not visibly rendered");
       assert.ok(Math.abs(edges.top - edges.bottom) < 1, JSON.stringify(edges));
       assert.ok(Math.abs(edges.left - edges.right) < 1, JSON.stringify(edges));
       const geometry = await viewer.evaluate((el, selector) => {
@@ -1025,7 +1029,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(originalGeometry.nativeMenu, true, "native long-press is not intercepted");
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
     const photoSurface = imageViewer.locator(".chat-zoom-photo");
-    const titleBefore = await imageViewer.locator("h2").boundingBox();
+    const titleBefore = await imageViewer.locator(".modal-head").boundingBox();
     await photoSurface.evaluate(el => {
       const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
         touches:points.map(([identifier,clientX,clientY]) => new Touch({identifier,target:el,clientX,clientY})) }));
@@ -1034,7 +1038,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       fire("touchend", []);
     });
     await page.waitForFunction(() => document.querySelector("dialog[open] .chat-zoom-photo img")?.style.transform.includes("scale(2)"));
-    assert.deepEqual(await imageViewer.locator("h2").boundingBox(), titleBefore, "pinch does not scale toolbar");
+    assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
     await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
     await photo.click();
     await imageViewer.locator("img").waitFor();

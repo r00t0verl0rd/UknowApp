@@ -367,21 +367,26 @@
   border-radius:12px;
 }
 :root dialog.native-dialog.chat-image-viewer .modal-head {
+  position:relative;
   min-width:0;
   align-items:center;
+  justify-content:flex-end;
   gap:var(--dialog-edge);
   margin:0;
   padding:0;
 }
-:root dialog.native-dialog.chat-image-viewer .modal-head h2 {
-  flex:1 1 0;
-  min-width:0;
+/* Keep the dialog's accessible name without displaying a filename or
+   introducing a hidden focusable download link. */
+:root dialog.native-dialog.chat-image-viewer .modal-head .chat-viewer-accessible-title {
+  position:absolute;
+  width:1px;
+  height:1px;
   margin:0;
+  padding:0;
+  border:0;
   overflow:hidden;
-  text-overflow:ellipsis;
+  clip-path:inset(50%);
   white-space:nowrap;
-  font-size:14px;
-  line-height:1.3;
 }
 .chat-image-viewer .chat-image-viewer-body {
   display:block;
