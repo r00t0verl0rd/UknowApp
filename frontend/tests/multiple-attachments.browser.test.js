@@ -1069,6 +1069,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (name !== "archive.zip") {
         const textBody = fileViewer.locator(".chat-document-full-text");
         await textBody.waitFor();
+        assert.equal(await fileViewer.locator(".chat-document-viewer-content > small").count(), 0,
+          "fullscreen text viewer contains no explanatory lines");
         const selected = await textBody.evaluate(el => {
           const selection = window.getSelection();
           const range = document.createRange();

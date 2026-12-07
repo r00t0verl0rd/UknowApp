@@ -143,10 +143,9 @@ export function DocumentContent(options) {
       </Show>
     </a>
     }>
-      <div class="chat-document-viewer-content" data-selectable-text="true" tabindex="0">
-        <small>Текстовый предпросмотр · оригинальное оформление в файле</small>
+      <div class="chat-document-viewer-content" data-selectable-text="true" tabindex="0"
+        aria-label={state().truncated ? "Показана часть файла. Полный текст в оригинале." : undefined}>
         <pre class="chat-document-full-text">{state().lines.join("\n")}</pre>
-        <Show when={state().truncated}><small>Показана часть файла. Полный текст в оригинале.</small></Show>
       </div>
     </Show>
   );
