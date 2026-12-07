@@ -163,16 +163,24 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
           const pendingClock = page.locator('.message-read-status[aria-label="Отправляется"] .lucide-clock-3');
           await pendingClock.waitFor();
-          assert.ok(await pendingClock.evaluate(el => {
-            const hand = el.querySelector("path");
-            return hand.getAnimations().some(animation => animation.playState === "running") &&
-              el.querySelector("circle").getAnimations().length === 0;
-          }), "pending send animates only the clock hands");
-          await page.emulateMedia({ reducedMotion: "reduce" });
-          await page.waitForFunction(() => {
-            const hand = document.querySelector('.message-read-status[aria-label="Отправляется"] .lucide-clock-3 > path');
-            return hand && getComputedStyle(hand).animationName === "none" && hand.getAnimations().length === 0;
-          });
+          for (const reducedMotion of ["no-preference", "reduce"]) {
+            await page.emulateMedia({ reducedMotion });
+            const stable = await pendingClock.evaluate(async el => {
+              const parts = [el, el.querySelector("circle"), el.querySelector("path")];
+              const snapshot = () => parts.map(part => {
+                const { x, y, width, height } = part.getBoundingClientRect();
+                return { x, y, width, height };
+              });
+              const before = snapshot();
+              for (let frame = 0; frame < 5; frame++) {
+                await new Promise(resolve => requestAnimationFrame(resolve));
+                if (JSON.stringify(snapshot()) !== JSON.stringify(before)) return false;
+              }
+              return parts.every(part => getComputedStyle(part).animationName === "none" &&
+                getComputedStyle(part).transform === "none" && part.getAnimations().length === 0);
+            });
+            assert.ok(stable, "pending clock stays stationary with reduced motion: " + reducedMotion);
+          }
           await page.emulateMedia({ reducedMotion: "no-preference" });
           assert.equal(await page.locator(".messages > .message").count(), 1);
           assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
