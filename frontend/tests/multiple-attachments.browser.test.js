@@ -922,16 +922,17 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const tile = el.getBoundingClientRect();
       const bounds = player.getBoundingClientRect();
       const control = button.getBoundingClientRect();
+      const wave = player.querySelector(".chat-audio-track").getBoundingClientRect();
       const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 &&
         a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
       return control.width > 0 && control.height > 0 &&
         inside(control, bounds) && inside(control, tile) &&
-        Math.abs((control.left + control.right - tile.left - tile.right) / 2) < 1 &&
-        Math.abs((control.top + control.bottom - tile.top - tile.bottom) / 2) < 1;
+        inside(wave, bounds) && control.bottom <= wave.top + 1;
     });
     assert.ok(await audioControlFits(), "audio play button stays inside its thumbnail");
+    assert.ok(await audioPlay.evaluate(el => el.classList.contains("chat-media-open-play") && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"), "audio shares the video play icon without a decorative button background");
     // Simulate short tiles next to wide photographs in mixed attachment groups.
-    // The single centered control remains inside even a small tile.
+    // The control remains inside the tile even when the decorative wave shrinks.
     for (const [width, height] of [[48, 36], [70, 52], [100, 64], [120, 80], [160, 100], [200, 140]]) {
       await audioVisual.evaluate((el, [w, h]) => {
         el.style.width = w + "px";
@@ -944,9 +945,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       el.style.removeProperty("height");
     });
     const beforeAudio = await audioVisual.boundingBox();
-    assert.equal(await audioVisual.locator(".chat-audio-wave, .chat-audio-track").count(), 0);
-    assert.ok(await audioPlay.evaluate(el => el.classList.contains("chat-media-open-play")));
-    assert.equal(await audioVisual.locator("audio").count(), 0, "native audio is deferred until play");
+    const wave = audioVisual.locator(".chat-audio-wave");
+    const beforeWave = await wave.boundingBox();
+    await wave.evaluate(el => { window.inlineWave = el; });
     await audioPlay.click();
     await page.waitForFunction(() => {
       const audio = document.querySelector("audio.chat-inline-audio");
@@ -955,12 +956,21 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const afterAudio = await audioVisual.boundingBox();
     assert.ok(Math.abs(beforeAudio.width - afterAudio.width) < 2 && Math.abs(beforeAudio.height - afterAudio.height) < 2);
+    assert.deepEqual(await wave.boundingBox(), beforeWave, "wave stays in place beside native playback");
+    assert.ok(await wave.evaluate(el => el === window.inlineWave), "the original wave remains mounted");
     const nativeAudio = audioVisual.locator("audio.chat-inline-audio");
-    assert.equal(await audioPlay.isVisible(), false, "only native controls remain during playback");
+    assert.equal(await audioPlay.isVisible(), false, "only native playback controls remain visible");
+    const animated = () => wave.evaluate(el => el.getAnimations({ subtree: true }).some(animation => animation.playState === "running"));
+    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
+    assert.equal(await animated(), true);
     await nativeAudio.evaluate(el => el.pause());
-    assert.equal(await nativeAudio.evaluate(el => el.paused), true);
+    await page.waitForFunction(() => !document.querySelector(".is-inline-audio-playing"));
+    assert.equal(await animated(), false, "native pause stops the waveform");
     await nativeAudio.evaluate(el => el.play());
-    await page.waitForFunction(() => !document.querySelector("audio.chat-inline-audio")?.paused);
+    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await animated(), false, "reduced motion preference disables decorative animation");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.ok(await audioVisual.locator("audio").evaluate(el => {
       const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
@@ -975,6 +985,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => document.querySelector("audio.chat-inline-audio")?.ended);
     const audioReplay = gallery.locator("audio.chat-inline-audio");
     await audioReplay.evaluate(el => { window.audioReplay = el; window.audioReplaySource = el.getAttribute("src"); });
+    assert.equal(await animated(), false, "ended audio stops the waveform");
     await audioReplay.evaluate(el => el.play());
     await page.waitForFunction(() => !window.audioReplay.paused && window.audioReplay.currentTime > .1);
     assert.ok(await audioReplay.evaluate(el => el === window.audioReplay && el.getAttribute("src") === window.audioReplaySource),
