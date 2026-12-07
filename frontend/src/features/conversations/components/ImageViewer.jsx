@@ -168,8 +168,7 @@ export default function ImageViewer(options) {
             aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}>›</button>
         </div>
       </Show>
-      <AttachmentDownload src={item().src} fileName={item().fileName}
-        size={item().size} compact onError={options.onError} />
+      <AttachmentDownload src={item().src} fileName={item().fileName} compact />
     </footer>
   </Modal>;
 }

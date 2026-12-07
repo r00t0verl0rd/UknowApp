@@ -1490,11 +1490,7 @@
   gap:4px;
   min-width:0;
 }
-.chat-attachment-actions:has(> .chat-media-share) {
-  justify-content:flex-end;
-}
-.chat-media-download,
-.chat-media-share {
+.chat-media-download {
   box-sizing:border-box;
   display:inline-flex;
   align-items:center;
@@ -1517,17 +1513,14 @@
   cursor:pointer;
   touch-action:manipulation;
 }
-.chat-media-download svg,
-.chat-media-share svg {
+.chat-media-download svg {
   flex:0 0 auto;
 }
-.chat-media-download:is(:hover, :focus-visible),
-.chat-media-share:is(:hover, :focus-visible) {
+.chat-media-download:is(:hover, :focus-visible) {
   background:var(--ui-control-hover);
   border-color:var(--ui-border);
 }
-.chat-media-download:disabled,
-.chat-media-share:disabled {
+.chat-media-download:disabled {
   opacity:0.6;
   cursor:default;
 }
@@ -1657,8 +1650,7 @@
   }
 }
 @media (pointer:coarse) {
-  .chat-media-download,
-  .chat-media-share {
+  .chat-media-download {
     min-height:44px;
     min-width:44px;
   }
@@ -1692,13 +1684,9 @@
   }
 }
 
-/* Stable, friendly file controls: no text or width changes while fetching. */
-.chat-attachment-actions > :is(.chat-media-download, .chat-media-share):active {
+/* Keep the native download hit target stable. */
+.chat-attachment-actions > .chat-media-download:active {
   background:var(--ui-control-hover);
-  /* Keep the native hit target and compositing geometry stable. */
-}
-.chat-attachment-actions > [aria-busy="true"] {
-  opacity:.75;
 }
 .chat-attachment-visual:has(.chat-file-preview, .chat-audio-player) {
   -webkit-touch-callout:none;
@@ -1897,35 +1885,6 @@
     font-size:11px;
     pointer-events:none;
   }
-}
-
-/* The loading ring occupies the existing icon box; it never affects layout. */
-.chat-share-progress {
-  position:relative;
-  display:inline-grid;
-  place-items:center;
-  flex:0 0 18px;
-  width:18px;
-  height:18px;
-}
-.chat-share-progress > svg {
-  width:12px;
-  height:12px;
-}
-.chat-share-progress::after {
-  content:"";
-  position:absolute;
-  inset:-1px;
-  border:1.5px solid currentColor;
-  border-inline-end-color:transparent;
-  border-radius:50%;
-  animation:chat-share-spin .8s linear infinite;
-}
-@keyframes chat-share-spin {
-  to { transform:rotate(360deg); }
-}
-@media (prefers-reduced-motion:reduce) {
-  .chat-share-progress::after { animation:none; }
 }
 
 /* Reserve the same photo rectangle before and after the original is decoded.

@@ -147,3 +147,12 @@ test("mosaic geometry uses envelope dimensions and deterministic legacy fallback
   setPreviewRatio({style:{setProperty:(name,value) => values.set(name,value)}, closest:() => { throw Error("must not access the tile"); }}, 27, 48);
   assert.deepEqual([...values], [["--preview-ratio", String(27/48)]]);
 });
+
+
+test("attachment downloads use one native original-file link without application sharing", () => {
+  const download = readFileSync(path.join(frontend, "src/features/conversations/components/AttachmentDownload.jsx"), "utf8");
+  assert.match(download, /href=\{originalDownloadUrl\(options\.src\)\}/);
+  assert.match(download, /download=\{options\.fileName\}/);
+  assert.match(download, /target=\{nativeDownloadTarget\(\)\}/);
+  assert.doesNotMatch(download, /navigator\.(share|canShare)|fetch\(|new File\(|chat-media-share/);
+});

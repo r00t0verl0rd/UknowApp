@@ -79,7 +79,7 @@
 }
 /* Единая кнопка закрытия диалогов. */
 /* Keep the same bordered action surface on all native dialog controls. */
-:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)) {
+:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > .chat-media-download) {
   box-sizing:border-box;
   min-width:var(--dialog-control-size);
   min-height:var(--dialog-control-size);
@@ -89,11 +89,11 @@
   color:var(--purple);
   box-shadow:none;
 }
-:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)):is(:hover, :focus-visible):not(:disabled) {
+:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > .chat-media-download):is(:hover, :focus-visible):not(:disabled) {
   background:var(--ui-control-hover);
   border-color:var(--ui-border);
 }
-:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > :is(.chat-media-download, .chat-media-share)) svg {
+:root dialog.native-dialog :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-attachment-actions > .chat-media-download) svg {
   width:18px;
   height:18px;
   stroke-width:1.8;
@@ -717,7 +717,7 @@
 
 
 /* Use the same exact square for every attachment action in every role. */
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download) {
   appearance:none;
   display:inline-grid;
   place-items:center;
@@ -738,11 +738,11 @@
   box-shadow:none;
   transition:none;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share):is(:hover, :focus-visible):not(:disabled) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):is(:hover, :focus-visible):not(:disabled) {
   background:var(--ui-control-hover);
   border-color:var(--ui-border);
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-toolbar .chat-media-share) > svg {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download) > svg {
   width:18px;
   height:18px;
   stroke-width:1.8;

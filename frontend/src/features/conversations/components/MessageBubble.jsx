@@ -323,7 +323,7 @@ function MessageBubble(options) {
         </Show>
         <Show when={viewerOpen() && mediaUrl()}>
           <ImageViewer src={mediaUrl()} fileName={fileName()} size={media()?.file_size}
-            items={viewerItems()} initial={viewerOpen()} onError={options.onError}
+            items={viewerItems()} initial={viewerOpen()}
             onClose={() => setViewerOpen(null)} />
         </Show>
       </div>
