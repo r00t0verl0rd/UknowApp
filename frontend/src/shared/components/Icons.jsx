@@ -210,6 +210,15 @@ export const IconArrowLeft = icon("arrow-left", () => (
     <path d="M19 12H5" />
   </>
 ));
+export const IconMic = icon("mic", () => (
+  <>
+    <rect x="9" y="2" width="6" height="12" rx="3" />
+    <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
+  </>
+));
+export const IconStop = icon("square", () => (
+  <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" />
+));
 export const IconPaperclip = icon("paperclip", () => (
   <>
     <path d="M13.234 20.252 21 12.3" />

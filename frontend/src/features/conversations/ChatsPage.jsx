@@ -6,6 +6,8 @@ import {
   IconMessageCircle as MessageCircle,
   IconEye as Eye,
   IconPaperclip as Paperclip,
+  IconMic as Mic,
+  IconStop as Stop,
   IconPlus as Plus,
   IconSearch as Search,
   IconSend as Send,
@@ -25,6 +27,7 @@ import IconButton from "../../shared/components/IconButton.jsx";
 import PanelResizer from "../../shared/components/PanelResizer.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import AutoFitText from "./components/AutoFitText.jsx";
+import { createVoiceRecorder } from "./state/createVoiceRecorder.js";
 // Имена и стрелка остаются в одной строке.
 function ParticipantHeading(props) {
   const title = () => props.student + " ↔ " + props.teacher;
@@ -179,6 +182,16 @@ export default function ChatsPage(options) {
   const selectedChatKey = () => {
     const chat = options.selectedChat;
     return chat ? (chat.type === "personal" ? "personal:" : "conversation:") + chat.id : null;
+  };
+  const recorder = createVoiceRecorder({
+    scope: () => (options.selectedChat?.type === "personal" || options.selectedChat?.status === "active") ? selectedChatKey() : null,
+    maxBytes: () => options.profile?.max_attachment_bytes,
+    onFile: file => addAttachments([file]),
+    onError: message => options.setError(message),
+  });
+  const recordingTime = () => {
+    const seconds = recorder.seconds();
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
   };
   return (
     <>
@@ -563,7 +576,10 @@ export default function ChatsPage(options) {
                 fraction={0.3} fallback={64} />
               <form
                 class={"chat-composer" + (draggingFiles() ? " is-file-drag" : "")}
-                onSubmit={options.sendChatMessage}
+                onSubmit={event => {
+                  if (recorder.busy()) { event.preventDefault(); return; }
+                  options.sendChatMessage(event);
+                }}
                 onDragEnter={event => {
                   if (!isFileDrag(event)) return;
                   event.preventDefault();
@@ -583,7 +599,7 @@ export default function ChatsPage(options) {
                   if (!files.length && !isFileDrag(event)) return;
                   event.preventDefault();
                   setDraggingFiles(false);
-                  addAttachments(files);
+                  if (!recorder.busy()) addAttachments(files);
                 }}
               >
                 <textarea
@@ -627,6 +643,17 @@ export default function ChatsPage(options) {
                     </For>
                   </div>
                 </Show>
+                <Show when={recorder.busy()}>
+                  <div class="composer-recording">
+                    <span role="status">{recorder.phase() === "requesting" ? "Доступ к микрофону…"
+                      : recorder.phase() === "stopping" ? "Сохранение записи…"
+                        : "Запись аудио · " + recordingTime()}</span>
+                    <IconButton class="composer-record-cancel" aria-label="Отменить запись" title="Отменить запись"
+                      onClick={recorder.cancel}>
+                      <X size={17} aria-hidden="true" />
+                    </IconButton>
+                  </div>
+                </Show>
                 <div class="composer-footer">
                   <div class="composer-tools">
                     <label
@@ -638,7 +665,7 @@ export default function ChatsPage(options) {
                       <input
                         type="file"
                         multiple
-
+                        disabled={recorder.busy()}
                         aria-label="Выбрать файл для сообщения"
                         onInput={event => {
                           addAttachments(Array.from(event.currentTarget.files || []));
@@ -646,13 +673,24 @@ export default function ChatsPage(options) {
                         }}
                       />
                     </label>
+                    <IconButton class={"composer-record" + (recorder.phase() === "recording" ? " is-recording" : "")}
+                      aria-label={recorder.phase() === "recording" ? "Остановить запись аудио" : "Записать аудио"}
+                      title={recorder.phase() === "recording" ? "Остановить запись аудио" : "Записать аудио"}
+                      aria-pressed={recorder.phase() === "recording"}
+                      disabled={recorder.phase() === "requesting" || recorder.phase() === "stopping" ||
+                        (!recorder.busy() && options.attachments.length >= MAX_ATTACHMENTS)}
+                      onClick={() => recorder.phase() === "recording" ? recorder.stop() : recorder.start()}>
+                      <Show when={recorder.phase() === "recording"} fallback={<Mic size={17} aria-hidden="true" />}>
+                        <Stop size={17} aria-hidden="true" />
+                      </Show>
+                    </IconButton>
                   </div>
                   <button
                     type="submit"
                     class="btn primary composer-send"
                     aria-label="Отправить сообщение"
                     title="Отправить сообщение"
-                    disabled={!options.draft.trim() && !options.attachments.length}
+                    disabled={recorder.busy() || (!options.draft.trim() && !options.attachments.length)}
                   >
                     <Send size={16} />
                     <span>Отправить</span>

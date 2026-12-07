@@ -25,29 +25,19 @@ import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
 
-// Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
-const AUDIO_WAVE_BARS = [
-  4, 7, 10, 6, 13, 8, 15, 10, 6, 12, 17, 9, 5, 13, 8, 16, 11, 6, 14, 9, 17, 7, 12, 5, 15, 9, 13, 6, 11, 16, 8,
-  12, 5, 14, 9, 7,
-];
-// The play surface is a real original-file link, like the video thumbnail.
+// Match the video preview's single centered play control; the real native
+// audio element is mounted only on a user gesture.
 function AudioPreview(options) {
   return <div class="chat-audio-player">
-    <a role="button" class="chat-audio-play chat-native-file-link" href={originalDownloadUrl(options.src)}
+    <a role="button" class="chat-media-open-play chat-audio-play chat-native-file-link" href={originalDownloadUrl(options.src)}
       download={options.fileName} target={nativeDownloadTarget()} rel="noopener"
       aria-label={"Воспроизвести аудио: " + options.fileName}
       onTouchStart={options.onTouchStart} onTouchEnd={options.onTouchEnd}
       onTouchCancel={options.onTouchEnd} onContextMenu={options.onContextMenu}
       onClick={options.onPlay} onKeyDown={event => { if (event.key === " ") options.onPlay(event); }}>
-      <Play size={17} fill="currentColor" />
+      <Play size={24} fill="currentColor" />
     </a>
     {options.children}
-    <div class="chat-audio-track" aria-hidden="true">
-      <div class="chat-audio-wave">
-        {AUDIO_WAVE_BARS.map((height, index) => <span style={{ height: height + "px",
-          "--wave-delay": -((index * 137) % 900) + "ms" }} />)}
-      </div>
-    </div>
   </div>;
 }
 // One native popover is shared by a standalone message or an attachment group.
@@ -181,7 +171,6 @@ function MessageBubble(options) {
   const [viewerOpen, setViewerOpen] = createSignal(null);
   const [inlineActive, setInlineActive] = createSignal(false);
   const [inlineFailed, setInlineFailed] = createSignal(false);
-  const [inlinePlaying, setInlinePlaying] = createSignal(false);
   let bubble, inlineHost, stopInline;
   // Freeze the geometry for this mounted message, even if SSE later enriches
   // its media metadata. A remount uses the latest envelope.
@@ -262,14 +251,12 @@ function MessageBubble(options) {
     if (inlineActive() || !inlineHost || !mediaUrl()) return;
     const visual = event.currentTarget.closest(".chat-attachment-visual");
     setInlineFailed(false);
-    setInlinePlaying(false);
     setInlineActive(true);
     const start = isAudio() ? startInlineAudio : startInlineVideo;
     stopInline = start(inlineHost, {
       src: mediaUrl(), fileName: fileName(),
       poster: visual?.querySelector(".chat-video-poster img")?.src || "",
-      onPlaybackChange: setInlinePlaying,
-      onStop: () => { setInlineActive(false); setInlineFailed(false); setInlinePlaying(false); stopInline = undefined; },
+      onStop: () => { setInlineActive(false); setInlineFailed(false); stopInline = undefined; },
       onError: () => setInlineFailed(true),
     });
   };
@@ -332,7 +319,7 @@ function MessageBubble(options) {
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
-          <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" + (inlinePlaying() ? " is-inline-audio-playing" : "") : " is-inline-video-active") : "")}>
+          <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" : " is-inline-video-active") : "")}>
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={true}

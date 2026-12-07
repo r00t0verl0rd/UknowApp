@@ -144,13 +144,14 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
                 failed = true;
                 return await route.fulfill({ status: 503, json: { detail: "Временная ошибка" } });
               }
+              const audio = /^Аудиозапись-/.test(name);
               json = { id: messages.length + 100, sender: "Администратор", sender_role: "admin",
-                can_delete: true, content_type: "document", text: caption || "",
+                can_delete: true, content_type: audio ? "audio" : "document", text: caption || "",
                 created_at: name === "standalone-order.txt" ? "2026-12-05T10:00:02Z" :
                   name.startsWith("batch-order-") ? "2026-12-05T10:00:01" : new Date().toISOString(),
                 metadata: { client_message_id: id,
                   attachment_group: id?.startsWith("ag:") ? { id: "server-" + id.split(":")[1], index: Number(id.split(":")[2]) } : undefined,
-                  media: { kind: "document", file_name: name, mime_type: "text/plain",
+                  media: { kind: audio ? "audio" : "document", file_name: name, mime_type: audio ? "audio/mp4" : "text/plain",
                     archive_status: "stored", file_size: 8, ...(name === "first.txt" || batchIndex ? { width: 900, height: 300 } : {}) } }, delivery_status: "delivered" };
               messages.push(json);
               return await route.fulfill({ status: 201, json });
@@ -451,6 +452,51 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await page.locator(".message-read-status .lucide-clock-3").waitFor({ state: "detached" });
         await page.getByRole("button", { name: "Предпросмотр: " + names.at(-1), exact: true }).waitFor();
         assert.equal(await page.locator(".chat-attachment-group").last().locator(".chat-attachment-item").count(), 13);
+        // Deterministic capture simulation without a physical microphone.
+        await page.evaluate(() => {
+          window.recordingTracksStopped = 0;
+          window.denyMicrophone = false;
+          Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: async constraints => {
+            if (!constraints.audio || constraints.video) throw new Error("unexpected capture constraints");
+            if (window.denyMicrophone) throw new DOMException("Denied", "NotAllowedError");
+            return { getTracks: () => [{ stop: () => window.recordingTracksStopped++ }] };
+          }});
+          window.MediaRecorder = class {
+            static isTypeSupported(type) { return type === "audio/mp4"; }
+            constructor(stream, options) { this.mimeType = options.mimeType; this.state = "inactive"; }
+            start() { this.state = "recording"; }
+            stop() {
+              this.state = "inactive";
+              queueMicrotask(() => {
+                this.ondataavailable?.({ data: new Blob(["fake audio bytes"], { type: this.mimeType }) });
+                this.onstop?.();
+              });
+            }
+          };
+        });
+        const microphone = page.getByRole("button", { name: "Записать аудио", exact: true });
+        const stopRecording = page.getByRole("button", { name: "Остановить запись аудио", exact: true });
+        const attemptCount = attempts.length;
+        await microphone.click();
+        await stopRecording.waitFor();
+        assert.equal(await send.isEnabled(), false);
+        await page.getByRole("button", { name: "Отменить запись", exact: true }).click();
+        await microphone.waitFor();
+        assert.equal(await page.locator(".composer-attachments").count(), 0);
+        assert.equal(await page.evaluate(() => window.recordingTracksStopped), 1);
+        await microphone.click();
+        await stopRecording.click();
+        await page.locator(".selected-file-name").waitFor();
+        assert.match(await page.locator(".selected-file-name").innerText(), /^Аудиозапись-.*\.m4a$/);
+        assert.equal(await page.evaluate(() => window.recordingTracksStopped), 2);
+        assert.equal(attempts.length, attemptCount, "recording does not upload before Send");
+        await send.click();
+        await page.getByRole("button", { name: /Воспроизвести аудио: Аудиозапись-/ }).waitFor();
+        assert.equal(attempts.length, attemptCount + 1);
+        await page.evaluate(() => { window.denyMicrophone = true; });
+        await microphone.click();
+        await page.getByText("Разрешите доступ к микрофону в настройках браузера", { exact: true }).waitFor();
+        assert.equal(await page.locator(".composer-attachments").count(), 0);
         assert.deepEqual(pageErrors, [], "opening a dialog and editing attachments must not throw");
       } finally { await context.close(); }
     }
@@ -876,16 +922,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const tile = el.getBoundingClientRect();
       const bounds = player.getBoundingClientRect();
       const control = button.getBoundingClientRect();
-      const wave = player.querySelector(".chat-audio-track").getBoundingClientRect();
       const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 &&
         a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
       return control.width > 0 && control.height > 0 &&
         inside(control, bounds) && inside(control, tile) &&
-        inside(wave, bounds) && control.bottom <= wave.top + 1;
+        Math.abs((control.left + control.right - tile.left - tile.right) / 2) < 1 &&
+        Math.abs((control.top + control.bottom - tile.top - tile.bottom) / 2) < 1;
     });
     assert.ok(await audioControlFits(), "audio play button stays inside its thumbnail");
     // Simulate short tiles next to wide photographs in mixed attachment groups.
-    // The control remains inside the tile even when the decorative wave shrinks.
+    // The single centered control remains inside even a small tile.
     for (const [width, height] of [[48, 36], [70, 52], [100, 64], [120, 80], [160, 100], [200, 140]]) {
       await audioVisual.evaluate((el, [w, h]) => {
         el.style.width = w + "px";
@@ -898,9 +944,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
       el.style.removeProperty("height");
     });
     const beforeAudio = await audioVisual.boundingBox();
-    const wave = audioVisual.locator(".chat-audio-wave");
-    const beforeWave = await wave.boundingBox();
-    await wave.evaluate(el => { window.inlineWave = el; });
+    assert.equal(await audioVisual.locator(".chat-audio-wave, .chat-audio-track").count(), 0);
+    assert.ok(await audioPlay.evaluate(el => el.classList.contains("chat-media-open-play")));
+    assert.equal(await audioVisual.locator("audio").count(), 0, "native audio is deferred until play");
     await audioPlay.click();
     await page.waitForFunction(() => {
       const audio = document.querySelector("audio.chat-inline-audio");
@@ -909,20 +955,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const afterAudio = await audioVisual.boundingBox();
     assert.ok(Math.abs(beforeAudio.width - afterAudio.width) < 2 && Math.abs(beforeAudio.height - afterAudio.height) < 2);
-    assert.deepEqual(await wave.boundingBox(), beforeWave, "wave stays in place beside native playback");
-    assert.ok(await wave.evaluate(el => el === window.inlineWave), "the original wave remains mounted");
     const nativeAudio = audioVisual.locator("audio.chat-inline-audio");
-    const animated = () => wave.evaluate(el => el.getAnimations({ subtree: true }).some(animation => animation.playState === "running"));
-    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
-    assert.equal(await animated(), true);
+    assert.equal(await audioPlay.isVisible(), false, "only native controls remain during playback");
     await nativeAudio.evaluate(el => el.pause());
-    await page.waitForFunction(() => !document.querySelector(".is-inline-audio-playing"));
-    assert.equal(await animated(), false, "native pause stops the waveform");
+    assert.equal(await nativeAudio.evaluate(el => el.paused), true);
     await nativeAudio.evaluate(el => el.play());
-    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(await animated(), false, "reduced motion preference disables decorative animation");
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.waitForFunction(() => !document.querySelector("audio.chat-inline-audio")?.paused);
     assert.ok(await audioVisual.locator("audio").evaluate(el => {
       const r = el.getBoundingClientRect();
       return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
@@ -937,7 +975,6 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => document.querySelector("audio.chat-inline-audio")?.ended);
     const audioReplay = gallery.locator("audio.chat-inline-audio");
     await audioReplay.evaluate(el => { window.audioReplay = el; window.audioReplaySource = el.getAttribute("src"); });
-    assert.equal(await animated(), false, "ended audio stops the waveform");
     await audioReplay.evaluate(el => el.play());
     await page.waitForFunction(() => !window.audioReplay.paused && window.audioReplay.currentTime > .1);
     assert.ok(await audioReplay.evaluate(el => el === window.audioReplay && el.getAttribute("src") === window.audioReplaySource),

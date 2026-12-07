@@ -547,49 +547,14 @@
   font-size:11px;
 }
 .chat-audio-player {
-  display:flex;
-  align-items:center;
-  gap:10px;
-  width:min(100%, 360px);
-  min-width:0;
-  margin-top:10px;
-  padding:9px 10px;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-md);
-  background:var(--surface);
-  box-sizing:border-box;
-}
-.chat-audio-player > .chat-audio-play {
   position:relative;
-  z-index:3;
   display:grid;
-  flex:0 0 44px;
   place-items:center;
-  width:44px;
-  height:44px;
-  padding:0;
-  border-radius:50%;
-  background:var(--button-primary);
-  color:var(--button-primary-text, white);
-}
-.chat-audio-track {
-  position:relative;
-  flex:1 1 auto;
+  width:100%;
+  height:100%;
   min-width:0;
-}
-.chat-audio-wave {
-  @include primitives.spread;
-  gap:2px;
-  height:25px;
-  overflow:hidden;
-  span {
-    display:block;
-    flex:1 1 0;
-    min-width:2px;
-    max-width:4px;
-    border-radius:3px;
-    background:var(--ui-border-strong);
-  }
+  min-height:0;
+  background:transparent;
 }
 .chat-composer {
   display:grid;
@@ -665,7 +630,7 @@
   min-width:0;
   overflow:hidden;
 }
-.chat-composer .attach-control {
+.chat-composer :is(.attach-control, .composer-record) {
   position:relative;
   display:inline-grid;
   --icon-action-size: 42px;
@@ -685,14 +650,40 @@
     color var(--ui-transition-fast),
     border-color var(--ui-transition-fast);
 }
-.chat-composer .attach-control:hover {
+.chat-composer :is(.attach-control, .composer-record):hover:not(:disabled) {
   background:var(--button-bg-hover);
   border-color:var(--button-border-hover);
   color:var(--purple);
 }
-.chat-composer .attach-control:focus-within {
+.chat-composer :is(.attach-control, .composer-record):focus-within {
   outline:2px solid var(--ui-focus-color);
   outline-offset:1px;
+}
+.chat-composer .composer-record.is-recording {
+  color:var(--danger, #ef4444);
+  border-color:currentColor;
+}
+.chat-composer .composer-record:disabled,
+.chat-composer .attach-control:has(input:disabled) {
+  opacity:.45;
+  cursor:not-allowed;
+}
+.composer-recording {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+  color:var(--danger, #ef4444);
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.composer-recording > span {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.composer-record-cancel {
+  flex-shrink:0;
 }
 .chat-composer .attach-control input {
   position:absolute;
@@ -758,10 +749,6 @@
 }
 .chat-composer .composer-send {
   margin-left:auto;
-}
-:root[data-theme="dark-soft"] .chat-audio-player {
-  background:var(--ui-control-bg);
-  border-color:var(--ui-border);
 }
 @media (min-width: 761px) and (max-width: 1024px) {
   .content > .workspace-content:has(> .chat-list) {
@@ -1939,44 +1926,6 @@
   font:inherit;
   line-height:1.5;
 }
-/* Reserve the control row first; the decorative waveform may shrink to zero.
-   Both rows fit the actual tile, regardless of the mosaic's aspect ratio. */
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-audio-player {
-  display:grid;
-  grid-template-columns:minmax(0, 1fr);
-  grid-template-rows:min(44px, 100%) minmax(0, 56px);
-  place-content:center;
-  justify-items:center;
-  width:100%;
-  height:100%;
-  min-height:0;
-  margin:0;
-  column-gap:0;
-  row-gap:clamp(0px, calc(100% - 44px), 12px);
-  padding:6px;
-}
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-track {
-  width:100%;
-  height:100%;
-  min-height:0;
-  overflow:hidden;
-}
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave { height:100%; align-items:center; }
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave span { transform:scaleY(2); }
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-player > .chat-audio-play {
-  width:auto;
-  height:100%;
-  aspect-ratio:1;
-  max-width:100%;
-  max-height:44px;
-  min-width:0;
-  min-height:0;
-}
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-play > svg {
-  max-width:100%;
-  max-height:100%;
-}
-
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct
    children (header, history, composer) keep their independent scroll rules. */
@@ -2118,13 +2067,11 @@
   }
 }
 
-/* Swap only the play button for a native player, retaining the very same
-   waveform and its dimensions. Native controls remain fully interactive. */
+/* Native audio replaces the idle play control without changing the tile. */
 .chat-inline-audio-layer {
-  position:relative;
+  position:absolute;
+  inset:0;
   display:none;
-  width:100%;
-  height:100%;
   min-width:0;
   min-height:0;
 }
@@ -2137,19 +2084,7 @@
     display:grid;
     grid-template-columns:minmax(0, 1fr);
     align-items:center;
-  }
-}
-/* Decorative animation follows real playback events, not an audio analyser.
-   No Web Audio context, additional media request or animation loop needed. */
-@keyframes chat-audio-wave-motion {
-  0%, 100% { transform:scaleY(.9); }
-  45% { transform:scaleY(2.4); }
-  75% { transform:scaleY(1.3); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .chat-attachment-visual.is-inline-audio-playing .chat-audio-wave span {
-    animation:chat-audio-wave-motion 900ms ease-in-out infinite;
-    animation-delay:var(--wave-delay, 0ms);
+    z-index:3;
   }
 }
 .chat-inline-audio-stage {
@@ -2166,7 +2101,7 @@
   width:100%;
   min-width:0;
   max-width:100%;
-  height:100%;
+  height:min(54px, 100%);
   touch-action:auto;
 }
 .chat-inline-audio-error {
@@ -2179,10 +2114,6 @@
   background:var(--surface);
   border:1px solid var(--ui-border);
   border-radius:6px;
-}
-.chat-audio-play:focus-visible {
-  outline:2px solid var(--ui-focus-color);
-  outline-offset:-2px;
 }
 
 /* The author, timestamp and actions always occupy a single row.
