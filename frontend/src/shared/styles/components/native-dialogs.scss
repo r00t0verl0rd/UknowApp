@@ -561,9 +561,6 @@
   font-size:14px;
   line-height:1.5;
 }
-.chat-pdf-pagination {
-  justify-content:center;
-}
 
 .chat-gallery-viewer .chat-viewer-stage > * {
   min-height:0;
@@ -583,6 +580,7 @@
 }
 .chat-gallery-viewer .chat-viewer-pagination > span {
   min-width:28px;
+  white-space:nowrap;
 }
 .chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
   flex:0 0 auto;
