@@ -233,7 +233,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       // not prevent the browser's default action or fetch a second copy.
       const preserveNativeAction = event => {
         if (viewing || !event.isTrusted || !(event.target instanceof Element)) return;
-        const source = event.target.closest(event.type === "click" ? 'a[download]:not([role="button"])' : ".chat-attachment-visual, .chat-attachment-filename, a[download]");
+        const source = event.target.closest(event.type === "click" ? 'a[download]:not([role="button"])' : ".chat-attachment-visual, a[download]");
         if (source) holdPosition(source)();
       };
       // Отслеживаем высоту всех сообщений после загрузки медиа.
