@@ -769,3 +769,124 @@
 :root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):active:not(:disabled) {
   background:var(--ui-selected-bg);
 }
+
+/* Soft viewer controls: a dedicated file strip plus a stable navigation row.
+   No overlay sits on top of native media controls or selectable documents. */
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr);
+  gap:4px;
+  align-items:center;
+}
+.chat-gallery-viewer .chat-viewer-file-strip {
+  grid-column:1 / -1;
+  display:flex;
+  align-items:center;
+  gap:4px;
+  min-width:0;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:thin;
+  overscroll-behavior-x:contain;
+  touch-action:pan-x;
+  padding:2px 0;
+}
+.chat-gallery-viewer .chat-viewer-file {
+  appearance:none;
+  box-sizing:border-box;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  flex:0 0 auto;
+  gap:5px;
+  min-height:44px;
+  min-width:68px;
+  padding:0 8px;
+  margin:0;
+  border:1px solid var(--ui-border);
+  border-radius:12px;
+  background:var(--surface);
+  color:var(--muted);
+  font:inherit;
+  font-size:12px;
+  white-space:nowrap;
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.chat-gallery-viewer .chat-viewer-file strong {
+  font-size:13px;
+  font-variant-numeric:tabular-nums;
+}
+.chat-gallery-viewer .chat-viewer-file small { font-size:11px; }
+.chat-gallery-viewer .chat-viewer-file[aria-current="true"] {
+  background:var(--ui-selected-bg);
+  border-color:var(--ui-selected-border);
+  color:var(--ink);
+}
+.chat-gallery-viewer .chat-viewer-file:hover:not([aria-current="true"]) {
+  background:var(--ui-control-hover);
+  color:var(--ink);
+}
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination {
+  grid-column:2;
+  grid-row:2;
+  justify-content:center;
+  gap:5px;
+}
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar[data-multiple="false"] .chat-viewer-pagination {
+  grid-row:1;
+}
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
+  grid-column:3;
+  grid-row:2;
+  justify-self:end;
+}
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar[data-multiple="false"] > .chat-attachment-actions {
+  grid-row:1;
+}
+.chat-gallery-viewer .chat-viewer-file-position {
+  grid-column:1;
+  grid-row:2;
+  justify-self:start;
+  font-size:11px;
+  white-space:nowrap;
+}
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination > button {
+  box-sizing:border-box;
+  display:inline-grid;
+  place-items:center;
+  width:var(--dialog-control-size);
+  height:var(--dialog-control-size);
+  border:1px solid var(--ui-border);
+  border-radius:12px;
+  background:var(--surface);
+  color:var(--purple);
+  padding:0;
+  box-shadow:none;
+  touch-action:manipulation;
+}
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination > button:disabled {
+  opacity:.35;
+  cursor:default;
+}
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination > button:hover:not(:disabled) {
+  background:var(--ui-control-hover);
+}
+:root dialog.native-dialog.chat-gallery-viewer :is(.chat-viewer-file, .chat-viewer-pagination > button):focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:-3px;
+  box-shadow:none;
+}
+/* Short landscape windows keep both the file strip and the controls on one
+   row, preserving the vertical area needed by the original video/page. */
+@media (max-height:500px) and (orientation:landscape) {
+  :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar {
+    grid-template-columns:minmax(0, 1fr) auto auto;
+  }
+  .chat-gallery-viewer .chat-viewer-file-strip { grid-column:1; grid-row:1; }
+  :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination,
+  :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
+    grid-row:1;
+  }
+  .chat-gallery-viewer .chat-viewer-file-position { display:none; }
+}

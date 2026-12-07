@@ -433,6 +433,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     const pagination = dialog.locator(".chat-viewer-pagination");
     assert.equal(await pagination.count(), 1, "PDF in a group has only one pair of navigation arrows");
+    const strip = page.locator(".chat-viewer-file-strip");
+    assert.equal(await strip.locator("button").count(), 8);
+    assert.deepEqual(await strip.locator("button").evaluateAll(buttons => buttons.map(button => button.title)),
+      ["worksheet.pdf", "lesson.docx", "example.py", "notes.txt", "archive.zip", "picture.png", "audio.mp3", "clip.mp4"]);
+    await strip.getByRole("button", { name: "Перейти к вложению: clip.mp4", exact: true }).click();
+    await page.getByRole("dialog", { name: "clip.mp4" }).locator("video").waitFor();
+    assert.equal(await strip.locator('[aria-current="true"]').getAttribute("title"), "clip.mp4");
+    await strip.getByRole("button", { name: "Перейти к вложению: worksheet.pdf", exact: true }).click();
+    await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Следующая страница" }).click();
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
     assert.equal(await pagination.locator("span").textContent(), "Стр. 2 / 2");
@@ -929,7 +938,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
       assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
       assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
       assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
-      assert.ok(geometry.contentHeight >= geometry.height * .8, JSON.stringify(geometry));
+      assert.ok(geometry.contentHeight >= geometry.height * .78, JSON.stringify(geometry));
+      assert.ok(await viewer.evaluate(el => {
+        const d = el.getBoundingClientRect();
+        const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
+        const footer = el.querySelector("footer").getBoundingClientRect();
+        return stage.bottom <= footer.top + 1 && [...el.querySelectorAll(".chat-viewer-pagination button, .chat-viewer-toolbar .chat-attachment-actions a, .modal-head > button")].every(button => {
+          const r = button.getBoundingClientRect();
+          return r.width >= 43 && r.height >= 43 && r.left >= d.left && r.right <= d.right + 1 && r.bottom <= d.bottom + 1;
+        });
+      }), "viewer controls are reachable and never overlap content");
     };
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();

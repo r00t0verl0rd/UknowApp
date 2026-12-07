@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
-import { IconX as X } from "../../../shared/components/Icons.jsx";
+import { IconX as X, IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight } from "../../../shared/components/Icons.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
@@ -52,6 +52,31 @@ export default function ImageViewer(options) {
         attachmentFormat(next.fileName, next.mime).category === "pdf",
     });
   };
+  // Jump directly to an attachment, independently of PDF page loading.
+  const selectFile = src => {
+    if (src === selected() || !items().some(value => value.src === src)) return;
+    setNavigation({ src, page: 1, pages: null, play: false, enterLastPage: false });
+  };
+  const kindLabel = value => {
+    if (value.type === "photo") return "Фото";
+    if (value.type === "video") return "Видео";
+    if (value.type === "audio") return "Аудио";
+    const extension = value.fileName.split(".").pop();
+    return extension && extension !== value.fileName && extension.length <= 6 ? extension.toUpperCase() : "Файл";
+  };
+  let fileStrip;
+  createEffect(() => [selected(), items().length], () => {
+    const frame = requestAnimationFrame(() => {
+      const strip = fileStrip;
+      const active = strip?.querySelector('[aria-current="true"]');
+      if (!active) return;
+      const a = active.getBoundingClientRect(), b = strip.getBoundingClientRect();
+      if (a.left < b.left || a.right > b.right) {
+        strip.scrollLeft += (a.left + a.right - b.left - b.right) / 2;
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   const receivePages = (src, count) => {
     if (src !== selected()) return;
     setNavigation(current => {
@@ -162,15 +187,31 @@ export default function ImageViewer(options) {
         </For>
       </Show>
     </div>
-    <footer class="chat-viewer-toolbar">
+    <footer class="chat-viewer-toolbar" data-multiple={items().length > 1 ? "true" : "false"}>
+      <Show when={items().length > 1}>
+        <div ref={fileStrip} class="chat-viewer-file-strip" role="group" aria-label="Все вложения сообщения">
+          <For each={items()} keyed={value => value.src}>
+            {current => <button type="button" class="chat-viewer-file"
+              aria-current={current().src === selected() ? "true" : undefined}
+              aria-label={"Перейти к вложению: " + current().fileName} title={current().fileName}
+              onClick={() => selectFile(current().src)}>
+              <strong>{items().findIndex(value => value.src === current().src) + 1}</strong>
+              <small>{kindLabel(current())}</small>
+            </button>}
+          </For>
+        </div>
+      </Show>
       <Show when={items().length > 1 || pageCounter()}>
         <div class="chat-viewer-pagination" role="group" aria-label="Навигация по вложениям и страницам">
           <button type="button" class="chat-media-download" disabled={!canGoBack()} onClick={() => move(-1)}
-            aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}>‹</button>
+            aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}><ChevronLeft size={22} /></button>
           <span aria-live="polite">{pageCounter() ? "Стр. " + page() + " / " + (pages() ?? "…") : "Файл " + (index() + 1) + " / " + items().length}</span>
           <button type="button" class="chat-media-download" disabled={!canGoForward()} onClick={() => move(1)}
-            aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}>›</button>
+            aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}><ChevronRight size={22} /></button>
         </div>
+      </Show>
+      <Show when={items().length > 1 && pageCounter()}>
+        <small class="chat-viewer-file-position">Файл {index() + 1} / {items().length}</small>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName} compact />
     </footer>
