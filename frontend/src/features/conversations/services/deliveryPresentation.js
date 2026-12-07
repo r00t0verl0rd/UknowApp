@@ -79,3 +79,42 @@ export function getDeliveryParticipantOverview(metadata, participants = [], send
 export function hasInternalDeliveryError(status) {
   return status === "failed";
 }
+
+
+export function hasExternalDelivery(metadata) {
+  return Boolean(Object.keys(metadata?.messenger_deliveries || {}).length ||
+    metadata?.telegram_deliveries?.length || metadata?.telegram_delivery_errors?.length);
+}
+
+// A group is delivered only when every file was sent to the same recipient
+// through the same messenger. Missing receipts cannot imply success.
+function combineRows(rowLists) {
+  const channels = [...new Set(rowLists.flatMap(rows => rows.map(row => row.channel)))];
+  return channels.map(channel => {
+    const sent = rowLists.filter(rows => rows.some(row =>
+      row.channel === channel && row.state === "delivered")).length;
+    return {
+      channel,
+      state: sent === rowLists.length ? "delivered" : sent ? "partial" : "failed",
+      label: sent === rowLists.length ? "Отправлено" : sent ? "Отправлено частично" : "Не отправлено",
+    };
+  });
+}
+
+export function getMessageDeliverySummary(messages, participants = [], personalChat = false) {
+  const items = messages.filter(Boolean);
+  const internalError = items.some(message => hasInternalDeliveryError(message.delivery_status));
+  const external = items.length > 0 && (!personalChat ||
+    items.some(message => hasExternalDelivery(message.metadata)));
+  const details = external ? combineRows(items.map(message => getDeliveryOverview(message.metadata))) : [];
+  const perMessage = external ? items.map(message => getDeliveryParticipantOverview(
+    message.metadata, participants, message.sender_role, personalChat, message.sender,
+  )) : [];
+  // Grouping guarantees one sender; participant ordering is stable.
+  const people = (perMessage[0] || []).map((person, index) => ({
+    ...person, rows: combineRows(perMessage.map(list => list[index]?.rows || [])),
+  }));
+  const rows = people.length ? people.flatMap(person => person.rows) : details;
+  return { people, details, internalError, visible: internalError || external,
+    complete: !internalError && rows.every(row => row.state === "delivered") };
+}
