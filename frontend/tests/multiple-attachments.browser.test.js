@@ -1040,8 +1040,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return actions.every(action => keys.every(key => getComputedStyle(action)[key] === style[key]));
       });
       assert.ok(stylesMatch, "close and file actions have identical surfaces");
-      // showModal() can automatically focus the close button.
+      // Opening a modal never focuses an interactive control. An explicit
+      // keyboard move still reaches a real control with a visible focus ring.
       const close = viewer.locator(".modal-head > .ui-icon-button");
+      if (await viewer.evaluate(el => !el.contains(document.activeElement))) throw new Error("Focus escaped modal");
       await page.keyboard.press("Tab");
       await close.focus();
       const focus = await close.evaluate(el => {
@@ -1079,7 +1081,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }, body);
       assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
       assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
-      assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
+      const compact = await viewer.evaluate((el, selector) => {
+        const node = el.querySelector(selector);
+        return node.matches('[data-selectable-text="true"], .chat-audio-viewer');
+      }, body);
+      if (!compact) assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
       // Verify the actual grid budget, including any native horizontal
       // scrollbar, rather than assuming a fixed footer height across browsers.
       const expectedStage = geometry.height - geometry.outer - geometry.gap * 2 -
@@ -1090,8 +1096,22 @@ test("responsive attachment gallery keeps previews, role color and original acti
       assert.ok(geometry.footerHeight <= geometry.downloadHeight + geometry.stripHeight +
         (geometry.stripHeight ? 4 : 0) + 1, JSON.stringify(geometry));
       assert.ok(Math.abs(geometry.stageHeight - expectedStage) <= 2, JSON.stringify(geometry));
-      assert.ok(geometry.contentHeight >= geometry.stageHeight - 2, JSON.stringify(geometry));
-      assert.ok(geometry.contentHeight >= geometry.height * .55, JSON.stringify(geometry));
+      if (!compact) {
+        assert.ok(geometry.contentHeight >= geometry.stageHeight - 2, JSON.stringify(geometry));
+        assert.ok(geometry.contentHeight >= geometry.height * .55, JSON.stringify(geometry));
+      } else {
+        assert.ok(await viewer.evaluate((el, selector) => {
+          const content = el.querySelector(selector);
+          const r = content.getBoundingClientRect();
+          const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
+          const style = getComputedStyle(content);
+          return r.width > 0 && r.height > 0 &&
+            Math.abs((r.left + r.right - stage.left - stage.right) / 2) < 2 &&
+            Math.abs((r.top + r.bottom - stage.top - stage.bottom) / 2) < 2 &&
+            r.width <= stage.width + 1 && r.height <= stage.height + 1 &&
+            parseFloat(style.borderRadius) > 0 && parseFloat(style.borderTopWidth) > 0;
+        }, body), "compact text and audio are centered within a rounded frame");
+      }
       assert.ok(await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
         const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
@@ -1213,7 +1233,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await page.getByRole("button", { name: "Предпросмотр: " + name, exact: true }).click();
       const fileViewer = page.getByRole("dialog", { name, exact: true });
       await fileViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
-      await fileViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
+      assert.ok(await fileViewer.evaluate(el => document.activeElement === el.querySelector(".dialog-focus-start")), "no default control focus");
       await verifyViewer(fileViewer, ".chat-document-viewer-content");
       if (name !== "archive.zip") {
         const textBody = fileViewer.locator(".chat-document-full-text");
@@ -1253,6 +1273,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).tap({ position: { x: 16, y: 16 } });
       const mediaViewer = page.getByRole("dialog", { name, exact: true });
       await mediaViewer.locator(tag).waitFor();
+      assert.ok(await mediaViewer.evaluate(el => document.activeElement === el.querySelector(".dialog-focus-start")), "no control is focused on opening");
       if (tag === "video") assert.ok(await mediaViewer.locator(tag).evaluate(video =>
         video.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })) &&
         getComputedStyle(video).webkitTouchCallout !== "none" && !video.closest("a")));
@@ -1272,7 +1293,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
           // Save the frame promise before pressing the actual initial Play button.
           window.viewerDecodedFrame = frame;
         });
-        await mediaViewer.getByRole("button", { name:"Воспроизвести видео", exact:true }).click();
+        assert.equal(await mediaViewer.locator(".chat-viewer-start-video").count(), 0, "native video has no extra app play button");
+        await video.evaluate(el => el.play());
         await video.evaluate(async el => {
           const metadata = await window.viewerDecodedFrame;
           el.pause();

@@ -36,7 +36,7 @@ export default function ChatDialogs(options) {
             }}
           >
             <FormField label="Участник">
-              <select name="participant" required autofocus disabled={options.creating}>
+              <select name="participant" required disabled={options.creating}>
                 <option value="" disabled selected>
                   Выберите участника
                 </option>

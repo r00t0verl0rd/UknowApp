@@ -152,7 +152,6 @@ export default function UserDialogs(options) {
                   minLength="2"
                   maxLength="160"
                   required
-                  autoFocus={!options.modal.focusTelegram}
                 />
               </FormField>
               {options.role === "student" && (
@@ -173,7 +172,6 @@ export default function UserDialogs(options) {
               <FormField label="Telegram ID">
                 <input
                   type="text"
-                  autoFocus={options.modal.focusTelegram === true}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   value={options.telegramId}
@@ -183,7 +181,6 @@ export default function UserDialogs(options) {
               <FormField label="MAX ID">
                 <input
                   type="text"
-                  autoFocus={options.modal.focusTelegram === "max"}
                   inputMode="numeric"
                   pattern="[0-9]*"
                   value={options.maxId}

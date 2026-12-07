@@ -1412,7 +1412,7 @@
   min-width:0;
   min-height:0;
   overflow:hidden;
-  border-radius:6px;
+  border-radius:var(--attachment-preview-radius, 6px);
   background:transparent;
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {

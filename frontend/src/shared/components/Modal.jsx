@@ -10,7 +10,12 @@ export default function Modal(options) {
     () => {
       const dialog = dialogRef;
       if (!dialog) return undefined;
-      if (!dialog.open) dialog.showModal();
+      if (!dialog.open) {
+        dialog.showModal();
+        // Keep the focus inside the modal without highlighting a control.
+        // Subsequent Tab/Shift+Tab and native focus restoration still work.
+        dialog.querySelector(".dialog-focus-start")?.focus({ preventScroll: true });
+      }
 
       // Для старых окон без aria-labelledby используем их видимый h2.
       if (!options.labelledBy) {
@@ -57,6 +62,7 @@ export default function Modal(options) {
         onCancel={handleCancel}
         onClick={handleBackdropClick}
       >
+        <span class="dialog-focus-start" tabindex="-1" autofocus />
         {options.children}
       </dialog>
     </Portal>
