@@ -10,6 +10,15 @@ Only selected jobs and image builds run. BuildKit uses a separate layer cache
 for each image. Existing npm and uv caches reuse downloaded dependencies;
 fresh hosted runners still need to assemble their local dependency trees.
 
+For main release validation the project frontend job builds once and reuses the
+same build and dependency tree for browser tests. A non-empty diff consisting
+only of SCSS below `frontend/src/` runs focused layout/browser suites; chat-only
+SCSS uses the chat, attachments and mobile suites. Any other change, missing
+baseline, or manual release validation retains full applicable browser coverage.
+Frontend unit tests, CSS checks and mandatory secret scanning are unchanged.
+The Docker image validation still runs independently.
+
+
 ## Pull-based VPS deployment
 
 Git fetch already transfers only missing Git objects. The production/test
@@ -36,3 +45,14 @@ The CI baseline and the VPS baseline are intentionally different: CI uses the
 last successfully validated ancestor; deployment uses the actually deployed
 revision. A server may skip intermediate revisions, but must apply all runtime
 changes between its baseline and the selected target.
+
+## Reusing CI images on the VPS
+
+The current image job validates a build with `push: false`; its GitHub Actions
+layer cache is not a deployable image. Reusing the exact built image requires a
+registry (for example GHCR), immutable per-SHA tags/digests, appropriate CI
+publish permission and read-only VPS credentials. The locally installed CD
+script must pull the verified digest, handle services whose last successful
+image belongs to an earlier revision, and preserve its existing health checks,
+rollback and backups. Do not enable this until the server configuration and
+registry access have been verified.
