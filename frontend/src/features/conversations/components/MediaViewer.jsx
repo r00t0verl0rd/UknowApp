@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
+import { IconPlay as Play } from "../../../shared/components/Icons.jsx";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
@@ -9,9 +10,13 @@ export default function MediaContent(options) {
   let fitVideo = () => {};
   const [failed, setFailed] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
-  // Let the browser resolve the poster URL directly; the already decoded
-  // chat poster and its ratio are reused when available.
-  const poster = options.audio ? undefined : options.poster || options.src + "?preview=true";
+  const [started, setStarted] = createSignal(false);
+  // A 320px history poster is not a full-screen frame. Let the native video
+  // decode its original at full resolution; never stretch the history JPEG.
+  const startVideo = () => {
+    if (!player) return;
+    void player.play()?.catch(() => {});
+  };
   const measureVideo = event => {
     const video = event.currentTarget;
     setPreviewRatio(video, video.videoWidth, video.videoHeight);
@@ -74,11 +79,15 @@ export default function MediaContent(options) {
   return <div class={"chat-media-viewer-body" + (options.audio ? " chat-audio-viewer" : " chat-video-viewer") + (playing() ? " is-playing" : "")}>
     <Show when={options.audio} fallback={
       <div ref={frame} class="chat-video-frame">
-        <video ref={player} controls playsInline preload="auto" src={options.src} poster={poster}
+        <video ref={player} controls playsInline preload="auto" src={options.src}
+          onPlay={() => setStarted(true)} onPlaying={() => setStarted(true)}
           aria-label={options.fileName} onLoadedMetadata={event => {
             setFailed(false);
             measureVideo(event);
           }} onLoadedData={measureVideo} onResize={measureVideo} onError={() => setFailed(true)} />
+        <Show when={!started() && !failed()}>
+          <button type="button" class="chat-viewer-start-video" aria-label="Воспроизвести видео" onClick={startVideo}><Play size={26} /></button>
+        </Show>
       </div>
     }>
       <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}

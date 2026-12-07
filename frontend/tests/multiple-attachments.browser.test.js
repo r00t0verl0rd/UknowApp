@@ -325,6 +325,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
         }
         json = { lines: ["Actual excerpt", "Read the original file", ...Array.from({ length: 60 }, (_, i) => "Line " + i)] };
       }
+      if (url.searchParams.has("group") && url.searchParams.has("download")) {
+        return route.fulfill({ contentType: "application/zip", body: Buffer.from([80, 75, 3, 4]) });
+      }
       if (path.endsWith("/508/media") && url.searchParams.has("download")) {
         return route.fulfill({ contentType: "video/mp4", body: Buffer.from([1, 2, 3, 4]) });
       }
@@ -1105,8 +1108,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
               resolve(metadata);
             });
           });
-          await el.play();
-          const metadata = await frame;
+          // Save the frame promise before pressing the actual initial Play button.
+          window.viewerDecodedFrame = frame;
+        });
+        await mediaViewer.getByRole("button", { name:"Воспроизвести видео", exact:true }).click();
+        await video.evaluate(async el => {
+          const metadata = await window.viewerDecodedFrame;
           el.pause();
           if (!metadata.width || !metadata.height || !el.videoWidth) throw new Error("Missing video image");
         });
@@ -1297,6 +1304,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       Object.defineProperty(navigator, "standalone", { configurable:true, value:true });
       Object.defineProperty(navigator, "platform", { configurable:true, value:"MacIntel" });
       Object.defineProperty(navigator, "maxTouchPoints", { configurable:true, value:5 });
+      Object.defineProperty(navigator, "canShare", { configurable:true, value: data => data.files?.length === 1 });
+      Object.defineProperty(navigator, "share", { configurable:true, value: async data => {
+        window.savedFile = { name:data.files[0].name, size:data.files[0].size };
+      } });
     });
     includeLaterHistory = false;
     await page.setViewportSize({ width:390, height:844 });
@@ -1319,6 +1330,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
         "application play controls use ordinary theme styling, not simulated system glass");
     }
     const chatUrl = page.url();
+    const groupSave = page.getByRole("link", { name:"Скачать все", exact:true });
+    await groupSave.click();
+    const saveDialog = page.getByRole("dialog", { name:"Сохранение файла", exact:true });
+    await saveDialog.getByRole("button", { name:"Сохранить", exact:true }).click();
+    await saveDialog.waitFor({ state:"detached" });
+    assert.match(await page.evaluate(() => window.savedFile.name), /^Attachments \(.+\)\.zip$/);
+    assert.equal(page.url(), chatUrl);
     assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
     await iosVideo.press("Enter");
     const iosViewer = page.getByRole("dialog", { name:"clip.mp4", exact:true });
@@ -1326,6 +1344,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await nativeFileLink(iosSave, "clip.mp4");
     assert.equal(await iosSave.getAttribute("target"), "_blank", "iOS download must not replace the chat");
     assert.equal(await iosViewer.locator(".chat-attachment-actions > *").count(), 1);
+    await iosSave.click();
+    await saveDialog.getByRole("button", { name:"Сохранить", exact:true }).click();
+    await saveDialog.waitFor({ state:"detached" });
+    assert.deepEqual(await page.evaluate(() => window.savedFile), {name:"clip.mp4",size:4});
+    assert.equal(await iosViewer.count(), 1);
     assert.equal(page.url(), chatUrl);
     await iosViewer.getByRole("button", { name:"Закрыть медиа" }).click();
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);

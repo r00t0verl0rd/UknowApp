@@ -890,3 +890,32 @@
   }
   .chat-gallery-viewer .chat-viewer-file-position { display:none; }
 }
+
+/* Native save sheet preparation is a dismissible dialog, never a new page. */
+.chat-download-dialog .chat-download-name {
+  overflow-wrap:anywhere;
+  color:var(--ink);
+  font-size:14px;
+}
+.chat-download-dialog .hint { margin-block:12px; }
+.chat-gallery-viewer .chat-video-frame { position:relative; }
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-start-video {
+  position:absolute;
+  inset:50% auto auto 50%;
+  transform:translate(-50%, -50%);
+  display:grid;
+  place-items:center;
+  width:56px;
+  height:56px;
+  padding:0;
+  border:1px solid var(--ui-border);
+  border-radius:50%;
+  background:var(--surface);
+  color:var(--ink);
+  cursor:pointer;
+  touch-action:manipulation;
+}
+.chat-gallery-viewer .chat-viewer-start-video:focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:2px;
+}
