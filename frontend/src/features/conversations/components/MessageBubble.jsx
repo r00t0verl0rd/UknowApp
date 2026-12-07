@@ -76,6 +76,7 @@ function MessageBubble(options) {
       animation: "Анимация",
     })[sourceKind()] || "Вложение";
   const fileName = () => media()?.file_name || label();
+  const displayFileName = () => fileName().replace(/^(.+)\.[^.]+$/, "$1");
   const fileFormat = createMemo(() => attachmentFormat(fileName(), mimeType()));
   const isAudio = () => viewerType(kind()) === "audio";
   const isVideo = () => viewerType(kind()) === "video";
@@ -166,7 +167,7 @@ function MessageBubble(options) {
               </AutoFitText>
             }>
               <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
-                download={mediaUrl() ? fileName() : undefined} target={nativeDownloadTarget()} rel="noopener" title={media()?.file_name || label()}>{media()?.file_name || label()}</a>
+                download={mediaUrl() ? fileName() : undefined} target={nativeDownloadTarget()} rel="noopener" title={fileName()}>{displayFileName()}</a>
             </Show>
           </b>
           <div class="message-tools">
@@ -192,6 +193,10 @@ function MessageBubble(options) {
                   </span>
                 );
               })()}
+            {/* Preserve access to the original, including codecs the browser cannot play. */}
+            <Show when={mediaUrl()}>
+              <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} size={media()?.file_size} compact onError={options.onError} />
+            </Show>
             {renderActions()}
           </div>
         </div>
@@ -202,7 +207,7 @@ function MessageBubble(options) {
           <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
         </Show>
         <Show when={mediaUrl() && !options.grouped && media()?.file_name}>
-          <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())} download={fileName()} target={nativeDownloadTarget()} rel="noopener" title={fileName()}>{fileName()}</a>
+          <a class="chat-attachment-filename chat-native-file-link" href={originalDownloadUrl(mediaUrl())} download={fileName()} target={nativeDownloadTarget()} rel="noopener" title={fileName()}>{displayFileName()}</a>
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
@@ -246,15 +251,6 @@ function MessageBubble(options) {
           )}
         {unavailable() && <small class="chat-media-status">Вложение недоступно</small>}
           </div>
-        </Show>
-        {/* Always preserve access to the original, including codecs the browser cannot play. */}
-        <Show when={mediaUrl()}>
-          <div class="chat-attachment-footer">
-            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} size={media()?.file_size} compact onError={options.onError} />
-          </div>
-        </Show>
-        <Show when={options.grouped && !mediaUrl()}>
-          <div class="chat-attachment-footer" aria-hidden="true" />
         </Show>
         <Show when={viewerOpen() && mediaUrl()}>
           <ImageViewer src={mediaUrl()} fileName={fileName()} size={media()?.file_size}
