@@ -23,10 +23,11 @@ export default function ImageViewer(options) {
     src: initialSrc, page: 1, pages: initial.thumbnail?.pages || null,
     play: Boolean(initial.play), enterLastPage: false,
   });
-  const selected = () => navigation().src;
-  const page = () => navigation().page;
-  const pages = () => navigation().pages;
-  const play = () => navigation().play;
+  // Scalar memos isolate the preview loader from unrelated navigation changes.
+  const selected = createMemo(() => navigation().src);
+  const page = createMemo(() => navigation().page);
+  const pages = createMemo(() => navigation().pages);
+  const play = createMemo(() => navigation().play);
   const index = createMemo(() => Math.max(0, items().findIndex(item => item.src === selected())));
   const item = createMemo(() => items()[index()]);
   const format = createMemo(() => attachmentFormat(item().fileName, item().mime));
@@ -53,9 +54,12 @@ export default function ImageViewer(options) {
   };
   const receivePages = (src, count) => {
     if (src !== selected()) return;
-    setNavigation(current => current.src !== src ? current : {
-      ...current, pages: count, page: current.enterLastPage ? count : Math.min(current.page, count),
-      enterLastPage: false,
+    setNavigation(current => {
+      if (current.src !== src) return current;
+      const nextPage = current.enterLastPage ? count : Math.min(current.page, count);
+      // A repeated preview receipt must not invalidate the document that emitted it.
+      if (current.pages === count && current.page === nextPage && !current.enterLastPage) return current;
+      return { ...current, pages: count, page: nextPage, enterLastPage: false };
     });
   };
   const swipe = direction => {
