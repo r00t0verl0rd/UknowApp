@@ -362,7 +362,7 @@
   max-height:calc(100dvh - 20px);
   margin:auto;
   padding:var(--dialog-edge);
-  overflow:hidden;
+  overflow:var(--viewer-overflow, hidden);
   -webkit-overflow-scrolling:auto;
   border-radius:12px;
 }
@@ -444,7 +444,7 @@
     padding:max(var(--dialog-edge), env(safe-area-inset-top)) max(var(--dialog-edge), env(safe-area-inset-right)) max(var(--dialog-edge), env(safe-area-inset-bottom)) max(var(--dialog-edge), env(safe-area-inset-left));
     border:0;
     border-radius:0;
-    overflow:hidden;
+    overflow:var(--viewer-overflow, hidden);
   }
 }
 @media (pointer:coarse) {
@@ -578,7 +578,9 @@
    rather than letterboxing a full-height control surface. */
 /* Avoid clipping the native video compositing layer inside the top-layer
    dialog. The explicitly fitted video stays within the stage without clipping. */
-:root dialog.native-dialog.modal.chat-gallery-viewer[open]:has(.chat-video-viewer),
+:root dialog.native-dialog.modal.chat-gallery-viewer[open]:has(.chat-video-viewer) {
+  --viewer-overflow:visible;
+}
 .chat-gallery-viewer .chat-viewer-stage[data-file-kind="video"],
 .chat-gallery-viewer .chat-video-viewer {
   overflow:visible;
@@ -609,6 +611,7 @@
   min-height:0;
   object-fit:contain;
   background:#000;
+  border-radius:0;
 }
 .chat-video-frame > video:fullscreen {
   max-width:none;

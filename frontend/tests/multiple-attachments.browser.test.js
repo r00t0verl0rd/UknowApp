@@ -1288,12 +1288,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
         assert.equal(await video.evaluate(el => el.paused), true, "ordinary video tap opens preview");
         assert.ok(await video.evaluate(el => el.poster.startsWith("blob:") || el.poster.includes("?preview=true")),
           "video has a native poster before the first decoded frame");
-        assert.ok(await video.evaluate(el => {
-          const stage = el.closest(".chat-viewer-stage");
-          return [stage, el.closest(".chat-video-viewer"), el.closest("dialog")].every(node =>
-            getComputedStyle(node).overflow === "visible") &&
-            parseFloat(getComputedStyle(el).borderRadius) === 0;
-        }), "native video compositing layer is not clipped by the viewer");
+        const videoPaint = await video.evaluate(el => ({
+          overflow: [el.parentElement, el.closest(".chat-viewer-stage"), el.closest(".chat-video-viewer"), el.closest("dialog")]
+            .map(node => ({ className: node.className, overflow: getComputedStyle(node).overflow })),
+          radius: getComputedStyle(el).borderRadius,
+        }));
+        assert.ok(videoPaint.overflow.every(node => node.overflow === "visible") && parseFloat(videoPaint.radius) === 0,
+          "native video compositing layer is not clipped by the viewer: " + JSON.stringify(videoPaint));
         await video.evaluate(async el => {
           el.muted = true;
           const frame = new Promise((resolve, reject) => {
