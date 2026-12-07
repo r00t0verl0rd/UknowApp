@@ -240,6 +240,9 @@ test("restores the selected conversation and the same message after loading olde
     };
     await checkFirstFrame();
     assert.equal(await page.getByText("Chat message 120").count(), 0);
+    // Request the next page without moving the viewport so the anchor check below
+    // also covers a page being appended while the reader stays on the same row.
+    await page.getByRole("button", { name: "Показать следующие сообщения" }).dispatchEvent("click");
     delayNewerPages = false;
     resumeNewer();
     await page.getByText("Chat message 120").waitFor({ state: "attached" });
@@ -309,6 +312,9 @@ test("restores the selected conversation and the same message after loading olde
       const row = history?.querySelector('[data-view-anchor="message:60"]');
       return row && Math.abs(row.getBoundingClientRect().top - history.getBoundingClientRect().top) < 3;
     }, null, { timeout: 5000 });
+    assert.equal(await page.locator('[data-view-anchor="message:120"]').count(), 0);
+    await page.locator(".messages").evaluate(history => { history.scrollTop = history.scrollHeight; });
+    await page.locator('[data-view-anchor="message:120"]').waitFor({ state: "attached" });
     await page.close();
   } finally {
     await browser.close();
