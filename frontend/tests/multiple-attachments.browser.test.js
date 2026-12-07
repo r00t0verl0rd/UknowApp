@@ -1,4 +1,4 @@
-import { portraitPoster } from "./fixtures/media.js";
+import { portraitPoster, inlineTestVideo } from "./fixtures/media.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
@@ -360,6 +360,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
         posterRequests.push(path);
         return route.fulfill({ contentType: "image/jpeg", body: videoPoster });
       }
+      if (path.endsWith("/508/media")) {
+        return route.fulfill({ contentType: "video/webm", body: inlineTestVideo() });
+      }
       if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
       await route.fulfill({ json });
     });
@@ -588,11 +591,23 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const inset = groupBounds.right - bounds.right;
       return Math.abs(bounds.right - right) < 3 && inset < 12;
     }, null, { timeout: 5000 });
+    // A real media file must advance its native playback clock in the thumbnail.
+    await playButton.click();
+    await page.waitForFunction(() => {
+      const video = document.querySelector(".chat-inline-video");
+      return video && video.currentTime > .1 && !video.paused && video.videoWidth > 0;
+    });
+    assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
+    await gallery.getByRole("button", { name: "Вернуть миниатюру: clip.mp4", exact: true }).click();
+    assert.equal(await gallery.locator(".chat-inline-video").count(), 0);
+
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
       const mediaDialog = page.getByRole("dialog", { name, exact: true });
       await mediaDialog.locator(tag).waitFor();
-      assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
+      // Audio intentionally starts on tap. Only an ordinary video surface
+      // click (not its Play control) opens the separate viewer paused.
+      if (tag === "video") assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
       await mediaDialog.getByRole("button", { name: "Поделиться: " + name, exact: true }).waitFor();
       await mediaDialog.getByRole("button", { name: "Закрыть медиа" }).click();
     }
@@ -1056,8 +1071,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const playingViewer = page.getByRole("dialog", { name: "clip.mp4", exact: true });
     await playingViewer.locator("video[controls]").waitFor();
     assert.equal(await page.evaluate(() => window.explicitPlays), 1);
-    // The mocked original is not decodable media. Supply the intrinsic metadata
-    // to exercise real CSS geometry and native presentation event handling.
+    // Supply different intrinsic dimensions to exercise geometry and native
+    // presentation event handling for landscape and portrait videos.
     const activeVideo = playingViewer.locator("video[controls]");
     await activeVideo.evaluate(video => { window.rotationVideo = video; window.rotationSource = video.getAttribute("src"); });
     for (const [width, height] of [[160, 90], [90, 160]]) {
