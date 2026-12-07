@@ -352,7 +352,7 @@
   display:grid;
   grid-template-rows:auto minmax(0, 1fr) auto;
   --dialog-edge:6px;
-  --dialog-control-size:40px;
+  --dialog-control-size:44px;
   gap:var(--dialog-edge);
   width:min(1440px, calc(100vw - 20px));
   height:calc(100dvh - 20px);
@@ -464,11 +464,11 @@
 @media (max-width:1024px), (pointer:coarse) {
   :root[data-theme]:has(.workspace-shell) dialog.native-dialog.modal.chat-image-viewer[open],
   :root dialog.native-dialog.modal.chat-image-viewer[open] {
-    inset:var(--workspace-viewport-top, 0px) 0 auto;
+    inset:0 0 auto;
     width:100%;
     max-width:100%;
-    height:var(--workspace-viewport-height, 100dvh);
-    max-height:var(--workspace-viewport-height, 100dvh);
+    height:100dvh;
+    max-height:100dvh;
     margin:0;
     --dialog-control-size:44px;
     padding:max(var(--dialog-edge), env(safe-area-inset-top)) max(var(--dialog-edge), env(safe-area-inset-right)) max(var(--dialog-edge), env(safe-area-inset-bottom)) max(var(--dialog-edge), env(safe-area-inset-left));
