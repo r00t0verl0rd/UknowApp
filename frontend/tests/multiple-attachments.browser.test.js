@@ -548,6 +548,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await strip.locator("button").count(), 8);
     assert.deepEqual(await strip.locator("button").evaluateAll(buttons => buttons.map(button => button.title)),
       ["worksheet.pdf", "lesson.docx", "example.py", "notes.txt", "archive.zip", "picture.png", "audio.mp3", "clip.mp4"]);
+    assert.equal(videoRequests.length, 0, "history and document preview do not preload video originals");
     await strip.getByRole("button", { name: "Перейти к вложению: clip.mp4", exact: true }).click();
     await page.getByRole("dialog", { name: "clip.mp4" }).locator("video").waitFor();
     assert.match(await page.getByRole("dialog", { name: "clip.mp4" }).locator("video").getAttribute("poster"), /\\?preview=true$/);
@@ -712,10 +713,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const inset = groupBounds.right - bounds.right;
       return Math.abs(bounds.right - right) < 3 && inset < 12;
     }, null, { timeout: 5000 });
-    // Neither scrolling nor hover may request an original video.
+    // The video was explicitly opened in the gallery earlier. Hover must
+    // not start a fresh request after that player was released.
+    const beforeHoverRequests = videoRequests.length;
     await playButton.hover();
     assert.equal(await gallery.locator("video, audio").count(), 0);
-    assert.equal(videoRequests.length, 0, "no original video request before Play");
+    assert.equal(videoRequests.length, beforeHoverRequests, "hover does not request the video again");
     await playButton.click();
     await page.waitForFunction(() => {
       const video = document.querySelector(".chat-inline-video");
