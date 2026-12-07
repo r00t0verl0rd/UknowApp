@@ -118,7 +118,10 @@ export function DocumentContent(options) {
   const loaded = usePreview({ get src() { return options.src; }, get page() { return options.page; },
     get enabled() { return options.format.previewable && !reuse(); } });
   const state = () => reuse() ? options.thumbnail : loaded();
-  createEffect(() => [state().pages], ([count]) => { if (count) options.onPages(count); });
+  createEffect(() => [state().status, state().pages, options.format.previewable], ([status, count, previewable]) => {
+    // Unavailable previews still allow navigation to the next attachment.
+    if (count || status === "ready" || status === "error" || !previewable) options.onPages(count || 1);
+  });
   // A text preview is real, selectable text, never an interactive download link.
   // Non-text previews keep the native file context menu.
   return (
