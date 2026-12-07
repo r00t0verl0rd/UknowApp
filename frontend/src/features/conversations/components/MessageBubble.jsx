@@ -21,7 +21,7 @@ import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
-import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
+import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
 
 // Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
 const AUDIO_WAVE_BARS = [
@@ -250,7 +250,6 @@ function MessageBubble(options) {
         {/* Always preserve access to the original, including codecs the browser cannot play. */}
         <Show when={mediaUrl()}>
           <div class="chat-attachment-footer">
-            <small class="chat-attachment-size">{formatFileSize(media()?.file_size)}</small>
             <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} size={media()?.file_size} compact onError={options.onError} />
           </div>
         </Show>
