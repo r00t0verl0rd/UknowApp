@@ -451,6 +451,15 @@ test("global SSE updates real counters across tabs and replays missed events", {
     await page.getByRole("button", { name: "Доски", exact: true }).click();
     await page.getByText("В разработке").waitFor({ state: "visible" });
     const originalViewport = page.viewportSize();
+    // Desktop page zoom changes CSS viewport width. Typography must not
+    // counter-scale with that width, including at the responsive breakpoint.
+    const zoomSizes = [];
+    for (const width of [1440, 1200, 1024, 960]) {
+      await page.setViewportSize({ width, height: 900 });
+      zoomSizes.push(await page.locator(".sidebar .brand > span").evaluate(el => getComputedStyle(el).fontSize));
+    }
+    assert.ok(zoomSizes.every(size => size === zoomSizes[0]), JSON.stringify(zoomSizes));
+    await page.setViewportSize(originalViewport);
 
     await waitFor(() => pendingPersonalResponses.length === 1, 12000, "initial pending personal inbox response");
     assert.equal(pendingPersonalResponses.length, 1,
