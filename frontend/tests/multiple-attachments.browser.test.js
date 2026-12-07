@@ -83,7 +83,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
                 return await route.fulfill({ status: 503, json: { detail: "Временная ошибка" } });
               }
               json = { id: messages.length + 100, sender: "Администратор", sender_role: "admin",
-                content_type: "document", text: caption || "",
+                can_delete: true, content_type: "document", text: caption || "",
                 created_at: name === "standalone-order.txt" ? "2026-12-05T10:00:02Z" :
                   name.startsWith("batch-order-") ? "2026-12-05T10:00:01" : new Date().toISOString(),
                 metadata: { client_message_id: id,
@@ -145,6 +145,14 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
         assert.equal(await page.locator(".chat-attachment-group-heading b").getAttribute("data-chat-name-role"), "admin");
         assert.equal(await page.locator(".chat-attachment-item .message-topline b[data-chat-name-role]").count(), 0);
+        assert.equal(await gallery.locator(".message-read-status").count(), 0);
+        assert.equal(await page.locator(".chat-attachment-group-heading .message-read-status").count(), chat.type === "personal" ? 1 : 0);
+        assert.equal(await gallery.locator(".message-delete-btn").count(), 3);
+        assert.ok(await gallery.locator(".message-delete-btn").evaluateAll(buttons => buttons.every(button => {
+          const style = getComputedStyle(button);
+          return style.backgroundColor === "rgba(0, 0, 0, 0)" && style.borderTopWidth === "0px" &&
+            getComputedStyle(button.closest(".message-topline")).backgroundColor === "rgba(0, 0, 0, 0)";
+        })), "delete buttons have the standard transparent surface without a header pill");
         await page.getByText("Lesson excerpt", { exact: false }).first().waitFor();
         await page.getByRole("button", { name: "Предпросмотр: first.txt", exact: true }).click();
         const documentDialog = page.getByRole("dialog", { name: "first.txt" });
