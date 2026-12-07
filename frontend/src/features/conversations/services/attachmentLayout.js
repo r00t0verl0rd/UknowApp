@@ -116,6 +116,7 @@ export function layoutCompactAttachments(input, available, gap = 3, minimum = 0,
   if (ratios.length > 4) return layoutAttachmentRows(ratios, available, target, gap, minimum);
   const maxWidth = Math.floor(available);
   const minWidth = Math.min(maxWidth, Math.max(1, Math.ceil(minimum)));
+  const regular = ratios.every(ratio => ratio >= .25 && ratio <= 4);
   const partitions = [];
   const split = (start, rows) => {
     if (start === ratios.length) { partitions.push(rows); return; }
@@ -129,7 +130,7 @@ export function layoutCompactAttachments(input, available, gap = 3, minimum = 0,
   for (const rows of partitions) {
     const sums = rows.map(row => row.reduce((sum, ratio) => sum + ratio, 0));
     const candidates = new Set([minWidth, maxWidth, ...sums.flatMap((sum, i) =>
-      [target, target * .8, target * 1.25].map(height =>
+      [target, target * .8, target * 1.25, 360].map(height =>
         bounded(sum * height + gap * (rows[i].length - 1))))]);
     for (const width of candidates) {
       let score = .24 * (rows.length - 1), totalHeight = 0, valid = true;
@@ -137,7 +138,9 @@ export function layoutCompactAttachments(input, available, gap = 3, minimum = 0,
       for (let i = 0; i < rows.length; i++) {
         const row = rows[i], usable = width - gap * (row.length - 1);
         if (usable <= 0) { valid = false; break; }
-        const height = Math.min(360, usable / sums[i]);
+        const naturalHeight = usable / sums[i];
+        if (regular && naturalHeight > 360 && rows.length > 1) { valid = false; break; }
+        const height = Math.min(360, naturalHeight);
         const wasted = 1 - height * sums[i] / usable;
         score += Math.log(Math.max(height, 1) / target) ** 2 +
           .12 * Math.max(0, height / target - 1) ** 2 + 5 * wasted ** 2;
@@ -153,6 +156,8 @@ export function layoutCompactAttachments(input, available, gap = 3, minimum = 0,
       if (!best || score < best.score) best = { rows, width, heights, score };
     }
   }
+  // A single row can always fit unless the header is wider than every
+  // feasible preview; in that case preserve the header and bounded height.
   const tiles = [];
   let rowStart = 0;
   best.rows.forEach((row, i) => {
