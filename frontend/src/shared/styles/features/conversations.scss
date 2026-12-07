@@ -1323,28 +1323,7 @@
   min-width:0;
 }
 .chat-attachment-group-heading {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:4px 8px;
   padding-bottom:6px;
-  font-size:12px;
-}
-.chat-attachment-group-identity {
-  display:flex;
-  flex:1 1 100px;
-  flex-wrap:wrap;
-  align-items:baseline;
-  gap:3px 8px;
-  min-width:0;
-}
-.chat-attachment-group-identity b {
-  overflow-wrap:anywhere;
-}
-.chat-attachment-group-identity span {
-  color:var(--muted);
-  font-size:11px;
 }
 .chat-attachment-carousel {
   --attachment-preview-height:180px;
@@ -1456,7 +1435,7 @@
     padding:0;
     align-items:center;
   }
-  .chat-attachment-filename, .chat-attachment-size {
+  .chat-attachment-filename {
     margin:0;
     padding:0;
     line-height:1.4;
@@ -1513,11 +1492,6 @@
   min-width:0;
   min-height:0;
   padding:0;
-}
-.chat-attachment-size {
-  color:var(--muted);
-  font-size:10px;
-  font-variant-numeric:tabular-nums;
 }
 .chat-attachment-actions {
   display:flex;
