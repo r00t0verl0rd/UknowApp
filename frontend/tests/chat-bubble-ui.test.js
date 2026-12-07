@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { attachmentLayoutRatio, layoutAttachmentRows, layoutAttachmentRibbon, layoutCompactAttachments } from "../src/features/conversations/services/attachmentLayout.js";
+import { attachmentLayoutRatio, layoutAttachmentRows, layoutCompactAttachments } from "../src/features/conversations/services/attachmentLayout.js";
 import { setPreviewRatio } from "../src/features/conversations/services/previewRatio.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
 import { prepareInlineVideo, startInlineVideo, releaseWarmInlineVideo, stopActiveInlineVideo } from "../src/features/conversations/services/inlineVideo.js";
@@ -118,8 +118,8 @@ test("message deletion is silent on success and reports only errors", () => {
 
 
 test("justified attachment rows fill the bubble without reordering or exceeding pane width", () => {
-  for (const width of [250, 420, 840]) {
-    for (const ratios of [[.56, .56, .7], [1.8, 1.8, 1.8, .7], [1.8, .7, .56, 1.4, 1.4, 1.4, 1.4, .56], Array(13).fill(.35)]) {
+  for (const width of [250, 320, 390, 420, 760, 840]) {
+    for (const ratios of [[.56, .56, .7], [1.8, 1.8, 1.8, .7], [1.8, .7, .56, 1.4, 1.4], [1.8, .7, .56, 1.4, 1.4, 1.4, 1.4, .56], Array(13).fill(.35)]) {
       const layout = layoutAttachmentRows(ratios, width, 216, 3);
       assert.ok(layout.width <= width);
       assert.equal(layout.tiles.length, ratios.length);
@@ -208,11 +208,6 @@ test("panoramas and tall screenshots keep their full aspect ratio and bounded he
     layout.tiles.forEach((tile, i) => {
       assert.ok(tile.height <= 288 && tile.width <= width);
       assert.ok(Math.abs(tile.width / tile.height - ratios[i]) < .06);
-    });
-    const ribbon = layoutAttachmentRibbon(ratios, width, 220);
-    ribbon.tiles.forEach((tile, i) => {
-      assert.ok(tile.height <= 220.001 && tile.width <= width * .88 + .001);
-      assert.ok(Math.abs(tile.width / tile.height - ratios[i]) < .00001);
     });
   }
 });

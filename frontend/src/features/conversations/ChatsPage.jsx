@@ -43,49 +43,6 @@ function ParticipantHeading(props) {
 export default function ChatsPage(options) {
   const [messageNowMs, setMessageNowMs] = createSignal(Date.now());
   const groupedMessages = createMemo(() => groupVisibleMessages(options.visibleMessages));
-  // Only nested text scrollers need an explicit horizontal hand-off.
-  // Leave native vertical scrolling, pinch zoom and context menus untouched.
-  let carouselGesture;
-  const finishCarouselGesture = () => {
-    carouselGesture = null;
-  };
-  const startCarouselGesture = event => {
-    finishCarouselGesture();
-    if (event.touches.length !== 1 || !(event.target instanceof Element)) return;
-    const text = event.target.closest('.chat-document-preview[data-text-preview="true"]');
-    const carousel = text?.closest(".chat-attachment-carousel");
-    if (!carousel || carousel.scrollWidth <= carousel.clientWidth + 1) return;
-    const point = event.touches[0];
-    carouselGesture = { carousel, id: point.identifier, x: point.clientX, y: point.clientY, lastX: point.clientX };
-  };
-  const moveCarouselGesture = event => {
-    const gesture = carouselGesture;
-    if (!gesture) return;
-    const point = event.touches[0];
-    if (event.touches.length !== 1 || point.identifier !== gesture.id) {
-      finishCarouselGesture();
-      return;
-    }
-    if (!gesture.horizontal) {
-      const dx = Math.abs(point.clientX - gesture.x), dy = Math.abs(point.clientY - gesture.y);
-      if (Math.max(dx, dy) < 6) return;
-      if (dy >= dx || !event.cancelable) {
-        finishCarouselGesture();
-        return;
-      }
-      gesture.horizontal = true;
-    }
-    if (!event.cancelable) {
-      finishCarouselGesture();
-      return;
-    }
-    event.preventDefault();
-    // Incremental movement permits reversing even at either end of the ribbon.
-    const max = Math.max(0, gesture.carousel.scrollWidth - gesture.carousel.clientWidth);
-    const left = Math.max(0, Math.min(max, gesture.carousel.scrollLeft));
-    gesture.carousel.scrollLeft = Math.max(0, Math.min(max, left + gesture.lastX - point.clientX));
-    gesture.lastX = point.clientX;
-  };
   const [draggingFiles, setDraggingFiles] = createSignal(false);
   const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes("Files");
   const addAttachments = files => {
@@ -119,7 +76,7 @@ export default function ChatsPage(options) {
   };
   createEffect(
     () => [options.selectedChat?.id, options.selectedChat?.type],
-    () => { finishCarouselGesture(); setDraggingFiles(false); },
+    () => setDraggingFiles(false),
   );
 
   createEffect(
@@ -524,11 +481,6 @@ export default function ChatsPage(options) {
                 : ""}
               ref={(element) => {
                 options.messagesViewportRef.current = element;
-                element.addEventListener("touchstart", startCarouselGesture, { passive: true });
-                element.addEventListener("touchmove", moveCarouselGesture, { passive: false });
-                element.addEventListener("touchend", finishCarouselGesture, { passive: true });
-                element.addEventListener("touchcancel", finishCarouselGesture, { passive: true });
-                element.addEventListener("contextmenu", finishCarouselGesture);
               }}
             >
               {options.hasOlder && <button type="button" class="btn" disabled={options.loadingOlder}
@@ -562,7 +514,7 @@ export default function ChatsPage(options) {
                           part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
                         )}</p>
                       </Show>
-                      <div class="chat-attachment-carousel" aria-label="Вложения сообщения">
+                      <div class="chat-attachment-grid" aria-label="Вложения сообщения">
                         <For each={item().messages} keyed={message => message.id}>
                           {message => renderBubble(message, true, () => item().messages,
                             () => message().id === item().messages[0].id)}

@@ -1340,12 +1340,12 @@
 .chat-attachment-group-heading {
   padding:2px 4px 4px;
 }
-:is(.chat-attachment-carousel, .chat-single-attachment) {
+:is(.chat-attachment-grid, .chat-single-attachment) {
   --attachment-media-height:180px;
   --attachment-reclaimed-height:36px;
   --attachment-default-height:calc(var(--attachment-media-height) + var(--attachment-reclaimed-height));
 }
-.chat-attachment-carousel {
+.chat-attachment-grid {
   --attachment-max-width:100%;
   display:flex;
   flex-wrap:wrap;
@@ -1356,7 +1356,7 @@
   max-width:100%;
   min-width:0;
 }
-.chat-attachment-carousel > .message.chat-attachment-item {
+.chat-attachment-grid > .message.chat-attachment-item {
   display:grid;
   box-sizing:border-box;
   flex:0 0 auto;
@@ -1382,7 +1382,7 @@
   flex:0 0 auto;
 }
 /* Let teacher and student attachment tiles blend into their parent message. */
-.chat-attachment-carousel > .message.chat-attachment-item:is(.teacher, .student) {
+.chat-attachment-grid > .message.chat-attachment-item:is(.teacher, .student) {
   background:transparent;
 }
 .chat-attachment-item > .message-content {
@@ -1626,18 +1626,6 @@
   color:var(--muted);
 }
 @media (max-width:760px) {
-  .chat-attachment-carousel {
-    --attachment-max-width:100%;
-  }
-  .chat-attachment-carousel[data-attachment-ribbon] {
-    --attachment-max-width:88%;
-    flex-wrap:nowrap;
-    overflow-x:auto;
-    overflow-y:hidden;
-    overscroll-behavior-x:none;
-    scroll-behavior:auto;
-    padding-bottom:2px;
-  }
   .chat-attachment-group-heading {
     padding-bottom:3px;
   }
@@ -1703,7 +1691,7 @@
   .messages > .message.chat-attachment-group {
     padding:4px;
   }
-  .chat-attachment-carousel {
+  .chat-attachment-grid {
     gap:3px;
   }
   .message-delivery-popover:popover-open {
@@ -1916,14 +1904,6 @@
   object-fit:contain;
 }
 
-/* The mobile ribbon preserves native horizontal gestures. */
-@media (max-width:760px) {
-  // A nested text scroller keeps native vertical motion. The chat delegates
-  // horizontal motion from these surfaces to the ribbon.
-  .chat-attachment-carousel .chat-document-preview[data-text-preview="true"] {
-    touch-action:pan-y pinch-zoom;
-  }
-}
 /* Scroll the actual text inside the fixed-height card. Keep markup inert. */
 .chat-document-preview[data-text-preview="true"] {
   display:block;

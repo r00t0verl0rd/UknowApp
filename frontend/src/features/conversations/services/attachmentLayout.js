@@ -93,18 +93,6 @@ export function layoutAttachmentRows(input, available, target = 216, gap = 3, mi
   return { width: actualWidth, tiles };
 }
 
-// Large mobile albums retain native horizontal scrolling. A wide tile becomes
-// shorter to fit the screen rather than cropping its top and bottom.
-export function layoutAttachmentRibbon(ratios, available, target = 220) {
-  const width = Math.max(1, Math.floor(available));
-  const tiles = ratios.map(value => {
-    const ratio = Number.isFinite(value) && value > 0 ? value : 1.4;
-    const w = Math.min(width * .88, target * ratio);
-    return { width: w, height: w / ratio };
-  });
-  return { width, tiles };
-}
-
 // Small albums share one aspect-ratio-aware layout on every screen. Enumerate
 // the few possible ordered rows (at most four files) and choose a compact width
 // that balances readable previews, filled rows, and reasonable total height.

@@ -77,7 +77,7 @@ UknowApp хранит историю общения, пользователей,
 
 ### Preview and attachment layout
 
-The gallery uses available conversation width (responsive desktop grid, mobile snap carousel).
+The gallery uses available conversation width with responsive wrapping rows on desktop and mobile, without horizontal scrolling.
 Sender names use the existing role palette; individual filenames are neutral.
 The original file remains available independently of preview and native sharing support.
 PDF previews render requested pages on demand with Poppler (bounded input, dimensions, time and one worker).

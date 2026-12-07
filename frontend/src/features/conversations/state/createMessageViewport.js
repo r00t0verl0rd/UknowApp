@@ -1,5 +1,5 @@
 import { createEffect, createSignal } from "solid-js";
-import { layoutAttachmentRows, layoutAttachmentRibbon, layoutCompactAttachments } from "../services/attachmentLayout.js";
+import { layoutCompactAttachments } from "../services/attachmentLayout.js";
 import {
   persistentViewValue,
   readScrollPositions,
@@ -21,7 +21,7 @@ function fitAttachmentGroups(history, groups) {
   };
   for (const group of groups) {
     if (!group.isConnected) continue;
-    const gallery = group.querySelector(":scope > .chat-attachment-carousel");
+    const gallery = group.querySelector(":scope > .chat-attachment-grid");
     const single = !gallery && group.matches('.chat-single-attachment[data-attachment-available="true"]');
     if (!gallery && !single) continue;
     const cards = single ? [group] : [...gallery.children];
@@ -42,15 +42,10 @@ function fitAttachmentGroups(history, groups) {
     const minimum = (tools?.getBoundingClientRect().width || 0) +
       (sender ? (single ? Math.min(92, nameRange.getBoundingClientRect().width) : nameRange.getBoundingClientRect().width) : 0) + (single ? 8 : 16);
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
-    const ribbon = mobile && cards.length > 4;
-    const layout = ribbon
-      ? layoutAttachmentRibbon(ratios, limit, target)
-      : cards.length <= 4 ? layoutCompactAttachments(ratios, limit, gap, minimum, target)
-        : layoutAttachmentRows(ratios, limit, target, gap, minimum, 5);
-    updates.push({ group, gallery, cards, inset, ribbon, layout, single });
+    const layout = layoutCompactAttachments(ratios, limit, gap, minimum, target);
+    updates.push({ group, gallery, cards, inset, layout, single });
   }
-  for (const { group, gallery, cards, inset, layout, ribbon, single } of updates) {
-    gallery?.toggleAttribute("data-attachment-ribbon", ribbon);
+  for (const { group, gallery, cards, inset, layout, single } of updates) {
     const width = layout?.width;
     set(group, single ? "--attachment-card-width" : "--attachment-group-width", width ? (width + inset) + "px" : "");
     if (gallery) set(gallery, "--attachment-row-width", width ? width + "px" : "");
@@ -104,8 +99,6 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       let releasePending = false;
       let layoutWidth = history.clientWidth;
       let layoutHeight = history.clientHeight;
-      let ribbon = null;
-      let ribbonLeft = 0;
       let attachmentLayoutKey = "";
       const dirtyGroups = new Set();
       const markAllGroups = () => {
@@ -206,12 +199,10 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           const desired = row ? history.scrollTop + row.getBoundingClientRect().top -
             history.getBoundingClientRect().top - position.anchor.offset : position?.top;
           if (Number.isFinite(desired) && Math.abs(history.scrollTop - desired) > 0.5) history.scrollTop = desired;
-          if (ribbon?.isConnected && Math.abs(ribbon.scrollLeft - ribbonLeft) > 1) ribbon.scrollLeft = ribbonLeft;
           appliedTop = history.scrollTop;
           if (releasePending) {
             protectedPosition = false;
             releasePending = false;
-            ribbon = null;
           }
         } else if (forced || followBottom) {
           history.scrollTop = history.scrollHeight;
@@ -238,7 +229,6 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         if (force && !viewing) {
           protectedPosition = false;
           releasePending = false;
-          ribbon = null;
           forced = true;
           followBottom = true;
         }
@@ -251,12 +241,10 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         if (event.type === "keydown" && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
         if (event.type === "keydown" && event.target !== history) return;
         if (event.type === "wheel" && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
-        if (event.type === "touchmove" && event.target.closest?.(".chat-attachment-carousel")) return;
         if (frame) window.cancelAnimationFrame(frame);
         frame = 0;
         protectedPosition = false;
         releasePending = false;
-        ribbon = null;
         forced = false;
         followBottom = distanceToLatest() <= 24;
         position = readPosition() || position;
@@ -282,7 +270,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           persist();
         }, 100);
       };
-      holdPosition = source => {
+      holdPosition = () => {
         if (!initialized || !current()) return () => {};
         if (!viewing) position = readPosition() || position;
         if (!position) return () => {};
@@ -292,9 +280,6 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         forced = false;
         followBottom = false;
         position = { ...position, bottom: false };
-        ribbon = source?.closest(".chat-attachment-carousel") ||
-          source?.closest(".chat-attachment-group")?.querySelector(".chat-attachment-carousel") || null;
-        ribbonLeft = ribbon?.scrollLeft || 0;
         persist();
         return () => {
           viewing = false;
@@ -309,7 +294,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       const preserveNativeAction = event => {
         if (viewing || !event.isTrusted || !(event.target instanceof Element)) return;
         const source = event.target.closest(event.type === "click" ? 'a[download]:not([role="button"])' : ".chat-attachment-visual, a[download]");
-        if (source) holdPosition(source)();
+        if (source) holdPosition()();
       };
       // Отслеживаем высоту всех сообщений после загрузки медиа.
       const resizeObserver = typeof ResizeObserver === "function"
@@ -344,7 +329,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
               }
               else {
                 const group = record.target.closest?.(".chat-attachment-group, .chat-single-attachment");
-                if (group && (record.target.classList.contains("chat-attachment-carousel") ||
+                if (group && (record.target.classList.contains("chat-attachment-grid") ||
                     (group.classList.contains("chat-single-attachment") &&
                       (record.target === group || record.target.classList.contains("message-tools") ||
                        record.target.classList.contains("message-content") || record.attributeName === "data-attachment-available")))) dirtyGroups.add(group);
@@ -397,7 +382,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
   return {
     savedPosition,
     capture: () => capturePosition(),
-    hold: source => holdPosition(source),
+    hold: () => holdPosition(),
     schedule: () => schedulePosition(),
     scrollToLatest: () => requestLatestScroll(),
     setUnreadAnchor: (anchor) => { unreadAnchor = anchor; },

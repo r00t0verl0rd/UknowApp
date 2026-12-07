@@ -203,7 +203,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.equal(new URL(await archiveLink.getAttribute("href"), HOST).searchParams.get("tz_offset"), expectedArchive.offset);
         assert.equal((await page.getByRole("link", { name: "Скачать все" }).textContent()).trim(), "");
         assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("title"), "Скачать все");
-        const gallery = page.locator(".chat-attachment-carousel");
+        const gallery = page.locator(".chat-attachment-grid");
         assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
         assert.equal(await page.locator(".chat-attachment-group-heading b").getAttribute("data-chat-name-role"), "admin");
         assert.equal(await page.locator(".chat-attachment-item .message-topline b[data-chat-name-role]").count(), 0);
@@ -433,7 +433,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     });
     await page.goto(HOST + "/dialogs");
     await page.locator(".chat-item").first().click();
-    const gallery = page.locator(".chat-attachment-carousel");
+    const gallery = page.locator(".chat-attachment-grid");
     await gallery.waitFor();
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
     assert.ok(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
@@ -578,7 +578,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const style = getComputedStyle(tile);
         const insetX = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
         const insetY = parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
-        return (tile.parentElement.hasAttribute("data-attachment-ribbon") || row.every(other => Math.abs(other.getBoundingClientRect().height - card.height) < 2)) &&
+        return row.every(other => Math.abs(other.getBoundingClientRect().height - card.height) < 2) &&
           Math.abs(visual.left - card.left - insetX) < 2 &&
           Math.abs(visual.top - card.top - insetY) < 2 &&
           Math.abs(visual.width - (card.width - 2 * insetX)) < 3 &&
@@ -604,7 +604,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // A deliberately late poster has a different ratio from its reserved
     // slot. The group and every card must stay pixel-stable on decode.
     await page.waitForFunction(() => {
-      const el = document.querySelector(".chat-attachment-carousel");
+      const el = document.querySelector(".chat-attachment-grid");
       return el && [...el.children].every(card => card.style.getPropertyValue("--attachment-tile-width"));
     });
     const geometry = () => gallery.evaluate(el => {
@@ -678,11 +678,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(nativeVideoFits, "portrait poster fills its reserved desktop slot without resizing it");
     const intrinsicWidths = () => gallery.evaluate(el => {
       const tiles = [...el.querySelectorAll(".chat-attachment-item")];
-      const mobile = getComputedStyle(el).flexWrap === "nowrap";
       return [tiles[0], tiles[5], tiles.at(-1)].every(tile => {
         const card = tile.getBoundingClientRect();
         const ratio = Number(tile.style.getPropertyValue("--card-layout-ratio"));
-        const max = el.clientWidth * (mobile ? .88 : 1);
+        const max = el.clientWidth;
         return ratio > 0 && Math.abs(card.width - Math.min(max, card.height * ratio)) < 3;
       });
     });
@@ -698,12 +697,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return [...rows.values()].every(right => Math.abs(bounds.right - right) < 3);
     });
     await page.waitForFunction(() => {
-      const el = document.querySelector(".chat-attachment-carousel");
+      const el = document.querySelector(".chat-attachment-grid");
       return el && [...el.children].every(card => card.style.getPropertyValue("--attachment-tile-width"));
     });
     assert.ok(await filledRows(), "every desktop row fills the gallery, including the last row");
     await page.waitForFunction(() => {
-      const gallery = document.querySelector(".chat-attachment-carousel");
+      const gallery = document.querySelector(".chat-attachment-grid");
       const bounds = gallery.getBoundingClientRect();
       const group = gallery.closest(".chat-attachment-group");
       const right = Math.max(...[...gallery.children].map(card => card.getBoundingClientRect().right));
@@ -986,22 +985,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return getComputedStyle(img).objectFit === "contain" &&
         Math.abs(rect.width - slot.width) < 2 && Math.abs(rect.height - slot.height) < 2;
     }), "portrait poster fits the mobile slot");
-    assert.equal(await gallery.evaluate(el => getComputedStyle(el).scrollSnapType), "none");
-    assert.ok(await gallery.evaluate(async el => {
-      const max = el.scrollWidth - el.clientWidth;
-      for (const left of [max, max - 37, max - 91, 0, 37, 91]) {
-        el.scrollLeft = left;
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        if (Math.abs(el.scrollLeft - left) > 2) return false;
-      }
-      el.scrollLeft = max;
-      return true;
-    }), "both carousel edges allow free scrolling without snap");
-    assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
-    assert.ok(await aligned(), "mobile cards retain their reserved dimensions after scrolling");
-    await gallery.evaluate(el => { el.scrollLeft = 0; });
-    assert.ok(await intrinsicWidths(), "mobile cards use their original aspect ratios");
-    assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
+    for (const width of [320, 375, 390, 430, 704, 760, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.waitForFunction(() => {
+        const el = document.querySelector(".chat-attachment-grid");
+        const bounds = el.getBoundingClientRect();
+        const tiles = [...el.children].map(card => card.getBoundingClientRect());
+        return tiles.length > 4 && tiles.every(tile => tile.left >= bounds.left - 1 && tile.right <= bounds.right + 1) &&
+          new Set(tiles.map(tile => Math.round(tile.top))).size > 1 &&
+          getComputedStyle(el).flexWrap === "wrap" && el.scrollWidth <= el.clientWidth + 1;
+      });
+      assert.ok(await aligned(), "large mobile albums wrap in aligned rows");
+      assert.ok(await intrinsicWidths(), "mobile cards retain their original aspect ratios");
+    }
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 1);
     assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
@@ -1332,7 +1328,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }
     includeLaterHistory = true;
     await page.reload();
-    await page.locator(".chat-attachment-carousel").waitFor();
+    await page.locator(".chat-attachment-grid").waitFor();
     await page.getByText("Later message 11", { exact: true }).waitFor();
     await page.waitForFunction(() => {
       const el = document.querySelector(".messages");
@@ -1346,15 +1342,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await playTrigger.scrollIntoViewIfNeeded();
     const history = page.locator(".messages");
     // Make the user scroll to an earlier attachment, then remember the
-    // exact history and carousel position before opening the native player.
+    // exact vertical history position before opening the native player.
     await history.evaluate(el => { el.scrollTop = 0; });
     await page.waitForFunction(() => document.querySelector(".messages").scrollTop < 2);
     await playTrigger.scrollIntoViewIfNeeded();
     assert.ok(await history.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop > 100), "earlier attachment is not at the latest message");
     const beforeViewer = await history.evaluate(el => {
       const row = el.querySelector(".chat-attachment-group");
-      return { top: el.scrollTop, offset: row.getBoundingClientRect().top - el.getBoundingClientRect().top,
-        left: row.querySelector(".chat-attachment-carousel").scrollLeft };
+      return { top: el.scrollTop, offset: row.getBoundingClientRect().top - el.getBoundingClientRect().top };
     });
     const tileBeforePlay = await playTrigger.locator("..").boundingBox();
     await playTrigger.tap();
@@ -1461,8 +1456,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(before => {
       const el = document.querySelector(".messages"), row = el.querySelector(".chat-attachment-group");
       return Math.abs(el.scrollTop - before.top) < 3 &&
-        Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.offset) < 3 &&
-        Math.abs(row.querySelector(".chat-attachment-carousel").scrollLeft - before.left) < 3;
+        Math.abs(row.getBoundingClientRect().top - el.getBoundingClientRect().top - before.offset) < 3;
     }, beforeViewer);
     // Exercise genuine browser scroll input after the restoration, rather
     // than a script scroll that is indistinguishable from layout clamping.
@@ -1620,7 +1614,7 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     });
     await page.goto(HOST + "/dialogs");
     if (!await page.locator(".chat-head").count()) await page.locator(".chat-item").first().click();
-    await page.locator(".chat-attachment-carousel").waitFor();
+    await page.locator(".chat-attachment-grid").waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item")].every(el => el.style.getPropertyValue("--attachment-tile-width")));
     const single = page.locator(".messages > .chat-single-attachment");
     await single.getByRole("link", { name: "Скачать файл: single.zip" }).waitFor();
@@ -1671,9 +1665,9 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       assert.deepEqual(await panel.boundingBox(), before);
     }
     // Capture the actual desktop paint of both individual attachments and
-    // small albums (large mobile ribbons alone did not cover this regression).
+    // small albums (large mobile albums alone did not cover this regression).
     const attachmentPaint = () => page.locator(
-      ".messages > .chat-single-attachment .chat-attachment-visual, .chat-attachment-carousel .chat-attachment-visual"
+      ".messages > .chat-single-attachment .chat-attachment-visual, .chat-attachment-grid .chat-attachment-visual"
     ).evaluateAll(nodes => nodes.map(node => {
       const style = getComputedStyle(node);
       return { background: style.backgroundColor, image: style.backgroundImage,
@@ -1690,7 +1684,7 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     for (const width of [390, 430, 375, 320, 390, 704]) {
       await page.setViewportSize({ width, height: 844 });
       await page.waitForFunction(() => {
-        const gallery = document.querySelector(".chat-attachment-carousel");
+        const gallery = document.querySelector(".chat-attachment-grid");
         const tiles = [...gallery.children].map(card => card.getBoundingClientRect());
         const bounds = gallery.getBoundingClientRect();
         const history = gallery.closest(".messages").getBoundingClientRect();
