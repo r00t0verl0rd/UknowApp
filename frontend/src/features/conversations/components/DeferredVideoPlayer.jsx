@@ -1,6 +1,38 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { setPreviewRatio } from "../services/previewRatio.js";
-import { observePreview } from "../services/previewQueue.js";
+import { createSharedPreview, observePreview } from "../services/previewQueue.js";
+
+const acquirePoster = createSharedPreview({ dispose: value => URL.revokeObjectURL(value.objectUrl) });
+
+async function readPoster(src, signal) {
+  for (let attempts = 1; ; attempts++) {
+    const response = await fetch(src + "?preview=true", { credentials: "include", signal });
+    if (response.status === 503 && attempts < 5) {
+      await response.body?.cancel();
+      await new Promise((resolve, reject) => {
+        signal.throwIfAborted();
+        const abort = () => { clearTimeout(timer); reject(signal.reason); };
+        const timer = setTimeout(() => {
+          signal.removeEventListener("abort", abort);
+          resolve();
+        }, 2000 + Math.random() * 500);
+        signal.addEventListener("abort", abort, { once: true });
+      });
+      continue;
+    }
+    if (!response.ok || !response.headers.get("content-type")?.startsWith("image/jpeg")) throw new Error("Poster unavailable");
+    const objectUrl = URL.createObjectURL(await response.blob());
+    try {
+      const image = new Image();
+      image.src = objectUrl;
+      await image.decode();
+      return { objectUrl, width: image.naturalWidth, height: image.naturalHeight };
+    } catch (error) {
+      URL.revokeObjectURL(objectUrl);
+      throw error;
+    }
+  }
+}
 
 // Load only small posters near the viewport. Original video loading starts
 // when the user explicitly opens or plays the native player.
@@ -8,29 +40,13 @@ export default function DeferredVideoPlayer(options) {
   let host;
   const [poster, setPoster] = createSignal("");
   createEffect(() => [options.src], ([src]) => {
-    const controller = new AbortController();
-    let timer, objectUrl;
-    let attempts = 0;
+    let lease, live = true;
     const load = async () => {
-      if (controller.signal.aborted) return;
-      attempts++;
+      lease = acquirePoster(src, signal => readPoster(src, signal));
       try {
-        const response = await fetch(src + "?preview=true", {
-          credentials: "include", cache: "no-cache", signal: controller.signal,
-        });
-        if (response.status === 503 && attempts < 5) {
-          timer = setTimeout(load, 2000 + Math.random() * 500);
-          return;
-        }
-        if (!response.ok || !response.headers.get("content-type")?.startsWith("image/jpeg")) return;
-        const blob = await response.blob();
-        if (controller.signal.aborted) return;
-        objectUrl = URL.createObjectURL(blob);
-        const image = new Image();
-        image.src = objectUrl;
-        await image.decode();
-        if (controller.signal.aborted) return;
-        setPreviewRatio(host, image.naturalWidth, image.naturalHeight);
+        const { objectUrl, width, height } = await lease.promise;
+        if (!live) return;
+        setPreviewRatio(host, width, height);
         setPoster(objectUrl);
       } catch {
         // A missing or invalid poster must never prevent native playback.
@@ -39,11 +55,10 @@ export default function DeferredVideoPlayer(options) {
     const unobserve = observePreview(host, load);
     return () => {
       unobserve();
-      controller.abort();
-      clearTimeout(timer);
+      live = false;
+      lease?.release();
       host.style.removeProperty("--preview-ratio");
       setPoster("");
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   });
   return <div ref={host} class="chat-video-preview">

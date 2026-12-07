@@ -25,6 +25,9 @@ export function createChatsController(options) {
   const initialKey = selected ? (selected.type === "personal" ? "personal:" : "conversation:") + selected.id : "";
   const [olderCursor, setOlderCursor] = createSignal(cache.getHistory(initialKey)?.olderCursor || 0);
   const [loadingOlder, setLoadingOlder] = createSignal(false);
+  const [newerCursor, setNewerCursor] = createSignal(0);
+  const [loadingNewer, setLoadingNewer] = createSignal(false);
+  let newerRequest;
   let olderRequest;
   let openingChatRequest = null;
   let attemptedRestoreForUser = null;
@@ -33,6 +36,7 @@ export function createChatsController(options) {
     () => () => {
       openingChatRequest?.controller.abort();
       olderRequest?.abort();
+      newerRequest?.abort();
     },
   );
   const activeChatKey = () =>
@@ -64,9 +68,9 @@ export function createChatsController(options) {
   );
   // Обновляем кеш диалога из ответа сервера и событий SSE.
   createEffect(
-    () => [activeChatKey(), options.chatState.messages, options.chatState.messagesLoading, olderCursor()],
-    ([key, messages, loading, cursor]) => {
-      if (key && !loading) cache.saveHistory(key, messages, cursor);
+    () => [activeChatKey(), options.chatState.messages, options.chatState.messagesLoading, olderCursor(), newerCursor()],
+    ([key, messages, loading, cursor, newer]) => {
+      if (key && !loading && !newer) cache.saveHistory(key, messages, cursor);
     },
   );
   const allMessages = createMemo(() => {
@@ -147,9 +151,10 @@ export function createChatsController(options) {
     viewport.setUnreadAnchor(null);
     previousRequest?.controller.abort();
     olderRequest?.abort();
+    newerRequest?.abort();
     setLoadingOlder(false);
     const previousKey = activeChatKey();
-    if (previousKey && previousKey !== chatKey && !options.chatState.messagesLoading) {
+    if (previousKey && previousKey !== chatKey && !newerCursor() && !options.chatState.messagesLoading) {
       cache.saveHistory(previousKey, options.chatState.messages, olderCursor());
     }
     const role = options.profile?.role;
@@ -163,6 +168,8 @@ export function createChatsController(options) {
     openingChatRequest = { key: chatKey, controller, hasCache: Boolean(cachedMessages) };
     // Не записываем старую историю после переключения диалога.
     options.chatState.setMessagesLoading(true);
+    setNewerCursor(0);
+    setLoadingNewer(false);
     setOlderCursor(cached?.olderCursor || 0);
     options.chatState.setSelectedChat(chat);
     options.chatState.setMessages(cachedMessages || []);
@@ -199,13 +206,14 @@ export function createChatsController(options) {
       const anchor = position?.anchor?.id;
       const targetId = position?.bottom !== true && /^message:\d+$/.test(anchor || "") ? Number(anchor.slice(8)) : 0;
       let loadedMessages;
-      let newerPage;
       let hasOlder;
       if (targetId || unreadCount) {
         const window = await getChatWindow(options.request, chat, controller.signal, targetId);
         loadedMessages = window.messages;
         hasOlder = window.has_older;
-        newerPage = window.has_newer ? loadedMessages.slice(-HISTORY_PAGE_SIZE) : null;
+        if (!controller.signal.aborted && activeChatKey() === chatKey) {
+          setNewerCursor(window.has_newer ? Number(loadedMessages.at(-1)?.id) || 0 : 0);
+        }
         if (!targetId && window.anchor_id) viewport.setUnreadAnchor({ key: chatKey, id: window.anchor_id });
       } else {
         loadedMessages = await getChatMessages(options.request, chat, controller.signal);
@@ -219,14 +227,6 @@ export function createChatsController(options) {
       });
       openingChatRequest.windowReady = true;
       viewport.schedule();
-      // Показываем первую страницу сразу, затем догружаем новые сообщения.
-      while (newerPage?.length === HISTORY_PAGE_SIZE) {
-        const after = Number(newerPage[newerPage.length - 1].id);
-        newerPage = await getChatMessages(options.request, chat, controller.signal, null, after);
-        if (controller.signal.aborted || activeChatKey() !== chatKey) return;
-        if (!newerPage.length || Number(newerPage[0].id) <= after) break;
-        options.chatState.setMessages(rows => mergeConversationMessages(newerPage, rows, chatKey));
-      }
     } catch (error) {
       if (!controller.signal.aborted && activeChatKey() === chatKey) {
         openingChatRequest = null;
@@ -278,6 +278,40 @@ export function createChatsController(options) {
       void openChat(chat, { restoring: true });
     },
   );
+  const loadNewer = async (latest = false) => {
+    const chat = options.chatState.selectedChat;
+    const key = activeChatKey();
+    const after = newerCursor();
+    if (!chat || !after || (loadingNewer() && !latest)) return;
+    if (latest) {
+      newerRequest?.abort();
+      olderRequest?.abort();
+    }
+    const controller = new AbortController();
+    newerRequest = controller;
+    setLoadingNewer(true);
+    try {
+      const page = await getChatMessages(options.request, chat, controller.signal, null, latest ? null : after);
+      if (controller.signal.aborted || key !== activeChatKey()) return;
+      if (latest) {
+        const first = Number(page[0]?.id) || 0;
+        options.chatState.setMessages(rows => mergeConversationMessages(page, rows.filter(row => first && Number(row.id) >= first), key));
+        setOlderCursor(page.length >= HISTORY_PAGE_SIZE ? first : 0);
+        setNewerCursor(0);
+        viewport.scrollToLatest();
+      } else {
+        const next = Number(page.at(-1)?.id) || 0;
+        options.chatState.setMessages(rows => mergeConversationMessages(page, rows, key));
+        setNewerCursor(page.length >= HISTORY_PAGE_SIZE && next > after ? next : 0);
+        viewport.schedule();
+      }
+    } catch (error) {
+      if (!controller.signal.aborted && key === activeChatKey()) options.setError(error.message);
+    } finally {
+      if (newerRequest === controller) setLoadingNewer(false);
+    }
+  };
+  const scrollToLatest = () => newerCursor() ? loadNewer(true) : viewport.scrollToLatest();
   const loadOlder = async () => {
     const chat = options.chatState.selectedChat;
     const key = activeChatKey();
@@ -337,6 +371,8 @@ export function createChatsController(options) {
       if (activeChatKey() === key) {
         openingChatRequest?.controller.abort();
         olderRequest?.abort();
+        newerRequest?.abort();
+        setNewerCursor(0);
         setOlderCursor(0);
         setLoadingOlder(false);
         options.chatState.setSelectedChat(null);
@@ -491,7 +527,7 @@ export function createChatsController(options) {
     options.chatState.setPendingSends(current => [...current, job]);
     options.chatState.setDraft("");
     options.chatState.setAttachments([]);
-    viewport.scrollToLatest();
+    void scrollToLatest();
     options.chatState.enqueueSend(() => runJob(jobId));
   };
   return {
@@ -508,8 +544,11 @@ export function createChatsController(options) {
     retryPending,
     capturePosition: () => viewport.capture(),
     holdPosition: viewport.hold,
-    get showLatest() { return viewport.showLatest; },
-    scrollToLatest: () => viewport.scrollToLatest(),
+    get showLatest() { return Boolean(newerCursor()) || viewport.showLatest; },
+    scrollToLatest,
+    get hasNewer() { return Boolean(newerCursor()); },
+    get loadingNewer() { return loadingNewer(); },
+    loadNewer: () => loadNewer(),
     get positionReady() { return viewport.positionReady; },
     get hasOlder() { return olderCursor() > 0; },
     get loadingOlder() { return loadingOlder(); },

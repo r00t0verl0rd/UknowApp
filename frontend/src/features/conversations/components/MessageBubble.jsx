@@ -290,7 +290,7 @@ function MessageBubble(options) {
           part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
         )}</p>}
         <Show when={!options.grouped && firstLink() && Number(options.message.id) > 0}>
-          <MessageLinkPreview messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
+          <MessageLinkPreview cache={options.cache} chatKey={options.chatKey} messageId={options.message.id} personal={options.personalChat} href={firstLink()} />
         </Show>
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>

@@ -1,4 +1,5 @@
 import { createEffect, createSignal, Show } from "solid-js";
+import { observePreview } from "../services/previewQueue.js";
 import { apiUrl } from "../../../shared/services/api.js";
 
 // Fetch only near the viewport. Cache completed cards in this session's server
@@ -6,14 +7,15 @@ import { apiUrl } from "../../../shared/services/api.js";
 export default function MessageLinkPreview(options) {
   let anchor;
   const [preview, setPreview] = createSignal(null);
-  createEffect(() => [options.messageId, options.personal, options.href], ([id, personal, href]) => {
+  createEffect(() => [options.messageId, options.personal, options.href, options.chatKey], ([id, personal, href, chatKey]) => {
     setPreview(null);
     if (!href || !(Number(id) > 0)) return;
     const controller = new AbortController();
-    let observer, timer;
+    let timer;
     let attempts = 0;
     const load = async () => {
-      observer?.disconnect();
+      const cached = options.cache?.getLink(chatKey, id, href);
+      if (cached) { setPreview(cached); return; }
       if (controller.signal.aborted) return;
       attempts++;
       try {
@@ -31,19 +33,17 @@ export default function MessageLinkPreview(options) {
         const expected = new URL(href);
         actual.hash = expected.hash = "";
         if (!controller.signal.aborted && actual.href === expected.href &&
-            (data.title || data.description || data.image)) setPreview(data);
+            (data.title || data.description || data.image)) {
+          options.cache?.saveLink(chatKey, id, href, data);
+          setPreview(data);
+        }
       } catch {
         // The original clickable URL always remains usable.
       }
     };
-    if (typeof IntersectionObserver === "function") {
-      observer = new IntersectionObserver(entries => {
-        if (entries.some(entry => entry.isIntersecting)) void load();
-      }, { rootMargin: "200px" });
-      observer.observe(anchor);
-    } else void load();
+    const unobserve = observePreview(anchor, load);
     return () => {
-      observer?.disconnect();
+      unobserve();
       controller.abort();
       clearTimeout(timer);
     };

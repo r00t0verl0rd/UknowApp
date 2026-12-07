@@ -476,6 +476,10 @@ export default function ChatsPage(options) {
               class="messages"
               style={{ visibility: options.positionReady ? "visible" : "hidden" }}
               aria-busy={!options.positionReady}
+              onScroll={event => {
+                const pane = event.currentTarget;
+                if (options.hasNewer && options.positionReady && pane.scrollHeight - pane.clientHeight - pane.scrollTop < 160) options.loadNewer();
+              }}
               data-view-scroll-key={options.selectedChat
                 ? (options.selectedChat.type === "personal" ? "personal:" : "conversation:") + options.selectedChat.id
                 : ""}
@@ -525,6 +529,8 @@ export default function ChatsPage(options) {
                   </Show>
                 )}
               </For>
+              {options.hasNewer && <button type="button" class="btn" disabled={options.loadingNewer}
+                onClick={options.loadNewer}>{options.loadingNewer ? "Загружаем…" : "Показать следующие сообщения"}</button>}
               {!options.messagesLoading && !options.messages.length && (
                 <EmptyState>Сообщений пока нет</EmptyState>
               )}

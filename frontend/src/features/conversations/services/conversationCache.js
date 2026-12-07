@@ -10,6 +10,18 @@ export function createConversationCache({
 } = {}) {
   let account = null;
   let allowed = new Set();
+  const links = new Map();
+  function getLink(chatKey, id, href) {
+    const entry = links.get(imageKey(chatKey, id));
+    return entry?.href === href && now() - entry.at < historyTtl ? entry.data : null;
+  }
+  function saveLink(chatKey, id, href, data) {
+    if (!allowed.has(chatKey)) return;
+    const key = imageKey(chatKey, id);
+    links.delete(key);
+    links.set(key, { chatKey, href, data, at: now() });
+    if (links.size > 32) links.delete(links.keys().next().value);
+  }
   const histories = new Map();
   // Повторно используем изображение; размер кеша ограничен.
   const images = new Map();
@@ -20,6 +32,7 @@ export function createConversationCache({
   }
   function removeChat(chatKey) {
     histories.delete(chatKey);
+    for (const [key, link] of links) if (link.chatKey === chatKey) links.delete(key);
     for (const [key, entry] of images) {
       if (entry.chatKey === chatKey) dropImage(key, entry, true);
     }
@@ -28,6 +41,7 @@ export function createConversationCache({
     const nextAllowed = new Set(nextAccount == null ? [] : chatKeys);
     if (account !== nextAccount) {
       histories.clear();
+      links.clear();
       for (const [key, entry] of images) dropImage(key, entry, true);
       account = nextAccount;
     }
@@ -37,6 +51,7 @@ export function createConversationCache({
     for (const [key, entry] of images) {
       if (!nextAllowed.has(entry.chatKey)) dropImage(key, entry, true);
     }
+    for (const [key, link] of links) if (!nextAllowed.has(link.chatKey)) links.delete(key);
     allowed = nextAllowed;
   }
   function saveHistory(chatKey, messages, olderCursor) {
@@ -55,6 +70,7 @@ export function createConversationCache({
     return entry;
   }
   function removeMessage(chatKey, messageId) {
+    links.delete(imageKey(chatKey, messageId));
     const history = histories.get(chatKey);
     if (history) {
       const id = String(messageId);
@@ -128,6 +144,6 @@ export function createConversationCache({
     images.set(entry.key, entry);
     trimImages();
   }
-  return { setScope, getHistory, saveHistory, removeChat, removeMessage,
+  return { getLink, saveLink, setScope, getHistory, saveHistory, removeChat, removeMessage,
     clearInactiveHistories, acquireImage, releaseImage };
 }

@@ -42,6 +42,9 @@ export default function ChatsModule(options) {
         chatSearch={options.chatState.chatSearch}
         setChatSearch={options.chatState.setChatSearch}
         visibleChats={state.visibleChats}
+        hasNewer={state.hasNewer}
+        loadingNewer={state.loadingNewer}
+        loadNewer={state.loadNewer}
         hasOlder={state.hasOlder}
         loadingOlder={state.loadingOlder}
         loadOlder={state.loadOlder}

@@ -15,6 +15,8 @@ export async function readShareFile(url, fileName, signal, onProgress) {
   if (!reader) throw new Error("Не удалось подготовить файл. Откройте чат в Safari.");
   const parts = [];
   let size = 0;
+  let reported = 0;
+  let nextReport = total ? Math.ceil(total / 100) : Infinity;
   try {
     onProgress?.(0, total);
     while (true) {
@@ -22,8 +24,13 @@ export async function readShareFile(url, fileName, signal, onProgress) {
       if (done) break;
       size += value.byteLength;
       parts.push(value);
-      onProgress?.(size, total);
+      if (size >= nextReport) {
+        onProgress?.(size, total);
+        reported = size;
+        nextReport = size >= total ? Infinity : Math.ceil((Math.floor(size / total * 100) + 1) * total / 100);
+      }
     }
+    if (size !== reported) onProgress?.(size, total);
     return new File(parts, fileName, {
       type: (response.headers.get("content-type") || "application/octet-stream").split(";")[0],
     });
