@@ -15,7 +15,7 @@ import {
 import { chatUnreadCount } from "../../shared/services/inboxState.js";
 import { isUnreadIncoming } from "./services/messageState.js";
 import { messageTextParts } from "./services/messageTextParts.js";
-import MessageBubble, { DeliveryDetails } from "./components/MessageBubble.jsx";
+import MessageBubble, { DeliveryDetails, MessageReadReceipt } from "./components/MessageBubble.jsx";
 import { AttachmentDownloadLink } from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
 import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime } from "./services/formatMessageTime.js";
@@ -557,6 +557,8 @@ export default function ChatsPage(options) {
                           </Show>
                           <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
                             participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
+                          <MessageReadReceipt messages={item().messages} viewerRole={options.profile?.role}
+                            personalChat={options.selectedChat.type === "personal"} />
                           <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
                         </div>
                       </div>
