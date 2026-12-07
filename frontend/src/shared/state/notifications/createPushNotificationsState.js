@@ -84,7 +84,7 @@ export function createPushNotificationsState(options) {
       return;
     }
     if (pushState().permission === "denied") {
-      options.notify("Уведомления отключены в настройках устройства. Разрешите их для UknowApp и попробуйте снова.", { kind: "info" });
+      options.notify("Уведомления отключены в настройках устройства. Разрешите их для UknowSchool и попробуйте снова.", { kind: "info" });
       return;
     }
     setPushBusy(true);

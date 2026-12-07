@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "UknowApp",
-  "short_name": "UknowApp",
+  "name": "UknowSchool",
+  "short_name": "UknowSchool",
   "description": "Главное приложение онлайн-школы UknowSchool",
   "start_url": "/",
   "scope": "/",

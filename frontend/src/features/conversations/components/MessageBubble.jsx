@@ -88,7 +88,7 @@ export function DeliveryDetails(options) {
             ))}
             <Show when={summary().internalError}>
               <li>
-                <strong>UknowApp</strong>
+                <strong>UknowSchool</strong>
                 <span class="delivery-state failed">Не доставлено</span>
               </li>
             </Show>
@@ -114,9 +114,9 @@ export function MessageReadReceipt(options) {
   const visible = () => options.messages?.length > 0 &&
     options.messages[0].sender_role === options.viewerRole &&
     (options.viewerRole !== "admin" || options.personalChat);
-  const title = () => status() === "read" ? "Прочитано в UknowApp"
+  const title = () => status() === "read" ? "Прочитано в UknowSchool"
     : status() === "failed" ? "Сообщение не доставлено"
-    : status() === "pending" ? "Отправлено из UknowApp" : "Доставлено в UknowApp";
+    : status() === "pending" ? "Отправлено из UknowSchool" : "Доставлено в UknowSchool";
   return <Show when={visible()}>
     <span class={"message-read-status" + (status() === "read" ? " is-read" : status() === "failed" ? " is-failed" : "")}
       title={title()} aria-label={title()}>

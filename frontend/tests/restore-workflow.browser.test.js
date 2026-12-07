@@ -64,7 +64,7 @@ test("backup restore explains the restart, asks before re-login and shows verifi
       .getByRole("button", { name: "Восстановить", exact: true }).click();
 
     await page.getByRole("progressbar", { name: "Ход восстановления резервной копии" }).waitFor();
-    await page.getByRole("alertdialog", { name: "Войдите в UknowApp ещё раз" }).waitFor({ timeout: 12000 });
+    await page.getByRole("alertdialog", { name: "Войдите в UknowSchool ещё раз" }).waitFor({ timeout: 12000 });
     assert.equal(accepted, true);
     assert.ok(statusChecks > 0);
     assert.ok(page.url().endsWith("/additional"), "The page must not silently redirect to login");

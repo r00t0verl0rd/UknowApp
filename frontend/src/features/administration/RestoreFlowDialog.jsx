@@ -10,7 +10,7 @@ export default function RestoreFlowDialog(options) {
     uploading: "Проверяем резервную копию",
     waiting: "Восстанавливаем данные",
     delayed: "Нужно проверить результат",
-    reauth: "Войдите в UknowApp ещё раз",
+    reauth: "Войдите в UknowSchool ещё раз",
     completed: "Данные восстановлены",
     failed: "Восстановление не завершилось",
   })[phase()] || "";

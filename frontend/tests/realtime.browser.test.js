@@ -172,7 +172,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
     markPhase("preview ready");
     browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH });
     markPhase("browser launched");
-    // Логотип входа центрирован над UknowApp, не соприкасается с
+    // Логотип входа центрирован над UknowSchool, не соприкасается с
     // переключателем темы и не выходит за экран на узких телефонах.
     const loginContext = await browser.newContext();
     try {
@@ -202,7 +202,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
           assert.ok(Math.abs(layout.logo.x + layout.logo.width / 2 - layout.card.x - layout.card.width / 2) <= 1,
             `${width}px ${theme}: logo centered in login panel`);
           assert.ok(Math.abs(layout.heading.x + layout.heading.width / 2 - layout.card.x - layout.card.width / 2) <= 1,
-            `${width}px ${theme}: UknowApp heading centered`);
+            `${width}px ${theme}: UknowSchool heading centered`);
           assert.ok(layout.logo.bottom < layout.heading.y,
             `${width}px ${theme}: logo above heading`);
           assert.ok(layout.logo.right < layout.theme.x || layout.logo.bottom < layout.theme.y,
@@ -340,7 +340,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
           summary: { id: 15, unread_count: 0 },
         }) }),
       ));
-      await teacherPage.getByLabel("Прочитано в UknowApp").waitFor({ state: "visible" });
+      await teacherPage.getByLabel("Прочитано в UknowSchool").waitFor({ state: "visible" });
       assert.equal(teacherSyncRequests, syncBeforeReceipt, "a read receipt does not refetch teacher messages");
       assert.equal(await teacherNodesAreStable(), true, "read receipt must not remount teacher dialog");
       // A partial status response is what the periodic recovery receives.
@@ -545,7 +545,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
       await deliveryDialog.getByRole("heading", { name: "Статус отправки в мессенджеры", exact: true }).waitFor({ state: "visible" });
       assert.equal(await deliveryDialog.getByText("Не отправлено", { exact: true }).count(), 2);
       await deliveryDialog.getByText("Учитель", { exact: true }).waitFor({ state: "visible" });
-      assert.equal(await deliveryDialog.getByText("UknowApp", { exact: true }).count(), 0);
+      assert.equal(await deliveryDialog.getByText("UknowSchool", { exact: true }).count(), 0);
       assert.deepEqual(await deliveryDialog.locator(".message-delivery-summary .delivery-state").allTextContents(),
         ["Отправитель", "Получатель", "Не отправлено", "Не отправлено"],
         "sender and recipient precede the two external delivery statuses");
@@ -572,7 +572,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
       read_at: "2026-11-21T11:00:00+00:00",
       summary: summary(0),
     });
-    await page.getByLabel("Прочитано в UknowApp").waitFor({ state: "visible" });
+    await page.getByLabel("Прочитано в UknowSchool").waitFor({ state: "visible" });
     assert.equal(await page.evaluate(() =>
       [".chat-head", ".messages", ".chat-composer"]
         .every((selector, index) => document.querySelector(selector) === window.__readReceiptNodes[index])),

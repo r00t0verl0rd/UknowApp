@@ -36,11 +36,11 @@ self.addEventListener("push", event => {
     }).catch(() => null);
     if (!access?.ok || !access.headers.get("content-type")?.includes("application/json")) return;
     if (await isConversationVisible(payload)) return;
-    // iOS самостоятельно добавляет «from UknowApp». Пустой заголовок или
+    // iOS самостоятельно добавляет «from UknowSchool». Пустой заголовок или
     // название приложения создают лишнее повторение, поэтому используем
     // нейтральный заголовок и показываем имя отправителя только в тексте.
     const title = typeof payload.title === "string" && payload.title.trim() &&
-      payload.title.trim() !== "UknowApp"
+      !["UknowSchool", "UknowApp"].includes(payload.title.trim())
       ? payload.title.trim()
       : "Сообщение";
     const body = typeof payload.body === "string" ? payload.body.trim() : "";

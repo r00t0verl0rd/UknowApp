@@ -60,8 +60,8 @@ export default function UserDialogs(options) {
           <div class="stack">
             <section>
               <h3>Через бота</h3>
-              <p>Участник открывает бота школы в {options.modal.platform === "max" ? "MAX" : "Telegram"}, нажимает «Старт» и отправляет свой действующий код входа в UknowApp.</p>
-              <Button onClick={async () => options.notify(await copyText("Откройте бота школы в " + (options.modal.platform === "max" ? "MAX" : "Telegram") + ", нажмите «Старт» и отправьте ему ваш код входа в UknowApp.") ? "Инструкция скопирована" : "Не удалось скопировать инструкцию")}>Скопировать инструкцию</Button>
+              <p>Участник открывает бота школы в {options.modal.platform === "max" ? "MAX" : "Telegram"}, нажимает «Старт» и отправляет свой действующий код входа в UknowSchool.</p>
+              <Button onClick={async () => options.notify(await copyText("Откройте бота школы в " + (options.modal.platform === "max" ? "MAX" : "Telegram") + ", нажмите «Старт» и отправьте ему ваш код входа в UknowSchool.") ? "Инструкция скопирована" : "Не удалось скопировать инструкцию")}>Скопировать инструкцию</Button>
             </section>
             <section>
               <h3>Вручную по ID участника</h3>
@@ -325,7 +325,7 @@ export default function UserDialogs(options) {
           onClose={() => options.setDisconnectCandidate(null)}
           onConfirm={options.confirmDisconnectTelegram}
         >
-          Профиль и переписка «<b>{options.disconnectCandidate.full_name}</b>» сохранятся в UknowApp.
+          Профиль и переписка «<b>{options.disconnectCandidate.full_name}</b>» сохранятся в UknowSchool.
           {options.disconnectCandidate.topicOnly
             ? " Личный Telegram останется подключён. Для новой темы добавьте бота заново или дождитесь первого сообщения ученика из нужной темы."
             : " Сообщения через этот мессенджер будут доступны после повторного подключения."}

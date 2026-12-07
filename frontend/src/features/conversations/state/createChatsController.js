@@ -358,7 +358,7 @@ export function createChatsController(options) {
       const messengerFailed = Number(result.messenger_failed ?? result.telegram_failed ?? 0);
       if (messengerFailed > 0) {
         options.setError(
-          "Сообщение удалено из UknowApp, но удаление части копий в мессенджерах не подтверждено (" + messengerFailed + ").",
+          "Сообщение удалено из UknowSchool, но удаление части копий в мессенджерах не подтверждено (" + messengerFailed + ").",
         );
       }
     } catch (error) {

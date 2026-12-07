@@ -8,7 +8,7 @@ import IconButton from "../../shared/components/IconButton.jsx";
 export default function LoginPage(options) {
   return (
     <main class="login-screen">
-      <section class="login-card" aria-label="Вход в UknowApp">
+      <section class="login-card" aria-label="Вход в UknowSchool">
         <IconButton
           class="theme-toggle login-theme-toggle"
           onClick={options.toggleTheme}
@@ -20,7 +20,7 @@ export default function LoginPage(options) {
         <div class="login-brand">
           <img src="/logo-main.svg" alt="" class="login-logo" />
           <h1>
-            Uknow<span>App</span>
+            Uknow<span>School</span>
           </h1>
         </div>
         {options.restoreRelogin && (

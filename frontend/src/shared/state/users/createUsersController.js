@@ -217,7 +217,7 @@ export function createUsersController(options) {
       actions.setDisconnectCandidate(null);
       await options.refresh();
       options.notify(user.topicOnly ? "Тема Telegram сброшена. Личный чат сохранён" :
-        (user.platform === "max" ? "MAX" : "Telegram") + " отключён. Переписка сохранена в UknowApp");
+        (user.platform === "max" ? "MAX" : "Telegram") + " отключён. Переписка сохранена в UknowSchool");
     } catch (error) {
       options.setError(error.message);
     } finally {

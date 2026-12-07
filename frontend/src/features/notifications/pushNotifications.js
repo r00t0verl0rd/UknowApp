@@ -9,14 +9,14 @@ function getPushSupport() {
   if (isIOS && !standalone) {
     return {
       supported: false,
-      reason: "На iPhone уведомления работают в UknowApp, открытом с экрана «Домой». Если значка ещё нет, в Safari нажмите «Поделиться» → «На экран Домой». Затем откройте приложение с иконки и включите уведомления.",
+      reason: "На iPhone уведомления работают в UknowSchool, открытом с экрана «Домой». Если значка ещё нет, в Safari нажмите «Поделиться» → «На экран Домой». Затем откройте приложение с иконки и включите уведомления.",
     };
   }
   if (!window.isSecureContext) {
-    return { supported: false, reason: "Для уведомлений нужно открыть UknowApp по защищённому адресу HTTPS." };
+    return { supported: false, reason: "Для уведомлений нужно открыть UknowSchool по защищённому адресу HTTPS." };
   }
   if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
-    return { supported: false, reason: "В этом браузере уведомления пока недоступны. Попробуйте открыть UknowApp в другом браузере." };
+    return { supported: false, reason: "В этом браузере уведомления пока недоступны. Попробуйте открыть UknowSchool в другом браузере." };
   }
   return { supported: true, reason: "" };
 }
@@ -83,7 +83,7 @@ async function subscribeToPush(registration) {
   const keyResponse = await fetchApi("/api/push/public-key");
   const keyData = await keyResponse.json().catch(() => ({}));
   if (!keyResponse.ok || !keyData.enabled || !keyData.public_key) {
-    throw new Error(keyData.detail || "Уведомления пока не настроены в UknowApp. Попробуйте чуть позже.");
+    throw new Error(keyData.detail || "Уведомления пока не настроены в UknowSchool. Попробуйте чуть позже.");
   }
   const key = decodeApplicationServerKey(keyData.public_key);
   let subscription = await registration.pushManager.getSubscription();
@@ -150,7 +150,7 @@ export function syncPushNotifications({ requestPermission = false, login = false
       synchronizedEndpoint = null;
       if (!requestPermission) return;
       throw new Error(permission === "denied"
-        ? "Уведомления отключены в настройках устройства. Разрешите их для UknowApp и попробуйте снова."
+        ? "Уведомления отключены в настройках устройства. Разрешите их для UknowSchool и попробуйте снова."
         : "Уведомления пока не включены. Попробуйте ещё раз, когда будет удобно.");
     }
     if (!detached && !optedOut()) await subscribeToPush(await getRegistration());
@@ -184,6 +184,6 @@ export function detachPushSubscription() {
   detached = true;
   // Выход из аккаунта не отключает push навсегда.
   return exclusive(removeCurrentSubscription).catch(error => {
-    console.warn("UknowApp push detach failed:", error);
+    console.warn("UknowSchool push detach failed:", error);
   });
 }
