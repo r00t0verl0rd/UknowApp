@@ -55,9 +55,10 @@ test("sender is named but is never shown as a failed recipient", () => {
     telegram: { delivered: [{ user_id: 2 }], status: "delivered" },
   } }, [{ id: 2, role: "student", full_name: "Анна" },
     { id: 3, role: "teacher", full_name: "Алина" }], "teacher");
-  assert.equal(people[0].rows[0].label, "Отправлено");
-  assert.equal(people[1].sender, true);
-  assert.deepEqual(people[1].rows, []);
+  assert.equal(people[0].sender, true);
+  assert.deepEqual(people[0].rows, []);
+  assert.equal(people[1].rows[0].label, "Отправлено");
+  assert.deepEqual(people.map(person => person.name), ["Алина", "Анна"]);
 });
 
 test("a legacy receipt for one recipient is not attributed to the other", () => {
@@ -79,7 +80,7 @@ test("legacy aggregate send is assigned only to a single possible recipient", ()
   const metadata = { messenger_deliveries: { max: { status: "delivered" } } };
   const participants = [{ id: 2, role: "student", full_name: "Анна" },
     { id: 3, role: "teacher", full_name: "Алина" }];
-  assert.equal(getDeliveryParticipantOverview(metadata, participants, "teacher")[0].rows[1].label, "Отправлено");
+  assert.equal(getDeliveryParticipantOverview(metadata, participants, "teacher")[1].rows[1].label, "Отправлено");
   assert.ok(getDeliveryParticipantOverview(metadata, participants, "admin")
     .every(person => person.rows[1].label === "Не отправлено"));
   const personal = getDeliveryParticipantOverview(metadata, [participants[0]], "student", true);
@@ -92,4 +93,24 @@ test("internal delivery appears in details only for an explicit failure", () => 
   for (const status of ["delivered", "pending", "unknown", "saved", null, undefined]) {
     assert.equal(hasInternalDeliveryError(status), false);
   }
+});
+
+test("sender precedes recipient regardless of the incoming participant order", () => {
+  const participants = [{ id: 2, role: "student", full_name: "Анна" },
+    { id: 3, role: "teacher", full_name: "Алина" }];
+  for (const senderRole of ["student", "teacher"]) {
+    for (const list of [participants, [...participants].reverse()]) {
+      const people = getDeliveryParticipantOverview({}, list, senderRole);
+      assert.equal(people[0].role, senderRole);
+      assert.equal(people[0].sender, true);
+      assert.equal(people[1].sender, false);
+      assert.deepEqual(people[0].rows, []);
+      assert.deepEqual(people[1].rows.map(row => row.channel), ["Telegram", "MAX"]);
+    }
+  }
+  const admin = getDeliveryParticipantOverview({}, participants, "admin", false, "Админ");
+  assert.equal(admin[0].name, "Админ");
+  assert.equal(admin[0].sender, true);
+  assert.equal(admin[1].sender, false);
+  assert.equal(admin[2].sender, false);
 });
