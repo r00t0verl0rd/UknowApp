@@ -1541,6 +1541,26 @@
   opacity:0.6;
   cursor:default;
 }
+/* In-chat save controls share the neutral header-control appearance. */
+:is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download {
+  @include primitives.control;
+  border-radius:var(--ui-radius-sm);
+  box-shadow:var(--ui-shadow-soft);
+  font-weight:600;
+  transition:background-color var(--ui-transition-fast), border-color var(--ui-transition-fast), color var(--ui-transition-fast);
+}
+:is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download > svg {
+  width:15px;
+  height:15px;
+}
+:is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download:is(:hover, :focus-visible):not(:disabled) {
+  background:var(--button-bg-hover);
+  border-color:var(--button-border-hover);
+  color:var(--ui-control-text);
+}
+:root[data-theme="dark-soft"] :is(.chat-attachment-footer, .chat-attachment-group-heading .message-tools) > .chat-media-download {
+  box-shadow:none;
+}
 .chat-file-preview {
   min-width:0;
 }
