@@ -878,3 +878,36 @@
   box-shadow:none;
   pointer-events:none;
 }
+
+
+/* File preparation in the installed iOS web app; no artificial progress. */
+.chat-download-dialog .chat-download-progress {
+  position:relative;
+  overflow:hidden;
+  height:10px;
+  margin:16px 0;
+  border:1px solid var(--ui-border);
+  border-radius:999px;
+  background:var(--ui-control-bg, var(--line));
+}
+.chat-download-dialog .chat-download-progress-fill {
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:var(--success);
+}
+.chat-download-dialog .chat-download-progress[data-indeterminate="true"] .chat-download-progress-fill {
+  width:40%;
+  animation:chat-download-indeterminate 1.4s ease-in-out infinite alternate;
+}
+@keyframes chat-download-indeterminate {
+  from { transform:translateX(-20%); }
+  to { transform:translateX(170%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-download-dialog .chat-download-progress[data-indeterminate="true"] .chat-download-progress-fill {
+    animation:none;
+    width:100%;
+    opacity:.7;
+  }
+}

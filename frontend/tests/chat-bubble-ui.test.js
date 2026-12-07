@@ -361,8 +361,14 @@ test("iOS share preparation preserves file bytes and bounds streaming archives",
   const previous = globalThis.fetch;
   try {
     const headers = { "content-disposition": "attachment; filename=sample.zip", "content-type": "application/zip" };
+    const progress = [];
+    globalThis.fetch = async () => new Response(Uint8Array.of(80, 75, 5, 6), { headers: { ...headers, "content-length": "4" } });
+    const file = await readShareFile("/media", "sample.zip", undefined, 4, (received, total) => progress.push([received, total]));
+    assert.deepEqual(progress, [[0, 4], [4, 4]]);
     globalThis.fetch = async () => new Response(Uint8Array.of(80, 75, 5, 6), { headers });
-    const file = await readShareFile("/media", "sample.zip", undefined, 4);
+    const unknownProgress = [];
+    await readShareFile("/media", "sample.zip", undefined, 4, (received, total) => unknownProgress.push([received, total]));
+    assert.deepEqual(unknownProgress, [[0, null], [4, null]]);
     assert.equal(file.name, "sample.zip");
     assert.equal(file.type, "application/zip");
     assert.deepEqual([...new Uint8Array(await file.arrayBuffer())], [80, 75, 5, 6]);

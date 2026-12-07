@@ -4,13 +4,17 @@
 export const IOS_SHARE_LIMIT = 64 * 1024 * 1024;
 const tooLarge = () => new Error("Файл больше 64 МиБ. Откройте этот чат в Safari для скачивания.");
 
-export async function readShareFile(url, fileName, signal, limit = IOS_SHARE_LIMIT) {
+export async function readShareFile(url, fileName, signal, limit = IOS_SHARE_LIMIT, onProgress) {
   const response = await fetch(url, { credentials: "same-origin", signal });
   if (!response.ok || !/^attachment(?:;|$)/i.test(response.headers.get("content-disposition") || "")) {
     await response.body?.cancel();
     throw new Error("Не удалось получить оригинал. Повторите попытку или откройте чат в Safari.");
   }
-  if (Number(response.headers.get("content-length")) > limit) {
+  const length = Number(response.headers.get("content-length"));
+  const encoding = response.headers.get("content-encoding");
+  const total = Number.isSafeInteger(length) && length > 0 &&
+    (!encoding || encoding === "identity") ? length : null;
+  if (total !== null && total > limit) {
     await response.body?.cancel();
     throw tooLarge();
   }
@@ -19,6 +23,7 @@ export async function readShareFile(url, fileName, signal, limit = IOS_SHARE_LIM
   const parts = [];
   let size = 0;
   try {
+    onProgress?.(0, total);
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -28,6 +33,7 @@ export async function readShareFile(url, fileName, signal, limit = IOS_SHARE_LIM
         throw tooLarge();
       }
       parts.push(value);
+      onProgress?.(size, total);
     }
     return new File(parts, fileName, {
       type: (response.headers.get("content-type") || "application/octet-stream").split(";")[0],

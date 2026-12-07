@@ -12,13 +12,17 @@ function StandaloneDownload(options) {
   const [file, setFile] = createSignal(null);
   const [error, setError] = createSignal("");
   const [sharing, setSharing] = createSignal(false);
+  const [progress, setProgress] = createSignal(null);
+  const percent = () => file() ? 100 : progress();
   let live = true;
   createEffect(() => [], () => {
     const controller = new AbortController();
     if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
       setError("Сохранение файлов здесь недоступно. Откройте этот чат в Safari.");
     } else {
-      void readShareFile(options.url, options.fileName, controller.signal).then(result => {
+      void readShareFile(options.url, options.fileName, controller.signal, undefined, (received, total) => {
+        if (live) setProgress(total && received <= total ? Math.min(99, Math.floor(received / total * 100)) : null);
+      }).then(result => {
         if (!live) return;
         if (!navigator.canShare({ files: [result] })) {
           setError("Этот тип файла нельзя сохранить через системное меню. Откройте чат в Safari.");
@@ -47,13 +51,20 @@ function StandaloneDownload(options) {
   };
   return <Modal class="chat-download-dialog" onClose={options.onClose}>
     <div class="modal-head">
-      <h2>Сохранить файл</h2>
+      <h2>Подготовка файла</h2>
       <IconButton aria-label="Закрыть сохранение" onClick={options.onClose}><X size={20} /></IconButton>
     </div>
     <p style={{ "overflow-wrap": "anywhere" }}>{options.fileName}</p>
-    <p class="hint" role="status">{error() || (file() ?
-      "Нажмите «Сохранить…», затем выберите «Сохранить в Файлы» в системном меню." :
-      "Подготовка оригинала…")}</p>
+    <Show when={!error()}>
+      <div class="chat-download-progress" role="progressbar" aria-label="Загрузка файла"
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent() ?? undefined}
+        data-indeterminate={percent() === null}>
+        <span class="chat-download-progress-fill" style={{ width: percent() === null ? undefined : percent() + "%" }} />
+      </div>
+    </Show>
+    <Show when={error() || file()}>
+      <p class="hint" role="status">{error() || "Нажмите «Сохранить…», затем выберите «Сохранить в Файлы» в системном меню."}</p>
+    </Show>
     <div class="modal-actions">
       <Button onClick={options.onClose}>Отмена</Button>
       <Button variant="primary" disabled={!file() || Boolean(error()) || sharing()} onClick={share}>Сохранить…</Button>

@@ -169,7 +169,10 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
               el.querySelector("circle").getAnimations().length === 0;
           }), "pending send animates only the clock hands");
           await page.emulateMedia({ reducedMotion: "reduce" });
-          assert.equal(await pendingClock.evaluate(el => el.querySelector("path").getAnimations().length), 0);
+          await page.waitForFunction(() => {
+            const hand = document.querySelector('.message-read-status[aria-label="Отправляется"] .lucide-clock-3 > path');
+            return hand && getComputedStyle(hand).animationName === "none" && hand.getAnimations().length === 0;
+          });
           await page.emulateMedia({ reducedMotion: "no-preference" });
           assert.equal(await page.locator(".messages > .message").count(), 1);
           assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
@@ -1587,6 +1590,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
       Object.defineProperty(navigator, "platform", { configurable:true, value:"MacIntel" });
       Object.defineProperty(navigator, "maxTouchPoints", { configurable:true, value:5 });
       window.sharedFiles = [];
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const url = new URL(typeof input === "string" ? input : input.url, location.href);
+        if (url.searchParams.get("download") === "true" && window.holdFilePreparation) {
+          await new Promise(resolve => { window.releaseFilePreparation = resolve; });
+        }
+        return originalFetch(input, init);
+      };
       Object.defineProperty(navigator, "canShare", { configurable:true, value: ({ files }) => files?.length === 1 });
       Object.defineProperty(navigator, "share", { configurable:true, value: async ({ files }) => {
         if (window.cancelShare) throw new DOMException("Cancelled", "AbortError");
@@ -1617,11 +1628,24 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const chatUrl = page.url();
     const groupSave = page.getByRole("link", { name:"Скачать все", exact:true });
     assert.equal(await groupSave.getAttribute("target"), null);
+    await page.evaluate(() => { window.holdFilePreparation = true; });
     await groupSave.click();
-    const saveDialog = page.getByRole("dialog", { name: "Сохранить файл", exact: true });
+    const saveDialog = page.getByRole("dialog", { name: "Подготовка файла", exact: true });
     const shareButton = saveDialog.getByRole("button", { name: "Сохранить…", exact: true });
     await shareButton.waitFor();
+    const progress = saveDialog.getByRole("progressbar", { name: "Загрузка файла" });
+    await progress.waitFor();
+    assert.equal(await progress.getAttribute("aria-valuenow"), null, "unknown total has no invented percentage");
+    assert.equal(await shareButton.isEnabled(), false);
+    assert.ok(await progress.evaluate(el => {
+      const fill = el.firstElementChild;
+      return getComputedStyle(fill).backgroundColor !== "rgba(0, 0, 0, 0)" &&
+        fill.getAnimations().some(animation => animation.playState === "running");
+    }), "unknown total shows an animated colored progress bar");
+    await page.waitForFunction(() => typeof window.releaseFilePreparation === "function");
+    await page.evaluate(() => { window.holdFilePreparation = false; window.releaseFilePreparation(); });
     await page.waitForFunction(() => !document.querySelector("dialog.chat-download-dialog .btn.primary").disabled);
+    assert.equal(await progress.getAttribute("aria-valuenow"), "100", "ready file fills the bar");
     assert.equal(await page.evaluate(() => window.sharedFiles.length), 0, "fetch does not automatically invoke sharing");
     await page.evaluate(() => { window.cancelShare = true; });
     await shareButton.click();
