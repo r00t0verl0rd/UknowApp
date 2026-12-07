@@ -305,6 +305,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "gallery", index },
         media: { kind: "document", file_name, mime_type, archive_status: "stored", file_size: 100 } },
     }));
+    // A single delivered file must not mark the entire group delivered.
+    messages[0].metadata.messenger_deliveries = { telegram: { delivered: [{ user_id: teacher.id }] } };
     let includeLaterHistory = false;
     const historyMessages = [...messages, ...Array.from({ length: 12 }, (_, index) => ({
       id: 600 + index, sender: student.full_name, sender_role: "student", content_type: "text",
@@ -357,6 +359,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     const sender = page.locator(".chat-attachment-group-heading b");
     const groupHeader = page.locator(".chat-attachment-group-heading");
+    const groupDelivery = groupHeader.getByRole("button", { name: "Подробности внешней доставки" });
+    const checkGroupDelivery = async () => {
+      assert.equal(await groupDelivery.count(), 1);
+      assert.equal(await gallery.locator(".message-detail-btn, .message-delivery-popover").count(), 0);
+      assert.equal(await groupDelivery.getAttribute("data-delivery-complete"), "false");
+      await groupDelivery.click();
+      const popup = page.getByRole("dialog", { name: "Подробности внешней доставки" });
+      await popup.waitFor({ state: "visible" });
+      assert.deepEqual(await popup.locator(".delivery-state").allTextContents(),
+        ["Отправитель", "Получатель", "Отправлено частично", "Не отправлено"]);
+      await popup.getByRole("button", { name: "Закрыть подробности доставки" }).click();
+    };
+    await checkGroupDelivery();
     assert.deepEqual(await gallery.locator(".chat-attachment-filename").allTextContents(),
       messages.map(message => message.metadata.media.file_name.replace(/^(.+)\.[^.]+$/, "$1")));
     assert.ok(await groupHeader.locator(".chat-media-download").evaluate(el => {
@@ -700,6 +715,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
     assert.ok(await aligned(), "mobile cards retain the same vertical grid");
     assert.ok(await groupMetadataAligned(), "mobile group time remains right-aligned without an attachment count");
+    await checkGroupDelivery();
     assert.equal(await gallery.locator(".chat-attachment-size").count(), 0);
     const compactCards = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
       tiles.every(tile => {
