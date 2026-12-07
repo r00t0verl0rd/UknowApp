@@ -70,6 +70,17 @@ export default function ZoomablePhoto(options) {
     };
     const cancel = event => { if (claimed) stop(event); claimed = false; pinch = pan = null; };
     const gesture = event => { if (event.cancelable) event.preventDefault(); };
+    // Discard coordinates from the old orientation. The same image stays mounted.
+    const reflow = () => {
+      pinch = pan = null;
+      claimed = false;
+      measure();
+      schedule();
+    };
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reflow) : null;
+    observer?.observe(surface);
+    image.addEventListener("load", reflow);
+    window.addEventListener("orientationchange", reflow);
     surface.addEventListener("touchstart", begin, {passive:false});
     surface.addEventListener("touchmove", move, {passive:false});
     surface.addEventListener("touchend", end, {passive:false});
@@ -78,6 +89,9 @@ export default function ZoomablePhoto(options) {
     surface.addEventListener("gesturechange", gesture, {passive:false});
     return () => {
       if (frame) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      image.removeEventListener("load", reflow);
+      window.removeEventListener("orientationchange", reflow);
       image.style.transform = "";
       surface.removeEventListener("touchstart",begin);
       surface.removeEventListener("touchmove",move);
