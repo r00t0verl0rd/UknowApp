@@ -185,7 +185,7 @@
     grid-template-columns:auto minmax(0, 1fr) auto;
     grid-template-rows:auto;
     padding:calc(4px + env(safe-area-inset-top, 0px)) 6px 4px;
-    gap:4px;
+    gap:6px;
   }
 
   .workspace-shell .sidebar {
@@ -216,8 +216,5 @@
       grid-area:1 / 3;
     }
 
-    .mobile-quick-actions {
-      gap:3px;
-    }
   }
 }
