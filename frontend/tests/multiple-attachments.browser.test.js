@@ -380,7 +380,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const header = el.getBoundingClientRect();
       const timestamp = time.getBoundingClientRect();
       const author = name.getBoundingClientRect();
-      return Math.abs(timestamp.right - header.right + parseFloat(getComputedStyle(el).paddingRight)) < 2 &&
+      const info = el.querySelector(".message-detail-btn").getBoundingClientRect();
+      const download = el.querySelector(".chat-media-download").getBoundingClientRect();
+      return Math.abs(download.right - header.right + parseFloat(getComputedStyle(el).paddingRight)) < 2 &&
+        timestamp.right <= info.left + 1 && info.right <= download.left + 1 &&
+        Math.abs(info.width - download.width) < 1 && Math.abs(info.height - download.height) < 1 &&
         timestamp.left >= author.right - 2 &&
         Math.abs((timestamp.top + timestamp.bottom) / 2 - (author.top + author.bottom) / 2) < 2 &&
         !/вложений/.test(el.textContent);
@@ -854,7 +858,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await gallery.evaluate(el => { el.scrollLeft = 0; });
     assert.ok(await intrinsicWidths(), "mobile cards use their original aspect ratios");
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
-    assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
+    assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 1);
     assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
     assert.equal(await gallery.locator(".chat-attachment-footer").count(), 0);
     assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
@@ -1354,7 +1358,12 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       id: 710 + i, sender: "student", sender_role: "student", content_type: "document",
       text: "", created_at: personal.created_at, metadata: { attachment_group: { id: "hover-group", index: i },
         media: { kind: "document", file_name: "file" + i + ".zip", mime_type: "application/zip", archive_status: "stored" } },
-    })));
+    }))).concat([{
+      id: 720, sender: "student", sender_role: "student", content_type: "document",
+      text: "", created_at: personal.created_at, metadata: {
+        media: { kind: "document", file_name: "single.zip", mime_type: "application/zip", archive_status: "stored" },
+      },
+    }]);
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url()), path = url.pathname;
       let json = [];
@@ -1371,6 +1380,14 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     if (!await page.locator(".chat-head").count()) await page.locator(".chat-item").first().click();
     await page.locator(".chat-attachment-carousel").waitFor();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item")].every(el => el.style.getPropertyValue("--attachment-tile-width")));
+    const single = page.locator(".messages > .chat-single-attachment");
+    await single.getByRole("link", { name: "Скачать файл: single.zip" }).waitFor();
+    assert.ok(await single.evaluate(el => {
+      const time = el.querySelector(".message-time").getBoundingClientRect();
+      const info = el.querySelector(".message-detail-btn")?.getBoundingClientRect();
+      const download = el.querySelector(".message-tools .chat-media-download").getBoundingClientRect();
+      return time.right <= download.left + 1 && (!info || (time.right <= info.left + 1 && info.right <= download.left + 1));
+    }), "single attachment follows the shared timestamp/action order");
     const snapshot = el => {
       const rect = node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
       return { bounds: rect(el), tiles: [...el.querySelectorAll(".chat-attachment-item")].map(rect) };

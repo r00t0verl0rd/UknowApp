@@ -141,6 +141,7 @@
 }
 .message {
   /* Высоту сообщения определяет загруженное содержимое. */
+  --message-action-height:32px;
   width:fit-content;
   max-width:min(92%, 760px);
   min-width:0;
@@ -199,7 +200,7 @@
   align-items:center;
   gap:8px;
   min-width:0;
-  min-height:28px;
+  min-height:var(--message-action-height);
 }
 .message:has(.message-topline .chat-name-fit) {
   min-width:min(190px, 90%);
@@ -1420,8 +1421,7 @@
 .message:is(.chat-single-attachment, .chat-attachment-item) {
   --attachment-inset:4px;
   --attachment-gap:4px;
-  --attachment-control-size:32px;
-  --message-action-height:var(--attachment-control-size);
+  --attachment-control-size:var(--message-action-height);
   padding:var(--attachment-inset);
   > .message-content {
     display:grid;
@@ -1455,10 +1455,6 @@
 }
 .chat-attachment-item .message-topline .message-delete-btn {
   pointer-events:auto;
-}
-.message:is(.chat-single-attachment, .chat-attachment-item) .message-tools,
-.message:is(.chat-single-attachment, .chat-attachment-item) .message-actions {
-  gap:var(--attachment-gap);
 }
 .chat-single-attachment .chat-attachment-visual {
   display:flex;
@@ -1539,10 +1535,6 @@
 .chat-media-download:disabled {
   opacity:0.6;
   cursor:default;
-}
-/* The group download uses the same compact, transparent icon as other actions. */
-:root .message.chat-attachment-group > .chat-attachment-group-heading .message-tools > .chat-media-download {
-  --message-action-height:32px;
 }
 .chat-file-preview {
   min-width:0;
@@ -1689,8 +1681,8 @@
   .chat-attachment-carousel {
     --attachment-reclaimed-height:48px;
   }
-  .message:is(.chat-single-attachment, .chat-attachment-item) {
-    --attachment-control-size:44px;
+  .message {
+    --message-action-height:44px;
   }
 }
 
@@ -2202,4 +2194,17 @@
 .chat-audio-play:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
+}
+
+/* Header actions always follow the timestamp. On narrow cards, preserve
+   the complete controls and allow the author to use a separate line. */
+@media (max-width:380px) {
+  .message-topline:not(.chat-attachment-item .message-topline) {
+    grid-template-columns:minmax(0, 1fr);
+    gap:2px;
+  }
+  .message-topline:not(.chat-attachment-item .message-topline) > .message-tools {
+    justify-self:end;
+    max-width:100%;
+  }
 }

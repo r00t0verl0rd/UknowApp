@@ -82,7 +82,7 @@ test("message links only allow ordinary HTTP(S) URLs, never unsafe schemes or ra
 
 test("all archived bot attachments retain a download fallback", () => {
   const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
-  assert.doesNotMatch(bubble, /AttachmentDownloadLink/);
+  assert.match(bubble, /<AttachmentDownloadLink src=\{mediaUrl\(\)\} fileName=\{fileName\(\)\} compact/);
   assert.doesNotMatch(bubble, /chat-attachment-footer/);
   assert.doesNotMatch(bubble, /chat-attachment-filename/);
   assert.match(bubble, /<ImageViewer src=\{mediaUrl\(\)\}/);

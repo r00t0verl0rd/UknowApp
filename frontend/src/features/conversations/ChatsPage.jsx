@@ -43,15 +43,6 @@ function ParticipantHeading(props) {
 export default function ChatsPage(options) {
   const [messageNowMs, setMessageNowMs] = createSignal(Date.now());
   const groupedMessages = createMemo(() => groupVisibleMessages(options.visibleMessages));
-  // Match the workspace breakpoint once, not once for every message.
-  const mobileQuery = matchMedia("(max-width: 1024px)");
-  const [mobileAttachments, setMobileAttachments] = createSignal(mobileQuery.matches);
-  createEffect(() => [], () => {
-    const update = () => setMobileAttachments(mobileQuery.matches);
-    mobileQuery.addEventListener("change", update);
-    update();
-    return () => mobileQuery.removeEventListener("change", update);
-  });
   // Only nested text scrollers need an explicit horizontal hand-off.
   // Leave native vertical scrolling, pinch zoom and context menus untouched.
   let carouselGesture;
@@ -550,15 +541,16 @@ export default function ChatsPage(options) {
                       <div class="chat-attachment-group-heading message-topline">
                         <b data-chat-name-role={item().messages[0].sender_role}>{item().messages[0].sender}</b>
                         <div class="message-tools">
-                          <Show when={!mobileAttachments()}>
+                          <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
+                          <MessageReadReceipt messages={item().messages} viewerRole={options.profile?.role}
+                            personalChat={options.selectedChat.type === "personal"} />
+                          <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
+                            participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
+                          <Show when={item().messages.some(message =>
+                            message.metadata?.media?.archive_status === "stored" && message.metadata.media.available !== false)}>
                             <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true"}
                               fileName="Attachments.zip" label="Скачать все" compact />
                           </Show>
-                          <DeliveryDetails messages={item().messages} viewerRole={options.profile?.role}
-                            participants={deliveryRecipients()} personalChat={options.selectedChat.type === "personal"} />
-                          <MessageReadReceipt messages={item().messages} viewerRole={options.profile?.role}
-                            personalChat={options.selectedChat.type === "personal"} />
-                          <time class="message-time">{formatMessageTime(item().messages[0].created_at, messageNowMs())}</time>
                         </div>
                       </div>
                       <Show when={item().messages.find(message => message.text)?.text}>

@@ -19,6 +19,7 @@ import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 import { startInlineAudio, startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
+import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
 import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
@@ -226,14 +227,16 @@ function MessageBubble(options) {
       onError: () => setInlineFailed(true),
     });
   };
-  const renderActions = () => (options.message.can_delete ||
-    (!options.grouped && options.viewerRole === "admin" &&
-      (!options.personalChat || hasExternalDelivery(options.message.metadata) ||
-        hasInternalDeliveryError(options.message.delivery_status)))) && (
-        <div class="message-actions">
-          <Show when={!options.grouped}>
+  const renderActions = () => (
+        <>
+          <Show when={!options.grouped && options.viewerRole === "admin" &&
+            (!options.personalChat || hasExternalDelivery(options.message.metadata) ||
+              hasInternalDeliveryError(options.message.delivery_status))}>
             <DeliveryDetails messages={[options.message]} viewerRole={options.viewerRole}
               participants={options.deliveryRecipients} personalChat={options.personalChat} />
+          </Show>
+          <Show when={!options.grouped && mediaUrl()}>
+            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
           </Show>
           {options.message.can_delete && (
             <IconButton
@@ -247,7 +250,7 @@ function MessageBubble(options) {
               <Trash2 aria-hidden="true" />
             </IconButton>
           )}
-        </div>
+        </>
       );
   return (
     <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "") + (inlineActive() && isVideo() ? " is-inline-video-playing" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
