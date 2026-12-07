@@ -142,7 +142,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
         assert.equal(await page.getByRole("link", { name: "Скачать все" }).getAttribute("download"), "Attachments.zip");
         const gallery = page.locator(".chat-attachment-carousel");
-        assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
+        assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
         assert.equal(await page.locator(".chat-attachment-group-heading b").getAttribute("data-chat-name-role"), "admin");
         assert.equal(await page.locator(".chat-attachment-item .message-topline b[data-chat-name-role]").count(), 0);
         assert.equal(await gallery.locator(".message-read-status").count(), 0);
@@ -365,7 +365,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.locator(".chat-item").first().click();
     const gallery = page.locator(".chat-attachment-carousel");
     await gallery.waitFor();
-    assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
+    assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
     assert.ok(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     const sender = page.locator(".chat-attachment-group-heading b");
     const groupHeader = page.locator(".chat-attachment-group-heading");
@@ -547,6 +547,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * 48 / 27) < 2;
     });
     assert.ok(nativeVideoFits, "portrait video uses its real poster contour on desktop");
+    const intrinsicWidths = () => gallery.evaluate(el => {
+      const tiles = [...el.querySelectorAll(".chat-attachment-item")];
+      return [tiles[0], tiles[5], tiles.at(-1)].every(tile => {
+        const card = tile.getBoundingClientRect();
+        const slot = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
+        const ratio = Number(tile.style.getPropertyValue("--card-preview-ratio"));
+        const inset = card.width - slot.width;
+        const max = el.clientWidth * (getComputedStyle(el).flexWrap === "nowrap" ? .88 : 1);
+        return ratio > 0 && Math.abs(card.width - Math.min(max, Math.max(Math.min(96, max), slot.height * ratio + inset))) < 3;
+      }) && tiles.at(-1).getBoundingClientRect().width < tiles[5].getBoundingClientRect().width;
+    });
+    assert.ok(await intrinsicWidths(), "desktop cards follow decoded media ratios instead of equal columns");
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
       const mediaDialog = page.getByRole("dialog", { name, exact: true });
@@ -765,10 +777,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await compactCards(), "horizontal scrolling cannot stretch cards vertically");
     assert.ok(await aligned(), "mobile cards retain identical heights after scrolling");
     await gallery.evaluate(el => { el.scrollLeft = 0; });
-    assert.ok(await gallery.evaluate(el => {
-      const tiles = [...el.querySelectorAll(".chat-attachment-item")];
-      return tiles.at(-1).getBoundingClientRect().width < tiles[5].getBoundingClientRect().width;
-    }), "portrait video card is narrower than landscape photo in the ribbon");
+    assert.ok(await intrinsicWidths(), "mobile cards use the same intrinsic width calculation as desktop");
     assert.ok(await gallery.evaluate(el => el.scrollWidth > el.clientWidth));
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Поделиться: Attachments.zip" }).count(), 0);
