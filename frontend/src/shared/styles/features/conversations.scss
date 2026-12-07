@@ -1440,11 +1440,14 @@
   width:auto;
   min-height:0;
   height:var(--attachment-control-size);
-  border-radius:var(--ui-radius-md);
-  background:var(--surface);
+  background:transparent;
+  pointer-events:none;
 }
 .chat-attachment-item .message-topline .message-tools {
   height:100%;
+}
+.chat-attachment-item .message-topline .message-delete-btn {
+  pointer-events:auto;
 }
 .message:is(.chat-single-attachment, .chat-attachment-item) .message-tools,
 .message:is(.chat-single-attachment, .chat-attachment-item) .message-actions {
