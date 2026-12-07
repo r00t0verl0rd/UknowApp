@@ -174,3 +174,14 @@ test("chat and graph share hover colors; only top-level bubbles animate paint", 
   assert.match(chat, /@media \(hover: hover\) and \(pointer: fine\)/);
   assert.match(chat, /@media \(prefers-reduced-motion: reduce\)/);
 });
+
+
+test("inline player owns a separate stage, without application buttons over the video", () => {
+  const bubble = readFileSync(path.join(frontend, "src/features/conversations/components/MessageBubble.jsx"), "utf8");
+  const styles = readFileSync(path.join(frontend, "src/shared/styles/features/conversations.scss"), "utf8");
+  assert.match(bubble, /class="chat-inline-video-toolbar"/);
+  assert.match(bubble, /ref=\{inlineHost\} class="chat-inline-video-stage"/);
+  assert.match(styles, /grid-template-rows:auto minmax\(0, 1fr\) auto/);
+  assert.match(styles, /> :is\(\.chat-media-open, \.chat-media-open-play\)\s*\{\s*display:none/);
+  assert.match(styles, /\.chat-attachment-item\.is-inline-video-playing > \.message-content > \.message-topline\s*\{\s*visibility:hidden/);
+});

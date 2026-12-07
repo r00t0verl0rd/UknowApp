@@ -243,7 +243,7 @@ function MessageBubble(options) {
         </div>
       );
   return (
-    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
+    <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "") + (inlineActive() ? " is-inline-video-playing" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
       style={{ "--card-layout-ratio": String(layoutRatio) }}>
       <div class="message-content">
         <Show when={!options.grouped || options.message.can_delete}>
@@ -283,21 +283,27 @@ function MessageBubble(options) {
         </Show>
         <Show when={mediaUrl() && isVideo()}>
           <DeferredVideoPlayer src={mediaUrl()} circular={kind() === "video_note"} />
-          <div ref={inlineHost} class="chat-inline-video-layer" />
-          <Show when={inlineActive()}>
-            <button type="button" class="chat-inline-video-close" title="Вернуть миниатюру"
-              aria-label={"Вернуть миниатюру: " + fileName()} onClick={() => stopInline?.()}><X size={15} /></button>
-            <Show when={inlineFailed()}><small class="chat-inline-video-error" role="status">Видео недоступно для воспроизведения. Откройте или скачайте оригинал.</small></Show>
-          </Show>
+          <div class="chat-inline-video-layer">
+            <Show when={inlineActive()}>
+              <div class="chat-inline-video-toolbar">
+                <button type="button" class="chat-inline-video-expand" title="Открыть видео отдельно"
+                  aria-label={"Открыть видео отдельно: " + fileName()} onClick={event => openMedia(event)}><Maximize2 size={15} /></button>
+                <button type="button" class="chat-inline-video-close" title="Вернуть миниатюру"
+                  aria-label={"Вернуть миниатюру: " + fileName()} onClick={() => stopInline?.()}><X size={15} /></button>
+              </div>
+            </Show>
+            <div ref={inlineHost} class="chat-inline-video-stage" />
+            <Show when={inlineActive() && inlineFailed()}>
+              <small class="chat-inline-video-error" role="status">Видео недоступно. Откройте оригинал.</small>
+            </Show>
+          </div>
         </Show>
         <Show when={mediaUrl() && (isAudio() || isVideo())}>
           <a role="button" class="chat-media-open chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
             download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Открыть файл: " + fileName()}
             onTouchStart={mediaTouchStart} onTouchEnd={mediaTouchEnd} onTouchCancel={mediaTouchEnd} onContextMenu={mediaContextMenu}
             onClick={event => openMedia(event, isAudio())}
-            onKeyDown={event => { if (event.key === " ") openMedia(event, isAudio()); }}>
-            <Show when={inlineActive()}><Maximize2 size={15} /></Show>
-          </a>
+            onKeyDown={event => { if (event.key === " ") openMedia(event, isAudio()); }} />
           <Show when={isVideo()}>
             <a role="button" class="chat-media-open-play chat-native-file-link" href={originalDownloadUrl(mediaUrl())}
               download={fileName()} target={nativeDownloadTarget()} rel="noopener" aria-label={"Воспроизвести видео: " + fileName()}
