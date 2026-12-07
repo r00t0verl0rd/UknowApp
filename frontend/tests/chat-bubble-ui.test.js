@@ -243,39 +243,46 @@ test("audio thumbnail uses shared lazy native playback", () => {
   assert.doesNotMatch(bubble, /<audio\b/);
 });
 
-test("small phone albums use compact complete rows even for portrait recordings", () => {
-  for (const width of [250, 280, 320, 390, 430]) {
-    for (const ratios of [[.5625,.5625,.5625], [.7,1.8,.56], [.05,9,.6,1.4], [.56,.56]]) {
-      const layout = layoutCompactAttachments(ratios, width, 3, 220);
+test("small albums pack original contours tightly at phone and desktop widths", () => {
+  for (const width of [250, 280, 320, 390, 430, 704, 840]) {
+    for (const ratios of [[.5625,.5625,.5625], [.46,.46,.9], [.7,1.8,.56], [.05,9,.6,1.4], [.56,.56]]) {
+      const layout = layoutCompactAttachments(ratios, width, 3, 200);
       assert.ok(layout.width <= width);
       assert.equal(layout.tiles.length, ratios.length);
       const rows = new Map();
-      for (const tile of layout.tiles) {
-        assert.ok(tile.height >= 96 && tile.height <= 156);
-        assert.ok(tile.width >= 70 && tile.width <= width);
+      layout.tiles.forEach((tile, index) => {
+        assert.ok(tile.height > 0 && tile.height <= 360);
+        assert.ok(tile.width > 0 && tile.width <= width);
+        assert.ok(Math.abs(tile.width / tile.height - ratios[index]) < .06);
         rows.set(tile.row, [...(rows.get(tile.row) || []), tile]);
-      }
+      });
       for (const row of rows.values()) {
         const used = row.reduce((sum, tile) => sum + tile.width, 0) + (row.length - 1) * 3;
-        assert.ok(Math.abs(layout.width - used) < 1);
+        assert.ok(used <= layout.width + 1);
+        if (ratios.every(ratio => ratio >= .25 && ratio <= 4)) assert.ok(layout.width - used < 2);
       }
-      assert.ok(rows.size <= 2);
-      if (width >= 280 && ratios.length === 3 && ratios.every(ratio => ratio <= 1)) assert.equal(rows.size, 1);
+      if (width >= 280 && ratios.length === 3 && ratios.every(ratio => ratio === .5625)) {
+        assert.equal(rows.size, 1);
+        assert.ok(layout.tiles.every(tile => tile.width >= 90 && tile.height >= 160));
+      }
     }
   }
 });
 
-test("single attachments share the album size budget without stretching a portrait", () => {
+test("single portraits expand to the header width while keeping full readable contours", () => {
   for (const width of [250, 320, 390, 840]) {
     for (const ratio of [.05, .46, .5625, 1, 1.8, 9]) {
-      for (const [layout, cap] of [
-        [layoutCompactAttachments([ratio], width, 3, 180), 148],
-        [layoutAttachmentRows([ratio], width, 216, 3, 180), 216],
+      for (const layout of [
+        layoutCompactAttachments([ratio], width, 3, 180),
+        layoutAttachmentRows([ratio], width, 216, 3, 180),
       ]) {
         assert.equal(layout.tiles.length, 1);
         assert.ok(layout.width <= width && layout.width >= 180);
-        assert.equal(layout.tiles[0].width, layout.width);
-        assert.ok(layout.tiles[0].height > 0 && layout.tiles[0].height <= cap);
+        const tile = layout.tiles[0];
+        assert.equal(tile.width, layout.width);
+        assert.ok(tile.height > 0 && tile.height <= 480);
+        if (ratio >= .46) assert.ok(Math.abs(tile.width / tile.height - ratio) < .06);
+        if (ratio >= .46 && ratio <= .5625) assert.ok(tile.height >= 320);
       }
     }
   }

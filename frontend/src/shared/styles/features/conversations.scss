@@ -1635,8 +1635,7 @@
   color:var(--muted);
 }
 @media (max-width:760px) {
-  :is(.chat-attachment-carousel, .chat-single-attachment) {
-    --attachment-media-height:148px;
+  .chat-attachment-carousel {
     --attachment-max-width:100%;
   }
   .chat-attachment-carousel[data-attachment-ribbon] {
@@ -1684,9 +1683,6 @@
   }
 }
 @media (max-width:1024px), (pointer:coarse) {
-  :is(.chat-attachment-carousel, .chat-single-attachment) {
-    --attachment-reclaimed-height:48px;
-  }
   .message {
     --message-action-height:44px;
   }

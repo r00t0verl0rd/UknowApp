@@ -1470,8 +1470,10 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     await page.waitForFunction(() => {
       const row = document.querySelector(".chat-single-attachment");
       const tile = row?.querySelector(".chat-attachment-visual");
-      return row?.style.getPropertyValue("--attachment-tile-width") &&
-        Math.abs(tile.getBoundingClientRect().height - 216) < 2;
+      if (!row?.style.getPropertyValue("--attachment-tile-width") || !tile) return false;
+      const box = tile.getBoundingClientRect();
+      return box.height >= 215 && box.height <= 481 &&
+        Math.abs(box.width / box.height - .5625) < .02;
     });
     assert.ok(await single.evaluate(el => {
       const time = el.querySelector(".message-time").getBoundingClientRect();
@@ -1535,7 +1537,8 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
         const tiles = [...gallery.children].map(card => card.getBoundingClientRect());
         const bounds = gallery.getBoundingClientRect();
         const history = gallery.closest(".messages").getBoundingClientRect();
-        return tiles.length === 3 && tiles.every(tile => tile.height <= 157 &&
+        return tiles.length === 3 && tiles.every(tile => tile.height >= 135 && tile.height <= 361 &&
+          Math.abs(tile.width / tile.height - .5625) < .02 &&
           tile.left >= bounds.left - 1 && tile.right <= bounds.right + 1) &&
           bounds.width <= history.width && gallery.scrollWidth <= gallery.clientWidth + 1 &&
           (innerWidth < 360 || new Set(tiles.map(tile => Math.round(tile.top))).size === 1);
@@ -1545,7 +1548,8 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
         const tile = row?.querySelector(".chat-attachment-visual");
         if (!tile) return false;
         const r = row.getBoundingClientRect(), box = tile.getBoundingClientRect();
-        return Math.abs(box.height - 148) < 2 &&
+        return box.height >= 215 && box.height <= 481 &&
+          Math.abs(box.width / box.height - .5625) < .02 &&
           Math.abs(box.width - parseFloat(row.style.getPropertyValue("--attachment-tile-width"))) < 2 &&
           r.width - box.width < 12 && box.width <= r.width;
       });

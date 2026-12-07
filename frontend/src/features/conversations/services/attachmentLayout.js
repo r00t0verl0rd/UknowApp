@@ -21,11 +21,12 @@ export function attachmentLayoutRatio(message) {
   return 1;
 }
 
-// A one-file row uses the same slot geometry and height budget as albums.
-// The header may set a minimum width, but never increase the image height.
+// A portrait must grow to match the width required by its header instead of
+// sitting as a tiny image in a wide, short slot. Cap exceptionally tall files;
+// the full original remains available in the viewer.
 function singleAttachment(ratio, available, target, minimum) {
   const width = Math.min(Math.floor(available), Math.ceil(Math.max(minimum, 1, target * Math.min(ratio, 4))));
-  const height = Math.max(1, Math.min(target, width / ratio));
+  const height = Math.max(.1, Math.min(480, width / ratio));
   return { width, tiles: [{ width, height: Math.floor(height * 10) / 10, row: 0 }] };
 }
 
@@ -104,34 +105,66 @@ export function layoutAttachmentRibbon(ratios, available, target = 220) {
   return { width, tiles };
 }
 
-// Small phone albums use compact, balanced thumbnail slots, not the desktop
-// justified-row algorithm. The actual photo/video/page uses object-fit:contain;
-// its original aspect ratio is never changed in the attachment viewer.
-export function layoutCompactAttachments(input, available, gap = 3, minimum = 0) {
+// Small albums share one aspect-ratio-aware layout on every screen. Enumerate
+// the few possible ordered rows (at most four files) and choose a compact width
+// that balances readable previews, filled rows, and reasonable total height.
+// Never inflate portrait slot weights just to fill a row.
+export function layoutCompactAttachments(input, available, gap = 3, minimum = 0, target = 216) {
   if (!input.length || !Number.isFinite(available) || available < 1) return { width: 0, tiles: [] };
   const ratios = input.map(value => Number.isFinite(value) && value > 0 ? value : 1);
-  const target = 148;
   if (ratios.length === 1) return singleAttachment(ratios[0], available, target, minimum);
+  if (ratios.length > 4) return layoutAttachmentRows(ratios, available, target, gap, minimum);
   const maxWidth = Math.floor(available);
-  const threePortraits = ratios.length === 3 && ratios.every(ratio => ratio <= 1) && maxWidth >= 258;
-  const columns = threePortraits ? 3 : 2;
-  const width = Math.min(maxWidth, Math.ceil(Math.max(minimum, 240,
-    Math.min(columns, ratios.length) * 90 + (columns - 1) * gap,
-    Math.max(...ratios.slice(0, columns).map(ratio => Math.min(ratio, 1.6))) * target * Math.min(columns, ratios.length))));
-  const tiles = [];
-  for (let start = 0; start < ratios.length; start += columns) {
-    const row = ratios.slice(start, start + columns);
-    const usable = Math.max(1, width - gap * (row.length - 1));
-    // Clamp only slot weights, never the source image ratio. This avoids
-    // unusable narrow hit targets for screenshots next to wide documents.
-    const weights = row.map(ratio => Math.max(.75, Math.min(1.5, ratio)));
-    const total = weights.reduce((sum, weight) => sum + weight, 0);
-    const height = Math.min(156, Math.max(96, usable / total));
-    row.forEach((_, index) => tiles.push({
-      width: Math.floor(usable * weights[index] / total * 10) / 10,
-      height: Math.floor(height * 10) / 10,
-      row: start,
-    }));
+  const minWidth = Math.min(maxWidth, Math.max(1, Math.ceil(minimum)));
+  const partitions = [];
+  const split = (start, rows) => {
+    if (start === ratios.length) { partitions.push(rows); return; }
+    for (let end = start + 1; end <= Math.min(ratios.length, start + 3); end++) {
+      split(end, [...rows, ratios.slice(start, end)]);
+    }
+  };
+  split(0, []);
+  let best;
+  const bounded = width => Math.max(minWidth, Math.min(maxWidth, Math.round(width)));
+  for (const rows of partitions) {
+    const sums = rows.map(row => row.reduce((sum, ratio) => sum + ratio, 0));
+    const candidates = new Set([minWidth, maxWidth, ...sums.flatMap((sum, i) =>
+      [target, target * .8, target * 1.25].map(height =>
+        bounded(sum * height + gap * (rows[i].length - 1))))]);
+    for (const width of candidates) {
+      let score = .24 * (rows.length - 1), totalHeight = 0, valid = true;
+      const heights = [];
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i], usable = width - gap * (row.length - 1);
+        if (usable <= 0) { valid = false; break; }
+        const height = Math.min(360, usable / sums[i]);
+        const wasted = 1 - height * sums[i] / usable;
+        score += Math.log(Math.max(height, 1) / target) ** 2 +
+          .12 * Math.max(0, height / target - 1) ** 2 + 5 * wasted ** 2;
+        for (const ratio of row) {
+          if (ratio >= .25 && ratio <= 4) score += 2 * Math.max(0, 1 - height * ratio / 100) ** 2;
+        }
+        if (row.length > 1 && Math.min(...row) < .25 && Math.max(...row) > 2.5) score += 10;
+        heights.push(height);
+        totalHeight += height;
+      }
+      if (!valid) continue;
+      score += .12 * totalHeight / target;
+      if (!best || score < best.score) best = { rows, width, heights, score };
+    }
   }
-  return { width, tiles };
+  const tiles = [];
+  let rowStart = 0;
+  best.rows.forEach((row, i) => {
+    const height = best.heights[i];
+    let used = gap * (row.length - 1);
+    row.forEach(ratio => {
+      const width = Math.max(.1, Math.floor(height * ratio * 10) / 10);
+      tiles.push({ width, height: Math.max(.1, Math.floor(height * 10) / 10), row: rowStart });
+      used += width;
+    });
+    rowStart += row.length;
+    if (rowStart < ratios.length) tiles.at(-1).trailing = Math.max(0, best.width - used);
+  });
+  return { width: best.width, tiles };
 }

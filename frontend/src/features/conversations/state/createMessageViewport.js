@@ -44,8 +44,8 @@ function fitAttachmentGroups(history, groups) {
     const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
     const ribbon = mobile && cards.length > 4;
     const layout = ribbon
-      ? layoutAttachmentRibbon(ratios, limit, Math.min(target, 180))
-      : mobile ? layoutCompactAttachments(ratios, limit, gap, minimum)
+      ? layoutAttachmentRibbon(ratios, limit, target)
+      : cards.length <= 4 ? layoutCompactAttachments(ratios, limit, gap, minimum, target)
         : layoutAttachmentRows(ratios, limit, target, gap, minimum, 5);
     updates.push({ group, gallery, cards, inset, ribbon, layout, single });
   }
