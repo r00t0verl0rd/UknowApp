@@ -37,7 +37,7 @@ from app.modules.conversations.service import (
     read_cursor,
     unread_condition,
 )
-from app.modules.dependencies import Db, PanelUser
+from app.modules.dependencies import Db, MediaDb, PanelUser
 from app.modules.messaging.history import history_page
 from app.modules.messaging.read_state import mark_conversation_read
 from app.modules.messaging.service import (
@@ -151,8 +151,8 @@ def panel_message(message_id: int, principal: PanelUser, db: Db):
     )
 
 
-@router.get("/panel/messages/{message_id}/media")
-def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
+@router.api_route("/panel/messages/{message_id}/media", methods=["GET", "HEAD"])
+def panel_message_media(message_id: int, request: Request, principal: PanelUser, db: MediaDb, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
                         page: int = Query(1, ge=1, le=500), tz_offset: int = Query(0, ge=-840, le=840)):
     item = db.get(Message, message_id)
     if not item:

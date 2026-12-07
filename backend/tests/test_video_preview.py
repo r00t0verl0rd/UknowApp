@@ -63,7 +63,20 @@ def test_video_preview_is_lazy_private_cached_and_deleted(api, local_media, samp
     assert teacher.get(url + "?preview=true", headers=cached).status_code == 304
     if not personal:
         assert student.get(url + "?preview=true").content == first.content
+    # Safari commonly probes the first two bytes and then requests metadata
+    # at the end of an MP4. Neither request may transfer the full original.
+    head = teacher.head(url)
+    assert head.status_code == 200 and head.content == b""
+    assert head.headers["accept-ranges"] == "bytes"
+    assert int(head.headers["content-length"]) == len(sample_video)
+    probe = teacher.get(url, headers={"Range": "bytes=0-1"})
+    assert probe.status_code == 206 and probe.content == sample_video[:2]
+    assert probe.headers["content-range"] == f"bytes 0-1/{len(sample_video)}"
+    tail = teacher.get(url, headers={"Range": "bytes=-128", "If-Range": probe.headers["etag"]})
+    assert tail.status_code == 206 and tail.content == sample_video[-128:]
+    assert unrelated.head(url).status_code in (403, 404)
     assert teacher.get(url).content == sample_video
+    assert teacher.get(url + "?download=true").content == sample_video
     assert teacher.delete(base + f"messages/{message['id']}").status_code == 200
     assert not list(local_media.rglob("*.preview-v1.jpg"))
     assert admin.get(url + "?preview=true").status_code == 404

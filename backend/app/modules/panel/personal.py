@@ -7,7 +7,7 @@ from app.core.chat_read_limits import ChatReadRoute
 from app.infrastructure.storage.document_preview import document_preview_response
 from app.infrastructure.storage.media import attachment_response
 from app.infrastructure.storage.video_preview import video_preview_response
-from app.modules.dependencies import Db, PanelUser
+from app.modules.dependencies import Db, MediaDb, PanelUser
 from app.modules.personal_chat import operations
 
 router = APIRouter(route_class=ChatReadRoute)
@@ -56,8 +56,8 @@ def send_personal_message(
     return operations.send_personal_message(conversation_id, payload, principal, db)
 
 
-@router.get("/panel/personal-messages/{message_id}/media")
-def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: Db, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
+@router.api_route("/panel/personal-messages/{message_id}/media", methods=["GET", "HEAD"])
+def personal_message_media(message_id: int, request: Request, principal: PanelUser, db: MediaDb, preview: bool = False, download: bool = False, group: bool = False, document_preview: bool = False,
                         page: int = Query(1, ge=1, le=500), tz_offset: int = Query(0, ge=-840, le=840)):
     if group:
         return operations.personal_attachment_group(message_id, principal, db, tz_offset)

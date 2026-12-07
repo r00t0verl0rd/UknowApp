@@ -83,6 +83,22 @@
         reverse_proxy max_bot:8080
     }
 
+    # Flush progressive playback promptly, without buffering a complete media
+    # response. Keep ordinary API and archive download settings unchanged.
+    @playback {
+        method GET HEAD
+        path /api/panel/messages/*/media /api/panel/personal-messages/*/media
+        not query download=true
+        not query group=true
+        not query preview=true
+        not query document_preview=true
+    }
+    handle @playback {
+        reverse_proxy core:8000 {
+            flush_interval 10ms
+        }
+    }
+
     handle @backend {
         reverse_proxy core:8000
     }

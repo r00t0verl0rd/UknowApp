@@ -225,8 +225,9 @@ def attachment_response(request: Request, path: Path, media: dict, *, download: 
                             media_type=mime_type,
                             filename=media.get("file_name") or path.name,
                             content_disposition_type="attachment" if download else media_content_disposition(media.get("kind"), media.get("mime_type")))
-    # Range handling stays with Starlette, including If-Range and suffix ranges.
-    # Reduce disk/thread dispatch overhead on sustained audio/video streaming.
-    if mime_type.startswith(("audio/", "video/")):
-        response.chunk_size = 256 * 1024
+    # Native Range handling, including Safari's two-byte probes and suffix
+    # requests for MP4 metadata, stays with Starlette. Start sending small
+    # chunks immediately; do not wait for a large block before the first frame.
+    if mime_type.startswith(("audio/", "video/")) and not download:
+        response.chunk_size = 64 * 1024
     return response
