@@ -19,7 +19,6 @@ import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
-import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
 
@@ -177,6 +176,8 @@ function MessageBubble(options) {
     openViewer({ play, poster: visual?.querySelector(".chat-video-poster img")?.src || "",
       ratio: Number(visual?.querySelector(".chat-video-preview")?.style.getPropertyValue("--preview-ratio")) || 0 });
   };
+  const showOwnReadStatus = () => options.message.sender_role === options.viewerRole &&
+    (options.viewerRole !== "admin" || options.personalChat);
   const renderActions = () => (options.message.can_delete ||
     (!options.grouped && options.viewerRole === "admin" &&
       (!options.personalChat || hasExternalDelivery(options.message.metadata) ||
@@ -203,8 +204,9 @@ function MessageBubble(options) {
   return (
     <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}>
       <div class="message-content">
+        <Show when={!options.grouped || options.message.can_delete || showOwnReadStatus()}>
         <div class="message-topline">
-          <Show when={!options.grouped} fallback={<span aria-hidden="true" />}>
+          <Show when={!options.grouped}>
             <b data-chat-name-role={options.message.sender_role}>
               <AutoFitText text={options.message.sender} baseSize={13} minSize={11}>
                 {options.message.sender}
@@ -213,9 +215,7 @@ function MessageBubble(options) {
           </Show>
           <div class="message-tools">
             <Show when={!options.grouped}><time class="message-time">{formatMessageTime(options.message.created_at, options.nowMs)}</time></Show>
-            {options.message.sender_role === options.viewerRole &&
-              (options.viewerRole !== "admin" || options.personalChat) &&
-              (() => {
+            {showOwnReadStatus() && (() => {
                 const status = options.message.delivery_status || "unknown";
                 const read = Boolean(options.message.panel_read_at);
                 const pending = status === "pending";
@@ -234,13 +234,10 @@ function MessageBubble(options) {
                   </span>
                 );
               })()}
-            {/* Preserve access to the original, including codecs the browser cannot play. */}
-            <Show when={mediaUrl()}>
-              <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} size={media()?.file_size} compact onError={options.onError} />
-            </Show>
             {renderActions()}
           </div>
         </div>
+        </Show>
         {!options.grouped && options.message.text && <p>{textParts().map(part =>
           part.href ? <a class="chat-message-link" href={part.href} target="_blank" rel="noopener noreferrer">{part.text}</a> : part.text
         )}</p>}
