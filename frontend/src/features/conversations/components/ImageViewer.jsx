@@ -66,16 +66,26 @@ export default function ImageViewer(options) {
   };
   let fileStrip;
   createEffect(() => [selected(), items().length], () => {
-    const frame = requestAnimationFrame(() => {
-      const strip = fileStrip;
-      const active = strip?.querySelector('[aria-current="true"]');
-      if (!active) return;
-      const a = active.getBoundingClientRect(), b = strip.getBoundingClientRect();
-      if (a.left < b.left || a.right > b.right) {
-        strip.scrollLeft += (a.left + a.right - b.left - b.right) / 2;
-      }
-    });
-    return () => cancelAnimationFrame(frame);
+    let frame = 0;
+    const reveal = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const strip = fileStrip;
+        const active = strip?.querySelector('[aria-current="true"]');
+        if (!active) return;
+        const a = active.getBoundingClientRect(), b = strip.getBoundingClientRect();
+        if (a.left < b.left || a.right > b.right) {
+          strip.scrollLeft += (a.left + a.right - b.left - b.right) / 2;
+        }
+      });
+    };
+    reveal();
+    window.addEventListener("resize", reveal);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("resize", reveal);
+    };
   });
   const receivePages = (src, count) => {
     if (src !== selected()) return;
@@ -91,6 +101,7 @@ export default function ImageViewer(options) {
     if (direction) move(direction);
   };
   const pageCounter = () => pdf() && (pages() === null || pages() > 1);
+  const showArrows = () => items().length > 1 || pageCounter();
   // Native selection owns gestures while the user is selecting or copying text.
   const selectingText = () => {
     const selection = window.getSelection();
@@ -150,8 +161,16 @@ export default function ImageViewer(options) {
       <h2 title={item().fileName}><Show when={item().type !== "photo"} fallback={item().fileName}>
         <a class="chat-native-file-link" href={originalDownloadUrl(item().src)} download={item().fileName} target={nativeDownloadTarget()} rel="noopener">{item().fileName}</a>
       </Show></h2>
+      <Show when={pageCounter()}>
+        <span class="chat-viewer-page-position" aria-live="polite">Стр. {page()} / {pages() ?? "…"}</span>
+      </Show>
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
+    <div class="chat-viewer-main" classList={{ "chat-viewer-pagination": showArrows() }}>
+      <Show when={showArrows()}>
+        <button type="button" class="chat-media-download chat-viewer-arrow chat-viewer-arrow-prev" disabled={!canGoBack()} onClick={() => move(-1)}
+          aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}><ChevronLeft size={22} /></button>
+      </Show>
     <div class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
       onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; }}
@@ -187,7 +206,12 @@ export default function ImageViewer(options) {
         </For>
       </Show>
     </div>
-    <footer class="chat-viewer-toolbar" data-multiple={items().length > 1 ? "true" : "false"}>
+      <Show when={showArrows()}>
+        <button type="button" class="chat-media-download chat-viewer-arrow chat-viewer-arrow-next" disabled={!canGoForward()} onClick={() => move(1)}
+          aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}><ChevronRight size={22} /></button>
+      </Show>
+    </div>
+    <footer class="chat-viewer-toolbar">
       <Show when={items().length > 1}>
         <div ref={fileStrip} class="chat-viewer-file-strip" role="group" aria-label="Все вложения сообщения">
           <For each={items()} keyed={value => value.src}>
@@ -200,18 +224,6 @@ export default function ImageViewer(options) {
             </button>}
           </For>
         </div>
-      </Show>
-      <Show when={items().length > 1 || pageCounter()}>
-        <div class="chat-viewer-pagination" role="group" aria-label="Навигация по вложениям и страницам">
-          <button type="button" class="chat-media-download" disabled={!canGoBack()} onClick={() => move(-1)}
-            aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}><ChevronLeft size={22} /></button>
-          <span aria-live="polite">{pageCounter() ? "Стр. " + page() + " / " + (pages() ?? "…") : "Файл " + (index() + 1) + " / " + items().length}</span>
-          <button type="button" class="chat-media-download" disabled={!canGoForward()} onClick={() => move(1)}
-            aria-label={pageAfter() ? "Следующая страница" : "Следующее вложение"}><ChevronRight size={22} /></button>
-        </div>
-      </Show>
-      <Show when={items().length > 1 && pageCounter()}>
-        <small class="chat-viewer-file-position">Файл {index() + 1} / {items().length}</small>
       </Show>
       <AttachmentDownload src={item().src} fileName={item().fileName} compact />
     </footer>

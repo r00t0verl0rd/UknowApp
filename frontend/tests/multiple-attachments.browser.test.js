@@ -465,7 +465,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await dialog.getByRole("button", { name: "Следующая страница" }).click();
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
-    assert.equal(await pagination.locator("span").textContent(), "Стр. 2 / 2");
+    assert.equal(await dialog.locator(".chat-viewer-page-position").textContent(), "Стр. 2 / 2");
     assert.ok(pdfRequests.includes(2));
     const pageTwoRequests = pdfRequests.filter(value => value === 2).length;
     // The page-count receipt must not restart loading the same page.
@@ -478,7 +478,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await nextDocument.locator(".chat-viewer-pagination").count(), 1);
     await nextDocument.getByRole("button", { name: "Предыдущее вложение" }).click();
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
-    assert.equal(await pagination.locator("span").textContent(), "Стр. 2 / 2");
+    assert.equal(await dialog.locator(".chat-viewer-page-position").textContent(), "Стр. 2 / 2");
     assert.match(await dialog.getByRole("link", { name: "Скачать файл: worksheet.pdf", exact: true }).getAttribute("href"), /download=true/);
     await dialog.getByRole("button", { name: "Закрыть документ" }).click();
     const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
@@ -958,13 +958,36 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }, body);
       assert.ok(geometry.width >= geometry.viewportWidth - 2, JSON.stringify(geometry));
       assert.ok(geometry.height >= geometry.viewportHeight - 2, JSON.stringify(geometry));
-      assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
+      const railAllowance = await viewer.evaluate(el => {
+        const main = el.querySelector(".chat-viewer-main");
+        const arrows = [...main.querySelectorAll(".chat-viewer-arrow")];
+        return arrows.reduce((sum, button) => sum + button.getBoundingClientRect().width, 0) +
+          (arrows.length ? 2 * parseFloat(getComputedStyle(main).columnGap) : 0);
+      });
+      assert.ok(geometry.contentWidth >= geometry.width - 14 - railAllowance, JSON.stringify(geometry));
       assert.ok(geometry.contentHeight >= geometry.height * .78, JSON.stringify(geometry));
       assert.ok(await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
         const stage = el.querySelector(".chat-viewer-stage").getBoundingClientRect();
         const footer = el.querySelector("footer").getBoundingClientRect();
-        return stage.bottom <= footer.top + 1 && [...el.querySelectorAll(".chat-viewer-pagination button, .chat-viewer-toolbar .chat-attachment-actions a, .modal-head > button")].every(button => {
+        const left = el.querySelector(".chat-viewer-arrow-prev")?.getBoundingClientRect();
+        const right = el.querySelector(".chat-viewer-arrow-next")?.getBoundingClientRect();
+        const strip = el.querySelector(".chat-viewer-file-strip");
+        const center = rect => (rect.left + rect.right) / 2;
+        if (left && right && (left.right > stage.left + 1 || right.left < stage.right - 1 ||
+          Math.abs((left.top + left.bottom - stage.top - stage.bottom) / 2) > 1 ||
+          Math.abs((right.top + right.bottom - stage.top - stage.bottom) / 2) > 1)) return false;
+        if (strip) {
+          const box = strip.getBoundingClientRect();
+          if (Math.abs(center(box) - center(footer)) > 1) return false;
+          if (strip.scrollWidth <= strip.clientWidth + 1) {
+            const first = strip.firstElementChild.getBoundingClientRect();
+            const last = strip.lastElementChild.getBoundingClientRect();
+            if (Math.abs((first.left + last.right) / 2 - center(footer)) > 1) return false;
+          }
+        }
+        if (/Файл\s+\d+\s*\//.test(el.textContent)) return false;
+        return stage.bottom <= footer.top + 1 && [...el.querySelectorAll(".chat-viewer-arrow, .chat-viewer-toolbar .chat-attachment-actions a, .modal-head > button")].every(button => {
           const r = button.getBoundingClientRect();
           return r.width >= 43 && r.height >= 43 && r.left >= d.left && r.right <= d.right + 1 && r.bottom <= d.bottom + 1;
         });

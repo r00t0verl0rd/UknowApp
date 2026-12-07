@@ -425,24 +425,6 @@
 .chat-viewer-toolbar > .chat-attachment-actions {
   margin-inline-start:auto;
 }
-.chat-viewer-pagination {
-  display:flex;
-  align-items:center;
-  gap:4px;
-  min-width:0;
-  font-size:12px;
-  font-variant-numeric:tabular-nums;
-}
-.chat-viewer-pagination > button {
-  font-size:24px;
-  line-height:1;
-  background:transparent;
-  border-color:transparent;
-}
-.chat-viewer-pagination > span {
-  min-width:36px;
-  text-align:center;
-}
 .chat-document-viewer .chat-document-viewer-content {
   min-width:0;
   min-height:0;
@@ -485,10 +467,6 @@
   :root dialog.native-dialog.modal.chat-image-viewer[open] {
     --dialog-control-size:44px;
   }
-}
-:root dialog.native-dialog.chat-image-viewer .chat-viewer-pagination > button {
-  min-width:var(--dialog-control-size);
-  min-height:var(--dialog-control-size);
 }
 
 .chat-media-viewer-body {
@@ -581,20 +559,9 @@
 .chat-gallery-viewer .chat-viewer-toolbar {
   align-content:center;
 }
-.chat-gallery-viewer .chat-viewer-pagination {
-  gap:var(--dialog-edge);
-  flex:0 0 auto;
-}
-.chat-gallery-viewer .chat-viewer-pagination > span {
-  min-width:28px;
-  white-space:nowrap;
-}
 .chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
   flex:0 0 auto;
   flex-wrap:nowrap;
-}
-.chat-gallery-viewer .chat-viewer-toolbar .chat-viewer-pagination > button {
-  padding:0;
 }
 .chat-gallery-viewer .chat-image-full {
   -webkit-touch-callout:default;
@@ -719,7 +686,7 @@
 
 
 /* Use the same exact square for every attachment action in every role. */
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-arrow) {
   appearance:none;
   display:inline-grid;
   place-items:center;
@@ -740,11 +707,11 @@
   box-shadow:none;
   transition:none;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):is(:hover, :focus-visible):not(:disabled) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-arrow):is(:hover, :focus-visible):not(:disabled) {
   background:var(--ui-control-hover);
   border-color:var(--ui-border);
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download) > svg {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-arrow) > svg {
   width:18px;
   height:18px;
   stroke-width:1.8;
@@ -762,26 +729,64 @@
     gap:6px;
   }
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):focus-visible {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-arrow):focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:-3px;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download):active:not(:disabled) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-toolbar .chat-media-download, .chat-viewer-arrow):active:not(:disabled) {
   background:var(--ui-selected-bg);
 }
 
-/* Soft viewer controls: a dedicated file strip plus a stable navigation row.
-   No overlay sits on top of native media controls or selectable documents. */
+/* Symmetric edge rails keep buttons off the content and native media controls.
+   A single file without pages uses the entire available width. */
+.chat-gallery-viewer .chat-viewer-main {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
+  grid-template-rows:minmax(0, 1fr);
+  min-width:0;
+  min-height:0;
+  overflow:hidden;
+}
+.chat-gallery-viewer .chat-viewer-main.chat-viewer-pagination {
+  grid-template-columns:var(--dialog-control-size) minmax(0, 1fr) var(--dialog-control-size);
+  column-gap:var(--dialog-edge);
+  align-items:stretch;
+}
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-arrow {
+  align-self:center;
+  border-radius:12px;
+}
+.chat-gallery-viewer .chat-viewer-arrow-prev { grid-column:1; grid-row:1; }
+.chat-gallery-viewer .chat-viewer-arrow-next { grid-column:3; grid-row:1; }
+.chat-gallery-viewer .chat-viewer-main.chat-viewer-pagination > .chat-viewer-stage {
+  grid-column:2;
+  grid-row:1;
+}
+.chat-gallery-viewer .chat-viewer-arrow:disabled {
+  opacity:.35;
+  cursor:default;
+}
+.chat-gallery-viewer .chat-viewer-page-position {
+  flex:0 0 auto;
+  font-size:12px;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+}
+/* Equal side columns keep the file strip at the true horizontal center,
+   while a long strip scrolls from the first to the last file. */
 :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar {
   display:grid;
-  grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr);
-  gap:4px;
+  grid-template-columns:var(--dialog-control-size) minmax(0, 1fr) var(--dialog-control-size);
+  gap:var(--dialog-edge);
   align-items:center;
 }
 .chat-gallery-viewer .chat-viewer-file-strip {
-  grid-column:1 / -1;
+  grid-column:2;
+  grid-row:1;
   display:flex;
   align-items:center;
+  justify-content:flex-start;
   gap:4px;
   min-width:0;
   overflow-x:auto;
@@ -813,6 +818,10 @@
   cursor:pointer;
   touch-action:manipulation;
 }
+/* Auto margins absorb spare space only; they never hide leading items
+   when the strip overflows on a narrow phone. */
+.chat-gallery-viewer .chat-viewer-file:first-child { margin-inline-start:auto; }
+.chat-gallery-viewer .chat-viewer-file:last-child { margin-inline-end:auto; }
 .chat-gallery-viewer .chat-viewer-file strong {
   font-size:13px;
   font-variant-numeric:tabular-nums;
@@ -827,68 +836,16 @@
   background:var(--ui-control-hover);
   color:var(--ink);
 }
-:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination {
-  grid-column:2;
-  grid-row:2;
-  justify-content:center;
-  gap:5px;
-}
-:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar[data-multiple="false"] .chat-viewer-pagination {
-  grid-row:1;
-}
 :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
   grid-column:3;
-  grid-row:2;
-  justify-self:end;
-}
-:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar[data-multiple="false"] > .chat-attachment-actions {
   grid-row:1;
+  justify-self:end;
+  margin:0;
 }
-.chat-gallery-viewer .chat-viewer-file-position {
-  grid-column:1;
-  grid-row:2;
-  justify-self:start;
-  font-size:11px;
-  white-space:nowrap;
-}
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination > button {
-  box-sizing:border-box;
-  display:inline-grid;
-  place-items:center;
-  width:var(--dialog-control-size);
-  height:var(--dialog-control-size);
-  border:1px solid var(--ui-border);
-  border-radius:12px;
-  background:var(--surface);
-  color:var(--purple);
-  padding:0;
-  box-shadow:none;
-  touch-action:manipulation;
-}
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination > button:disabled {
-  opacity:.35;
-  cursor:default;
-}
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination > button:hover:not(:disabled) {
-  background:var(--ui-control-hover);
-}
-:root dialog.native-dialog.chat-gallery-viewer :is(.chat-viewer-file, .chat-viewer-pagination > button):focus-visible {
+:root dialog.native-dialog.chat-gallery-viewer .chat-viewer-file:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:-3px;
   box-shadow:none;
-}
-/* Short landscape windows keep both the file strip and the controls on one
-   row, preserving the vertical area needed by the original video/page. */
-@media (max-height:500px) and (orientation:landscape) {
-  :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar {
-    grid-template-columns:minmax(0, 1fr) auto auto;
-  }
-  .chat-gallery-viewer .chat-viewer-file-strip { grid-column:1; grid-row:1; }
-  :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-pagination,
-  :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
-    grid-row:1;
-  }
-  .chat-gallery-viewer .chat-viewer-file-position { display:none; }
 }
 
 /* Native save sheet preparation is a dismissible dialog, never a new page. */
