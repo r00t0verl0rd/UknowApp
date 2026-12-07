@@ -48,12 +48,19 @@ class RpcError(Exception):
 
 def select_heads(pending, active):
     """Choose up to four independent routes, reserve worker slots for light work."""
-    active = list(active)
-    busy = {item[0] for item in active}
-    heavy_count = sum(item[2] for item in active)
+    busy = set()
+    heavy_count = 0
+    slots = 8
+    for route, _, heavy in active:
+        slots -= 1
+        busy.add(route)
+        heavy_count += heavy
+    if slots <= 0 or not pending:
+        return []
+    slots = min(slots, 4)
     heads = []
     for item in list(pending):
-        if len(active) + len(heads) >= 8 or len(heads) >= 4:
+        if len(heads) >= slots:
             break
         _, _, route, heavy = item
         if route in busy:

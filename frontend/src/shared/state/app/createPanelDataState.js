@@ -39,13 +39,16 @@ export function createPanelDataState(options) {
   const refresh = () => {
     if (!options.auth) return Promise.resolve();
     if (refreshTask) return refreshTask;
+    if (retryTimer !== null) {
+      window.clearTimeout(retryTimer);
+      retryTimer = null;
+    }
     const task = (async () => {
       const revision = ++refreshRevision;
       const revisionsAtStart = new Map(inboxRowRevision);
-      const profileTask = getCurrentProfile(request);
       let who;
       try {
-        who = await profileTask;
+        who = await getCurrentProfile(request);
         if (revision !== refreshRevision) return;
         if (!workspaceFor(who)) throw new Error("Не удалось подтвердить права доступа");
         if (options.profile && (options.profile.id !== who.id || options.profile.role !== who.role)) {
@@ -73,7 +76,6 @@ export function createPanelDataState(options) {
       }
       const conversationsResult = request("/api/panel/conversations").catch(() => null);
       const personalResult = request("/api/panel/personal-conversations").catch(() => null);
-      let inboxPending = 2;
       const applyInbox = (task, setter, kind) =>
         task
           .then((rows) => {
@@ -86,15 +88,13 @@ export function createPanelDataState(options) {
                 .map(([key]) => Number(key.slice(kind.length + 1))),
             );
             setter((current) => mergeInboxSnapshot(rows, current, changedIds));
-          })
-          .finally(() => {
-            inboxPending -= 1;
-            if (revision === refreshRevision && inboxPending === 0) setInboxLoading(false);
           });
       const inboxTask = Promise.allSettled([
         applyInbox(conversationsResult, options.setChats, "conversation"),
         applyInbox(personalResult, options.setPersonalChats, "personal"),
-      ]);
+      ]).finally(() => {
+        if (revision === refreshRevision) setInboxLoading(false);
+      });
       const adminTask =
         who.permissions.includes("users.manage")
           ? getAdminBootstrap(request)
@@ -108,7 +108,6 @@ export function createPanelDataState(options) {
               })
           : Promise.resolve();
       if (!who.permissions.includes("users.manage")) {
-        setAdminDataLoading(false);
         options.setUsers([]);
         options.setOverview(null);
         if (who.role !== "teacher") {
@@ -119,16 +118,10 @@ export function createPanelDataState(options) {
 
       // Ошибка необязательной загрузки не блокирует кабинет.
       await Promise.allSettled([inboxTask, adminTask]);
-    })();
+    })().finally(() => {
+      if (refreshTask === task) refreshTask = null;
+    });
     refreshTask = task;
-    task.then(
-      () => {
-        if (refreshTask === task) refreshTask = null;
-      },
-      () => {
-        if (refreshTask === task) refreshTask = null;
-      },
-    );
     return task;
   };
   createEffect(
@@ -141,13 +134,9 @@ export function createPanelDataState(options) {
         retryTimer = null;
         setInboxLoading(false);
         setAdminDataLoading(false);
+      } else {
+        void refresh();
       }
-    },
-  );
-  createEffect(
-    () => [options.auth],
-    () => {
-      void refresh();
     },
   );
   createEffect(

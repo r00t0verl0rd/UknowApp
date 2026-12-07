@@ -6,10 +6,15 @@ export function mergeInboxSnapshot(snapshot, current, preserveIds) {
     if (!preserveIds || preserveIds.has(id)) liveById.set(id, item);
   }
   if (!liveById.size) return snapshot;
-  const merged = snapshot.map(item => liveById.get(Number(item.id)) || item);
-  const snapshotIds = new Set(snapshot.map(item => Number(item.id)));
-  for (const item of liveById.values()) {
-    if (!snapshotIds.has(Number(item.id))) merged.push(item);
+  const matched = new Set();
+  const merged = snapshot.map(item => {
+    const id = Number(item.id);
+    if (!liveById.has(id)) return item;
+    matched.add(id);
+    return liveById.get(id);
+  });
+  for (const [id, item] of liveById) {
+    if (!matched.has(id)) merged.push(item);
   }
   return merged;
 }

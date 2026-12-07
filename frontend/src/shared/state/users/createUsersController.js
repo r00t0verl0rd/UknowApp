@@ -14,6 +14,9 @@ import {
   issuePanelAccessCode,
   updateUser,
 } from "../../../features/users/services/usersApi.js";
+const nameOrder = new Intl.Collator("ru");
+const baseNameOrder = new Intl.Collator("ru", { sensitivity: "base" });
+
 export function createUsersController(options) {
   const editor = createUserEditorState();
   const actions = createUserActionState();
@@ -22,9 +25,7 @@ export function createUsersController(options) {
       .filter((user) => user.role === "teacher")
       .sort(
         (a, b) =>
-          a.full_name.localeCompare(b.full_name, "ru", {
-            sensitivity: "base",
-          }) || String(a.id).localeCompare(String(b.id)),
+          baseNameOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id)),
       ),
   );
   const allStudents = createMemo(() => options.directory.users.filter((user) => user.role === "student"));
@@ -34,31 +35,19 @@ export function createUsersController(options) {
         (options.directory.overview?.teachers || []).map((teacher) => [teacher.id, teacher.students || []]),
       ),
   );
-  const visibleUsers = createMemo(() =>
-    options.directory.users
-      .filter((user) =>
-        (user.full_name + " " + [telegramId(user), maxId(user)].join(" "))
-          .toLowerCase()
-          .includes(options.directory.search.toLowerCase()),
-      )
-      .sort((a, b) => {
-        if (options.directory.userSort === "teachers")
-          return (
-            (a.role === "teacher" ? 0 : 1) - (b.role === "teacher" ? 0 : 1) ||
-            a.full_name.localeCompare(b.full_name, "ru")
-          );
-        if (options.directory.userSort === "students")
-          return (
-            (a.role === "student" ? 0 : 1) - (b.role === "student" ? 0 : 1) ||
-            a.full_name.localeCompare(b.full_name, "ru")
-          );
-        return (
-          a.full_name.localeCompare(b.full_name, "ru", {
-            sensitivity: "base",
-          }) * (options.directory.userSort === "name-desc" ? -1 : 1)
-        );
-      }),
-  );
+  const sortedUsers = createMemo(() => {
+    const sort = options.directory.userSort;
+    const preferred = sort === "teachers" ? "teacher" : sort === "students" ? "student" : null;
+    return [...options.directory.users].sort((a, b) => preferred
+      ? Number(b.role === preferred) - Number(a.role === preferred) || nameOrder.compare(a.full_name, b.full_name)
+      : baseNameOrder.compare(a.full_name, b.full_name) * (sort === "name-desc" ? -1 : 1));
+  });
+  const visibleUsers = createMemo(() => {
+    const search = options.directory.search.toLowerCase();
+    if (!search) return sortedUsers();
+    return sortedUsers().filter(user =>
+      (user.full_name + " " + [telegramId(user), maxId(user)].join(" ")).toLowerCase().includes(search));
+  });
   const assignedStudentIds = createMemo(
     () =>
       new Set(

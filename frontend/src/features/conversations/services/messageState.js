@@ -56,9 +56,10 @@ function mergeMessengerSends(previous, incoming) {
       item?.external_message_id ?? null]);
     const seen = new Set(sent.map(key));
     for (const item of Array.isArray(old.delivered) ? old.delivered : []) {
-      if (!seen.has(key(item))) {
+      const deliveryKey = key(item);
+      if (!seen.has(deliveryKey)) {
         sent.push(item);
-        seen.add(key(item));
+        seen.add(deliveryKey);
       }
     }
     const status = old.status === "delivered" && !sent.length ? "delivered" : next.status;
@@ -143,13 +144,14 @@ export function mergeConversationMessages(previous, incoming, conversationKey = 
   const mergedById = new Map();
 
   for (const item of visiblePrevious) {
-    const update = incomingById.get(messageId(item));
-    if (!update && messageId(item).startsWith("local-") && item.metadata?.client_message_id &&
+    const id = messageId(item);
+    const update = incomingById.get(id);
+    if (!update && id.startsWith("local-") && item.metadata?.client_message_id &&
         confirmed.has(item.sender_role + ":" + item.metadata.client_message_id)) continue;
-    mergedById.set(messageId(item), update ? preserveMonotonicState(item, update) : item);
+    mergedById.set(id, update ? preserveMonotonicState(item, update) : item);
   }
-  for (const item of incomingById.values()) {
-    if (!mergedById.has(messageId(item))) mergedById.set(messageId(item), item);
+  for (const [id, item] of incomingById) {
+    if (!mergedById.has(id)) mergedById.set(id, item);
   }
 
   const merged = [...mergedById.values()];

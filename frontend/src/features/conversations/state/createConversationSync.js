@@ -34,12 +34,12 @@ export function createConversationSync(options) {
         options.inboxRowRevision.set(rowKey, (options.inboxRowRevision.get(rowKey) || 0) + 1);
         const setList = type === "personal" ? options.setPersonalChats : options.setChats;
         setList((items) => {
-          const existing = items.find((item) => Number(item.id) === Number(id));
-          if (!existing) return [summary, ...items];
-          if (!hasSummaryChanges(existing, summary)) return items;
-          return items.map((item) =>
-            Number(item.id) === Number(id) ? { ...item, ...summary } : item,
-          );
+          const index = items.findIndex(item => Number(item.id) === Number(id));
+          if (index < 0) return [summary, ...items];
+          if (!hasSummaryChanges(items[index], summary)) return items;
+          const updated = items.slice();
+          updated[index] = { ...items[index], ...summary };
+          return updated;
         });
         options.setSelectedChat((previous) =>
           isSameChat(previous, id, type) && hasSummaryChanges(previous, summary)

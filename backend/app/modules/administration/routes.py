@@ -1,7 +1,6 @@
 """API управления пользователями и назначениями."""
 
 import hashlib
-import logging
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
@@ -43,18 +42,13 @@ from app.request_validation import (
     user_update_payload,
 )
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 
 @router.get("/admin/overview")
 def overview(_: SchoolStructure, db: Db):
     users = db.scalars(select(User).options(selectinload(User.messenger_accounts)).order_by(User.full_name)).all()
-    assignments = db.scalars(
-        select(Assignment)
-        .options(
-            selectinload(Assignment.teacher),
-            selectinload(Assignment.student),
-        )
+    assignments = db.execute(
+        select(Assignment.teacher_id, Assignment.student_id)
         .where(Assignment.active.is_(True))
         .order_by(Assignment.created_at.desc()),
     ).all()
@@ -63,8 +57,10 @@ def overview(_: SchoolStructure, db: Db):
     ) or 0
 
     students_by_teacher: dict[int, list[dict]] = {}
-    for assignment in assignments:
-        students_by_teacher.setdefault(assignment.teacher_id, []).append(user_dict(assignment.student, include_additional_info=True))
+    users_by_id = {user.id: user for user in users}
+    for teacher_id, student_id in assignments:
+        student = users_by_id.get(student_id) or db.get(User, student_id)
+        students_by_teacher.setdefault(teacher_id, []).append(user_dict(student, include_additional_info=True))
 
     teachers = []
     for user in users:
@@ -74,11 +70,11 @@ def overview(_: SchoolStructure, db: Db):
     return {
         "admin": {"label": "Администратор", "role": "admin"},
         "counts": {
-            "teachers": sum(1 for user in users if user.role == "teacher"),
+            "teachers": len(teachers),
             "students": sum(1 for user in users if user.role == "student"),
             "assignments": len(assignments),
             "conversations": active_conversation_count,
-            "messages": db.query(Message).count(),
+            "messages": db.scalar(select(func.count(Message.id))),
         },
         "teachers": teachers,
     }
@@ -193,7 +189,7 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
         user.web_password_hash = None
 
     if role_changed:
-        assignments = db.scalars(select(Assignment).where(Assignment.active.is_(True), (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id))).all()
+        assignments = db.scalars(select(Assignment).options(selectinload(Assignment.conversation)).where(Assignment.active.is_(True), (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id))).all()
         now = datetime.now(UTC)
         for assignment in assignments:
             assignment.active = False
@@ -295,7 +291,7 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 
     assignments = db.scalars(
-        select(Assignment).where(
+        select(Assignment).options(selectinload(Assignment.conversation)).where(
             (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id),
         ),
     ).all()
@@ -307,9 +303,9 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
     conversation_ids.update(item.conversation.id for item in assignments if item.conversation)
     conversation_ids = list(conversation_ids)
     if conversation_ids:
-        media_rows = db.scalars(select(Message).where(Message.conversation_id.in_(conversation_ids))).all()
-        for media_row in media_rows:
-            delete_message_media(media_row.metadata_json)
+        metadata_rows = db.scalars(select(Message.metadata_json).where(Message.conversation_id.in_(conversation_ids)))
+        for metadata in metadata_rows:
+            delete_message_media(metadata)
         db.query(Message).filter(
             Message.conversation_id.in_(conversation_ids),
         ).delete(synchronize_session=False)
