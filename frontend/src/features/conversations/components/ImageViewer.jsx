@@ -166,7 +166,7 @@ export default function ImageViewer(options) {
       </Show>
       <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
-    <div class="chat-viewer-main" classList={{ "chat-viewer-pagination": showArrows() }}>
+    <div class={"chat-viewer-main" + (showArrows() ? " chat-viewer-pagination" : "")}>
       <Show when={showArrows()}>
         <button type="button" class="chat-media-download chat-viewer-arrow chat-viewer-arrow-prev" disabled={!canGoBack()} onClick={() => move(-1)}
           aria-label={pageBefore() ? "Предыдущая страница" : "Предыдущее вложение"}><ChevronLeft size={22} /></button>
