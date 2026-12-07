@@ -1411,11 +1411,6 @@
   min-width:0;
   margin:0;
 }
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-audio-player {
-  width:100%;
-  margin:0;
-  padding:6px;
-}
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-file-preview {
   height:100%;
   min-height:0;
@@ -1447,11 +1442,6 @@
   width:100%;
   margin-top:0;
   background:transparent;
-}
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-player {
-  width:100%;
-  margin-top:0;
-  padding:6px;
 }
 /* One inset and one action-row height for every attachment card. */
 .message:is(.chat-single-attachment, .chat-attachment-item) {
@@ -1944,20 +1934,43 @@
   font:inherit;
   line-height:1.5;
 }
+/* Reserve the control row first; the decorative waveform may shrink to zero.
+   Both rows fit the actual tile, regardless of the mosaic's aspect ratio. */
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-audio-player {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
+  grid-template-rows:min(44px, 100%) minmax(0, 56px);
+  place-content:center;
+  justify-items:center;
+  width:100%;
   height:100%;
-  flex-direction:column;
-  justify-content:center;
-  gap:12px;
-  padding:10px;
+  min-height:0;
+  margin:0;
+  column-gap:0;
+  row-gap:clamp(0px, calc(100% - 44px), 12px);
+  padding:6px;
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-track {
-  flex:0 1 auto;
   width:100%;
+  height:100%;
+  min-height:0;
+  overflow:hidden;
 }
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave { height:56px; align-items:center; }
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave { height:100%; align-items:center; }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-wave span { transform:scaleY(2); }
-:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-player > .chat-audio-play { flex:0 0 44px; width:44px; height:44px; }
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-player > .chat-audio-play {
+  width:auto;
+  height:100%;
+  aspect-ratio:1;
+  max-width:100%;
+  max-height:44px;
+  min-width:0;
+  min-height:0;
+}
+:is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-audio-play > svg {
+  max-width:100%;
+  max-height:100%;
+}
 
 /* Shared panel frame for every role. Chat layout must not depend on the
    lazily imported administrator structure stylesheet. The three direct
@@ -2106,10 +2119,9 @@
   position:relative;
   display:none;
   width:100%;
-  height:44px;
+  height:100%;
   min-width:0;
-  min-height:44px;
-  flex:0 0 44px;
+  min-height:0;
 }
 .chat-attachment-visual.is-inline-audio-active {
   > .chat-audio-player > .chat-audio-play,
@@ -2142,13 +2154,14 @@
   min-width:0;
   min-height:0;
   width:100%;
+  height:100%;
 }
 .chat-inline-audio {
   display:block;
   width:100%;
   min-width:0;
   max-width:100%;
-  height:44px;
+  height:100%;
   touch-action:auto;
 }
 .chat-inline-audio-error {
@@ -2164,7 +2177,7 @@
 }
 .chat-audio-play:focus-visible {
   outline:2px solid var(--ui-focus-color);
-  outline-offset:2px;
+  outline-offset:-2px;
 }
 
 /* The author, timestamp and actions always occupy a single row.

@@ -736,6 +736,33 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const audioPlay = gallery.getByRole("button", { name: "Воспроизвести аудио: audio.mp3", exact: true });
     const audioVisual = gallery.locator(".chat-attachment-visual").filter({ has: page.locator('a.chat-audio-play[download="audio.mp3"]') });
     await audioPlay.scrollIntoViewIfNeeded();
+    const audioControlFits = () => audioVisual.evaluate(el => {
+      const player = el.querySelector(".chat-audio-player");
+      const button = player.querySelector(".chat-audio-play");
+      const tile = el.getBoundingClientRect();
+      const bounds = player.getBoundingClientRect();
+      const control = button.getBoundingClientRect();
+      const wave = player.querySelector(".chat-audio-track").getBoundingClientRect();
+      const inside = (a, b) => a.left >= b.left - 1 && a.right <= b.right + 1 &&
+        a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
+      return control.width > 0 && control.height > 0 &&
+        inside(control, bounds) && inside(control, tile) &&
+        inside(wave, bounds) && control.bottom <= wave.top + 1;
+    });
+    assert.ok(await audioControlFits(), "audio play button stays inside its thumbnail");
+    // Simulate short tiles next to wide photographs in mixed attachment groups.
+    // The control remains inside the tile even when the decorative wave shrinks.
+    for (const [width, height] of [[48, 36], [70, 52], [100, 64], [120, 80], [160, 100], [200, 140]]) {
+      await audioVisual.evaluate((el, [w, h]) => {
+        el.style.width = w + "px";
+        el.style.height = h + "px";
+      }, [width, height]);
+      assert.ok(await audioControlFits(), "audio control fits a " + width + "x" + height + " tile");
+    }
+    await audioVisual.evaluate(el => {
+      el.style.removeProperty("width");
+      el.style.removeProperty("height");
+    });
     const beforeAudio = await audioVisual.boundingBox();
     const wave = audioVisual.locator(".chat-audio-wave");
     const beforeWave = await wave.boundingBox();
@@ -998,6 +1025,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       });
       assert.ok(await aligned(), "large mobile albums wrap in aligned rows");
       assert.ok(await intrinsicWidths(), "mobile cards retain their original aspect ratios");
+      assert.ok(await audioControlFits(), "mobile audio play button stays within its thumbnail at " + width + "px");
     }
     assert.equal(await page.getByRole("link", { name: "Скачать все" }).count(), 1);
     assert.equal(await gallery.locator(".chat-attachment-actions").count(), 0);
