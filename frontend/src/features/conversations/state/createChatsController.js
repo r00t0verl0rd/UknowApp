@@ -30,7 +30,10 @@ export function createChatsController(options) {
   let attemptedRestoreForUser = null;
   createEffect(
     () => [],
-    () => () => openingChatRequest?.controller.abort(),
+    () => () => {
+      openingChatRequest?.controller.abort();
+      olderRequest?.abort();
+    },
   );
   const activeChatKey = () =>
     options.chatState.selectedChat
@@ -68,13 +71,18 @@ export function createChatsController(options) {
   );
   const allMessages = createMemo(() => {
     const key = activeChatKey();
-    const pending = options.chatState.pendingSends.filter(job => job.key === key)
+    const history = options.chatState.messages;
+    const jobs = options.chatState.pendingSends;
+    // The authoritative history is already ordered and deduplicated.
+    // Avoid rebuilding maps and sorting the entire history during normal use.
+    if (!jobs.some(job => job.key === key)) return history;
+    const pending = jobs.filter(job => job.key === key)
       .flatMap(job => job.parts.map(part => ({
         ...part.row, local_send_state: job.status,
         delivery_status: job.status === "failed" ? "failed" : "pending",
       })));
     // SSE can confirm a client ID before its HTTP response arrives.
-    return mergeConversationMessages(pending, options.chatState.messages, key);
+    return mergeConversationMessages(pending, history, key);
   });
   const visibleMessages = createMemo(() => {
     if (options.chatState.messageFilter === "all") return allMessages();

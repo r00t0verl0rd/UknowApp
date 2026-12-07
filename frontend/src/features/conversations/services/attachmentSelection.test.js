@@ -52,3 +52,28 @@ test("a group collapses to a normal message when only one visible file remains",
   }
   assert.deepEqual(groupVisibleMessages([]), []);
 });
+
+test("optimistic batch remains one stable group throughout individual server confirmations", () => {
+  const batch = "a".repeat(32);
+  const local = [0, 1, 2].map(index => ({
+    id: "local-" + index, sender_role: "admin",
+    metadata: { media: {}, client_message_id: "ag:" + batch + ":0" + index,
+      attachment_group: { id: batch, index } },
+  }));
+  const stored = local.map((row, index) => ({ ...row, id: 100 + index,
+    metadata: { ...row.metadata, attachment_group: { id: "b".repeat(64), index } },
+  }));
+  const key = groupVisibleMessages(local)[0].key;
+  for (let count = 0; count <= local.length; count++) {
+    const groups = groupVisibleMessages([...stored.slice(0, count), ...local.slice(count)]);
+    assert.equal(groups.length, 1);
+    assert.equal(groups[0].key, key);
+    assert.equal(groups[0].grouped, true);
+    assert.deepEqual(groups[0].messages.map(row => row.metadata.attachment_group.index), [0, 1, 2]);
+  }
+  const differentRole = { ...stored[0], id: 200, sender_role: "teacher" };
+  assert.equal(groupVisibleMessages([...stored, differentRole]).length, 2);
+  const collision = { ...stored[0], id: 201, metadata: { ...stored[0].metadata,
+    attachment_group: { id: "c".repeat(64), index: 0 } } };
+  assert.equal(groupVisibleMessages([...stored, collision]).length, 2);
+});

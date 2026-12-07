@@ -591,15 +591,6 @@
     background:var(--ui-border-strong);
   }
 }
-.chat-audio-time {
-  display:flex;
-  justify-content:space-between;
-  margin-top:3px;
-  color:var(--muted);
-  font-size:10px;
-  font-variant-numeric:tabular-nums;
-  line-height:1;
-}
 .chat-composer {
   display:grid;
   flex:0 0 auto;

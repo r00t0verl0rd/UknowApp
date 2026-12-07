@@ -1,5 +1,6 @@
 import { createEffect } from "solid-js";
 import { setPreviewRatio } from "../services/previewRatio.js";
+import { observePreview } from "../services/previewQueue.js";
 
 // Резервируем место до загрузки; фото сохраняет пропорции.
 function frameSize(width, height) {
@@ -33,19 +34,12 @@ export default function CachedChatImage(options) {
       frame.removeAttribute("data-ready");
       image.addEventListener("load", ready);
       ready();
-      let observer;
-      // Повторно используем загруженное изображение и не скачиваем всю историю заранее.
-      if (!image.getAttribute("src")) {
-        const load = () => { observer?.disconnect(); image.src = src; };
-        if (typeof IntersectionObserver === "function") {
-          observer = new IntersectionObserver(entries => {
-            if (entries.some(entry => entry.isIntersecting)) load();
-          }, { rootMargin: "600px" });
-          observer.observe(frame);
-        } else load();
-      }
+      // Share the existing thumbnail observer rather than allocate one
+      // IntersectionObserver for each photo in the history.
+      const stopObserving = !image.getAttribute("src")
+        ? observePreview(frame, () => { image.src = src; }) : undefined;
       return () => {
-        observer?.disconnect();
+        stopObserving?.();
         image.removeEventListener("load", ready);
         frame.removeAttribute("data-ready");
         image.remove();

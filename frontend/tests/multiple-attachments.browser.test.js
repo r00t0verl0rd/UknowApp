@@ -118,7 +118,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
                 created_at: name === "standalone-order.txt" ? "2026-12-05T10:00:02Z" :
                   name.startsWith("batch-order-") ? "2026-12-05T10:00:01" : new Date().toISOString(),
                 metadata: { client_message_id: id,
-                  attachment_group: id?.startsWith("ag:") ? { id: id.split(":")[1], index: Number(id.split(":")[2]) } : undefined,
+                  attachment_group: id?.startsWith("ag:") ? { id: "server-" + id.split(":")[1], index: Number(id.split(":")[2]) } : undefined,
                   media: { kind: "document", file_name: name, mime_type: "text/plain",
                     archive_status: "stored", file_size: 8 } }, delivery_status: "delivered" };
               messages.push(json);
@@ -161,12 +161,18 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(),
             ["first.txt", "drop-a.txt", "drop-b.txt"]);
           assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
+          assert.equal(await page.locator(".messages > .message").count(), 1);
+          assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
+          await page.locator(".chat-attachment-group").evaluate(el => { window.outgoingBatch = el; });
           await textarea.fill("Следующий черновик");
           assert.equal(await send.isEnabled(), true);
         } finally { releaseUpload(); }
         await page.getByText(/Не удалось отправить «drop-a.txt»/).waitFor();
         await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
         assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(), ["drop-a.txt", "drop-b.txt"]);
+        assert.equal(await page.locator(".messages > .message").count(), 1, "partial server confirmation never splits the batch");
+        assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
+        assert.equal(await page.locator(".chat-attachment-group").evaluate(el => el === window.outgoingBatch), true);
         assert.equal(await textarea.inputValue(), "Следующий черновик");
         await page.getByRole("button", { name: "Повторить", exact: true }).click();
         await page.locator(".chat-pending-attachment").first().waitFor({ state: "detached" });
@@ -182,6 +188,8 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await page.locator(".chat-attachment-group").waitFor();
         assert.equal(await page.locator(".chat-attachment-group").count(), 1);
         assert.equal(await page.locator(".chat-attachment-group .chat-attachment-item").count(), 3);
+        assert.equal(await page.locator(".chat-attachment-group").evaluate(el => el === window.outgoingBatch), true,
+          "final confirmation keeps the same message bubble");
         assert.equal(await page.locator(".chat-attachment-caption").innerText(), "Общая подпись");
         assert.match(await page.getByRole("link", { name: "Скачать все" }).getAttribute("href"), /group=true/);
         const archiveLink = page.getByRole("link", { name: "Скачать все" });

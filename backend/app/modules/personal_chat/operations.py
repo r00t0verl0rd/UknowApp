@@ -155,6 +155,8 @@ def personal_conversation_summary(conversation_id: int, principal: dict, db: Ses
 
 def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
     metadata = annotate_media_availability(decode_attachment_metadata(row.metadata_json), MEDIA_DIR)
+    if row.client_message_id:
+        metadata["client_message_id"] = row.client_message_id
     if metadata.get("media"):
         metadata["media"] = {key: value for key, value in metadata["media"].items() if key != "local_path"}
     return {

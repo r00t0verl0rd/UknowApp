@@ -341,7 +341,9 @@ export function createConversationSync(options) {
       // Периодическая сверка восстанавливает пропущенные события SSE.
       let lastReconciliation = Date.now();
       const fallback = setInterval(() => {
-        if (!active) return;
+        if (!active || document.visibilityState !== "visible") return;
+        // SSE continues in the background. Defer periodic HTTP reconciliation
+        // until foreground instead of downloading snapshots in a hidden tab.
         // При сбое SSE сверяемся чаще; иначе выполняем редкую проверку.
         if (streamUnavailable || recoveryPending || Date.now() - lastReconciliation >= 60000) {
           lastReconciliation = Date.now();
@@ -350,8 +352,10 @@ export function createConversationSync(options) {
       }, 5000);
       resumeSelected = () => {
         if (document.visibilityState !== "visible") return;
-        if (recoveryPending) requestRecovery();
-        else reconcileSelected();
+        if (recoveryPending || streamUnavailable || Date.now() - lastReconciliation >= 60000) {
+          lastReconciliation = Date.now();
+          requestRecovery();
+        } else reconcileSelected();
       };
       const onForeground = () => resumeSelected();
       document.addEventListener("visibilitychange", onForeground);

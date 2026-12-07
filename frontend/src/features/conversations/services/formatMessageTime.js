@@ -8,14 +8,17 @@ export function parseMessageDate(value) {
   return Number.isFinite(timestamp) ? timestamp : null;
 }
 
+// Reuse the two expensive locale formatters across all message rows.
+const timeFormat = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const dateTimeFormat = new Intl.DateTimeFormat("ru-RU", {
+  day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+});
+
 export function formatMessageTime(value, nowMs = Date.now()) {
   const timestamp = parseMessageDate(value);
   if (timestamp === null) return "";
   const showDate = nowMs - timestamp >= MESSAGE_DAY_MS;
-  const options = showDate
-    ? { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }
-    : { hour: "2-digit", minute: "2-digit" };
-  return new Date(timestamp).toLocaleString("ru-RU", options);
+  return (showDate ? dateTimeFormat : timeFormat).format(timestamp);
 }
 
 // The archive always includes the message date, including today's messages.

@@ -430,27 +430,6 @@
 .chat-viewer-toolbar > .chat-attachment-actions {
   margin-inline-start:auto;
 }
-.chat-document-viewer .chat-document-viewer-content {
-  min-width:0;
-  min-height:0;
-  max-height:none;
-  padding:0;
-  overflow:auto;
-  overscroll-behavior:contain;
-}
-.chat-document-viewer .chat-document-viewer-content > .chat-image-full {
-  display:block;
-  width:auto;
-  height:auto;
-  max-width:100%;
-  max-height:100%;
-  object-fit:contain;
-}
-.chat-document-viewer .chat-document-viewer-content > :is(p, small) {
-  padding-inline:8px;
-  font-size:14px;
-  line-height:1.5;
-}
 @media (max-width:1024px), (pointer:coarse) {
   :root[data-theme]:has(.workspace-shell) dialog.native-dialog.modal.chat-image-viewer[open],
   :root dialog.native-dialog.modal.chat-image-viewer[open] {
