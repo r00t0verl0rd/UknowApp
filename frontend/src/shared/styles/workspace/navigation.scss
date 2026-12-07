@@ -175,7 +175,7 @@
   :root .workspace-shell {
     .sidebar :is(nav, .sidebar-bottom) > button.ui-menu-control {
       padding:0 8px;
-      font-size:clamp(11px, 3vw, 13px);
+      font-size:13px;
       gap:5px;
     }
   
