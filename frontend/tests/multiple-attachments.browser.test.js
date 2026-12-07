@@ -356,6 +356,21 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "grid");
     assert.ok(await gallery.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     const sender = page.locator(".chat-attachment-group-heading b");
+    const groupHeader = page.locator(".chat-attachment-group-heading");
+    const groupMetadataAligned = () => groupHeader.evaluate(el => {
+      const time = el.querySelector("time.message-time");
+      const name = el.querySelector("b");
+      if (!time || !time.textContent.trim() || !name) return false;
+      const header = el.getBoundingClientRect();
+      const timestamp = time.getBoundingClientRect();
+      const author = name.getBoundingClientRect();
+      return Math.abs(timestamp.right - header.right) < 2 &&
+        timestamp.left >= author.right - 2 &&
+        Math.abs((timestamp.top + timestamp.bottom) / 2 - (author.top + author.bottom) / 2) < 2 &&
+        !/вложений/.test(el.textContent);
+    });
+    assert.ok(await groupMetadataAligned(), "group time is right-aligned without an attachment count");
+    assert.equal(await gallery.locator(".chat-attachment-size").count(), 0);
     assert.equal(await sender.getAttribute("data-chat-name-role"), "student");
     assert.equal(await sender.evaluate(el => {
       const sample = document.createElement("span");
@@ -410,7 +425,6 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const heading = tile.querySelector(".message-topline").getBoundingClientRect();
         const footer = tile.querySelector(".chat-attachment-footer")?.getBoundingClientRect();
         const name = tile.querySelector(".chat-attachment-filename").getBoundingClientRect();
-        const size = tile.querySelector(".chat-attachment-size")?.getBoundingClientRect();
         const save = tile.querySelector(".chat-attachment-footer > .chat-media-download")?.getBoundingClientRect();
         const tools = tile.querySelector(".message-tools").getBoundingClientRect();
         const center = rect => (rect.top + rect.bottom) / 2;
@@ -425,7 +439,6 @@ test("responsive attachment gallery keeps previews, role color and original acti
             Math.abs(heading.height - footer.height) < 2 &&
             Math.abs(heading.top - card.top - inset) < 2 &&
             Math.abs(card.bottom - footer.bottom - inset) < 2)) &&
-          (!size || (Math.abs(name.left - size.left) < 2 && Math.abs(center(size) - center(footer)) < 2)) &&
           (!save || (Math.abs(save.right - tools.right) < 2 && Math.abs(center(save) - center(footer)) < 2));
       }));
     const contours = () => gallery.locator(".chat-media-image, .chat-document-thumbnail").evaluateAll(images =>
@@ -682,6 +695,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await composer.isVisible(), false);
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).display), "flex");
     assert.ok(await aligned(), "mobile cards retain the same vertical grid");
+    assert.ok(await groupMetadataAligned(), "mobile group time remains right-aligned without an attachment count");
+    assert.equal(await gallery.locator(".chat-attachment-size").count(), 0);
     const compactCards = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
       tiles.every(tile => {
         const card = tile.getBoundingClientRect();
