@@ -450,6 +450,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await dialog.getByAltText("Страница 2", { exact: true }).waitFor();
     assert.equal(await pagination.locator("span").textContent(), "Стр. 2 / 2");
     assert.ok(pdfRequests.includes(2));
+    const pageTwoRequests = pdfRequests.filter(value => value === 2).length;
+    // The page-count receipt must not restart loading the same page.
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    assert.equal(pdfRequests.filter(value => value === 2).length, pageTwoRequests);
+    assert.equal(await dialog.getByAltText("Страница 2", { exact: true }).count(), 1);
     await dialog.getByRole("button", { name: "Следующее вложение" }).click();
     const nextDocument = page.getByRole("dialog", { name: "lesson.docx" });
     await nextDocument.getByRole("heading", { name: "lesson.docx" }).waitFor();
