@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { layoutAttachmentRows } from "../src/features/conversations/services/attachmentLayout.js";
 import { messageTextParts } from "../src/features/conversations/services/messageTextParts.js";
 
 const frontend = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -98,4 +99,29 @@ test("message deletion is silent on success and reports only errors", () => {
   assert.match(handler, /if \(messengerFailed > 0\) \{\s*options\.setError\(/);
   assert.match(handler, /catch \(error\) \{\s*options\.setError\(error\.message/);
   assert.match(handler, /actions\.setDeleteMessageCandidate\(null\)/);
+});
+
+
+test("justified attachment rows fill the bubble without reordering or exceeding pane width", () => {
+  for (const width of [250, 420, 840]) {
+    for (const ratios of [[.56, .56, .7], [1.8, 1.8, 1.8, .7], [1.8, .7, .56, 1.4, 1.4, 1.4, 1.4, .56], Array(13).fill(.35)]) {
+      const layout = layoutAttachmentRows(ratios, width, 216, 3);
+      assert.ok(layout.width <= width);
+      assert.equal(layout.tiles.length, ratios.length);
+      const rows = new Map();
+      layout.tiles.forEach((tile, index) => {
+        assert.ok(tile.width > 0 && tile.height > 0);
+        assert.ok(Math.abs(tile.width / tile.height - ratios[index]) < .02);
+        const row = rows.get(tile.row) || [];
+        row.push(tile);
+        rows.set(tile.row, row);
+      });
+      for (const row of rows.values()) {
+        const used = row.reduce((sum, tile) => sum + tile.width, 0) + (row.length - 1) * 3;
+        assert.ok(used <= layout.width && layout.width - used < 1);
+        assert.ok(row.every(tile => tile.height === row[0].height));
+      }
+    }
+  }
+  assert.ok(layoutAttachmentRows([.56, .56], 840).width < 300);
 });

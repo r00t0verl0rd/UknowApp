@@ -1,4 +1,5 @@
 import { createEffect, createSignal } from "solid-js";
+import { layoutAttachmentRows } from "../services/attachmentLayout.js";
 import {
   persistentViewValue,
   readScrollPositions,
@@ -6,49 +7,50 @@ import {
   viewAccountKey,
 } from "../../../shared/services/viewSession.js";
 
-// Flex wrapping alone retains unused space in a shrink-to-fit container.
-// Pack the same intrinsic tile widths against the available history width,
-// then give the desktop gallery only the width of its longest actual row.
+// Recompute only on history/viewport resize or decoded preview changes.
 function fitAttachmentGroups(history, groups) {
   const historyStyle = getComputedStyle(history);
   const available = history.clientWidth - parseFloat(historyStyle.paddingLeft) - parseFloat(historyStyle.paddingRight);
   if (!(available > 0)) return;
   const mobile = matchMedia("(max-width: 760px)").matches;
   const updates = [];
+  const set = (element, key, value) => {
+    if (element.style.getPropertyValue(key) === value) return;
+    if (value) element.style.setProperty(key, value);
+    else element.style.removeProperty(key);
+  };
   for (const group of groups) {
     if (!group.isConnected) continue;
     const gallery = group.querySelector(":scope > .chat-attachment-carousel");
     if (!gallery) continue;
+    const cards = [...gallery.children];
     if (mobile) {
-      updates.push([gallery, ""]);
+      updates.push({ group, gallery, cards, layout: null });
       continue;
     }
     const groupStyle = getComputedStyle(group);
-    const limit = available - parseFloat(groupStyle.paddingLeft) - parseFloat(groupStyle.paddingRight)
-      - parseFloat(groupStyle.borderLeftWidth) - parseFloat(groupStyle.borderRightWidth);
-    const gap = parseFloat(getComputedStyle(gallery).columnGap) || 0;
-    let row = 0, widest = 0;
-    for (const tile of gallery.children) {
-      const visual = tile.querySelector(".chat-attachment-visual");
-      if (!visual) continue;
-      const height = visual.getBoundingClientRect().height;
-      if (!(height > 0) || !(limit > 0)) continue;
-      const ratio = Number(tile.style.getPropertyValue("--card-preview-ratio")) || 1.4;
-      const width = Math.min(limit, Math.max(96, height * ratio + 14));
-      if (row && row + gap + width > limit + 0.01) {
-        widest = Math.max(widest, row);
-        row = 0;
-      }
-      row += (row ? gap : 0) + width;
-    }
-    widest = Math.max(widest, row);
-    // Round up to leave room for subpixel layout at browser zoom levels.
-    updates.push([gallery, widest > 0 ? Math.min(limit, Math.ceil(widest)) + "px" : ""]);
+    const inset = parseFloat(groupStyle.paddingLeft) + parseFloat(groupStyle.paddingRight)
+      + parseFloat(groupStyle.borderLeftWidth) + parseFloat(groupStyle.borderRightWidth);
+    const limit = Math.min(840, available - inset);
+    const style = getComputedStyle(gallery);
+    const target = (parseFloat(style.getPropertyValue("--attachment-media-height")) || 180) +
+      (parseFloat(style.getPropertyValue("--attachment-reclaimed-height")) || 36);
+    const gap = parseFloat(style.columnGap) || 0;
+    const tools = group.querySelector(".chat-attachment-group-heading .message-tools");
+    const sender = group.querySelector(".chat-attachment-group-heading > b");
+    const minimum = (tools?.getBoundingClientRect().width || 0) + (sender?.scrollWidth || 0) + 16;
+    const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-preview-ratio")) || 1.4);
+    updates.push({ group, gallery, cards, inset, layout: layoutAttachmentRows(ratios, limit, target, gap, minimum) });
   }
-  for (const [gallery, width] of updates) {
-    if (gallery.style.getPropertyValue("--attachment-row-width") === width) continue;
-    if (width) gallery.style.setProperty("--attachment-row-width", width);
-    else gallery.style.removeProperty("--attachment-row-width");
+  for (const { group, gallery, cards, inset, layout } of updates) {
+    const width = layout?.width;
+    set(group, "--attachment-group-width", width ? (width + inset) + "px" : "");
+    set(gallery, "--attachment-row-width", width ? width + "px" : "");
+    cards.forEach((card, index) => {
+      const tile = layout?.tiles[index];
+      set(card, "--attachment-tile-width", tile ? tile.width + "px" : "");
+      set(card, "--attachment-tile-height", tile ? tile.height + "px" : "");
+    });
   }
 }
 

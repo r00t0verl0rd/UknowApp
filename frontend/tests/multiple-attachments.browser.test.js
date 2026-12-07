@@ -467,12 +467,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const aligned = () => gallery.locator(".chat-attachment-item").evaluateAll(tiles =>
       tiles.every(tile => {
         const card = tile.getBoundingClientRect();
-        const firstCard = tiles[0].getBoundingClientRect();
+        const row = tiles.filter(other => Math.abs(other.getBoundingClientRect().top - card.top) < 2);
         const visual = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
         const style = getComputedStyle(tile);
         const insetX = parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
         const insetY = parseFloat(style.paddingTop) + parseFloat(style.borderTopWidth);
-        return Math.abs(card.height - firstCard.height) < 2 &&
+        return row.every(other => Math.abs(other.getBoundingClientRect().height - card.height) < 2) &&
           Math.abs(visual.left - card.left - insetX) < 2 &&
           Math.abs(visual.top - card.top - insetY) < 2 &&
           Math.abs(visual.width - (card.width - 2 * insetX)) < 3 &&
@@ -483,20 +483,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
       images.filter(img => img.naturalWidth > 0).every(img => {
         const rect = img.getBoundingClientRect();
         const frame = img.closest(".chat-attachment-visual").getBoundingClientRect();
-        const ratio = img.naturalWidth / img.naturalHeight;
-        const expectedWidth = Math.min(frame.width, frame.height * ratio);
-        return Math.abs(rect.width / rect.height - ratio) < .02 &&
-          Math.abs(rect.width - expectedWidth) < 2 &&
-          Math.abs(rect.height - expectedWidth / ratio) < 2 &&
+        return getComputedStyle(img).objectFit === (img.classList.contains("chat-document-thumbnail") ? "contain" : "cover") &&
+          Math.abs(rect.width - frame.width) < 2 &&
+          Math.abs(rect.height - frame.height) < 2 &&
           Math.abs((rect.left + rect.right) / 2 - (frame.left + frame.right) / 2) < 2 &&
           Math.abs((rect.top + rect.bottom) / 2 - (frame.top + frame.bottom) / 2) < 2 &&
           getComputedStyle(img.closest(".chat-attachment-visual")).backgroundColor === "rgba(0, 0, 0, 0)";
       }));
-    assert.ok(await aligned(), "all cards have the same height before previews load");
+    assert.ok(await aligned(), "all cards align within their own row before previews load");
     await gallery.locator(".chat-attachment-item").filter({ has: page.locator(".chat-attachment-visual .chat-media-frame") }).locator(".chat-media-frame").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
-    assert.ok(await aligned(), "loaded previews cannot change card height");
+    assert.ok(await aligned(), "decoded previews preserve row alignment");
     // Hover at the center and at the edge, where moving or resizing a
     // control can cause an endless enter/leave loop. Use actual mouse input.
     const playButton = gallery.getByRole("button", { name: "Воспроизвести видео: clip.mp4", exact: true });
@@ -548,22 +546,36 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const nativeVideoFits = await videoTile.locator(".chat-video-poster img").evaluate(video => {
       const rect = video.getBoundingClientRect();
       const slot = video.closest(".chat-attachment-visual").getBoundingClientRect();
-      const width = Math.min(slot.width, slot.height * 27 / 48);
-      return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * 48 / 27) < 2;
+      return getComputedStyle(video).objectFit === "cover" &&
+        Math.abs(rect.width - slot.width) < 2 && Math.abs(rect.height - slot.height) < 2;
     });
     assert.ok(nativeVideoFits, "portrait video uses its real poster contour on desktop");
     const intrinsicWidths = () => gallery.evaluate(el => {
       const tiles = [...el.querySelectorAll(".chat-attachment-item")];
+      const mobile = getComputedStyle(el).flexWrap === "nowrap";
       return [tiles[0], tiles[5], tiles.at(-1)].every(tile => {
         const card = tile.getBoundingClientRect();
-        const slot = tile.querySelector(".chat-attachment-visual").getBoundingClientRect();
         const ratio = Number(tile.style.getPropertyValue("--card-preview-ratio"));
-        const inset = card.width - slot.width;
-        const max = el.clientWidth * (getComputedStyle(el).flexWrap === "nowrap" ? .88 : 1);
-        return ratio > 0 && Math.abs(card.width - Math.min(max, Math.max(Math.min(96, max), slot.height * ratio + inset))) < 3;
-      }) && tiles.at(-1).getBoundingClientRect().width < tiles[5].getBoundingClientRect().width;
+        const max = el.clientWidth * (mobile ? .88 : 1);
+        return ratio > 0 && Math.abs(card.width - Math.min(max, card.height * Math.min(3.2, Math.max(.35, ratio)))) < 3;
+      });
     });
-    assert.ok(await intrinsicWidths(), "desktop cards follow decoded media ratios instead of equal columns");
+    assert.ok(await intrinsicWidths(), "desktop mosaic follows decoded media ratios");
+    const filledRows = () => gallery.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      const rows = new Map();
+      for (const tile of el.children) {
+        const rect = tile.getBoundingClientRect();
+        const key = Math.round(rect.top);
+        rows.set(key, Math.max(rows.get(key) || 0, rect.right));
+      }
+      return [...rows.values()].every(right => Math.abs(bounds.right - right) < 3);
+    });
+    await page.waitForFunction(() => {
+      const el = document.querySelector(".chat-attachment-carousel");
+      return el && [...el.children].every(card => card.style.getPropertyValue("--attachment-tile-width"));
+    });
+    assert.ok(await filledRows(), "every desktop row fills the gallery, including the last row");
     await page.waitForFunction(() => {
       const gallery = document.querySelector(".chat-attachment-carousel");
       const bounds = gallery.getBoundingClientRect();
@@ -734,7 +746,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await composer.press("ArrowUp");
     assert.ok(await height(".chat-composer textarea") > inputBefore + 5);
     assert.ok(await aligned(), "gallery must remain aligned after resizing");
-    assert.ok(await contours(), "resize fits natural previews to the same fixed-height slot");
+    assert.ok(await contours(), "resize keeps previews fitted to the mosaic");
+    assert.ok(await filledRows(), "resizing keeps every desktop row filled");
     const stored = await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar"));
     assert.ok(Number(stored) > before);
     await page.reload();
@@ -774,8 +787,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => document.querySelector(".chat-video-poster img")?.naturalWidth > 0);
     assert.ok(await videoTile.locator(".chat-video-poster img").evaluate(img => {
       const rect = img.getBoundingClientRect(), slot = img.closest(".chat-attachment-visual").getBoundingClientRect();
-      const width = Math.min(slot.width, slot.height * img.naturalWidth / img.naturalHeight);
-      return Math.abs(rect.width - width) < 2 && Math.abs(rect.height - width * img.naturalHeight / img.naturalWidth) < 2;
+      return getComputedStyle(img).objectFit === "cover" &&
+        Math.abs(rect.width - slot.width) < 2 && Math.abs(rect.height - slot.height) < 2;
     }), "portrait poster fits the mobile slot");
     assert.equal(await gallery.evaluate(el => getComputedStyle(el).scrollSnapType), "none");
     assert.ok(await gallery.evaluate(async el => {
