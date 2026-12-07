@@ -108,7 +108,7 @@
     white-space:nowrap;
     overflow-wrap:normal;
     text-overflow:ellipsis;
-    font-size:clamp(10px, 10cqi, 13px);
+    font-size:13px;
     line-height:1.3;
   }
   :is(.teacher-card, .student-card) .person-info > small {
