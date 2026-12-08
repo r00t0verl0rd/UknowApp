@@ -1,5 +1,9 @@
 FROM python:3.11-slim
 
+# Keep this base layer identical in backend/Dockerfile and connectors/max/Dockerfile.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/backend \
@@ -7,8 +11,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Decode a single small video poster; no persistent FFmpeg worker.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg poppler-utils \
+# PDF preview tools are Core-only; FFmpeg is in the shared base above.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
 COPY backend/requirements.txt /app/backend/requirements.txt

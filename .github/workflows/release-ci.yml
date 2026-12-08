@@ -88,8 +88,30 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           push: false
+          load: ${{ matrix.service == 'core' || matrix.service == 'max_bot' }}
+          tags: uknow-ci-${{ matrix.service }}:check
           cache-from: type=gha,scope=uknow-${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=uknow-${{ matrix.service }}
+      - name: Check media tools and Python dependencies inside runtime image
+        if: matrix.service == 'core' || matrix.service == 'max_bot'
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: |
+          set -eu
+          image="uknow-ci-$SERVICE:check"
+          docker run --rm --entrypoint python "$image" -m pip check
+          docker run --rm --entrypoint ffmpeg "$image" -version
+          docker run --rm --entrypoint ffmpeg "$image" -hide_banner -encoders > /tmp/uknow-encoders.txt
+          if [ "$SERVICE" = core ]; then
+            docker run --rm --entrypoint pdftoppm "$image" -v
+            docker run --rm --entrypoint pdfinfo "$image" -v
+            grep -w mjpeg /tmp/uknow-encoders.txt
+          else
+            for encoder in libx264 libmp3lame aac png gif; do
+              grep -w "$encoder" /tmp/uknow-encoders.txt
+            done
+          fi
+          docker image inspect "$image" --format '{{.Size}} bytes'
   validated:
     if: always()
     needs: [changes, project, database, gateway, python, images]
