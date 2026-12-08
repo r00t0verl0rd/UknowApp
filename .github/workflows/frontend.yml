@@ -40,6 +40,9 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+      - name: Validate Caddy defaults and smoke-test HTTP startup
+        working-directory: .
+        run: bash frontend/tests/caddy-config.sh
       - run: npm test
       - name: Lint shared styles
         run: npx --yes stylelint@16 'src/shared/styles/*.scss' --config ../.stylelintrc.json

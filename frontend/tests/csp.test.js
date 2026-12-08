@@ -26,7 +26,7 @@ test("critical CSS stays external and compatible with production CSP", () => {
 
   const sitePolicy = caddy.split("\n").find(line => line.trimStart().startsWith("Content-Security-Policy "));
   assert.ok(sitePolicy, "Site CSP must be present");
-  assert.match(caddy, /\{\$CADDY_SITE_ADDRESS:uknowschool\.ru,www\.uknowschool\.ru\}/);
+  assert.match(caddy, /\{\$CADDY_SITE_ADDRESS:uknowschool\.ru, www\.uknowschool\.ru\}/);
   assert.match(caddy, /Permissions-Policy "camera=\(\), microphone=\(self\), geolocation=\(\)"/);
   assert.match(sitePolicy, /style-src 'self' https:\/\/fonts\.googleapis\.com/);
   assert.doesNotMatch(sitePolicy, /(?:^|;\s*)style-src\s+[^;]*'unsafe-inline'/);
