@@ -3,8 +3,9 @@ name: Release validation
 # Stable workflow name/ID: the VPS gates each exact SHA on this workflow.
 on:
   workflow_dispatch:
+  pull_request:
   push:
-    branches: [main]
+    branches: [main, test]
     tags:
       - "release-check-*"
 
@@ -26,35 +27,61 @@ jobs:
       database: ${{ steps.plan.outputs.database }}
       gateway: ${{ steps.plan.outputs.gateway }}
       python: ${{ steps.plan.outputs.python }}
+      backup: ${{ steps.plan.outputs.backup }}
+      caddy: ${{ steps.plan.outputs.caddy }}
+      performance: ${{ steps.plan.outputs.performance }}
+      pwa: ${{ steps.plan.outputs.pwa }}
       images: ${{ steps.plan.outputs.images }}
       has_images: ${{ steps.plan.outputs.has_images }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: Verify the CI planner
+        run: python3 -m unittest discover -s infrastructure/tests -p test_changed_components.py -v
       - name: Compare with last successfully validated ancestor
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -Eeuo pipefail
           baseline=""
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
-            # A canceled/failed intermediate push never counts as validated.
-            candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-ci.yml/runs?branch=main&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha') || candidates=""
-            for sha in $candidates; do
-              if [[ "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
-                baseline="$sha"
-                break
-              fi
+          extended=()
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_REF" == refs/tags/* ]]; then
+            extended=(--extended)
+          else
+            # Reuse only a successful push ancestor, never a failed/canceled SHA.
+            branches=(main)
+            if [[ "$GITHUB_REF" == refs/heads/test ]]; then branches=(test main); fi
+            for branch in "${branches[@]}"; do
+              candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-ci.yml/runs?branch=$branch&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha') || candidates=""
+              for sha in $candidates; do
+                if [[ "$sha" != "$GITHUB_SHA" ]] && git merge-base --is-ancestor "$sha" "$GITHUB_SHA"; then
+                  baseline="$sha"
+                  break 2
+                fi
+              done
             done
           fi
-          python3 infrastructure/changed_components.py --ci "$baseline" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          plan=$(mktemp)
+          python3 infrastructure/changed_components.py --ci "${extended[@]}" "$baseline" "$GITHUB_SHA" > "$plan"
+          cat "$plan" >> "$GITHUB_OUTPUT"
+          {
+            echo '### Selected release checks'
+            echo "Baseline: ${baseline:-full validation}"
+            echo '~~~'
+            cat "$plan"
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   project:
     needs: changes
     uses: ./.github/workflows/frontend.yml
     with:
       frontend: ${{ needs.changes.outputs.frontend == 'true' }}
       backend: ${{ needs.changes.outputs.backend == 'true' }}
+      backup: ${{ needs.changes.outputs.backup == 'true' }}
+      caddy: ${{ needs.changes.outputs.caddy == 'true' }}
       browser_mode: ${{ needs.changes.outputs.browser_mode }}
   database:
     needs: changes
@@ -65,12 +92,17 @@ jobs:
     if: needs.changes.outputs.gateway == 'true'
     uses: ./.github/workflows/bots-gateway.yml
     with:
-      full_validation: true
+      full_validation: ${{ needs.changes.outputs.performance == 'true' }}
+      include_attachment_limits: ${{ needs.changes.outputs.backend != 'true' }}
       build_images: false
   python:
     needs: changes
     if: needs.changes.outputs.python == 'true'
     uses: ./.github/workflows/python-compatibility.yml
+  pwa:
+    needs: changes
+    if: needs.changes.outputs.pwa == 'true'
+    uses: ./.github/workflows/generate-pwa-png.yml
   images:
     needs: changes
     if: needs.changes.outputs.has_images == 'true'
@@ -88,33 +120,58 @@ jobs:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
           push: false
-          load: ${{ matrix.service == 'core' || matrix.service == 'max_bot' }}
+          load: true
           tags: uknow-ci-${{ matrix.service }}:check
           cache-from: type=gha,scope=uknow-${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=uknow-${{ matrix.service }}
-      - name: Check media tools and Python dependencies inside runtime image
-        if: matrix.service == 'core' || matrix.service == 'max_bot'
+      - name: Verify the actual runtime image
         env:
           SERVICE: ${{ matrix.service }}
+          ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
-          set -eu
+          set -Eeuo pipefail
           image="uknow-ci-$SERVICE:check"
-          docker run --rm --entrypoint python "$image" -m pip check
-          docker run --rm --entrypoint ffmpeg "$image" -version
-          docker run --rm --entrypoint ffmpeg "$image" -hide_banner -encoders > /tmp/uknow-encoders.txt
-          if [ "$SERVICE" = core ]; then
-            docker run --rm --entrypoint pdftoppm "$image" -v
-            docker run --rm --entrypoint pdfinfo "$image" -v
-            grep -w mjpeg /tmp/uknow-encoders.txt
-          else
-            for encoder in libx264 libmp3lame aac png gif; do
-              grep -w "$encoder" /tmp/uknow-encoders.txt
-            done
-          fi
+          case "$SERVICE" in
+            web_panel)
+              docker run --rm --entrypoint caddy "$image" validate --config /etc/caddy/Caddyfile --adapter caddyfile
+              docker run --rm --entrypoint sh "$image" -c 'test -s /srv/index.html'
+              ;;
+            core|max_bot|tg_bot)
+              docker run --rm --entrypoint python "$image" -m pip check
+              case "$SERVICE" in
+                core)
+                  # Start the actual image with an isolated, disposable SQLite DB.
+                  container=$(docker run -d -e ADMIN_PASSWORD -e BOTS_PLATFORMS= -p 127.0.0.1::8000 "$image")
+                  trap 'docker logs "$container"; docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+                  address=$(docker port "$container" 8000/tcp)
+                  curl --retry 20 --retry-all-errors --retry-delay 1 --max-time 5 -fsS "http://$address/api/ready" |
+                    python3 -c 'import json,sys; result = json.load(sys.stdin); assert result["status"] == "ok" and result["components"]["runtime_database"] == "ok"'
+                  docker rm -f "$container"
+                  trap - EXIT
+                  docker run --rm --entrypoint pdftoppm "$image" -v
+                  docker run --rm --entrypoint pdfinfo "$image" -v
+                  ;;
+                max_bot) docker run --rm --entrypoint python "$image" -c 'import connectors.max.__main__' ;;
+                tg_bot) docker run --rm --entrypoint python "$image" -c 'import connectors.telegram.__main__' ;;
+              esac
+              if [ "$SERVICE" != tg_bot ]; then
+                docker run --rm --entrypoint ffmpeg "$image" -version
+                docker run --rm --entrypoint ffmpeg "$image" -hide_banner -encoders > /tmp/uknow-encoders.txt
+                if [ "$SERVICE" = core ]; then
+                  grep -w mjpeg /tmp/uknow-encoders.txt
+                else
+                  for encoder in libx264 libmp3lame aac png gif; do
+                    grep -w "$encoder" /tmp/uknow-encoders.txt
+                  done
+                fi
+              fi
+              ;;
+            *) exit 1 ;;
+          esac
           docker image inspect "$image" --format '{{.Size}} bytes'
   validated:
     if: always()
-    needs: [changes, project, database, gateway, python, images]
+    needs: [changes, project, database, gateway, python, pwa, images]
     runs-on: ubuntu-latest
     env:
       PLAN: ${{ needs.changes.result }}
@@ -122,10 +179,12 @@ jobs:
       DATABASE: ${{ needs.database.result }}
       GATEWAY: ${{ needs.gateway.result }}
       PYTHON: ${{ needs.python.result }}
+      PWA: ${{ needs.pwa.result }}
       IMAGES: ${{ needs.images.result }}
       WANT_DATABASE: ${{ needs.changes.outputs.database }}
       WANT_GATEWAY: ${{ needs.changes.outputs.gateway }}
       WANT_PYTHON: ${{ needs.changes.outputs.python }}
+      WANT_PWA: ${{ needs.changes.outputs.pwa }}
       WANT_IMAGES: ${{ needs.changes.outputs.has_images }}
     steps:
       - name: Require every selected check to succeed
@@ -141,4 +200,5 @@ jobs:
           check "$WANT_DATABASE" "$DATABASE"
           check "$WANT_GATEWAY" "$GATEWAY"
           check "$WANT_PYTHON" "$PYTHON"
+          check "$WANT_PWA" "$PWA"
           check "$WANT_IMAGES" "$IMAGES"

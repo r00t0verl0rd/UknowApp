@@ -2,14 +2,7 @@ name: Database compatibility
 
 on:
   workflow_call:
-  pull_request:
-  push:
-    branches: [test]
-    paths:
-      - "backend/**"
-      - "docker-compose.yml"
-      - "compose*.yml"
-      - ".github/workflows/database-ci.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -38,7 +31,7 @@ jobs:
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
           python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
-          pytest -q backend/tests/test_database_storage_info.py backend/tests/test_admin_stats.py backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py
+          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_board_removal.py backend/tests/test_retire_provider_schema.py
 
   postgres:
     runs-on: ubuntu-latest
@@ -73,4 +66,4 @@ jobs:
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
           python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
-          pytest -q backend/tests/test_database_storage_info.py backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py
+          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py

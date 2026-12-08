@@ -1,12 +1,5 @@
 name: SQLite chat performance comparison
 on:
-  push:
-    branches: [test]
-    paths:
-      - "backend/app/core/chat_read_limits.py"
-      - "backend/app/core/database.py"
-      - "backend/tests/benchmark_mixed_chat.py"
-      - ".github/workflows/sqlite-chat-performance.yml"
   workflow_dispatch:
 permissions:
   contents: read

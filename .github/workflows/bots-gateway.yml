@@ -7,22 +7,24 @@ on:
         default: false
       build_images:
         type: boolean
+        default: false
+      include_attachment_limits:
+        type: boolean
         default: true
-  pull_request:
-  push:
-    branches: [test]
-    paths:
-      - "backend/**"
-      - "connectors/**"
-      - ".env.example"
-      - ".dockerignore"
-      - "infrastructure/nats/**"
-      - "infrastructure/telegram-mode.py"
-      - "infrastructure/tests/**"
-      - "docker-compose.yml"
-      - "compose*.yml"
-      - ".github/workflows/bots-gateway.yml"
-      - "ruff.toml"
+  workflow_dispatch:
+    inputs:
+      full_validation:
+        description: Run the 100k-message benchmark
+        type: boolean
+        default: true
+      build_images:
+        description: Build all images for diagnostics
+        type: boolean
+        default: false
+      include_attachment_limits:
+        description: Include Core attachment contract tests
+        type: boolean
+        default: true
 permissions:
   contents: read
 concurrency:
@@ -50,10 +52,19 @@ jobs:
       - run: python -m compileall -q backend/app connectors infrastructure/telegram-mode.py
       - name: Verify Core does not require aiogram
         run: python -c "import importlib.util; assert importlib.util.find_spec('aiogram') is None; from app.main import app"
-      - run: uv pip install --system -r connectors/telegram/requirements.txt
+      - run: uv pip install --system -r connectors/telegram/requirements.txt -r connectors/max/requirements.txt
       - name: Install MAX media conversion tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - run: python -m pytest -q connectors/tests backend/tests/test_attachment_limits.py infrastructure/tests/test_telegram_mode.py
+      - name: Connector and transport tests
+        env:
+          INCLUDE_ATTACHMENT_LIMITS: ${{ inputs.include_attachment_limits }}
+        run: |
+          set -eu
+          targets=(connectors/tests infrastructure/tests/test_telegram_mode.py)
+          if [[ "$INCLUDE_ATTACHMENT_LIMITS" == true ]]; then
+            targets+=(backend/tests/test_attachment_limits.py)
+          fi
+          python -m pytest -q "${targets[@]}"
       - name: Validate Compose configuration
         run: |
           cp .env.example .env
@@ -79,7 +90,7 @@ jobs:
           BOTS_PLATFORMS=telegram BOTS_NATS_URL=nats://127.0.0.1:4222 BOTS_NATS_USER=core BOTS_NATS_PASSWORD="$BOTS_NATS_CORE_PASSWORD" python backend/tests/nats_smoke.py
 
   performance:
-    if: ${{ github.event_name != 'push' || inputs.full_validation }}
+    if: inputs.full_validation
     runs-on: ubuntu-latest
     env:
       PYTHONPATH: backend:.
@@ -102,7 +113,7 @@ jobs:
         run: python backend/tests/benchmark_core.py --messages 100000 --clients 10 50 100 --rounds 1
 
   images:
-    if: ${{ (github.event_name != 'push' || inputs.full_validation) && (github.workflow != 'Release validation' || inputs.build_images) }}
+    if: inputs.build_images
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
