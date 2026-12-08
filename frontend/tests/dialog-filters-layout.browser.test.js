@@ -56,6 +56,16 @@ test("dialog search and select share a row at every screen size", { timeout: 120
             ctx.font = inputStyle.font;
             const placeholderWidth = ctx.measureText(input.placeholder).width;
             const selectStyle = getComputedStyle(select);
+            const wrapper = select.parentElement;
+            const arrow = getComputedStyle(wrapper, "::after");
+            const arrowRect = wrapper.getBoundingClientRect();
+            const arrowMatrix = new DOMMatrixReadOnly(arrow.transform);
+            const arrowHeight = parseFloat(arrow.height);
+            const arrowWidth = parseFloat(arrow.width);
+            const arrowInset = parseFloat(arrow.right);
+            const textInset = parseFloat(selectStyle.paddingLeft);
+            const textEndInset = parseFloat(selectStyle.paddingRight);
+            const arrowTop = parseFloat(arrow.top) + arrowMatrix.m42;
             ctx.font = selectStyle.font;
             const options = [...select.options];
             const optionWidth = Math.max(...options.map(o => ctx.measureText(o.textContent).width));
@@ -67,6 +77,8 @@ test("dialog search and select share a row at every screen size", { timeout: 120
               a: { x:a.x, y:a.y, width:a.width, height:a.height, right:a.right },
               b: { x:b.x, y:b.y, width:b.width, height:b.height, right:b.right },
               placeholderWidth, optionWidth, usableInput, usableSelect,
+              arrowInset, textInset, textEndInset, arrowWidth,
+              arrowCenterOffset: arrowTop + arrowHeight / 2 - arrowRect.height / 2,
               panelRight: document.querySelector(".chat-list").getBoundingClientRect().right,
             };
           });
@@ -74,6 +86,14 @@ test("dialog search and select share a row at every screen size", { timeout: 120
             `${role} ${width}px: search and select must share a row: ${JSON.stringify(layout)}`);
           assert.ok(layout.b.x >= layout.a.right - 1);
           assert.ok(layout.b.right <= layout.panelRight);
+          assert.ok(Math.abs(layout.a.height - layout.b.height) < 2,
+            `${role} ${width}px: filter and search heights differ: ${JSON.stringify(layout)}`);
+          assert.ok(layout.textInset >= 8 && Math.abs(layout.textInset - layout.arrowInset) < 1,
+            `${role} ${width}px: filter text and arrow need balanced insets: ${JSON.stringify(layout)}`);
+          assert.ok(Math.abs(layout.arrowCenterOffset) < 1,
+            `${role} ${width}px: filter arrow must be vertically centered: ${JSON.stringify(layout)}`);
+          assert.ok(layout.textEndInset >= layout.arrowInset + layout.arrowWidth + 3,
+            `${role} ${width}px: filter text needs clearance from arrow: ${JSON.stringify(layout)}`);
           assert.ok(layout.usableInput >= layout.placeholderWidth - 1,
             `${role} ${width}px: search placeholder is clipped: ${JSON.stringify(layout)}`);
           assert.ok(layout.usableSelect >= layout.optionWidth - 1,
