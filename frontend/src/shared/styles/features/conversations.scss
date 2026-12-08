@@ -1059,7 +1059,7 @@
 :root .workspace-shell .workspace-panel.chat-list .chat-list-filters .chat-filter .ui-toolbar-select {
   width:100%;
   min-width:0;
-  // Keep the text and chevron equally inset even in the compact sidebar.
+  /* Keep the text and chevron equally inset even in the compact sidebar. */
   --chat-filter-inset: max(8px, var(--workspace-control-padding));
   > select.ui-toolbar-select-native {
     padding:0 calc(var(--chat-filter-inset) + 14px) 0 var(--chat-filter-inset);
