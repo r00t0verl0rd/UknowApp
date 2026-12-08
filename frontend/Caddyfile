@@ -5,7 +5,7 @@
     }
 }
 
-{$CADDY_SITE_ADDRESS:uknowschool.ru,www.uknowschool.ru} {
+{$CADDY_SITE_ADDRESS:uknowschool.ru, www.uknowschool.ru} {
     # Media byte offsets must refer to the original representation. Do not
     # recompress already compressed attachments or buffer a video for encoding.
     @compressible {
