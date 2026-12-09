@@ -6,7 +6,7 @@ const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clien
 
 // Resize the decoded original at the requested zoom; only pan uses a transform.
 // This avoids magnifying a cached, low-resolution compositor surface on WebKit.
-const MAX_SCALE = 20;
+const MAX_SCALE = 14;
 // Single-finger touches at 1x bubble to the attachment gallery.
 export default function ZoomablePhoto(options) {
   let surface, image;
@@ -55,7 +55,7 @@ export default function ZoomablePhoto(options) {
       } else if (scale > 1) {
         measure();
         const p = event.touches[0];
-        pan = { x, y, px:p.clientX, py:p.clientY };
+        pan = { x, y, px:p.clientX, py:p.clientY, tap:true, at:performance.now() };
         claimed = true; stop(event);
       }
     };
@@ -70,6 +70,7 @@ export default function ZoomablePhoto(options) {
         schedule(); stop(event);
       } else if (pan && event.touches.length === 1) {
         const p = event.touches[0];
+        if (Math.hypot(p.clientX - pan.px, p.clientY - pan.py) > 8) pan.tap = false;
         x = pan.x + p.clientX - pan.px; y = pan.y + p.clientY - pan.py;
         schedule(); stop(event);
       } else if (claimed) stop(event);
@@ -77,6 +78,9 @@ export default function ZoomablePhoto(options) {
     const end = event => {
       if (!claimed) return;
       stop(event);
+      const point = event.changedTouches[0];
+      const tapped = !pinch && pan?.tap && !event.touches.length && point &&
+        Math.hypot(point.clientX - pan.px, point.clientY - pan.py) <= 8 && performance.now() - pan.at < 350;
       if (event.touches.length === 1 && scale > 1) {
         const p = event.touches[0];
         pan = {x,y,px:p.clientX,py:p.clientY};
@@ -85,6 +89,7 @@ export default function ZoomablePhoto(options) {
       if (!event.touches.length) {
         claimed = false;
         if (scale < 1.03) { scale = 1; x = y = 0; schedule(); }
+        if (tapped) options.onTap?.();
       }
     };
     const cancel = event => { if (claimed) stop(event); claimed = false; pinch = pan = null; };

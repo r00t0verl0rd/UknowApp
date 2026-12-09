@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
-import { IconX as X } from "../../../shared/components/Icons.jsx";
+import { IconX as X, IconEye as Eye } from "../../../shared/components/Icons.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
@@ -191,6 +191,23 @@ export default function ImageViewer(options) {
     return Boolean(selection && !selection.isCollapsed &&
       selection.anchorNode?.parentElement?.closest('[data-selectable-text="true"]'));
   };
+  const [controlsHidden, setControlsHidden] = createSignal(false);
+  let stageRef, ignoreStageClickUntil = 0;
+  const toggleControls = () => {
+    const hide = !controlsHidden();
+    setControlsHidden(hide);
+    if (hide) stageRef?.focus({ preventScroll: true });
+  };
+  const zoomedPhotoTap = () => {
+    ignoreStageClickUntil = performance.now() + 450;
+    toggleControls();
+  };
+  const stageClick = event => {
+    if (event.detail === 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
+    if (!(event.target instanceof Element) ||
+        event.target.closest('button, input, select, audio, video, [data-selectable-text="true"], a:not(.chat-native-file-link)')) return;
+    toggleControls();
+  };
   let touch = null;
   createEffect(() => [], () => {
     const reset = () => { touch = null; };
@@ -211,6 +228,7 @@ export default function ImageViewer(options) {
   });
   const touchStart = event => {
     touch = null;
+    if (event.touches.length === 1) ignoreStageClickUntil = 0;
     if (event.touches.length !== 1 || selectingText()) return;
     const point = event.touches[0];
     const target = event.target;
@@ -236,7 +254,11 @@ export default function ImageViewer(options) {
         (start.text && !start.horizontal && performance.now() - start.at > 350) ||
         (window.visualViewport?.scale || 1) > 1.05) return;
     const point = Array.from(event.changedTouches).find(value => value.identifier === start.id);
-    swipe(swipeDirection(start, point));
+    const direction = swipeDirection(start, point);
+    if (direction) {
+      ignoreStageClickUntil = performance.now() + 450;
+      swipe(direction);
+    }
   };
   const closeLabel = () => document() ? "Закрыть документ" : media() ? "Закрыть медиа" : "Закрыть изображение";
   // A touch-generated click can be retargeted by mobile WebKit after the
@@ -270,9 +292,14 @@ export default function ImageViewer(options) {
     }
     options.onClose?.();
   };
-  return <Modal class="chat-image-viewer chat-gallery-viewer" onClose={options.onClose}>
+  return <Modal class={"chat-image-viewer chat-gallery-viewer" + (controlsHidden() ? " is-chrome-hidden" : "")}
+    onClose={options.onClose}>
     <div class="modal-head">
       <h2 class="chat-viewer-accessible-title">{item().fileName}</h2>
+      <button type="button" class="chat-viewer-chrome-toggle" aria-pressed={controlsHidden()}
+        aria-label={controlsHidden() ? "Показать элементы управления" : "Скрыть элементы управления"}
+        title={controlsHidden() ? "Показать элементы управления" : "Скрыть элементы управления"}
+        onClick={toggleControls}><Eye size={20} /></button>
       <Show when={pageCounter()}>
         <select class="chat-viewer-page-position" aria-label="Страница PDF"
           disabled={pages() === null} value={String(page())}
@@ -284,10 +311,15 @@ export default function ImageViewer(options) {
       </Show>
       <IconButton type="button" onClick={closeFromButton} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
-    <div class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
-      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
-      onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; }}
+    <div ref={stageRef} class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
+      onClick={stageClick} onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
+      onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; ignoreStageClickUntil = performance.now() + 700; }}
       onKeyDown={event => {
+        if (event.target === stageRef && event.key === " ") {
+          event.preventDefault();
+          toggleControls();
+          return;
+        }
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.shiftKey || event.ctrlKey ||
             event.metaKey || event.altKey || selectingText() ||
             event.target.closest('video, audio, input, select, button, a, [data-selectable-text="true"]')) return;
@@ -298,7 +330,7 @@ export default function ImageViewer(options) {
         <div class="chat-image-viewer-body">
           <div class="chat-image-viewer-track" aria-label="Галерея изображений">
             <div class="chat-image-viewer-slide">
-              <ZoomablePhoto src={item().src} alt={item().fileName} />
+              <ZoomablePhoto src={item().src} alt={item().fileName} onTap={zoomedPhotoTap} />
             </div>
           </div>
         </div>

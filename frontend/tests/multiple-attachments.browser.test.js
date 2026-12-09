@@ -1254,8 +1254,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const bounds = title.getBoundingClientRect();
         const hiddenTitle = getComputedStyle(title).clipPath === "inset(50%)" &&
           bounds.width <= 1 && bounds.height <= 1 && !title.querySelector("a");
+        const download = el.querySelector(".chat-viewer-toolbar .chat-media-download").getBoundingClientRect();
         return { top: head.top - d.top, bottom: d.bottom - foot.bottom,
-          right: d.right - close.right, left: head.left - d.left, hiddenTitle };
+          right: d.right - close.right, left: head.left - d.left, hiddenTitle,
+          aligned: Math.abs(close.right - download.right) < 1 };
       });
       const stylesMatch = await viewer.evaluate(el => {
         const close = el.querySelector(".modal-head > .ui-icon-button");
@@ -1287,6 +1289,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       assert.ok(edges.hiddenTitle, "filename is accessible but not visibly rendered");
       assert.ok(Math.abs(edges.top - edges.bottom) < 1, JSON.stringify(edges));
       assert.ok(Math.abs(edges.left - edges.right) < 1, JSON.stringify(edges));
+      assert.ok(edges.aligned && edges.top >= 8 && edges.right >= 8, "corner controls align with the safe margin");
       const geometry = await viewer.evaluate((el, selector) => {
         const dialog = el.getBoundingClientRect();
         const content = el.querySelector(selector).getBoundingClientRect();
@@ -1311,10 +1314,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
         return node.matches('[data-selectable-text="true"], .chat-audio-viewer');
       }, body);
       if (!compact) assert.ok(geometry.contentWidth >= geometry.width - 14, JSON.stringify(geometry));
-      // Verify the actual grid budget, including any native horizontal
-      // scrollbar, rather than assuming a fixed footer height across browsers.
-      const expectedStage = geometry.height - geometry.outer - geometry.gap * 2 -
-        geometry.headHeight - geometry.footerHeight;
+      // Overlay controls must not consume any of the image or document area.
+      const expectedStage = geometry.height - geometry.outer;
       assert.ok(geometry.headHeight <= 45, JSON.stringify(geometry));
       assert.ok(geometry.downloadHeight >= 43 && geometry.downloadHeight <= 45, JSON.stringify(geometry));
       assert.ok(geometry.stripHeight <= 60, JSON.stringify(geometry));
@@ -1356,13 +1357,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
           }
         }
         if (/Файл\s+\d+\s*\//.test(el.textContent)) return false;
-        return stage.bottom <= footer.top + 1 &&
+        return Math.abs(stage.top - d.top) < 2 && Math.abs(stage.bottom - d.bottom) < 2 &&
           [...el.querySelectorAll(".chat-viewer-file")].every(button => button.getBoundingClientRect().height >= 43) &&
           [...el.querySelectorAll(".chat-viewer-toolbar .chat-attachment-actions a, .modal-head > button")].every(button => {
           const r = button.getBoundingClientRect();
           return r.width >= 43 && r.height >= 43 && r.left >= d.left && r.right <= d.right + 1 && r.bottom <= d.bottom + 1;
         });
-      }), "viewer controls are reachable and never overlap content");
+      }), "viewer controls float over the full stage and remain reachable");
     };
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
@@ -1414,6 +1415,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(photoFrameStyle.radius, "16px", "viewer uses the shared large card radius");
     const photoSurface = imageViewer.locator(".chat-zoom-photo");
     const titleBefore = await imageViewer.locator(".modal-head").boundingBox();
+    const stageBefore = await photoSurface.boundingBox();
+    await photoSurface.tap();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "hidden" });
+    assert.equal(await imageViewer.locator(".chat-viewer-toolbar").isVisible(), false);
+    assert.deepEqual(await photoSurface.boundingBox(), stageBefore, "hiding controls must not resize the original");
+    await photoSurface.tap();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "visible" });
     await photoSurface.evaluate(el => {
       const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
         touches:points.map(([identifier,clientX,clientY]) => new Touch({identifier,target:el,clientX,clientY})) }));
@@ -1422,20 +1430,25 @@ test("responsive attachment gallery keeps previews, role color and original acti
       fire("touchend", []);
     });
     await page.waitForFunction(base => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - base * 2) < 1, originalGeometry.width);
-    // A second pinch can exceed the old 5x ceiling, and zoom uses the actual
-    // image layout dimensions rather than scaling a fitted compositor layer.
+    // A second pinch reaches the 14x ceiling; zoom uses actual image layout
+    // dimensions rather than scaling a fitted compositor layer.
     await photoSurface.evaluate(el => {
       const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
         touches:points.map(([identifier,clientX,clientY]) => new Touch({identifier,target:el,clientX,clientY})) }));
       fire("touchstart", [[1,140,300],[2,160,300]]);
-      fire("touchmove", [[1,100,300],[2,220,300]]);
+      fire("touchmove", [[1,60,300],[2,260,300]]);
       fire("touchend", []);
     });
     await page.waitForFunction(base => {
       const img = document.querySelector("dialog[open] .chat-zoom-photo img");
-      return img && Math.abs(img.offsetWidth - base * 12) < 2 && !img.style.transform.includes("scale");
+      return img && Math.abs(img.offsetWidth - base * 14) < 2 && !img.style.transform.includes("scale");
     }, originalGeometry.width);
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
+    await photoSurface.tap();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "hidden" });
+    await photoSurface.tap();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "visible" });
+    assert.deepEqual(await photoSurface.boundingBox(), stageBefore, "zoomed taps leave the viewport stable");
     const closePhoto = imageViewer.getByRole("button", { name: "Закрыть изображение" });
     const closeBounds = await closePhoto.boundingBox();
     const closePoint = { x: closeBounds.x + closeBounds.width / 2, y: closeBounds.y + closeBounds.height / 2 };
@@ -1513,6 +1526,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
     const nativeVideo = imageViewer.locator("video[controls]");
     await nativeVideo.waitFor();
+    await nativeVideo.evaluate(video => { window.immersiveVideo = video; });
+    await imageViewer.getByRole("button", { name: "Скрыть элементы управления" }).click();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "hidden" });
+    assert.ok(await nativeVideo.evaluate(video => video === window.immersiveVideo && video.controls));
+    await imageViewer.getByRole("button", { name: "Показать элементы управления" }).click();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "visible" });
     // A native media gesture must not select another attachment. Explicit
     // file selector remains available even when video fills the stage.
     await nativeVideo.evaluate(video => {
@@ -1724,14 +1743,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
         });
         const layout = await activeVideo.evaluate(video => {
           const box = video.getBoundingClientRect(), slot = video.parentElement.getBoundingClientRect();
-          const dialog = video.closest("dialog"), head = dialog.querySelector(".modal-head").getBoundingClientRect();
-          const foot = dialog.querySelector(".chat-viewer-toolbar").getBoundingClientRect();
+          const dialog = video.closest("dialog"), stage = dialog.querySelector(".chat-viewer-stage").getBoundingClientRect();
           const expected = Math.min(slot.width, slot.height * video.videoWidth / video.videoHeight);
           return { same: video === window.rotationVideo && video.getAttribute("src") === window.rotationSource,
             fit: Math.abs(box.width - expected) < 2 && Math.abs(box.height - expected * video.videoHeight / video.videoWidth) < 2,
             centered: Math.abs((box.left + box.right - slot.left - slot.right) / 2) < 2 &&
               Math.abs((box.top + box.bottom - slot.top - slot.bottom) / 2) < 2,
-            contained: box.top >= head.bottom - 1 && box.bottom <= foot.top + 1,
+            contained: box.top >= stage.top - 1 && box.bottom <= stage.bottom + 1,
             controls: video.controls && video.playsInline,
             plays: window.explicitPlays };
         });

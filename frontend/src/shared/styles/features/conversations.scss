@@ -1320,43 +1320,13 @@
 }
 
 /* Native image context menu remains available; no custom touch interception. */
-.chat-media-image,
-.chat-image-full {
+.chat-media-image {
   -webkit-touch-callout:default;
   touch-action:auto;
 }
 .composer-attachments > .selected-file {
   flex:0 0 auto;
   max-width:min(240px, 70vw);
-  scroll-snap-align:start;
-}
-.chat-image-full {
-  display:block;
-  margin-inline:auto;
-  max-width:100%;
-  max-height:calc(100dvh - 140px);
-  object-fit:contain;
-}
-
-.chat-image-viewer-body {
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  gap:6px;
-}
-.chat-image-viewer-track {
-  flex:1 1 auto;
-  min-width:0;
-  display:flex;
-  overflow-x:auto;
-  scroll-snap-type:x mandatory;
-}
-.chat-image-viewer-slide {
-  flex:0 0 100%;
-  min-width:0;
-  display:flex;
-  align-items:center;
-  justify-content:center;
   scroll-snap-align:start;
 }
 .chat-attachment-caption {
@@ -1367,9 +1337,6 @@
 .chat-attachment-caption .chat-message-link {
   color:var(--info);
   text-decoration:underline;
-}
-.chat-image-viewer-body > button {
-  flex:0 0 auto;
 }
 
 /* Compact outer bubble and justified, edge-to-edge media rows. */
@@ -1644,20 +1611,6 @@
   justify-content:center;
   gap:10px;
   font-size:12px;
-}
-.chat-document-viewer-content {
-  min-height:100px;
-  max-height:calc(100dvh - 200px);
-  overflow:auto;
-  padding:8px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-}
-.chat-document-viewer-content p {
-  margin:8px 0;
-}
-.chat-document-viewer-content small {
-  color:var(--muted);
 }
 @media (max-width:760px) {
   .chat-attachment-group-heading {
@@ -1975,14 +1928,6 @@
   line-height:1.4;
 }
 .chat-preview-truncated { display:block; color:var(--muted); }
-.chat-document-full-text {
-  margin:0;
-  padding:8px;
-  white-space:pre-wrap;
-  overflow-wrap:anywhere;
-  font:inherit;
-  line-height:1.5;
-}
 /* Reserve the control row first; the decorative waveform may shrink to zero.
    Both rows fit the actual tile, regardless of the mosaic's aspect ratio. */
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > .chat-audio-player {
