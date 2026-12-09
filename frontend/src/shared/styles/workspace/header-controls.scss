@@ -81,3 +81,16 @@
     box-shadow:none;
   }
 }
+
+/* Touch browsers can retain :hover on the logout button when a gallery
+   closes above it. Keep the resting appearance, while preserving keyboard
+   focus and normal deliberate clicks. */
+@media (hover: none), (pointer: coarse) {
+  :root[data-theme] .workspace-shell .mobile-quick-actions > button[aria-label="Выйти"] {
+    -webkit-tap-highlight-color:transparent;
+    &:hover:not(:disabled):not(:focus-visible):not(:active) {
+      @include primitives.control;
+      box-shadow:none;
+    }
+  }
+}

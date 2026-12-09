@@ -239,6 +239,32 @@ export default function ImageViewer(options) {
     swipe(swipeDirection(start, point));
   };
   const closeLabel = () => document() ? "Закрыть документ" : media() ? "Закрыть медиа" : "Закрыть изображение";
+  // A touch-generated click can be retargeted by mobile WebKit after the
+  // top-layer dialog disappears. Consume only a trailing click at the close
+  // button's coordinates; a new deliberate touch or keyboard click is safe.
+  const closeFromButton = event => {
+    event.stopPropagation();
+    if (event.detail !== 0 && (event.pointerType === "touch" ||
+        event.sourceCapabilities?.firesTouchEvents || window.matchMedia("(pointer: coarse)").matches)) {
+      const { clientX, clientY } = event;
+      let timer;
+      const clear = () => {
+        clearTimeout(timer);
+        window.document.removeEventListener("click", suppress, true);
+        window.document.removeEventListener("touchstart", clear, true);
+      };
+      const suppress = next => {
+        if (next.detail === 0 || Math.hypot(next.clientX - clientX, next.clientY - clientY) > 28) return;
+        next.preventDefault();
+        next.stopImmediatePropagation();
+        clear();
+      };
+      window.document.addEventListener("click", suppress, true);
+      window.document.addEventListener("touchstart", clear, { capture: true, passive: true });
+      timer = setTimeout(clear, 450);
+    }
+    options.onClose?.();
+  };
   return <Modal class="chat-image-viewer chat-gallery-viewer" onClose={options.onClose}>
     <div class="modal-head">
       <h2 class="chat-viewer-accessible-title">{item().fileName}</h2>
@@ -251,7 +277,7 @@ export default function ImageViewer(options) {
           </For>
         </select>
       </Show>
-      <IconButton type="button" onClick={options.onClose} aria-label={closeLabel()}><X size={20} /></IconButton>
+      <IconButton type="button" onClick={closeFromButton} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
     <div class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
       onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}

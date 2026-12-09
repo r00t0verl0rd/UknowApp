@@ -1395,11 +1395,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => document.querySelector("dialog[open] img")?.naturalWidth > 0);
     const originalGeometry = await imageViewer.locator("img").evaluate(img => {
       const rect = img.getBoundingClientRect();
-      return { ratio: rect.width / rect.height, natural: img.naturalWidth / img.naturalHeight,
+      return { width: rect.width, ratio: rect.width / rect.height, natural: img.naturalWidth / img.naturalHeight,
+         source: img.currentSrc, pixels: [img.naturalWidth, img.naturalHeight],
         nativeMenu: img.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })) };
     });
     assert.ok(Math.abs(originalGeometry.ratio - originalGeometry.natural) < .02, "native image element retains original aspect ratio");
     assert.equal(originalGeometry.nativeMenu, true, "native long-press is not intercepted");
+    assert.deepEqual(originalGeometry.pixels, [48, 27], "viewer decodes the original image dimensions");
+    assert.match(originalGeometry.source, /\/506\/media$/);
+    assert.doesNotMatch(originalGeometry.source, /preview|blob:/);
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
     const photoFrameStyle = await imageViewer.locator(".chat-zoom-photo > img").evaluate(el => {
       const style = getComputedStyle(el);
@@ -1416,9 +1420,29 @@ test("responsive attachment gallery keeps previews, role color and original acti
       fire("touchmove", [[1,90,300],[2,290,300]]);
       fire("touchend", []);
     });
-    await page.waitForFunction(() => document.querySelector("dialog[open] .chat-zoom-photo img")?.style.transform.includes("scale(2)"));
+    await page.waitForFunction(base => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - base * 2) < 1, originalGeometry.width);
+    // A second pinch can exceed the old 5x ceiling, and zoom uses the actual
+    // image layout dimensions rather than scaling a fitted compositor layer.
+    await photoSurface.evaluate(el => {
+      const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
+        touches:points.map(([identifier,clientX,clientY]) => new Touch({identifier,target:el,clientX,clientY})) }));
+      fire("touchstart", [[1,140,300],[2,160,300]]);
+      fire("touchmove", [[1,100,300],[2,220,300]]);
+      fire("touchend", []);
+    });
+    await page.waitForFunction(base => {
+      const img = document.querySelector("dialog[open] .chat-zoom-photo img");
+      return img && Math.abs(img.offsetWidth - base * 12) < 2 && !img.style.transform.includes("scale");
+    }, originalGeometry.width);
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
-    await imageViewer.getByRole("button", { name: "Закрыть изображение" }).click();
+    const closePhoto = imageViewer.getByRole("button", { name: "Закрыть изображение" });
+    const closeBounds = await closePhoto.boundingBox();
+    const closePoint = { x: closeBounds.x + closeBounds.width / 2, y: closeBounds.y + closeBounds.height / 2 };
+    await page.touchscreen.tap(closePoint.x, closePoint.y);
+    await imageViewer.waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(({x,y}) => document.body.dispatchEvent(new MouseEvent("click", {
+      bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y,
+    })), closePoint), false, "trailing touch click must not reach the workspace");
     await photo.click();
     await imageViewer.locator("img").waitFor();
     await imageViewer.getByRole("link", { name: "Скачать файл: picture.png", exact: true }).waitFor();

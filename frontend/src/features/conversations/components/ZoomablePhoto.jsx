@@ -4,7 +4,9 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const center = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
-// One compositor transform, no Solid state changes during a gesture.
+// Resize the decoded original at the requested zoom; only pan uses a transform.
+// This avoids magnifying a cached, low-resolution compositor surface on WebKit.
+const MAX_SCALE = 20;
 // Single-finger touches at 1x bubble to the attachment gallery.
 export default function ZoomablePhoto(options) {
   let surface, image;
@@ -13,8 +15,11 @@ export default function ZoomablePhoto(options) {
     let width = 0, height = 0, viewWidth = 0, viewHeight = 0, originX = 0, originY = 0;
     const measure = () => {
       const rect = surface.getBoundingClientRect();
-      width = image.offsetWidth; height = image.offsetHeight;
       viewWidth = rect.width; viewHeight = rect.height;
+      // Measure the fitted base independently of the current zoomed layout.
+      const fit = image.naturalWidth && image.naturalHeight
+        ? Math.min(1, viewWidth / image.naturalWidth, viewHeight / image.naturalHeight) : 0;
+      width = image.naturalWidth * fit; height = image.naturalHeight * fit;
       originX = rect.left + rect.width / 2; originY = rect.top + rect.height / 2;
     };
     const paint = () => {
@@ -22,7 +27,21 @@ export default function ZoomablePhoto(options) {
       const maxX = Math.max(0, (width * scale - viewWidth) / 2);
       const maxY = Math.max(0, (height * scale - viewHeight) / 2);
       x = clamp(x, -maxX, maxX); y = clamp(y, -maxY, maxY);
-      image.style.transform = scale === 1 ? "" : "translate3d(" + x + "px," + y + "px,0) scale(" + scale + ")";
+      // Keep the real image at its zoomed layout size so the browser paints
+      // from the original pixels rather than enlarging the fitted bitmap.
+      if (scale === 1 || !width || !height) {
+        image.style.removeProperty("width");
+        image.style.removeProperty("height");
+        image.style.removeProperty("max-width");
+        image.style.removeProperty("max-height");
+        image.style.removeProperty("transform");
+      } else {
+        image.style.maxWidth = "none";
+        image.style.maxHeight = "none";
+        image.style.width = (width * scale) + "px";
+        image.style.height = (height * scale) + "px";
+        image.style.transform = "translate3d(" + x + "px," + y + "px,0)";
+      }
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
     const stop = event => { if (event.cancelable) event.preventDefault(); event.stopPropagation(); };
@@ -44,7 +63,7 @@ export default function ZoomablePhoto(options) {
       if (pinch && event.touches.length >= 2) {
         const [a,b] = event.touches;
         const p = center(a,b);
-        scale = clamp(pinch.scale * distance(a,b) / pinch.distance, 1, 5);
+        scale = clamp(pinch.scale * distance(a,b) / pinch.distance, 1, MAX_SCALE);
         const ratio = scale / pinch.scale;
         x = p.x - originX - (pinch.p.x - originX - pinch.x) * ratio;
         y = p.y - originY - (pinch.p.y - originY - pinch.y) * ratio;
@@ -92,7 +111,9 @@ export default function ZoomablePhoto(options) {
       observer?.disconnect();
       image.removeEventListener("load", reflow);
       window.removeEventListener("orientationchange", reflow);
-      image.style.transform = "";
+      for (const property of ["width", "height", "max-width", "max-height", "transform"]) {
+        image.style.removeProperty(property);
+      }
       surface.removeEventListener("touchstart",begin);
       surface.removeEventListener("touchmove",move);
       surface.removeEventListener("touchend",end);
