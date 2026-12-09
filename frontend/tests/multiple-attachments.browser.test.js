@@ -1001,6 +1001,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
       await mediaDialog.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaDialog.getByRole("button", { name: "Закрыть медиа" }).click();
+      await mediaDialog.waitFor({ state: "hidden" });
     }
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
@@ -1440,9 +1441,24 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const closePoint = { x: closeBounds.x + closeBounds.width / 2, y: closeBounds.y + closeBounds.height / 2 };
     await page.touchscreen.tap(closePoint.x, closePoint.y);
     await imageViewer.waitFor({ state: "hidden" });
-    assert.equal(await page.evaluate(({x,y}) => document.body.dispatchEvent(new MouseEvent("click", {
+    const dispatchTrailingClick = () => page.evaluate(({x,y}) => document.body.dispatchEvent(new MouseEvent("click", {
       bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y,
-    })), closePoint), false, "trailing touch click must not reach the workspace");
+    })), closePoint);
+    assert.equal(await dispatchTrailingClick(), false, "trailing touch click must not reach the workspace");
+    await photo.click();
+    await imageViewer.locator("img").waitFor();
+    await page.touchscreen.tap(closePoint.x, closePoint.y);
+    await imageViewer.waitFor({ state: "hidden" });
+    // A real subsequent pointer press must clear the guard even on a hybrid
+    // touchscreen device, without waiting for the suppression timer.
+    assert.equal(await page.evaluate(({x,y}) => {
+      document.body.dispatchEvent(new PointerEvent("pointerdown", {
+        bubbles: true, pointerType: "mouse", clientX: x, clientY: y,
+      }));
+      return document.body.dispatchEvent(new MouseEvent("click", {
+        bubbles: true, cancelable: true, detail: 1, clientX: x, clientY: y,
+      }));
+    }, closePoint), true, "new pointer press must not be suppressed");
     await photo.click();
     await imageViewer.locator("img").waitFor();
     await imageViewer.getByRole("link", { name: "Скачать файл: picture.png", exact: true }).waitFor();

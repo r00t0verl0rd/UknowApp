@@ -243,15 +243,17 @@ export default function ImageViewer(options) {
   // top-layer dialog disappears. Consume only a trailing click at the close
   // button's coordinates; a new deliberate touch or keyboard click is safe.
   const closeFromButton = event => {
-    event.stopPropagation();
-    if (event.detail !== 0 && (event.pointerType === "touch" ||
-        event.sourceCapabilities?.firesTouchEvents || window.matchMedia("(pointer: coarse)").matches)) {
+    const touchClick = event.pointerType === "touch" ||
+      event.sourceCapabilities?.firesTouchEvents ||
+      (!event.pointerType && window.matchMedia("(pointer: coarse)").matches);
+    if (event.detail !== 0 && touchClick) {
       const { clientX, clientY } = event;
       let timer;
       const clear = () => {
         clearTimeout(timer);
         window.document.removeEventListener("click", suppress, true);
         window.document.removeEventListener("touchstart", clear, true);
+        window.document.removeEventListener("pointerdown", clear, true);
       };
       const suppress = next => {
         if (next.detail === 0 || Math.hypot(next.clientX - clientX, next.clientY - clientY) > 28) return;
@@ -261,6 +263,9 @@ export default function ImageViewer(options) {
       };
       window.document.addEventListener("click", suppress, true);
       window.document.addEventListener("touchstart", clear, { capture: true, passive: true });
+      // Hybrid devices also support a real mouse. A new pointer press must
+      // never be mistaken for the delayed compatibility click.
+      window.document.addEventListener("pointerdown", clear, { capture: true, passive: true });
       timer = setTimeout(clear, 450);
     }
     options.onClose?.();
