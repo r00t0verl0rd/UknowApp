@@ -776,7 +776,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const reference=frames.find(frame=>frame.querySelector(".chat-media-image"));
       if (!reference || frames.length<8) return false;
       const png=getComputedStyle(reference,"::after");
-      return png.borderTopWidth==="1px" && png.borderRadius==="6px" &&
+      const outer=getComputedStyle(el.closest(".chat-attachment-group"));
+      const offset=parseFloat(outer.paddingBottom)+parseFloat(outer.borderBottomWidth);
+      return png.borderTopWidth==="1px" && png.borderRadius==="10px" &&
+        parseFloat(outer.borderBottomLeftRadius)===parseFloat(png.borderRadius)+offset &&
+        outer.borderBottomRightRadius===outer.borderBottomLeftRadius &&
         frames.every(frame=>{
           const rim=getComputedStyle(frame,"::after");
           return rim.borderTopWidth===png.borderTopWidth && rim.borderColor===png.borderColor &&
@@ -2290,6 +2294,16 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       const download = el.querySelector(".message-tools .chat-media-download").getBoundingClientRect();
       return time.right <= download.left + 1 && (!info || (time.right <= info.left + 1 && info.right <= download.left + 1));
     }), "single attachment follows the shared timestamp/action order");
+    assert.ok(await single.evaluate(el => {
+      const outer=getComputedStyle(el);
+      const frame=el.querySelector(".chat-attachment-visual");
+      const inner=getComputedStyle(frame);
+      const rim=getComputedStyle(frame,"::after");
+      const offset=parseFloat(outer.paddingBottom)+parseFloat(outer.borderBottomWidth);
+      return inner.borderRadius==="10px" && rim.borderRadius===inner.borderRadius &&
+        parseFloat(outer.borderBottomLeftRadius)===parseFloat(inner.borderRadius)+offset &&
+        outer.borderBottomLeftRadius===outer.borderBottomRightRadius;
+    }), "single attachment corners share a center with the outer bubble");
     const snapshot = el => {
       const rect = node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
       return { bounds: rect(el), tiles: [...el.querySelectorAll(".chat-attachment-item")].map(rect) };

@@ -1286,21 +1286,29 @@
   text-decoration:underline;
 }
 
+/* The outer and inner corners share a center: 10px preview radius plus
+   the existing 4px inset and 1px outer border. Keep text-only bubbles unchanged. */
+.messages > .message:is(.chat-single-attachment, .chat-attachment-group) {
+  --attachment-inset:4px;
+  --attachment-preview-radius:10px;
+  --attachment-bubble-radius:calc(var(--attachment-preview-radius) + var(--attachment-inset) + 1px);
+  border-radius:var(--attachment-bubble-radius);
+}
 /* Compact outer bubble and justified, edge-to-edge media rows. */
 .messages > .message.chat-attachment-group {
   flex:0 0 auto;
   box-sizing:border-box;
   width:var(--attachment-group-width, fit-content);
   max-width:100%;
-  padding:4px;
+  padding:var(--attachment-inset);
   min-width:0;
 }
 .chat-attachment-group-heading {
   padding:2px 4px 4px;
 }
 :is(.chat-attachment-grid, .chat-single-attachment) {
-  /* Match the original PNG thumbnail corners across all attachment kinds. */
-  --attachment-preview-radius:6px;
+  /* Use the same medium radius for every preview, including PNG. */
+  --attachment-preview-radius:10px;
   --attachment-media-height:180px;
   --attachment-reclaimed-height:36px;
   --attachment-default-height:calc(var(--attachment-media-height) + var(--attachment-reclaimed-height));
@@ -1368,7 +1376,7 @@
    consuming layout space, intercepting gestures or changing its proportions. */
 .message .chat-attachment-visual {
   position:relative;
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--attachment-preview-radius, 10px);
   background:transparent;
 }
 .message .chat-attachment-visual::after {
@@ -1394,7 +1402,7 @@
   .chat-pending-attachment,
   .chat-pending-attachment > img
 ) {
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--attachment-preview-radius, 10px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {
   width:100%;
@@ -1415,7 +1423,7 @@
   width:100%;
   height:100%;
   object-fit:contain;
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--attachment-preview-radius, 10px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-document-excerpt {
   width:100%;
@@ -1649,7 +1657,7 @@
     border-radius:10px;
   }
   .messages > .message.chat-attachment-group {
-    padding:4px;
+    padding:var(--attachment-inset);
   }
   .chat-attachment-grid {
     gap:3px;
@@ -1722,7 +1730,7 @@
   width:100%;
   height:100%;
   object-fit:contain;
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--attachment-preview-radius, 10px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster-round {
   width:min(100%, var(--attachment-preview-height));
@@ -1786,7 +1794,7 @@
     max-height:100%;
     object-fit:contain;
     background:#000;
-    border-radius:var(--attachment-preview-radius, 6px);
+    border-radius:var(--attachment-preview-radius, 10px);
     -webkit-touch-callout:default;
     touch-action:auto;
   }
@@ -1844,7 +1852,7 @@
   width:100%;
   height:100%;
   object-fit:contain;
-  border-radius:var(--attachment-preview-radius, 6px);
+  border-radius:var(--attachment-preview-radius, 10px);
 }
 
 /* Stable poster observation target in conversation history. */
