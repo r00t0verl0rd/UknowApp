@@ -1,9 +1,9 @@
 """Bounded document previews, generated only after attachment authorization."""
 import os
 import re
-import sys
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import xml.etree.ElementTree as ET
@@ -15,7 +15,13 @@ from fastapi.responses import JSONResponse
 
 _MAX_SOURCE = 32 * 1024**2
 _MAX_IMAGE_SOURCE = 128 * 1024**2
-_IMAGE_EXTENSIONS = set("dng cr2 cr3 nef nrw arw srf sr2 raf orf rw2 rwl pef srw raw kdc dcr mos mrw erf 3fr fff iiq heic heif hif tif tiff psd jp2 j2k jpf jpx ico tga dds avif".split())
+_IMAGE_EXTENSIONS = {
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf",
+    "orf", "rw2", "rwl", "pef", "srw", "raw", "kdc", "dcr", "mos",
+    "mrw", "erf", "3fr", "fff", "iiq", "heic", "heif", "hif", "tif",
+    "tiff", "psd", "jp2", "j2k", "jpf", "jpx", "ico", "tga", "dds",
+    "avif",
+}
 _IMAGE_MIME_EXTENSIONS = {
     "image/x-adobe-dng": "dng",
     "image/dng": "dng",

@@ -5,7 +5,11 @@ import warnings
 
 from PIL import Image, ImageOps
 
-_RAW = set("dng cr2 cr3 nef nrw arw srf sr2 raf orf rw2 rwl pef srw raw kdc dcr mos mrw erf 3fr fff iiq".split())
+_RAW = {
+    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf",
+    "orf", "rw2", "rwl", "pef", "srw", "raw", "kdc", "dcr", "mos",
+    "mrw", "erf", "3fr", "fff", "iiq",
+}
 _FORMATS = ["TIFF", "PSD", "JPEG2000", "ICO", "TGA", "DDS", "AVIF", "HEIF"]
 Image.MAX_IMAGE_PIXELS = 80_000_000
 
