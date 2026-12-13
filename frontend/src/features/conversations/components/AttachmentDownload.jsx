@@ -77,16 +77,15 @@ function StandaloneDownload(options) {
   };
   return <Modal class="chat-download-dialog" onClose={options.onClose}>
     <div class="modal-head">
-      <h2>Загрузка</h2>
+      <h2 aria-live="polite">{file() ? "Загружено" : "Загрузка"}</h2>
       <IconButton aria-label="Закрыть сохранение" onClick={options.onClose}><X size={20} /></IconButton>
     </div>
     <p style={{ "overflow-wrap": "anywhere" }}>{options.fileName}</p>
     <Show when={!error()}>
-      <div class="chat-download-stats">
-        <span>{file() || stats().received ? "Загружено" : stats().total ? "Размер файла" : "Ожидаем ответ сервера"}</span>
+      <Show when={file() || stats().received || stats().total} fallback={<span>Ожидаем ответ сервера</span>}>
         <strong>{file() || !stats().received ? formatFileSize(stats().total) :
           formatFileSize(stats().received) + (stats().total ? " из " + formatFileSize(stats().total) : "")}</strong>
-      </div>
+      </Show>
       <div class="chat-download-progress" role="progressbar" aria-label="Загрузка файла"
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent() ?? undefined}
         data-indeterminate={percent() === null ? "true" : "false"}>
@@ -95,14 +94,13 @@ function StandaloneDownload(options) {
       <div class="chat-download-stats hint">
         <span>{file() ? "Средняя скорость" : "Скорость"}</span>
         <span>{stats().received ? formatFileSize(stats().speed) + "/с" : "—"}</span>
-        <span>{file() ? "Время загрузки" : "Прошло"}</span>
-        <span>{file() && !stats().elapsed ? "Меньше секунды" : duration(stats().elapsed)}</span>
+        <Show when={file()}>
+          <span>Время</span>
+          <span>{stats().elapsed ? duration(stats().elapsed) : "Меньше секунды"}</span>
+        </Show>
         <Show when={!file() && stats().total}>
           <span>Осталось</span>
           <span>{stats().speed ? "≈ " + duration(remaining()) : "—"}</span>
-        </Show>
-        <Show when={percent() !== null}>
-          <span>Прогресс</span><span>{percent()}%</span>
         </Show>
       </div>
     </Show>
