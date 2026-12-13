@@ -1,28 +1,11 @@
 import { createEffect } from "solid-js";
+import { zoomCurve, smoothZoom } from "../services/photoZoom.js";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const center = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
-// Keep ordinary inspection linear. In log space the remaining range is a
-// quadratic with matching slope at 3x, reaching the viewport limit at 14x
-// finger spread. Inverting it at gesture start avoids jumps on re-grip.
-const KNEE = Math.log(3);
-const SPAN = Math.log(14) - KNEE;
 const LOGO_START = 30;
-function zoomCurve(limit) {
-  const acceleration = Math.max(0, Math.log(limit) - KNEE - SPAN) / (SPAN * SPAN);
-  return {
-    position(scale) {
-      const d = Math.log(scale) - KNEE;
-      return d <= 0 ? Math.log(scale) : KNEE + 2 * d / (1 + Math.sqrt(1 + 4 * acceleration * d));
-    },
-    scale(position) {
-      const d = Math.max(0, position - KNEE);
-      return clamp(Math.exp(position + acceleration * d * d), 1, limit);
-    },
-  };
-}
 
 // Single-finger touches at 1x bubble to the attachment gallery.
 export default function ZoomablePhoto(options) {
@@ -30,19 +13,20 @@ export default function ZoomablePhoto(options) {
   createEffect(() => [options.src], () => {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
     let effect, loading = false, disposed = false, unavailable = false;
-    const pixelSize = () => width * scale / image.naturalWidth;
+    let rendered = { scale: 1, x: 0, y: 0 }, lastFrame = 0;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const pixelSize = () => width * rendered.scale / image.naturalWidth;
     // A single source pixel can grow beyond both viewport dimensions.
     const limit = () => width ? 1.5 * Math.max(viewWidth, viewHeight) * image.naturalWidth / width : 1;
     const updatePixels = () => {
       const size = pixelSize();
-      image.style.imageRendering = size >= 4 ? "pixelated" : "";
       if (!(size > LOGO_START) || !viewWidth || !viewHeight) {
         effect?.dispose();
         effect = null;
         return;
       }
       if (effect) {
-        effect.update({ w:viewWidth, h:viewHeight, x, y, size, strength:Math.min(1, (size - LOGO_START) / 44) });
+        effect.update({ w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y, size, strength:Math.min(1, (size - LOGO_START) / 44) });
       } else if (!loading && !unavailable) {
         loading = true;
         import("../services/pixelLogo.js").then(({ createPixelLogo }) => {
@@ -73,15 +57,23 @@ export default function ZoomablePhoto(options) {
       width = image.naturalWidth * fit; height = image.naturalHeight * fit;
       originX = rect.left + rect.width / 2; originY = rect.top + rect.height / 2;
     };
-    const paint = () => {
+    const paint = now => {
       frame = 0;
       if (width) scale = Math.min(scale, limit());
       const maxX = Math.max(0, (width * scale - viewWidth) / 2);
       const maxY = Math.max(0, (height * scale - viewHeight) / 2);
       x = clamp(x, -maxX, maxX); y = clamp(y, -maxY, maxY);
+      const target = { scale, x, y };
+      if (rendered.scale > limit()) rendered = target;
+      const next = reducedMotion.matches ? { ...target, settled: true }
+        : smoothZoom(rendered, target, lastFrame ? now - lastFrame : 16.7);
+      const boundX = Math.max(0, (width * next.scale - viewWidth) / 2);
+      const boundY = Math.max(0, (height * next.scale - viewHeight) / 2);
+      rendered = { scale: next.scale, x: clamp(next.x, -boundX, boundX), y: clamp(next.y, -boundY, boundY) };
+      lastFrame = next.settled ? 0 : now;
       // Keep the real image at its zoomed layout size so the browser paints
       // from the original pixels rather than enlarging the fitted bitmap.
-      if (scale === 1 || !width || !height) {
+      if (rendered.scale === 1 || !width || !height) {
         image.style.removeProperty("width");
         image.style.removeProperty("height");
         image.style.removeProperty("max-width");
@@ -91,26 +83,30 @@ export default function ZoomablePhoto(options) {
         image.style.maxWidth = "none";
         image.style.maxHeight = "none";
         // Bound native layout dimensions even for very large originals.
-        const layoutScale = Math.min(scale, 8192 / Math.max(width, height));
-        const extra = scale > layoutScale ? " scale(" + scale / layoutScale + ")" : "";
+        const layoutScale = Math.min(rendered.scale, 8192 / Math.max(width, height));
+        const extra = rendered.scale > layoutScale ? " scale(" + rendered.scale / layoutScale + ")" : "";
         image.style.width = (width * layoutScale) + "px";
         image.style.height = (height * layoutScale) + "px";
-        image.style.transform = "translate3d(" + x + "px," + y + "px,0)" + extra;
+        image.style.transform = "translate3d(" + rendered.x + "px," + rendered.y + "px,0)" + extra;
       }
       updatePixels();
+      if (!next.settled) schedule();
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
     const stop = event => { if (event.cancelable) event.preventDefault(); event.stopPropagation(); };
     const begin = event => {
       if (event.touches.length >= 2) {
         measure();
+        // Re-grip starts from what is actually on screen, not an unfinished target.
+        ({ scale, x, y } = rendered);
         const [a,b] = event.touches;
         const p = center(local(a), local(b));
         const curve = zoomCurve(limit());
         pinch = { curve, position:curve.position(scale), distance:Math.max(1, distance(a,b)), scale, x, y, p };
         pan = null; claimed = true; stop(event);
-      } else if (scale > 1) {
+      } else if (rendered.scale > 1 || scale > 1) {
         measure();
+        ({ scale, x, y } = rendered);
         const p = local(event.touches[0]);
         pan = { x, y, px:p.clientX, py:p.clientY, tap:true, at:performance.now() };
         claimed = true; stop(event);
@@ -140,13 +136,14 @@ export default function ZoomablePhoto(options) {
       const tapped = !pinch && pan?.tap && !event.touches.length && point &&
         Math.hypot(point.clientX - pan.px, point.clientY - pan.py) <= 8 && performance.now() - pan.at < 350;
       if (event.touches.length === 1 && scale > 1) {
+        ({ scale, x, y } = rendered);
         const p = local(event.touches[0]);
         pan = {x,y,px:p.clientX,py:p.clientY};
       } else pan = null;
       pinch = null;
       if (!event.touches.length) {
         claimed = false;
-        if (scale < 1.03) { scale = 1; x = y = 0; schedule(); }
+        if (scale < 1.0005) { scale = 1; x = y = 0; schedule(); }
         if (tapped) options.onTap?.();
       }
     };
@@ -165,8 +162,9 @@ export default function ZoomablePhoto(options) {
     };
     let drag, ignoreClickUntil = 0;
     const mouseDown = event => {
-      if (event.pointerType !== "mouse" || event.button !== 0 || scale <= 1) return;
+      if (event.pointerType !== "mouse" || event.button !== 0 || rendered.scale <= 1) return;
       measure();
+      ({ scale, x, y } = rendered);
       ignoreClickUntil = 0;
       drag = { start:local(event), x, y };
       surface.setPointerCapture(event.pointerId);
@@ -197,6 +195,8 @@ export default function ZoomablePhoto(options) {
       pinch = pan = null;
       claimed = false;
       measure();
+      rendered = { scale, x, y };
+      lastFrame = 0;
       schedule();
     };
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reflow) : null;
@@ -226,7 +226,7 @@ export default function ZoomablePhoto(options) {
       observer?.disconnect();
       image.removeEventListener("load", reflow);
       window.removeEventListener("orientationchange", reflow);
-      for (const property of ["width", "height", "max-width", "max-height", "transform", "image-rendering"]) {
+      for (const property of ["width", "height", "max-width", "max-height", "transform"]) {
         image.style.removeProperty(property);
       }
       surface.removeEventListener("touchstart",begin);
@@ -238,6 +238,6 @@ export default function ZoomablePhoto(options) {
     };
   });
   return <div ref={surface} class="chat-zoom-photo chat-image-viewer-track" aria-label="Галерея изображений">
-    <img ref={image} class="chat-image-full" src={options.src} alt={options.alt} decoding="async" draggable={false} />
+    <img ref={image} class="chat-image-full" src={options.src} alt={options.alt} decoding="async" draggable={false} style={{ "image-rendering": "pixelated" }} />
   </div>;
 }
