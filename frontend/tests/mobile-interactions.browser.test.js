@@ -90,7 +90,7 @@ test("keyboard-aware login, workspace dialogs and consistent touch buttons", { t
     });
 
     await page.goto(HOST);
-    const login = page.getByRole("textbox", { name: "Логин" });
+    const login = page.getByRole("textbox", { name: "Имя" });
     await login.waitFor({ state: "visible" });
     for (const saved of ["light", "dark-soft"]) {
       await page.evaluate(value => localStorage.setItem("uknowapp-theme-v2", value), saved);
@@ -122,7 +122,7 @@ test("keyboard-aware login, workspace dialogs and consistent touch buttons", { t
     const compactLogo = await logo.boundingBox();
     assert.ok(compactLogo.width >= 64, "The logo remains legible above the keyboard");
     assert.ok(compactLogo.width < fullLogo.width && compactLogo.width === compactLogo.height);
-    const password = page.getByPlaceholder("Пароль");
+    const password = page.getByPlaceholder("Код доступа");
     await password.focus();
     const beforeSwitch = await password.boundingBox();
     await page.evaluate(async () => {

@@ -44,3 +44,10 @@ test("login and workspace wordmarks share solid Cyber Fusion colors in both them
   assert.match(login, /\.login-brand h1\s*\{[^}]*color:var\(--brand-uknow\);/);
   assert.match(login, /\.login-brand h1 span\s*\{\s*color:var\(--brand-school\);/);
 });
+
+test("login form displays name and access code without changing authentication semantics", () => {
+  const login = readFileSync(new URL("../src/app/authentication/LoginPage.jsx", import.meta.url), "utf8");
+  assert.match(login, /autoComplete="username"\s+placeholder="Имя"\s+aria-label="Имя"/);
+  assert.match(login, /autoComplete="current-password"\s+placeholder="Код доступа"\s+aria-label="Код доступа"/);
+  assert.match(login, /type="password"\s+value=\{options.password\}/);
+});

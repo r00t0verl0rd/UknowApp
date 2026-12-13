@@ -72,8 +72,8 @@ test("backup restore explains the restart, asks before re-login and shows verifi
     await page.getByRole("button", { name: "Завершить сеанс и войти снова" }).click();
     await page.getByText("Сессия завершена после восстановления").waitFor({ timeout: 10000 });
     assert.equal(await page.evaluate(() => localStorage.getItem("uknowapp-auth")), null);
-    await page.getByLabel("Логин").fill("new-admin");
-    await page.getByLabel("Пароль").fill("restored-password");
+    await page.getByLabel("Имя").fill("new-admin");
+    await page.getByLabel("Код доступа").fill("restored-password");
     await page.getByRole("button", { name: "Войти" }).click();
     await page.getByRole("alertdialog", { name: "Данные восстановлены" }).waitFor({ timeout: 12000 });
     await page.getByRole("button", { name: "Понятно" }).click();
