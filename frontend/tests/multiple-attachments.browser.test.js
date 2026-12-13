@@ -951,6 +951,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const beforeAudio = await audioVisual.boundingBox();
     const wave = audioVisual.locator(".chat-audio-wave");
     const beforeWave = await wave.boundingBox();
+    assert.ok(await wave.evaluate(el => getComputedStyle(el,"::before").backgroundImage.includes("/audio-orbit.svg")),
+      "idle audio displays the branded static sphere");
+    assert.equal(await wave.locator("canvas").count(),0,"idle cards do not allocate animation canvases");
     await wave.evaluate(el => { window.inlineWave = el; });
     await audioPlay.click();
     await page.waitForFunction(() => {

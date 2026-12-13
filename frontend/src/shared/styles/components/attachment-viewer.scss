@@ -325,13 +325,10 @@
 .chat-radial-audio:not(:has(canvas))::before {
   content:"";
   display:block;
-  width:min(48%, 92px);
-  height:auto;
-  max-height:80%;
-  aspect-ratio:1;
-  border:1px solid currentColor;
-  border-radius:50%;
-  opacity:.45;
+  position:absolute;
+  inset:0;
+  background:url("/audio-orbit.svg") center / contain no-repeat;
+  pointer-events:none;
 }
 .chat-radial-audio-canvas {
   position:absolute;
