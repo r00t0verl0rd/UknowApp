@@ -15,23 +15,68 @@ in vec2 uv;
 uniform sampler2D photo, logo;
 uniform vec4 region;
 uniform vec2 seed;
-uniform float angle, strength;
+uniform float angle, strength, animated;
 out vec4 color;
+
+// A shared edge ID makes each arc continuous across the two adjacent cells,
+// even when the visible source crop moves during a pan.
+float edgeSeed(vec2 edge) {
+  return fract(dot(mod(edge, 127.0), vec2(0.75487766, 0.56984029)));
+}
+float discharge(float t, float across, vec2 edge, float axis, float aa) {
+  float id = edgeSeed(edge + vec2(17.0 * axis, 31.0 * axis));
+  float wave = 0.5 + 0.5 * cos(angle * 2.0 - dot(edge, vec2(0.42, 0.33)));
+  // A slow wave selects sparse links; each fades in and out, never strobes.
+  float envelope = smoothstep(0.63, 0.94, wave) * smoothstep(0.22, 0.55, id);
+  float zig = 0.050 * sin(31.4159265 * t + 6.2831853 * id + angle * 3.0)
+            + 0.024 * sin(69.1150384 * t - angle * 2.0 + id * 4.0);
+  zig *= sin(3.14159265 * t);
+  float distanceToArc = abs(across - zig);
+  float core = 1.0 - smoothstep(0.010, 0.021 + aa, distanceToArc);
+  float glow = 1.0 - smoothstep(0.018, 0.105 + aa, distanceToArc);
+  return envelope * (0.62 * core + 0.30 * glow);
+}
+
 void main() {
   vec2 p = region.xy + uv * region.zw;
   vec2 cell = floor(p);
   vec4 pixel = texelFetch(photo, ivec2(cell), 0);
-  vec2 local = (fract(p) - 0.5) / 0.88;
-  // Anchor parity to the source image so panning never flips direction.
+  vec2 q = fract(p) - 0.5;
+  // Anchor parity and the travelling pulse to the source image, not screen.
   vec2 source = cell + seed;
   float direction = 1.0 - 2.0 * mod(source.x + source.y, 2.0);
   float phase = direction * angle;
+  float wave = 0.5 + 0.5 * cos(angle * 2.0 - dot(source, vec2(0.42, 0.33)));
+  float breath = 0.5 + 0.5 * sin(angle * 3.0 - dot(source, vec2(0.21, 0.17)));
+  // Positive phase is clockwise in the image's downward-Y coordinates.
+  // Clockwise logos contract, counterclockwise expand; never cross tile bounds.
+  float stampScale = mix(0.88, 0.88 - direction * (0.085 + 0.035 * breath), animated);
   float c = cos(phase), s = sin(phase);
-  vec2 coord = mat2(c, -s, s, c) * local + 0.5;
+  vec2 coord = mat2(c, -s, s, c) * (q / stampScale) + 0.5;
   // Explicit LOD avoids blurred edges at the discontinuities between cells.
-  float lod = log2(float(textureSize(logo, 0).x) * length(dFdx(p)) / 0.88);
+  float aa = max(length(dFdx(p)), length(dFdy(p)));
+  float lod = log2(max(1.0, float(textureSize(logo, 0).x) * aa / stampScale));
   vec4 mark = textureLod(logo, coord, lod);
-  color = vec4(mix(pixel.rgb, mark.rgb, mark.a * strength), pixel.a);
+  mark.a *= step(0.0, coord.x) * step(coord.x, 1.0) *
+            step(0.0, coord.y) * step(coord.y, 1.0);
+  vec3 field = pixel.rgb;
+  if (animated > 0.5 && aa < 0.065) {
+    // Each fragment evaluates only its nearest horizontal and vertical link.
+    // The branch skips tiny cells, where electrical detail would alias.
+    vec2 hEdge = source + vec2(step(0.0, q.x), 0.0);
+    vec2 vEdge = source + vec2(0.0, step(0.0, q.y));
+    float horizontal = discharge(q.x < 0.0 ? q.x + 1.0 : q.x, q.y, hEdge, 0.0, aa);
+    float vertical = discharge(q.y < 0.0 ? q.y + 1.0 : q.y, q.x, vEdge, 1.0, aa);
+    float arc = max(horizontal, vertical);
+    vec3 violet = vec3(0.73, 0.48, 1.0);
+    vec3 cyan = vec3(0.38, 0.88, 1.0);
+    vec3 tint = mix(cyan, violet, step(0.0, direction));
+    float halo = (1.0 - smoothstep(0.05, 0.50, length(q))) * (0.08 + 0.16 * wave);
+    field = mix(field, tint, halo * strength);
+    field = mix(field, mix(violet, cyan, 0.5 + 0.5 * sin(angle)), arc * strength);
+    mark.rgb = mix(mark.rgb, tint, 0.08 * wave);
+  }
+  color = vec4(mix(field, mark.rgb, mark.a * strength), pixel.a);
 }`;
 
 function programFor(gl) {
@@ -82,6 +127,7 @@ export function createPixelLogo(surface, image) {
     if (tick !== last) {
       const revolution = FPS * 15;
       gl.uniform1f(locations.angle, motion.matches ? 0 : (tick % revolution) * 2 * Math.PI / revolution);
+      gl.uniform1f(locations.animated, motion.matches ? 0 : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       last = tick;
     }
@@ -139,7 +185,7 @@ export function createPixelLogo(surface, image) {
   }
   try {
     const program = programFor(gl);
-    locations = Object.fromEntries(["photo", "logo", "region", "seed", "angle", "strength"]
+    locations = Object.fromEntries(["photo", "logo", "region", "seed", "angle", "strength", "animated"]
       .map(name => [name, gl.getUniformLocation(program, name)]));
     texture(0, "photo", gl.NEAREST);
     texture(1, "logo", gl.LINEAR);

@@ -1498,6 +1498,27 @@ test("responsive attachment gallery keeps previews, role color and original acti
     if (supportsGL) {
       await pixels.waitFor({ timeout: 5000 });
       assert.ok(await pixels.evaluate(el => el.width * el.height < 1010000 && getComputedStyle(el).pointerEvents === "none"));
+      const inspectEffect = () => pixels.evaluate(el => {
+        const gl = el.getContext("webgl2");
+        const program = gl.getParameter(gl.CURRENT_PROGRAM);
+        const uniform = name => gl.getUniform(program, gl.getUniformLocation(program, name));
+        return { animated:uniform("animated"), angle:uniform("angle"), linked:gl.getProgramParameter(program, gl.LINK_STATUS) };
+      });
+      assert.equal((await inspectEffect()).linked, true, "energy shader links on the browser GPU");
+      assert.equal((await inspectEffect()).animated, 1);
+      await page.emulateMedia({ reducedMotion:"reduce" });
+      await page.waitForFunction(() => {
+        const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
+        const program = gl?.getParameter(gl.CURRENT_PROGRAM);
+        return program && gl.getUniform(program, gl.getUniformLocation(program, "animated")) === 0;
+      });
+      assert.equal((await inspectEffect()).angle, 0, "reduced motion stops rotation, pulses and arcs");
+      await page.emulateMedia({ reducedMotion:"no-preference" });
+      await page.waitForFunction(() => {
+        const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
+        const program = gl?.getParameter(gl.CURRENT_PROGRAM);
+        return program && gl.getUniform(program, gl.getUniformLocation(program, "animated")) === 1;
+      });
     }
     await pinchPixels("touchmove", 5);
     await pinchPixels("touchend", 0);
