@@ -1286,12 +1286,12 @@
   text-decoration:underline;
 }
 
-/* The outer and inner corners share a center: 10px preview radius plus
-   the existing 4px inset and 1px outer border. Keep text-only bubbles unchanged. */
+/* Medium attachment corners: 12px outer bubble, 10px preview.
+   Keep the existing spacing and text-only bubbles unchanged. */
 .messages > .message:is(.chat-single-attachment, .chat-attachment-group) {
   --attachment-inset:4px;
   --attachment-preview-radius:10px;
-  --attachment-bubble-radius:calc(var(--attachment-preview-radius) + var(--attachment-inset) + 1px);
+  --attachment-bubble-radius:12px;
   border-radius:var(--attachment-bubble-radius);
 }
 /* Compact outer bubble and justified, edge-to-edge media rows. */
