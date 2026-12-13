@@ -5,7 +5,7 @@ import { preview } from "vite";
 
 const HOST = "http://127.0.0.1:22261";
 
-test("chat header actions are usable across screen widths and delivery states are distinguishable", { timeout:90000 }, async () => {
+test("chat header actions use neutral info icons and delivery details retain their status colors", { timeout:90000 }, async () => {
   const server = await preview({ preview:{host:"127.0.0.1",port:22261,strictPort:true},logLevel:"error" });
   const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH });
   try {
@@ -81,8 +81,9 @@ test("chat header actions are usable across screen widths and delivery states ar
         assert.ok(actual.close.width >= 32 && actual.close.height >= 32, `usable close action at ${width}px (${theme})`);
         assert.ok(actual.close.iconWidth > 0 && actual.close.iconHeight > 0, "visible close icon");
         assert.equal(actual.closeText,"", "close button consists of a trash icon only");
-        assert.notEqual(actual.complete,actual.warning,
-          `delivery states remain visually distinguishable at ${width}px (${theme})`);
+        assert.equal(actual.complete,actual.warning,
+          `info icon stays neutral regardless of delivery at ${width}px (${theme})`);
+        assert.notEqual(actual.complete,actual.info, "info button does not use the blue status color");
         assert.equal(actual.sender, actual.info);
         assert.equal(actual.recipient, actual.info);
         assert.equal(actual.notSent, actual.muted);

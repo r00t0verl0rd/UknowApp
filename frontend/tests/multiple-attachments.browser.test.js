@@ -606,7 +606,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const checkGroupDelivery = async () => {
       assert.equal(await groupDelivery.count(), 1);
       assert.equal(await gallery.locator(".message-detail-btn, .message-delivery-popover").count(), 0);
-      assert.equal(await groupDelivery.getAttribute("data-delivery-complete"), "false");
+      assert.equal(await groupDelivery.getAttribute("data-delivery-complete"), null);
+      assert.ok(await groupHeader.evaluate(el => {
+        const info = getComputedStyle(el.querySelector(".message-detail-btn"));
+        const download = getComputedStyle(el.querySelector(".chat-media-download"));
+        return info.color === download.color && info.opacity === download.opacity;
+      }), "partially delivered group uses the same neutral icon style as download");
       await groupDelivery.click();
       const popup = page.getByRole("dialog", { name: "Подробности внешней доставки" });
       await popup.waitFor({ state: "visible" });

@@ -56,7 +56,6 @@ export function DeliveryDetails(options) {
               type="button"
               size="compact"
               class="message-detail-btn"
-              data-delivery-complete={summary().complete ? "true" : "false"}
               popovertarget={deliveryPopoverId}
               aria-controls={deliveryPopoverId}
               aria-haspopup="dialog"
