@@ -1272,12 +1272,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
         position:getComputedStyle(el).position,
         background:getComputedStyle(el).backgroundColor,
         workspaceInert:document.getElementById("root").inert,
+        workspaceDisplay:getComputedStyle(document.getElementById("root")).display,
         workspaceVisibility:getComputedStyle(document.getElementById("root")).visibility,
       }));
       assert.deepEqual(presentation, {
         documentView:true, nativeTopLayer:false, position:"relative",
-        background:"rgba(0, 0, 0, 0)", workspaceInert:true, workspaceVisibility:"hidden",
-      }, "gallery is the document surface, not a fixed native top-layer modal");
+        background:"rgba(0, 0, 0, 0)", workspaceInert:true,
+        workspaceDisplay:"none", workspaceVisibility:"hidden",
+      }, "browser gallery owns document flow and releases the previous sticky edge");
       const edges = await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
         const head = el.querySelector(".modal-head").getBoundingClientRect();
@@ -1976,6 +1978,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // Simulate stale iOS hit regions independently of the host browser.
     await photo.tap();
     await imageViewer.locator(".chat-zoom-photo img").waitFor();
+    assert.ok(await imageViewer.evaluate(el => {
+      const root = document.documentElement;
+      const style = getComputedStyle(el);
+      return root.dataset.galleryDocument === "standalone" && !el.matches(":modal") &&
+        style.position === "fixed" && style.backgroundColor === getComputedStyle(root).backgroundColor &&
+        style.filter === "none" && style.backdropFilter === "none" &&
+        getComputedStyle(document.getElementById("root")).display === "none" &&
+        !document.querySelector(".browser-theme-edge");
+    }), "installed viewer uses its own viewport surface, without artificial tint strips or blur");
     for (const viewport of [{ width:844, height:390 }, { width:390, height:844 }]) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));

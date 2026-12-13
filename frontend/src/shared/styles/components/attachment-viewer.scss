@@ -1,7 +1,7 @@
 @use "../core/primitives";
-/* The attachment viewer replaces the workspace in document flow. No fixed
-   or sticky full-screen surface may force Safari to paint solid scroll pockets.
-   Keep the mounted chat (including its internal scroll position) out of view. */
+/* Remove the old workspace's rendered boxes, not just its visible pixels:
+   WebKit can retain a previous sticky edge while its render box survives.
+   The chat DOM remains mounted and its scroll offsets are restored on exit. */
 :root[data-theme][data-gallery-document],
 :root[data-theme][data-gallery-document] body {
   height:auto;
@@ -11,13 +11,8 @@
   overscroll-behavior:none;
 }
 :root[data-theme][data-gallery-document] #root {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  overflow:hidden;
+  display:none;
   visibility:hidden;
-  pointer-events:none;
 }
 /* Media viewers use the document viewport, not the geometry of a form dialog.
    The original image remains a real img for native long-press and zoom. */
@@ -54,6 +49,16 @@
   overflow:var(--viewer-overflow, hidden);
   overflow:var(--viewer-overflow, clip);
   -webkit-overflow-scrolling:auto;
+}
+/* Standalone iOS can apply a native scroll-edge scrim to normal-flow
+   content. The actual viewer is the viewport-constrained surface here,
+   with the same canvas color. No additional tint strip or CSS blur.
+   Browser tabs retain document flow so they can composite scroll pockets. */
+:root[data-theme][data-gallery-document="standalone"] dialog.native-dialog.modal.chat-image-viewer[open] {
+  position:fixed;
+  inset:0;
+  height:auto;
+  background:var(--workspace-background);
 }
 :root dialog.native-dialog.chat-image-viewer .modal-head {
   position:absolute;

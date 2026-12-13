@@ -1,15 +1,22 @@
 import { Portal } from "@solidjs/web";
 import { createUniqueId, createEffect } from "solid-js";
-// Ordinary forms use the native top layer. Full-screen attachments need
-// document layout instead: Safari suppresses its scroll pockets for fixed
-// top-layer elements. Keep native dialog semantics, but open nonmodally
-// and explicitly isolate the underlying workspace for this one presentation.
+// Ordinary forms use the native top layer. Attachments use document flow
+// in browser tabs, and a viewport-sized surface in installed apps to avoid
+// the system's scroll-edge blur. Both retain native dialog semantics without
+// a modal top layer and explicitly isolate the underlying workspace.
 function enterDocumentView(dialog, onClose) {
   const page = document.documentElement;
   const app = document.getElementById("root");
   const previousFocus = document.activeElement;
   const previousInert = app?.inert;
   const scroll = { x:window.scrollX, y:window.scrollY };
+  // Removing the workspace from layout releases its cached sticky edge in
+  // WebKit. Save actual scroll offsets before hiding it; the DOM stays mounted.
+  const workspaceScroll = app ? [app, ...app.querySelectorAll("*")]
+    .filter(element => element.scrollTop || element.scrollLeft)
+    .map(element => ({ element, top:element.scrollTop, left:element.scrollLeft })) : [];
+  const standalone = navigator.standalone === true ||
+    window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches;
   const keydown = event => {
     if (event.defaultPrevented) return;
     if (event.key === "Escape") {
@@ -37,7 +44,7 @@ function enterDocumentView(dialog, onClose) {
     }
   };
   if (app) app.inert = true;
-  page.setAttribute("data-gallery-document", "");
+  page.setAttribute("data-gallery-document", standalone ? "standalone" : "browser");
   dialog.show();
   window.scrollTo(0, 0);
   dialog.addEventListener("keydown", keydown);
@@ -46,6 +53,11 @@ function enterDocumentView(dialog, onClose) {
     if (dialog.open) dialog.close();
     page.removeAttribute("data-gallery-document");
     if (app) app.inert = previousInert;
+    for (const { element, top, left } of workspaceScroll) {
+      if (!element.isConnected) continue;
+      element.scrollTop = top;
+      element.scrollLeft = left;
+    }
     if (previousFocus?.isConnected && typeof previousFocus.focus === "function") {
       previousFocus.focus({ preventScroll:true });
     }
