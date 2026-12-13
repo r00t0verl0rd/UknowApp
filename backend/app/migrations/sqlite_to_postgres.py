@@ -4,17 +4,29 @@ import hashlib
 import json
 import os
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import (Boolean, Column, DateTime, MetaData, String, Table,
-                        create_engine, func, inspect, select, text)
+from sqlalchemy import (
+    Boolean,
+    Column,
+    DateTime,
+    MetaData,
+    String,
+    Table,
+    create_engine,
+    func,
+    inspect,
+    select,
+    text,
+)
 from sqlalchemy.engine import make_url
 
+from app import models
 from app.core.database import Base
-from app import models  # noqa: F401
 from app.migrations import MIGRATIONS, upgrade_schema
 
 BATCH = 500
@@ -44,14 +56,16 @@ def snapshot(source, backup):
     fd = os.open(backup, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     try:
-        with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as src:
-            with closing(sqlite3.connect(backup)) as dst:
-                src.backup(dst)
-                dst.execute("PRAGMA journal_mode=DELETE")
-                if dst.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-                    fail("Snapshot integrity check failed")
-                if dst.execute("PRAGMA foreign_key_check").fetchone():
-                    fail("Snapshot contains broken foreign keys")
+        with (
+            closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as src,
+            closing(sqlite3.connect(backup)) as dst,
+        ):
+            src.backup(dst)
+            dst.execute("PRAGMA journal_mode=DELETE")
+            if dst.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                fail("Snapshot integrity check failed")
+            if dst.execute("PRAGMA foreign_key_check").fetchone():
+                fail("Snapshot contains broken foreign keys")
     except BaseException:
         backup.unlink(missing_ok=True)
         raise
@@ -78,10 +92,9 @@ def transfer_tables(source):
         if not table.primary_key.columns:
             fail("Table has no primary key: " + table.name)
         for col in table.columns:
-            if isinstance(col.type, Boolean):
-                if source.scalar(select(func.count()).select_from(table).where(
+            if isinstance(col.type, Boolean) and source.scalar(select(func.count()).select_from(table).where(
                     col.is_not(None), col.not_in([False, True]))):
-                    fail("Invalid SQLite boolean in " + table.name + "." + col.name)
+                fail("Invalid SQLite boolean in " + table.name + "." + col.name)
     applied = set(source.scalars(select(history.c.version)))
     if not {v for v, _ in MIGRATIONS} <= applied:
         fail("Source schema is outdated; upgrade it normally before migration")
@@ -234,6 +247,16 @@ def migrate(source_path, target_url, *, verify_only=False):
                 if inspect(target).get_table_names() or inspect(target).get_view_names():
                     fail("Target is not empty; refusing to overwrite data")
                 upgrade_schema(target)
+                # Historical migrations add transport columns even on a fresh install.
+                # Core normally removes them during runtime_split; no production Runtime
+                # access is needed here because the newly created target contains no jobs.
+                for name in ("connector_deliveries", "connector_deletions"):
+                    if target.scalar(select(func.count()).select_from(Base.metadata.tables[name])):
+                        fail("New transport table is not empty: " + name)
+                    columns = {c["name"] for c in inspect(target).get_columns(name)}
+                    for col in ("published_at", "broker_seq"):
+                        if col in columns:
+                            target.exec_driver_sql(f"ALTER TABLE {name} DROP COLUMN {col}")
                 if "alembic_version" in {t.name for t in tables}:
                     next(t for t in tables if t.name == "alembic_version").create(target)
                 # Keep the source's actual migration history.
@@ -278,10 +301,10 @@ def main():
             report = migrate(args.source, target, verify_only=True)
         print(json.dumps({"verified": True, "tables": report}, sort_keys=True))
     except MigrationError as exc:
-        print("Migration refused: " + str(exc), file=__import__("sys").stderr)
+        print("Migration refused: " + str(exc), file=sys.stderr)
         return 1
-    except Exception as exc:
-        print("Migration failed: " + type(exc).__name__, file=__import__("sys").stderr)
+    except Exception as exc:  # noqa: BLE001 - CLI boundary; redact connection details
+        print("Migration failed: " + type(exc).__name__, file=sys.stderr)
         return 1
     return 0
 

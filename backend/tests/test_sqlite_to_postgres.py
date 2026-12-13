@@ -10,6 +10,7 @@ from sqlalchemy.engine import make_url
 
 from app import models
 from app.migrations import upgrade_schema
+from app.migrations.runtime_split import migrate_transport_state
 from app.migrations.sqlite_to_postgres import migrate, snapshot
 
 STAMP = datetime(2026, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
@@ -20,10 +21,13 @@ HIGH = 1_000_000_500
 def source(tmp_path):
     path = tmp_path / "source.db"
     engine = create_engine("sqlite:///" + str(path))
+    runtime = create_engine("sqlite:///" + str(tmp_path / "runtime.db"))
+    models.RuntimeBase.metadata.create_all(runtime)
     with engine.begin() as conn:
         conn.exec_driver_sql("PRAGMA foreign_keys=ON")
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         upgrade_schema(conn)
+        migrate_transport_state(conn, runtime)
         conn.execute(models.User.__table__.insert(), [
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
             {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
@@ -51,6 +55,7 @@ def source(tmp_path):
         conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
         conn.exec_driver_sql("INSERT INTO alembic_version VALUES ('legacy')")
     engine.dispose()
+    runtime.dispose()
     return path
 
 

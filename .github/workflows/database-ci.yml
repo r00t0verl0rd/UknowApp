@@ -6,10 +6,13 @@ on:
   push:
     branches: [main]
     paths:
-      - 'backend/app/models.py'
-      - 'backend/app/migrations/**'
-      - 'backend/app/infrastructure/storage/*counters.py'
-      - 'backend/tests/test_sqlite_to_postgres.py'
+      - 'backend/**'
+      - 'infrastructure/database_cutover.py'
+      - '.github/workflows/database-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'backend/**'
       - 'infrastructure/database_cutover.py'
       - '.github/workflows/database-ci.yml'
 
