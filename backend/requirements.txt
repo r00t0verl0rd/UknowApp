@@ -17,3 +17,7 @@ pywebpush>=2.0,<3.0
 nats-py>=2.10,<3.0
 aiohttp>=3.11,<4.0
 Pillow>=11.3,<13.0
+
+# Decode camera RAW and HEIF in the isolated preview worker.
+rawpy>=0.24,<1.0
+pillow-heif>=0.22,<2.0

@@ -1,5 +1,7 @@
 """Bounded document previews, generated only after attachment authorization."""
+import os
 import re
+import sys
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +14,37 @@ from fastapi import Response
 from fastapi.responses import JSONResponse
 
 _MAX_SOURCE = 32 * 1024**2
+_MAX_IMAGE_SOURCE = 128 * 1024**2
+_IMAGE_EXTENSIONS = set("dng cr2 cr3 nef nrw arw srf sr2 raf orf rw2 rwl pef srw raw kdc dcr mos mrw erf 3fr fff iiq heic heif hif tif tiff psd jp2 j2k jpf jpx ico tga dds avif".split())
+_IMAGE_MIME_EXTENSIONS = {
+    "image/x-adobe-dng": "dng",
+    "image/dng": "dng",
+    "image/x-canon-cr2": "cr2",
+    "image/x-canon-cr3": "cr3",
+    "image/x-nikon-nef": "nef",
+    "image/x-nikon-nrw": "nrw",
+    "image/x-sony-arw": "arw",
+    "image/x-fuji-raf": "raf",
+    "image/x-olympus-orf": "orf",
+    "image/x-panasonic-rw2": "rw2",
+    "image/x-pentax-pef": "pef",
+    "image/x-samsung-srw": "srw",
+    "image/x-raw": "raw",
+    "image/heic": "heic",
+    "image/heif": "heif",
+    "image/heic-sequence": "heic",
+    "image/heif-sequence": "heif",
+    "image/tiff": "tiff",
+    "image/vnd.adobe.photoshop": "psd",
+    "image/jp2": "jp2",
+    "image/jpx": "jpx",
+    "image/x-icon": "ico",
+    "image/vnd.microsoft.icon": "ico",
+    "image/x-tga": "tga",
+    "image/vnd-ms.dds": "dds",
+    "image/avif": "avif"
+}
+
 _MAX_XML = 2 * 1024**2
 _MAX_LINES = 500
 _MAX_LINE = 4096
@@ -174,6 +207,29 @@ def _pdf(path, page):
                     headers={**_HEADERS, "X-Preview-Pages": str(pages)})
 
 
+def _image_preview(path, extension, page):
+    if page != 1:
+        return Response(status_code=404, headers=_HEADERS)
+    command = [sys.executable, str(Path(__file__).with_name("image_preview_worker.py")),
+               str(path), extension]
+    limit = shutil.which("prlimit")
+    if limit:
+        command = [limit, "--as=1610612736", "--cpu=12", "--fsize=6291456", "--", *command]
+    env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
+           "MKL_NUM_THREADS": "1"}
+    with tempfile.TemporaryFile() as output:
+        result = subprocess.run(
+            command, stdout=output, stderr=subprocess.DEVNULL, env=env,
+            timeout=15, check=False,
+        )
+        output.seek(0)
+        data = output.read(6 * 1024**2 + 1)
+    if result.returncode or not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > 6 * 1024**2:
+        return Response(status_code=404, headers=_HEADERS)
+    return Response(data, media_type="image/png",
+                    headers={**_HEADERS, "X-Preview-Pages": "1"})
+
+
 def document_preview_response(path: Path, media: dict, page: int) -> Response:
     """Never expose arbitrary HTML, SVG, XML or original office markup inline."""
     extension = Path(media.get("file_name") or "").suffix.lower()
@@ -186,15 +242,21 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
     }.get(mime, extension)
     if not extension and str(media.get("file_name") or "").lower() == "dockerfile":
         extension = ".dockerfile"
-    if extension not in _OFFICE | _TEXT | {".pdf"}:
+    image_extension = extension.lstrip(".")
+    if image_extension not in _IMAGE_EXTENSIONS:
+        image_extension = _IMAGE_MIME_EXTENSIONS.get(mime, "")
+    is_image = image_extension in _IMAGE_EXTENSIONS
+    if not is_image and extension not in _OFFICE | _TEXT | {".pdf"}:
         if not mime.startswith("text/"):
             return Response(status_code=404, headers=_HEADERS)
         extension = ".txt"
     if not _WORKER.acquire(blocking=False):
         return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})
     try:
-        if path.stat().st_size > _MAX_SOURCE:
+        if path.stat().st_size > (_MAX_IMAGE_SOURCE if is_image else _MAX_SOURCE):
             return Response(status_code=413, headers=_HEADERS)
+        if is_image:
+            return _image_preview(path, image_extension, page)
         if extension == ".pdf":
             return _pdf(path, page)
         lines, truncated = _excerpt(path, extension)

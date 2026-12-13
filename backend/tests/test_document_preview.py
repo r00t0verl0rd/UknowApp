@@ -112,3 +112,26 @@ def test_unknown_plain_text_extension_can_be_previewed(tmp_path):
     path.write_text("hello")
     result = document_preview_response(path, {"file_name": "notes.custom", "mime_type": "text/plain"}, 1)
     assert json.loads(result.body) == {"lines": ["hello"]}
+
+
+@pytest.mark.parametrize("filename,mime", [("scan.TIFF", "application/octet-stream"), ("", "image/tiff")])
+def test_special_image_preview_uses_stored_bytes(tmp_path, filename, mime):
+    path = tmp_path / "stored"
+    Image.new("RGB", (1600, 800), "red").save(path, format="TIFF")
+    original = path.read_bytes()
+    result = document_preview_response(path, {"file_name": filename, "mime_type": mime}, 1)
+    assert result.status_code == 200
+    assert result.headers["content-type"] == "image/png"
+    assert result.headers["x-preview-pages"] == "1"
+    with Image.open(io.BytesIO(result.body)) as image:
+        assert image.size == (1200, 600)
+    assert path.read_bytes() == original
+    assert document_preview_response(path, {"file_name": filename, "mime_type": mime}, 2).status_code == 404
+
+
+@pytest.mark.parametrize("name", ["invalid.dng", "invalid.cr3", "invalid.heic", "invalid.tiff", "disk.dmg"])
+def test_invalid_or_unsupported_images_remain_downloadable(tmp_path, name):
+    path = tmp_path / "stored"
+    path.write_bytes(b"not an image")
+    assert document_preview_response(path, {"file_name": name}, 1).status_code == 404
+    assert path.read_bytes() == b"not an image"

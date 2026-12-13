@@ -1,5 +1,6 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { observePreview, schedulePreview, createSharedPreview } from "../services/previewQueue.js";
+import { convertedImageExtension } from "../services/attachmentViewer.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
@@ -7,7 +8,7 @@ const CODE = new Set("js jsx mjs cjs ts tsx py rb php java kt swift c h cpp hpp 
 const OFFICE = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp"]);
 const TEXT = new Set("txt csv tsv md markdown log rst rtf srt vtt text".split(" "));
 const SIZE_FORMAT = new Intl.NumberFormat("ru", { maximumFractionDigits: 1 });
-const ARCHIVE = new Set(["zip", "rar", "7z", "tar", "gz", "bz2", "xz"]);
+const ARCHIVE = new Set(["zip", "rar", "7z", "tar", "gz", "bz2", "xz", "dmg"]);
 const MIME_EXTENSIONS = {
   "application/pdf": "pdf",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
@@ -16,12 +17,13 @@ const MIME_EXTENSIONS = {
 };
 export function attachmentFormat(name, mime) {
   const lower = String(name || "").toLowerCase();
-  const ext = MIME_EXTENSIONS[mime] || (lower.match(/\.([a-z0-9]{1,10})$/)?.[1]) || (lower === "dockerfile" ? "dockerfile" : "");
-  const category = ext === "pdf" ? "pdf" : OFFICE.has(ext) ? "office" : TEXT.has(ext) ? "text" :
+  const converted = convertedImageExtension(name, mime);
+  const ext = converted || MIME_EXTENSIONS[mime] || (lower.match(/\.([a-z0-9]{1,10})$/)?.[1]) || (lower === "dockerfile" ? "dockerfile" : "");
+  const category = converted ? "image" : ext === "pdf" ? "pdf" : OFFICE.has(ext) ? "office" : TEXT.has(ext) ? "text" :
     CODE.has(ext) ? "code" : ARCHIVE.has(ext) ? "archive" :
     String(mime || "").startsWith("text/") ? "text" : "file";
   return { ext, category, label: ext ? ext.toUpperCase() : "ФАЙЛ",
-    previewable: category === "pdf" || category === "office" || category === "text" || category === "code" };
+    previewable: category === "image" || category === "pdf" || category === "office" || category === "text" || category === "code" };
 }
 export function formatFileSize(value) {
   if (value == null || !Number.isFinite(Number(value)) || Number(value) < 0) return "";
@@ -138,7 +140,7 @@ export function DocumentContent(options) {
       download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Оригинал: " + options.fileName}
       onClick={event => { if (event.detail !== 0) event.preventDefault(); }}
       aria-busy={options.format.previewable && state().status === "loading"}>
-      <Show when={state().image}><img class="chat-image-full" src={state().image} alt={"Страница " + options.page} /></Show>
+      <Show when={state().image}><img class="chat-image-full" src={state().image} alt={options.format.category === "image" ? options.fileName : "Страница " + options.page} /></Show>
       <Show when={options.format.previewable} fallback={
         <div class="chat-full-file-cover">
           <FileCover format={options.format} />
@@ -159,9 +161,10 @@ export function DocumentContent(options) {
   );
 }
 export default function AttachmentPreview(options) {
+  const tooLarge = () => options.size > (options.format.category === "image" ? 128 : 32) * 1024 ** 2;
   let element;
   const state = usePreview({ get src() { return options.src; }, page: 1,
-    get enabled() { return options.format.previewable && !(options.size > 32 * 1024 ** 2); } }, () => element);
+    get enabled() { return options.format.previewable && !tooLarge(); } }, () => element);
   return <div ref={element} class="chat-file-preview" data-file-category={options.format.category}>
       <a role="button" class="chat-document-preview chat-native-file-link" href={originalDownloadUrl(options.src)}
         download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Предпросмотр: " + options.fileName}
@@ -177,14 +180,14 @@ export default function AttachmentPreview(options) {
         <Show when={state().image} fallback={
           <div class="chat-document-excerpt">
             <FileCover format={options.format} />
-            <Show when={state().lines?.length} fallback={<small>{state().status === "loading" && !(options.size > 32 * 1024 ** 2) ? "Предпросмотр" : "Открыть документ"}</small>}>
+            <Show when={state().lines?.length} fallback={<small>{state().status === "loading" && !tooLarge() ? "Предпросмотр" : "Открыть документ"}</small>}>
               <span class="chat-document-lines">{state().lines.join("\n")}
                 <Show when={state().truncated}><span class="chat-preview-truncated">… Полный текст в оригинале</span></Show>
               </span>
             </Show>
           </div>
         }>
-          <img class="chat-document-thumbnail" src={state().image} alt={"Первая страница: " + options.fileName} decoding="async" onLoad={event => setPreviewRatio(event.currentTarget)} />
+          <img class="chat-document-thumbnail" src={state().image} alt={(options.format.category === "image" ? "Изображение: " : "Первая страница: ") + options.fileName} decoding="async" onLoad={event => setPreviewRatio(event.currentTarget)} />
         </Show>
         </Show>
       </a>

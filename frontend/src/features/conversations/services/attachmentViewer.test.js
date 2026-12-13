@@ -27,3 +27,10 @@ test("carousel edge resistance is symmetric, diminishing and bounded", () => {
   assert.ok(carouselResistance(10000, 390) < 64);
   assert.ok(carouselResistance(10000, 100) < 18);
 });
+
+test("converted camera and raster files use the authenticated document preview", () => {
+  for (const [file_name, mime_type] of [["IMG.DNG", "application/octet-stream"], ["camera.CR3", "image/x-canon-cr3"], ["a.nef", ""], ["a.heic", "image/heic"], ["a.tiff", "image/tiff"], ["untitled", "image/x-adobe-dng"]]) {
+    assert.equal(viewerType(attachmentKind({content_type:"photo",metadata:{media:{file_name,mime_type}}})), "document");
+  }
+  assert.equal(attachmentKind({content_type:"document",metadata:{media:{file_name:"a.dmg",mime_type:"application/octet-stream"}}}), "document");
+});
