@@ -197,6 +197,8 @@
       inset:var(--workspace-viewport-top, 0px) 0 auto;
       grid-template-rows:minmax(0, 1fr);
       height:var(--workspace-viewport-height, 100dvh);
+      // The header normally owns this inset. It disappears while editing.
+      padding-top:var(--safe-top);
       min-height:0;
       overflow:hidden;
     }

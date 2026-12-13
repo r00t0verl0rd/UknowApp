@@ -6,10 +6,10 @@ import { preview } from "vite";
 const HOST = "http://127.0.0.1:22236";
 
 // Validate the real painted canvas and both native browser theme hints.
-async function assertThemeCanvas(page) {
-  const result = await page.evaluate(() => {
+async function assertThemeCanvas(page, surfaces) {
+  const result = await page.evaluate(surfaces => {
     const root = document.documentElement;
-    const selectors = ["html", "body", "#root", ".workspace-shell", ".workspace-shell > .sidebar",
+    const selectors = surfaces ?? ["html", "body", "#root", ".workspace-shell", ".workspace-shell > .sidebar",
       ".workspace-shell > .content", ".workspace-content"];
     const canvas = getComputedStyle(root).backgroundColor;
     const expected = root.dataset.theme === "light" ? "light" : "dark";
@@ -22,7 +22,7 @@ async function assertThemeCanvas(page) {
     return { canvas, chrome, expected, scheme: getComputedStyle(root).colorScheme,
       metaScheme: document.querySelector('meta[name="color-scheme"]').content,
       surfaces: selectors.map(selector => [selector, getComputedStyle(document.querySelector(selector)).backgroundColor]) };
-  });
+  }, surfaces);
   assert.equal(result.chrome, result.canvas, JSON.stringify(result));
   assert.equal(result.scheme, result.expected, JSON.stringify(result));
   assert.equal(result.metaScheme, result.expected, JSON.stringify(result));
@@ -59,6 +59,13 @@ test("keyboard-aware login, workspace dialogs and consistent touch buttons", { t
     await page.goto(HOST);
     const login = page.getByRole("textbox", { name: "Логин" });
     await login.waitFor({ state: "visible" });
+    for (const saved of ["light", "dark-soft"]) {
+      await page.evaluate(value => localStorage.setItem("uknowapp-theme-v2", value), saved);
+      await page.reload();
+      await login.waitFor({ state: "visible" });
+      assert.equal(await page.locator("html").getAttribute("data-theme"), saved);
+      await assertThemeCanvas(page, ["html", "body", "#root"]);
+    }
     await page.evaluate(() => {
       window.__fakeViewportHeight = window.visualViewport.height;
       Object.defineProperty(window.visualViewport, "height", {

@@ -1953,6 +1953,22 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await page.setViewportSize(viewport);
       await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
     }
+    // Emulate status and home indicator insets. The image must still reach
+    // both edges while every toolbar action stays in the safe rectangle.
+    for (const [width, height, top, right, bottom, left] of [
+      [390, 844, 52, 0, 34, 0], [844, 390, 0, 52, 21, 52], [390, 844, 52, 0, 34, 0],
+    ]) {
+      await page.setViewportSize({ width, height });
+      const safe = await page.addStyleTag({ content:
+        `:root { --safe-top:${top}px; --safe-right:${right}px; --safe-bottom:${bottom}px; --safe-left:${left}px; }` });
+      assert.deepEqual(await imageViewer.locator(".chat-viewer-stage").boundingBox(), { x:0, y:0, width, height });
+      assert.ok(await imageViewer.evaluate((el, [top, right, bottom, left]) =>
+        [...el.querySelectorAll(".modal-head button, .chat-viewer-rotate, .chat-media-download")].every(button => {
+          const box = button.getBoundingClientRect();
+          return box.top >= top && box.left >= left && box.right <= innerWidth-right && box.bottom <= innerHeight-bottom;
+        }), [top, right, bottom, left]));
+      await safe.evaluate(el => el.remove());
+    }
     const stale = await page.addStyleTag({ content:
       "dialog.chat-gallery-viewer :is(.modal-head, .chat-viewer-toolbar) * { pointer-events:none !important }" });
     const tapThrough = async selector => {

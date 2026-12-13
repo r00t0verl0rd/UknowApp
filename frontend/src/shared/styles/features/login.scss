@@ -2,6 +2,7 @@
 :root[data-theme] {
   body:has(.login-screen),
   #root:has(.login-screen) {
+    background:var(--workspace-background);
     min-height:100%;
   }
   .login-screen {
@@ -102,13 +103,6 @@
   background:var(--workspace-background);
 }
 :root[data-theme] {
-  body:has(.login-screen),
-  #root:has(.login-screen) {
-    background:transparent;
-  }
-  .login-screen {
-    background:transparent;
-  }
   .login-card {
     border:1px solid var(--ui-border);
     background:var(--surface);

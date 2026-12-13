@@ -15,6 +15,9 @@ test("critical CSS stays external and compatible with production CSP", () => {
   assert.doesNotMatch(html, /<style(?:\s|>)/i);
   const stylesheet = builtHtml.match(/<link rel="stylesheet"[^>]+href="(\/assets\/[^"]+\.css)"/);
   assert.ok(stylesheet, "First paint uses a fingerprinted external stylesheet");
+  const themeScript = builtHtml.indexOf('src="/theme-init.js"');
+  assert.ok(stylesheet.index < themeScript && themeScript < builtHtml.indexOf('id="root"'),
+    "the production theme initializer must read loaded CSS tokens before mounting");
   const css = readFileSync(path.join(frontend, "dist", stylesheet[1]), "utf8");
   assert.match(css, /#root/);
   assert.match(css, /min-height:100%/);

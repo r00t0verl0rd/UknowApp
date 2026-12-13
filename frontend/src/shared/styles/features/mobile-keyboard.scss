@@ -56,9 +56,9 @@
   // Диалоги следуют за видимой областью при открытой клавиатуре.
   :root[data-theme] dialog.native-dialog.modal[open]:has(input, textarea, [contenteditable="true"]) {
     position:fixed;
-    top:var(--app-viewport-top, 0px);
+    top:calc(var(--app-viewport-top, 0px) + var(--safe-top));
     bottom:calc(100% - var(--app-viewport-top, 0px) - var(--app-viewport-height, 100dvh));
-    max-height:calc(var(--app-viewport-height, 100dvh) - 16px);
+    max-height:calc(var(--app-viewport-height, 100dvh) - var(--safe-top) - 16px);
     height:auto;
     margin:auto;
     overflow-y:auto;

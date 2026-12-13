@@ -8,6 +8,7 @@
   grid-template-rows:minmax(0, 1fr);
   container-type:size;
   isolation:isolate;
+  background:var(--workspace-background);
   --dialog-edge:12px;
   --dialog-control-size:44px;
   --viewer-top:calc(var(--safe-top) + var(--dialog-edge));
