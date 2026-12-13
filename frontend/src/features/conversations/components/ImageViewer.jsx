@@ -310,9 +310,9 @@ export default function ImageViewer(options) {
       if (!dialog.open || !dialog.isConnected) return false;
       const target = event.target;
       if (!(target instanceof Element)) return false;
-      if ([...document.querySelectorAll("dialog[open]")].some(other => other !== dialog)) return false;
+      if ([...window.document.querySelectorAll("dialog[open]")].some(other => other !== dialog)) return false;
       return dialog.contains(target) || (iosStandalone() &&
-        (target === document.body || target === document.documentElement));
+        (target === window.document.body || target === window.document.documentElement));
     };
     const hit = point => {
       const controls = dialog.querySelectorAll(
@@ -423,11 +423,11 @@ export default function ImageViewer(options) {
     };
     const listeners = new AbortController();
     const capture = { capture:true, passive:true, signal:listeners.signal };
-    document.addEventListener("touchstart", start, capture);
-    document.addEventListener("touchmove", move, capture);
-    document.addEventListener("touchcancel", reset, capture);
-    document.addEventListener("touchend", end, { ...capture, passive:false });
-    document.addEventListener("click", click, { ...capture, passive:false });
+    window.document.addEventListener("touchstart", start, capture);
+    window.document.addEventListener("touchmove", move, capture);
+    window.document.addEventListener("touchcancel", reset, capture);
+    window.document.addEventListener("touchend", end, { ...capture, passive:false });
+    window.document.addEventListener("click", click, { ...capture, passive:false });
     window.addEventListener("orientationchange", settle, capture);
     window.addEventListener("resize", settle, capture);
     window.visualViewport?.addEventListener("resize", settle, capture);
