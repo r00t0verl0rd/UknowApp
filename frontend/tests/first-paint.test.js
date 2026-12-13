@@ -22,17 +22,12 @@ test("installed iOS app avoids the translucent status bar and browser chrome fol
   assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/);
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/);
   assert.doesNotMatch(html, /name="apple-mobile-web-app-status-bar-style"/);
-  assert.ok(html.includes('class="browser-theme-edge browser-theme-edge-top" aria-hidden="true"'));
-  assert.doesNotMatch(html, /browser-theme-edge-bottom/);
-  assert.equal((html.match(/class="browser-theme-edge\b/g) ?? []).length, 1);
+  assert.doesNotMatch(html, /browser-theme-edge/);
   const init = read("public/theme-init.js");
   const runtime = read("src/shared/state/settings/createSettingsState.js");
   const critical = read("src/shared/styles/critical.css");
   const tokens = read("src/shared/styles/core/tokens.scss");
-  assert.match(critical, /\.browser-theme-edge\s*\{[^}]*position:fixed;[^}]*height:12px;[^}]*pointer-events:none;[^}]*background-color:var\(--surface\);[^}]*background-clip:text;/s);
-  assert.match(critical, /\.browser-theme-edge-top\s*\{\s*top:0;/);
-  assert.doesNotMatch(critical, /browser-theme-edge-bottom/);
-  assert.match(critical, /html\[data-theme-switch\]\s+\.browser-theme-edge\s*\{\s*height:13px;/);
+  assert.doesNotMatch(critical, /browser-theme-edge|position\s*:\s*fixed/);
   assert.match(runtime, /frame = requestAnimationFrame\(\(\) => \{\s*frame = requestAnimationFrame\(\(\) => \{\s*root.removeAttribute\("data-theme-switch"\)/);
   const surface = (css, selector) => {
     const rule = css.slice(css.indexOf(selector) + selector.length);

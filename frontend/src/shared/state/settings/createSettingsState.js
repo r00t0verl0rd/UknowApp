@@ -17,8 +17,8 @@ export function createSettingsState() {
     const color = getComputedStyle(root).getPropertyValue("--surface").trim();
     if (color) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
     setTheme(next);
-    // Keep the invisible edge geometry pulse and transition suppression
-    // through one painted frame, after all theme values have been committed.
+    // Keep transition suppression through one painted frame after all
+    // theme values have been committed; do not create or resize edge layers.
     frame = requestAnimationFrame(() => {
       frame = requestAnimationFrame(() => {
         root.removeAttribute("data-theme-switch");

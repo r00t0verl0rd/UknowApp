@@ -15,35 +15,3 @@ body,
   min-height:100%;
   margin:0;
 }
-
-/* Safari 26+ samples fixed/sticky edge elements independently of theme-color.
-   Only the top edge needs a tint candidate. Empty text clipping prevents
-   visible painting; the document itself owns the lower edge in every mode.
-   A height greater than 10px allows WebKit to sample the computed color. */
-.browser-theme-edge {
-  display:none;
-}
-@media (pointer:coarse) {
-  .browser-theme-edge {
-    display:block;
-    position:fixed;
-    left:0;
-    right:0;
-    height:12px;
-    z-index:2147483647;
-    pointer-events:none;
-    background-color:var(--surface);
-    -webkit-background-clip:text;
-    background-clip:text;
-    transition:none;
-  }
-  /* WebKit can cache an edge tint even after its computed color changes.
-     Invalidate the edge geometry for a painted frame during a theme switch.
-     Both sizes stay above the sampling threshold; no visible pixels or layout change. */
-  html[data-theme-switch] .browser-theme-edge {
-    height:13px;
-  }
-  .browser-theme-edge-top {
-    top:0;
-  }
-}

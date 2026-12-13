@@ -19,17 +19,8 @@ async function assertThemeCanvas(page, surfaces) {
     document.body.append(sample);
     const chrome = getComputedStyle(sample).backgroundColor;
     sample.remove();
-    const edgeElements = Array.from(document.querySelectorAll(".browser-theme-edge"));
-    const edges = matchMedia("(pointer:coarse)").matches ? edgeElements.map(element => {
-      const style = getComputedStyle(element);
-      const rect = element.getBoundingClientRect();
-      return { display:style.display, color:style.backgroundColor, position:style.position,
-        clip:style.backgroundClip, pointer:style.pointerEvents, filter:style.filter,
-        width:rect.width, height:rect.height, left:rect.left, top:style.top, bottom:style.bottom,
-        viewportWidth:document.documentElement.clientWidth, hidden:element.getAttribute("aria-hidden") };
-    }) : [];
-    return { canvas, chrome, expected, edges, edgeCount:edgeElements.length,
-      bottomCandidate:Boolean(document.querySelector(".browser-theme-edge-bottom")),
+    return { canvas, chrome, expected,
+      edgeCount:document.querySelectorAll(".browser-theme-edge, .browser-theme-edge-top, .browser-theme-edge-bottom").length,
       scheme: getComputedStyle(root).colorScheme,
       metaScheme: document.querySelector('meta[name="color-scheme"]').content,
       surfaces: selectors.map(selector => [selector, getComputedStyle(document.querySelector(selector)).backgroundColor]) };
@@ -42,57 +33,25 @@ async function assertThemeCanvas(page, surfaces) {
     assert.equal(color, opaque ? result.canvas : "rgba(0, 0, 0, 0)", selector + ": " + JSON.stringify(result));
   }
   assert.notEqual(result.canvas, "rgba(0, 0, 0, 0)");
-  assert.equal(result.edgeCount, 1, "Only the top status-bar candidate may exist");
-  assert.equal(result.bottomCandidate, false, "The lower edge belongs to the document in every display mode");
-  for (const edge of result.edges) {
-    assert.equal(edge.display, "block");
-    assert.equal(edge.color, result.canvas);
-    assert.equal(edge.position, "fixed");
-    assert.equal(edge.clip, "text");
-    assert.equal(edge.pointer, "none");
-    assert.equal(edge.filter, "none");
-    assert.equal(edge.hidden, "true");
-    assert.ok(edge.height > 10 && edge.left === 0 && Math.abs(edge.width - edge.viewportWidth) <= 1,
-      JSON.stringify(edge));
-    assert.equal(edge.top, "0px");
-  }
+  assert.equal(result.edgeCount, 0, "The document owns both edges in every display mode");
 }
 async function checkThemeSwitch(page) {
   const toggle = page.locator(".theme-toggle:visible");
   for (let i = 0; i < 2; i++) {
-    // Capture the actual transient geometry before Playwright's click resolves.
-    // The page must not need navigation or scrolling to invalidate the tint.
-    await page.evaluate(() => {
-      const root = document.documentElement;
-      const edges = Array.from(document.querySelectorAll(".browser-theme-edge"));
-      const sample = () => edges.map(edge => edge.getBoundingClientRect().height);
-      const shell = document.querySelector(".workspace-shell");
-      const probe = { coarse: matchMedia("(pointer:coarse)").matches,
-        before: sample(), during: [], page: shell.dataset.workspacePage };
-      const observer = new MutationObserver(() => {
-        if (root.hasAttribute("data-theme-switch")) probe.during.push(sample());
-      });
-      observer.observe(root, { attributes:true, attributeFilter:["data-theme-switch", "data-theme"] });
-      window.__themeEdgeProbe = { probe, observer };
-    });
+    const before = await page.evaluate(() => ({
+      theme:document.documentElement.dataset.theme,
+      page:document.querySelector(".workspace-shell").dataset.workspacePage,
+    }));
     await toggle.click();
     await assertThemeCanvas(page);
     await page.waitForFunction(() => !document.documentElement.hasAttribute("data-theme-switch"));
-    const pulse = await page.evaluate(() => {
-      const { probe, observer } = window.__themeEdgeProbe;
-      observer.disconnect();
-      delete window.__themeEdgeProbe;
-      return { ...probe, after: Array.from(document.querySelectorAll(".browser-theme-edge"),
-        edge => edge.getBoundingClientRect().height),
-        finalPage: document.querySelector(".workspace-shell").dataset.workspacePage };
-    });
-    assert.equal(pulse.finalPage, pulse.page, "Theme change must not navigate");
-    if (pulse.coarse) {
-      assert.deepEqual(pulse.before, [12]);
-      assert.ok(pulse.during.some(heights => heights.length === 1 && heights[0] === 13),
-        "WebKit edge geometry was not invalidated: " + JSON.stringify(pulse));
-      assert.deepEqual(pulse.after, [12]);
-    }
+    const after = await page.evaluate(() => ({
+      theme:document.documentElement.dataset.theme,
+      page:document.querySelector(".workspace-shell").dataset.workspacePage,
+    }));
+    assert.equal(after.theme, before.theme === "light" ? "dark-soft" : "light");
+    assert.equal(after.page, before.page, "Theme change must not navigate");
+    await assertThemeCanvas(page);
     const size = page.viewportSize();
     if (size.width === 390) {
       for (const viewport of [{ width:size.height, height:size.width }, size]) {
