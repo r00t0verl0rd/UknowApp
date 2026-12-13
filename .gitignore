@@ -14,3 +14,7 @@ frontend/.vite/
 .DS_Store
 .idea/
 .vscode/
+
+.env.pre-postgres-*
+.uknow-db-cutover.lock
+.uknow-env-*

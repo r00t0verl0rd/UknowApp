@@ -1,0 +1,149 @@
+"""Migration tests use only disposable SQLite files and an explicit CI PostgreSQL server."""
+import hashlib
+import os
+from datetime import UTC, datetime
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import make_url
+
+from app import models
+from app.migrations import upgrade_schema
+from app.migrations.sqlite_to_postgres import migrate, snapshot
+
+STAMP = datetime(2026, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
+HIGH = 1_000_000_500
+
+
+@pytest.fixture
+def source(tmp_path):
+    path = tmp_path / "source.db"
+    engine = create_engine("sqlite:///" + str(path))
+    with engine.begin() as conn:
+        conn.exec_driver_sql("PRAGMA foreign_keys=ON")
+        conn.exec_driver_sql("BEGIN IMMEDIATE")
+        upgrade_schema(conn)
+        conn.execute(models.User.__table__.insert(), [
+            {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
+            {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
+        ])
+        conn.execute(models.Assignment.__table__.insert().values(id=21, teacher_id=11, student_id=12))
+        conn.execute(models.Conversation.__table__.insert().values(
+            id=31, assignment_id=21, teacher_id=11, student_id=12))
+        conn.execute(models.Message.__table__.insert().values(
+            id=HIGH-10, conversation_id=31, sender_id=12, sender_role="student",
+            text="Hello 🌍", metadata_json='{"media":{"local_path":"example.jpg"}}', created_at=STAMP))
+        conn.execute(models.PersonalConversation.__table__.insert().values(
+            id=HIGH-30, participant_id=11))
+        conn.execute(models.PersonalMessage.__table__.insert().values(
+            id=HIGH-20, conversation_id=HIGH-30, sender_id=11, sender_role="teacher",
+            text="Personal", created_at=STAMP))
+        conn.execute(models.MessageIdCounter.__table__.insert(), [
+            {"table_name": "messages", "last_id": HIGH},
+            {"table_name": "personal_messages", "last_id": HIGH+1},
+        ])
+        conn.execute(models.PersonalChatCounter.__table__.insert().values(id=1, last_id=HIGH+2))
+        conn.execute(models.MessengerAccount.__table__.insert().values(
+            id=41, user_id=11, platform="telegram", external_user_id="123"))
+        conn.execute(models.BotEventReceipt.__table__.insert().values(
+            platform="telegram", event_id="event-1", created_at=STAMP))
+        conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
+        conn.exec_driver_sql("INSERT INTO alembic_version VALUES ('legacy')")
+    engine.dispose()
+    return path
+
+
+@pytest.fixture
+def target():
+    url = os.getenv("UKNOWAPP_TRANSFER_TEST_URL")
+    if not url:
+        pytest.skip("Requires explicit disposable PostgreSQL CI server")
+    admin_url = make_url(url)
+    name = "uknow_transfer_" + uuid4().hex
+    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
+    # Random database created solely by this test; never drop the supplied database.
+    with admin.connect() as conn:
+        conn.exec_driver_sql('CREATE DATABASE "' + name + '"')  # nosec B608
+    try:
+        yield admin_url.set(database=name)
+    finally:
+        with admin.connect() as conn:
+            conn.exec_driver_sql('DROP DATABASE "' + name + '"')  # nosec B608
+        admin.dispose()
+
+
+def test_snapshot_is_exclusive_and_source_unchanged(source, tmp_path):
+    digest = hashlib.sha256(source.read_bytes()).digest()
+    backup = tmp_path / "backup.db"
+    snapshot(source, backup)
+    assert backup.is_file()
+    with pytest.raises(FileExistsError):
+        snapshot(source, backup)
+    assert hashlib.sha256(source.read_bytes()).digest() == digest
+
+
+def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
+    before = hashlib.sha256(source.read_bytes()).digest()
+    backup = tmp_path / "backup.db"
+    snapshot(source, backup)
+    report = migrate(backup, target)
+    assert report["users"] == 2 and report["messages"] == 1
+    assert report["alembic_version"] == 1
+    assert migrate(source, target, verify_only=True) == report
+    assert hashlib.sha256(source.read_bytes()).digest() == before
+    with pytest.raises(RuntimeError, match="not empty"):
+        migrate(source, target)
+    engine = create_engine(target)
+    try:
+        with engine.begin() as conn:
+            assert conn.scalar(select(models.Conversation.message_count)) == 1
+            new_id = conn.scalar(models.Message.__table__.insert().values(
+                conversation_id=31, sender_id=12, sender_role="student",
+                text="After cutover").returning(models.Message.id))
+            assert new_id > HIGH
+            assert conn.scalar(select(models.Conversation.message_count)) == 2
+            new_personal_id = conn.scalar(models.PersonalMessage.__table__.insert().values(
+                conversation_id=HIGH-30, sender_id=11, sender_role="teacher",
+                text="After cutover").returning(models.PersonalMessage.id))
+            assert new_personal_id > HIGH+1
+            assert conn.scalar(select(models.PersonalConversation.admin_unread_count)) == 2
+        with pytest.raises(RuntimeError, match="mismatch"):
+            migrate(source, target, verify_only=True)
+    finally:
+        engine.dispose()
+
+
+def test_unknown_source_table_fails_without_target_changes(source, target):
+    engine = create_engine("sqlite:///" + str(source))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE unregistered_data (id INTEGER PRIMARY KEY)"))
+    engine.dispose()
+    with pytest.raises(RuntimeError, match="Unexpected/missing source tables"):
+        migrate(source, target)
+    engine = create_engine(target)
+    try:
+        with engine.connect() as conn:
+            from sqlalchemy import inspect
+            assert not inspect(conn).get_table_names()
+    finally:
+        engine.dispose()
+
+
+def test_failed_insert_rolls_back_target_schema(source, target):
+    # SQLite accepts overlength VARCHAR; PostgreSQL must refuse, not truncate.
+    engine = create_engine("sqlite:///" + str(source))
+    with engine.begin() as conn:
+        conn.execute(models.User.__table__.update().where(models.User.id == 11)
+                     .values(full_name="x" * 161))
+    engine.dispose()
+    from sqlalchemy.exc import DataError
+    with pytest.raises(DataError):
+        migrate(source, target)
+    engine = create_engine(target)
+    try:
+        with engine.connect() as conn:
+            from sqlalchemy import inspect
+            assert not inspect(conn).get_table_names()
+    finally:
+        engine.dispose()

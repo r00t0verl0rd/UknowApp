@@ -3,6 +3,15 @@ name: Database compatibility
 on:
   workflow_call:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'backend/app/models.py'
+      - 'backend/app/migrations/**'
+      - 'backend/app/infrastructure/storage/*counters.py'
+      - 'backend/tests/test_sqlite_to_postgres.py'
+      - 'infrastructure/database_cutover.py'
+      - '.github/workflows/database-ci.yml'
 
 permissions:
   contents: read
@@ -31,7 +40,7 @@ jobs:
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
           python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
-          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_board_removal.py backend/tests/test_retire_provider_schema.py
+          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_board_removal.py backend/tests/test_retire_provider_schema.py backend/tests/test_sqlite_to_postgres.py
 
   postgres:
     runs-on: ubuntu-latest
@@ -62,8 +71,9 @@ jobs:
         env:
           PYTHONPATH: backend
           DATABASE_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
+          UKNOWAPP_TRANSFER_TEST_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
           UKNOWAPP_MIGRATION_TEST_DATABASE_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
           python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
-          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py
+          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_sqlite_to_postgres.py
