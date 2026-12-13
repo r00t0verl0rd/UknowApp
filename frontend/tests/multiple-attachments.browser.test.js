@@ -1468,8 +1468,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     });
     const firstScale = zoomCurve(Infinity).scale(Math.log(2));
     await page.waitForFunction(width => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - width) < 1, originalGeometry.width * firstScale);
-    const pixels = photoSurface.locator("canvas");
-    assert.equal(await pixels.count(), 0, "ordinary zoom does not allocate a WebGL surface");
+    const pixels = photoSurface.locator(".chat-pixel-logo-grid");
+    assert.equal(await pixels.count(), 0, "ordinary zoom does not mount SVG logos");
     const pinchPixels = (type, gap) => photoSurface.evaluate((el, [type, gap]) => {
       const fire = (type, gap) => el.dispatchEvent(new TouchEvent(type, {
         bubbles:true, cancelable:true,
@@ -1479,11 +1479,6 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }));
       fire(type, gap);
     }, [type, gap]);
-    const supportsGL = await page.evaluate(() => {
-      const gl = document.createElement("canvas").getContext("webgl2");
-      gl?.getExtension("WEBGL_lose_context")?.loseContext();
-      return Boolean(gl);
-    });
     // Keep both fingers down throughout the transition into the pixel effect.
     const waitPixel = async size => page.waitForFunction(target => {
       const img = document.querySelector(".chat-zoom-photo img");
@@ -1495,39 +1490,46 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await pixels.count(), 0, "plain pixels precede the logos");
     await pinchPixels("touchmove", 160);
     await waitPixel(1.49 * Math.max(stageBefore.width, stageBefore.height));
-    if (supportsGL) {
-      await pixels.waitFor({ timeout: 5000 });
-      assert.ok(await pixels.evaluate(el => el.width * el.height < 610000 && getComputedStyle(el).pointerEvents === "none"));
-      const inspectEffect = () => pixels.evaluate(el => {
-        const gl = el.getContext("webgl2");
-        const program = gl.getParameter(gl.CURRENT_PROGRAM);
-        const uniform = name => gl.getUniform(program, gl.getUniformLocation(program, name));
-        return { pulse:uniform("pulse"), rotation:Array.from(uniform("rotation")),
-          linked:gl.getProgramParameter(program, gl.LINK_STATUS) };
-      });
-      assert.equal((await inspectEffect()).linked, true, "simple pulse shader links on the browser GPU");
-      // Both extremes must occur, not merely a static difference in logo size.
-      for (const sign of [-1, 1]) {
-        await page.waitForFunction(sign => {
-          const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
-          const program = gl?.getParameter(gl.CURRENT_PROGRAM);
-          return program && sign * gl.getUniform(program, gl.getUniformLocation(program, "pulse")) > 0.23;
-        }, sign, { timeout:5000 });
-      }
-      await page.emulateMedia({ reducedMotion:"reduce" });
-      await page.waitForFunction(() => {
-        const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
-        const program = gl?.getParameter(gl.CURRENT_PROGRAM);
-        return program && gl.getUniform(program, gl.getUniformLocation(program, "pulse")) === 0;
-      });
-      assert.deepEqual((await inspectEffect()).rotation, [1, 0], "reduced motion stops rotation and size animation");
-      await page.emulateMedia({ reducedMotion:"no-preference" });
-      await page.waitForFunction(() => {
-        const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
-        const program = gl?.getParameter(gl.CURRENT_PROGRAM);
-        return program && Math.abs(gl.getUniform(program, gl.getUniformLocation(program, "pulse"))) > 0.1;
-      });
+    await pixels.waitFor({ timeout:5000 });
+    assert.equal(await photoSurface.locator("canvas").count(), 0, "SVG effect has no canvas or WebGL surface");
+    const inspectEffect = () => pixels.evaluate(el => {
+      const cells = [...el.querySelectorAll(".chat-pixel-logo")];
+      return { count:cells.length, pointer:getComputedStyle(el).pointerEvents,
+        logos:cells.map(cell => {
+          const style = getComputedStyle(cell);
+          const stamp = getComputedStyle(cell, "::before");
+          const matrix = new DOMMatrixReadOnly(stamp.transform);
+          return { direction:style.animationDirection, spin:style.animationName,
+            pulse:stamp.animationName, image:stamp.backgroundImage,
+            scale:Math.hypot(matrix.a, matrix.b) };
+        }) };
+    });
+    let visual = await inspectEffect();
+    assert.ok(visual.count > 0 && visual.count <= 150);
+    assert.equal(visual.pointer, "none");
+    assert.ok(visual.logos.every(logo => logo.spin === "pixel-logo-spin" &&
+      logo.pulse === "pixel-logo-pulse" && logo.image.includes("/logo-main.svg") &&
+      logo.scale >= .599 && logo.scale <= .751));
+    // At maximum zoom one cell may fill the whole viewport. Exercise the
+    // animated CSS keyframes directly on a visible cell, including both ends.
+    for (const endpoint of [.60, .75]) {
+      await page.waitForFunction(endpoint => {
+        const cell = document.querySelector(".chat-pixel-logo");
+        const matrix = new DOMMatrixReadOnly(getComputedStyle(cell, "::before").transform);
+        return Math.abs(Math.hypot(matrix.a, matrix.b) - endpoint) < .008;
+      }, endpoint, { timeout:5000 });
     }
+    await page.emulateMedia({ reducedMotion:"reduce" });
+    await page.waitForFunction(() => {
+      const cell = document.querySelector(".chat-pixel-logo");
+      return cell && getComputedStyle(cell).animationName === "none" &&
+        getComputedStyle(cell, "::before").animationName === "none";
+    });
+    visual = await inspectEffect();
+    assert.ok(visual.logos.every(logo => Math.abs(logo.scale - .675) < .001));
+    await page.emulateMedia({ reducedMotion:"no-preference" });
+    await page.waitForFunction(() =>
+      getComputedStyle(document.querySelector(".chat-pixel-logo")).animationName === "pixel-logo-spin");
     await pinchPixels("touchmove", 5);
     await pinchPixels("touchend", 0);
     await page.waitForFunction(scale => {

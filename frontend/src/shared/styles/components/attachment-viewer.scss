@@ -232,9 +232,56 @@
   overflow:clip;
   touch-action:none;
 }
-.chat-zoom-photo > canvas {
+/* The original SVG is shared as a CSS image. Only visible source cells
+   exist; scale and rotation run independently without JS animation frames. */
+.chat-pixel-logo-grid {
   position:absolute;
   pointer-events:none;
+  z-index:1;
+}
+.chat-pixel-logo {
+  position:absolute;
+  display:block;
+  width:var(--pixel-logo-size);
+  height:var(--pixel-logo-size);
+  animation:pixel-logo-spin 8s linear infinite;
+  animation-delay:var(--pixel-spin-delay, 0s);
+}
+.chat-pixel-logo::before {
+  content:"";
+  display:block;
+  width:100%;
+  height:100%;
+  background:url("/logo-main.svg") center / contain no-repeat;
+  animation:pixel-logo-pulse 3s ease-in-out infinite;
+  animation-delay:var(--pixel-pulse-delay, 0s);
+}
+.chat-pixel-logo.is-counterclockwise {
+  animation-direction:reverse;
+}
+.chat-pixel-logo.is-counterclockwise::before {
+  animation-delay:calc(var(--pixel-pulse-delay, 0s) - 1.5s);
+}
+@keyframes pixel-logo-spin {
+  from { transform:rotate(0turn); }
+  to { transform:rotate(1turn); }
+}
+@keyframes pixel-logo-pulse {
+  0%, 100% { transform:scale(.60); }
+  50% { transform:scale(.75); }
+}
+.chat-pixel-logo-grid[data-paused] .chat-pixel-logo,
+.chat-pixel-logo-grid[data-paused] .chat-pixel-logo::before {
+  animation-play-state:paused;
+}
+@media (prefers-reduced-motion:reduce) {
+  .chat-pixel-logo,
+  .chat-pixel-logo::before {
+    animation:none;
+  }
+  .chat-pixel-logo::before {
+    transform:scale(.675);
+  }
 }
 .chat-gallery-viewer .chat-zoom-photo > img {
   flex:none;
