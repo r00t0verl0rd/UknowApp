@@ -1,4 +1,5 @@
 """Bounded document previews, generated only after attachment authorization."""
+import hashlib
 import os
 import re
 import shutil
@@ -12,6 +13,8 @@ from zipfile import BadZipFile, ZipFile
 
 from fastapi import Response
 from fastapi.responses import JSONResponse
+
+from app.infrastructure.storage.media import image_preview_path
 
 _MAX_SOURCE = 32 * 1024**2
 _MAX_IMAGE_SOURCE = 128 * 1024**2
@@ -236,7 +239,94 @@ def _image_preview(path, extension, page):
                     headers={**_HEADERS, "X-Preview-Pages": "1"})
 
 
-def document_preview_response(path: Path, media: dict, page: int) -> Response:
+def _source_version(path):
+    stat = path.stat()
+    return (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns)
+
+
+def _cached_png(path, version):
+    cached = image_preview_path(path)
+    if cached.is_symlink() or not cached.is_file():
+        return None
+    stat = cached.stat()
+    if stat.st_mtime_ns < max(version[2:]) or not 8 <= stat.st_size <= 6 * 1024**2:
+        return None
+    with cached.open("rb") as stream:
+        data = stream.read(6 * 1024**2 + 1)
+    if len(data) <= 6 * 1024**2 and data.startswith(b"\x89PNG\r\n\x1a\n") and _source_version(path) == version:
+        return data
+    return None
+
+
+def _save_png(path, data, version):
+    # Originals and their versions are authoritative. Use a disposable atomic sidecar.
+    if shutil.disk_usage(path.parent).free < 16 * 1024**2:
+        return
+    staging = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".image-preview-", suffix=".part", delete=False) as stream:
+            staging = Path(stream.name)
+            stream.write(data)
+        if _source_version(path) == version:
+            os.replace(staging, image_preview_path(path))
+            if _source_version(path) != version:
+                image_preview_path(path).unlink(missing_ok=True)
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
+
+
+def _photo_response(data, request):
+    etag = '"' + hashlib.sha256(data).hexdigest() + '"'
+    headers = {**_HEADERS, "Cache-Control": "private, no-cache", "Vary": "Cookie",
+               "ETag": etag, "X-Preview-Pages": "1"}
+    if request is not None:
+        validators = request.headers.get("if-none-match", "").split(",")
+        if any(value.strip().removeprefix("W/") in {etag, "*"} for value in validators):
+            return Response(status_code=304, headers=headers)
+    return Response(data, media_type="image/png", headers=headers)
+
+
+def _cached_image_preview(path, extension, page, request):
+    if page != 1:
+        return Response(status_code=404, headers=_HEADERS)
+    try:
+        version = _source_version(path)
+        if version[1] > _MAX_IMAGE_SOURCE:
+            return Response(status_code=413, headers=_HEADERS)
+        data = _cached_png(path, version)
+        if data is not None:
+            return _photo_response(data, request)
+        # Native img requests cannot interpret a document queue's 503 retry protocol.
+        # Let concurrent cold images wait briefly for the bounded single decoder.
+        if not _WORKER.acquire(timeout=30):
+            return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})
+        try:
+            if _source_version(path) != version:
+                return Response(status_code=404, headers=_HEADERS)
+            data = _cached_png(path, version)
+            if data is None:
+                result = _image_preview(path, extension, page)
+                if result.status_code != 200:
+                    return result
+                data = result.body
+                if _source_version(path) != version:
+                    return Response(status_code=404, headers=_HEADERS)
+                try:
+                    _save_png(path, data, version)
+                except OSError:
+                    # Disk cache is optional; still serve the generated raster.
+                    pass
+            if _source_version(path) != version:
+                return Response(status_code=404, headers=_HEADERS)
+            return _photo_response(data, request)
+        finally:
+            _WORKER.release()
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+        return Response(status_code=404, headers=_HEADERS)
+
+
+def document_preview_response(path: Path, media: dict, page: int, request=None) -> Response:
     """Never expose arbitrary HTML, SVG, XML or original office markup inline."""
     extension = Path(media.get("file_name") or "").suffix.lower()
     mime = str(media.get("mime_type") or "").lower()
@@ -251,18 +341,17 @@ def document_preview_response(path: Path, media: dict, page: int) -> Response:
     image_extension = extension.lstrip(".")
     if image_extension not in _IMAGE_EXTENSIONS:
         image_extension = _IMAGE_MIME_EXTENSIONS.get(mime, "")
-    is_image = image_extension in _IMAGE_EXTENSIONS
-    if not is_image and extension not in _OFFICE | _TEXT | {".pdf"}:
+    if image_extension in _IMAGE_EXTENSIONS:
+        return _cached_image_preview(path, image_extension, page, request)
+    if extension not in _OFFICE | _TEXT | {".pdf"}:
         if not mime.startswith("text/"):
             return Response(status_code=404, headers=_HEADERS)
         extension = ".txt"
     if not _WORKER.acquire(blocking=False):
         return Response(status_code=503, headers={**_HEADERS, "Retry-After": "1"})
     try:
-        if path.stat().st_size > (_MAX_IMAGE_SOURCE if is_image else _MAX_SOURCE):
+        if path.stat().st_size > _MAX_SOURCE:
             return Response(status_code=413, headers=_HEADERS)
-        if is_image:
-            return _image_preview(path, image_extension, page)
         if extension == ".pdf":
             return _pdf(path, page)
         lines, truncated = _excerpt(path, extension)

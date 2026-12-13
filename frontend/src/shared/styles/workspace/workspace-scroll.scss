@@ -66,9 +66,9 @@
 .chat-list > :is(.chat-list-actions, .chat-list-filters) {
   flex:none;
 }
-// Контейнер прокрутки остаётся доступным с клавиатуры, но не рисует
-// декоративные полосы по краю экрана при восстановлении фокуса из диалога.
-// Фокус на интерактивных элементах подсвечивается отдельно.
+/* Контейнер прокрутки остаётся доступным с клавиатуры, но не рисует */
+/* декоративные полосы по краю экрана при восстановлении фокуса из диалога. */
+/* Фокус на интерактивных элементах подсвечивается отдельно. */
 .workspace-content:focus-visible {
   outline:none;
   box-shadow:none;
@@ -114,8 +114,8 @@
 }
 
 }
-// Диалоги используют фиксированную сетку с отдельной прокруткой списка и сообщений.
-// В остальных разделах браузер сохраняет нативную прокрутку документа.
+/* Диалоги используют фиксированную сетку с отдельной прокруткой списка и сообщений. */
+/* В остальных разделах браузер сохраняет нативную прокрутку документа. */
 @media (max-width: 1024px) and (display-mode: browser) {
   :root[data-theme]:has(.workspace-shell:where(:not([data-workspace-page="chats"]))),
   :root[data-theme] body:has(.workspace-shell:where(:not([data-workspace-page="chats"]))),
@@ -174,10 +174,10 @@
   background:var(--workspace-background);
 }
 
-// Когда Safari открывает программную клавиатуру, визуальный viewport становится
-// меньше layout viewport. В этом режиме используем единый фиксированный
-// контейнер: без конкуренции 100lvh, sticky sidebar и прокрутки документа.
-// Работает для поиска, форм, личных/обычных переписок всех ролей.
+/* Когда Safari открывает программную клавиатуру, визуальный viewport становится */
+/* меньше layout viewport. В этом режиме используем единый фиксированный */
+/* контейнер: без конкуренции 100lvh, sticky sidebar и прокрутки документа. */
+/* Работает для поиска, форм, личных/обычных переписок всех ролей. */
 @media (max-width: 1024px) {
   :root[data-workspace-keyboard="open"] {
     height:100%;
@@ -197,7 +197,7 @@
       inset:var(--workspace-viewport-top, 0px) 0 auto;
       grid-template-rows:minmax(0, 1fr);
       height:var(--workspace-viewport-height, 100dvh);
-      // The header normally owns this inset. It disappears while editing.
+      /* The header normally owns this inset. It disappears while editing. */
       padding-top:var(--safe-top);
       min-height:0;
       overflow:hidden;
@@ -224,7 +224,7 @@
       padding:var(--workspace-gutter);
       scroll-padding:var(--workspace-gutter);
     }
-    // Список переписок и открытый чат получают всю свободную высоту.
+    /* Список переписок и открытый чат получают всю свободную высоту. */
     & .workspace-shell > .content > .workspace-content:has(> .chat-list) {
       display:grid;
       grid-template-columns:minmax(0, 1fr);
@@ -264,7 +264,7 @@
       position:static;
       bottom:auto;
     }
-    // Нативные dialog размещаются в видимой части экрана, а не за клавиатурой.
+    /* Нативные dialog размещаются в видимой части экрана, а не за клавиатурой. */
     & dialog.native-dialog.modal[open] {
       inset:var(--workspace-viewport-top, 0px) 0 auto;
       max-height:calc(var(--workspace-viewport-height, 100dvh) - 12px);

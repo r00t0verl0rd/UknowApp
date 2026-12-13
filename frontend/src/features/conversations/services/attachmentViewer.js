@@ -35,6 +35,12 @@ export function convertedImageExtension(name, mime) {
   return Object.hasOwn(CONVERTED_IMAGE_MIMES, normalized) ? CONVERTED_IMAGE_MIMES[normalized] : "";
 }
 
+// Keep the original URL for download and gallery identity; only the image source changes.
+export function photoDisplayUrl(src, name, mime) {
+  if (!src || !convertedImageExtension(name, mime)) return src;
+  return src + (src.includes("?") ? "&" : "?") + "document_preview=true";
+}
+
 // Same MIME classification for the history and its full-screen viewer.
 export function attachmentKind(message) {
   const media = message.metadata?.media;
@@ -42,7 +48,7 @@ export function attachmentKind(message) {
   const kind = media?.kind || message.content_type;
   if (mime === "image/svg+xml" || /\.svg$/i.test(media?.file_name || "")) return "document";
   if (kind === "video_note" || kind === "animated_sticker") return kind;
-  if (convertedImageExtension(media?.file_name, mime)) return "document";
+  if (convertedImageExtension(media?.file_name, mime)) return media?.file_size > 128 * 1024 ** 2 ? "document" : "photo";
   if (mime.startsWith("image/")) return "photo";
   if (mime.startsWith("video/")) return "video";
   if (mime.startsWith("audio/")) return kind === "voice" ? "voice" : "audio";

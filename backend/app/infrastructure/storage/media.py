@@ -86,6 +86,10 @@ def video_preview_path(source: Path) -> Path:
     return source.with_name(source.name + ".preview-v1.jpg")
 
 
+def image_preview_path(source: Path) -> Path:
+    return source.with_name(source.name + ".image-preview-v1.png")
+
+
 def decode_attachment_metadata(raw: str | None) -> dict:
     """Legacy or malformed metadata must not prevent a chat from opening."""
     try:
@@ -204,6 +208,7 @@ def delete_message_media(metadata_json: str | None) -> None:
             return
         target.unlink(missing_ok=True)
         video_preview_path(target).unlink(missing_ok=True)
+        image_preview_path(target).unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             target.parent.rmdir()
     except (OSError, ValueError, RuntimeError):

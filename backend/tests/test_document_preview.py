@@ -135,3 +135,24 @@ def test_invalid_or_unsupported_images_remain_downloadable(tmp_path, name):
     path.write_bytes(b"not an image")
     assert document_preview_response(path, {"file_name": name}, 1).status_code == 404
     assert path.read_bytes() == b"not an image"
+
+
+def test_special_image_cache_reuses_generated_png(tmp_path, monkeypatch):
+    from app.infrastructure.storage import document_preview
+
+    path = tmp_path / "stored"
+    Image.new("RGB", (160, 80), "red").save(path, format="TIFF")
+    metadata = {"file_name": "photo.tiff"}
+    first = document_preview_response(path, metadata, 1)
+    assert first.status_code == 200
+    assert media.image_preview_path(path).read_bytes() == first.body
+    assert first.headers["cache-control"] == "private, no-cache"
+
+    def unexpected_render(*args):
+        pytest.fail("warm image must not be decoded again")
+
+    monkeypatch.setattr(document_preview, "_image_preview", unexpected_render)
+    second = document_preview_response(path, metadata, 1)
+    assert second.body == first.body
+    assert second.headers["etag"] == first.headers["etag"]
+    assert path.is_file()

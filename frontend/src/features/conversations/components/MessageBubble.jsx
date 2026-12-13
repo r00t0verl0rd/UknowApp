@@ -20,7 +20,7 @@ import { startInlineAudio, startInlineVideo, stopActiveInlineVideo } from "../se
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
-import { attachmentKind, viewerType } from "../services/attachmentViewer.js";
+import { attachmentKind, viewerType, photoDisplayUrl } from "../services/attachmentViewer.js";
 import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
@@ -335,7 +335,7 @@ function MessageBubble(options) {
           <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" + (inlinePlaying() ? " is-inline-audio-playing" : "") : " is-inline-video-active") : "")}>
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
-            src={mediaUrl()} alt={label()} width={media()?.width} height={media()?.height} tile={true}
+            src={photoDisplayUrl(mediaUrl(), fileName(), mimeType())} alt="Фотография" width={media()?.width} height={media()?.height} tile={true}
              onOpen={() => openViewer()} />
         </Show>
         <Show when={mediaUrl() && isAudio()}>

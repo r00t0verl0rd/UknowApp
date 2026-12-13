@@ -5,7 +5,7 @@ import { IconRotateCw, IconX as X, IconEye as Eye } from "../../../shared/compon
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
-import { swipeDirection, carouselResistance } from "../services/attachmentViewer.js";
+import { swipeDirection, carouselResistance, photoDisplayUrl } from "../services/attachmentViewer.js";
 import { iosStandalone } from "../services/originalDownloadUrl.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
 
@@ -421,7 +421,7 @@ export default function ImageViewer(options) {
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>
       <Show when={item().type === "photo"}>
-        <ZoomablePhoto src={item().src} alt={item().fileName} turns={turns()} onTap={zoomedPhotoTap} />
+        <ZoomablePhoto src={photoDisplayUrl(item().src, item().fileName, item().mime)} alt={item().fileName} turns={turns()} onTap={zoomedPhotoTap} />
       </Show>
       <Show when={document()}>
         <For each={[item()]} keyed={value => value.src}>

@@ -65,7 +65,7 @@ def personal_message_media(message_id: int, request: Request, principal: PanelUs
     path, media = operations.personal_message_media(message_id, principal, db)
     if document_preview:
         db.rollback()
-        return document_preview_response(path, media, page)
+        return document_preview_response(path, media, page, request)
     if preview:
         db.rollback()
         return video_preview_response(request, path, media)

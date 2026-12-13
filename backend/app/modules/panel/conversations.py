@@ -168,7 +168,7 @@ def panel_message_media(message_id: int, request: Request, principal: PanelUser,
         raise HTTPException(status_code=404, detail="Вложение недоступно")
     if document_preview:
         db.rollback()
-        return document_preview_response(path, media, page)
+        return document_preview_response(path, media, page, request)
     if preview:
         db.rollback()  # Release the read transaction before decoding a frame.
         return video_preview_response(request, path, media)
