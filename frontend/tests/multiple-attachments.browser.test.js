@@ -2384,3 +2384,77 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }
 });
+
+test("converted RAW photo cards use decoded proportions like PNG cards", {timeout:30000}, async()=>{
+  const server=await preview({preview:{host:"127.0.0.1",port:PORT,strictPort:true},logLevel:"error"});
+  let browser;
+  try {
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await page.addInitScript(()=>{
+      localStorage.setItem("uknowapp-auth","1");
+      window.EventSource=class extends EventTarget {close(){}};
+    });
+    const png=Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABgAAAAiCAIAAADK9I5kAAAAKElEQVR4nGNUS4phoAZgooopowaNGjRq0KhBowaNGjRq0KhBowZhAAD0ZwEorSlNJwAAAABJRU5ErkJggg==","base64");
+    const messages=[
+      ["reference.png","image/png",{width:24,height:34}],
+      ["raw-no-size.dng","image/x-adobe-dng",{}],
+      ["raw-rotated.dng","application/octet-stream",{width:34,height:24}],
+    ].map(([file_name,mime_type,dimensions],i)=>({
+      id:801+i,sender:"Ученик",sender_role:"student",content_type:"document",
+      created_at:personal.created_at,text:"",metadata:{media:{kind:"document",file_name,mime_type,
+        archive_status:"stored",file_size:100,...dimensions}},
+    }));
+    const requests=[];
+    await page.route("**/api/**",async route=>{
+      const url=new URL(route.request().url()),path=url.pathname;
+      let json=[];
+      if(path==="/api/panel/me") json={role:"admin",full_name:"Администратор",
+        permissions:["dialogs.observe","dialogs.own","structure.view","users.manage"]};
+      else if(path==="/api/panel/conversations") json=[participant];
+      else if(path==="/api/admin/overview") json={teachers:[]};
+      else if(path==="/api/panel/conversations/7/messages") json=url.searchParams.has("around_id")||url.searchParams.has("first_unread")
+        ? {messages,has_older:false,has_newer:false,anchor_id:801}:messages;
+      else if(path==="/api/panel/conversations/7/sync") json={messages:[],updated_messages:[],deleted_message_ids:[],has_more:false,summary:participant};
+      else if(/\/media$/.test(path)){
+        requests.push(path+url.search);
+        return route.fulfill({contentType:"image/png",body:png});
+      }
+      return route.fulfill({json});
+    });
+    await page.goto(HOST+"/dialogs");
+    if(!await page.locator(".chat-head").count()) await page.locator(".chat-item").first().click();
+    for(const id of [801,802,803]){
+      const row=page.locator('[data-view-anchor="message:'+id+'"]');
+      await row.scrollIntoViewIfNeeded();
+      await row.locator(".chat-media-frame[data-ready=true]").waitFor();
+    }
+    const check=async()=>{
+      await page.waitForFunction(()=>{
+        const rows=[801,802,803].map(id=>document.querySelector('[data-view-anchor="message:'+id+'"]'));
+        if(rows.some(row=>!row)) return false;
+        const boxes=rows.map(row=>row.querySelector(".chat-attachment-visual").getBoundingClientRect());
+        return boxes.every(r=>Math.abs(r.width/r.height-24/34)<.025 &&
+          Math.abs(r.width-boxes[0].width)<2 && Math.abs(r.height-boxes[0].height)<2);
+      });
+      const boxes=await page.locator(".messages > .chat-single-attachment").evaluateAll(rows=>rows.map(row=>{
+        const tile=row.querySelector(".chat-attachment-visual").getBoundingClientRect();
+        return [tile.width,tile.height];
+      }));
+      assert.equal(boxes.length,3);
+      return boxes;
+    };
+    await check();
+    assert.equal(await page.locator(".chat-media-frame[data-decoded-layout-ratio]").count(),2);
+    assert.ok(requests.some(url=>url.includes("/802/media?document_preview=true")));
+    assert.ok(requests.some(url=>url.includes("/803/media?document_preview=true")));
+    await page.setViewportSize({width:844,height:390});
+    await check();
+    await page.setViewportSize({width:390,height:844});
+    await check();
+    await page.close();
+  } finally {
+    await browser?.close();
+    await new Promise((resolve,reject)=>server.httpServer.close(error=>error?reject(error):resolve()));
+  }
+});

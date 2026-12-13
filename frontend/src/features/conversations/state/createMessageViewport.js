@@ -7,7 +7,8 @@ import {
   viewAccountKey,
 } from "../../../shared/services/viewSession.js";
 
-// Recompute only for structural group changes or a genuine pane width/breakpoint change.
+// Recompute for structural changes, a converted preview's decoded ratio,
+// or a genuine pane width/breakpoint change.
 function fitAttachmentGroups(history, groups, pendingLayouts) {
   const historyStyle = getComputedStyle(history);
   const available = history.clientWidth - parseFloat(historyStyle.paddingLeft) - parseFloat(historyStyle.paddingRight);
@@ -41,7 +42,11 @@ function fitAttachmentGroups(history, groups, pendingLayouts) {
     if (sender) nameRange.selectNodeContents(sender);
     const minimum = (tools?.getBoundingClientRect().width || 0) +
       (sender ? (single ? Math.min(92, nameRange.getBoundingClientRect().width) : nameRange.getBoundingClientRect().width) : 0) + (single ? 8 : 16);
-    const ratios = cards.map(card => Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4);
+    const ratios = cards.map(card => {
+      const decoded = Number(card.querySelector(".chat-media-frame[data-decoded-layout-ratio]")?.dataset.decodedLayoutRatio);
+      return Number.isFinite(decoded) && decoded > 0 ? decoded :
+        Number(card.style.getPropertyValue("--card-layout-ratio")) || 1.4;
+    });
     // Server confirmations may enrich dimensions one file at a time. Keep
     // the same batch geometry until its last upload completes (resize still works).
     const pending = !single && group.dataset.sendPending === "true";
@@ -341,7 +346,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
               }
               else {
                 const group = record.target.closest?.(".chat-attachment-group, .chat-single-attachment");
-                if (group && (record.attributeName === "data-send-pending" || record.target.classList.contains("chat-attachment-grid") ||
+                if (group && (record.attributeName === "data-send-pending" || record.attributeName === "data-decoded-layout-ratio" || record.target.classList.contains("chat-attachment-grid") ||
                     (group.classList.contains("chat-single-attachment") &&
                       (record.target === group || record.target.classList.contains("message-tools") ||
                        record.target.classList.contains("message-content") || record.attributeName === "data-attachment-available")))) dirtyGroups.add(group);
@@ -356,7 +361,7 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
       history.addEventListener("click", preserveNativeAction, true);
       history.addEventListener("contextmenu", preserveNativeAction, true);
       resizeObserver?.observe(history);
-      mutationObserver?.observe(history, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-attachment-available", "data-send-pending"] });
+      mutationObserver?.observe(history, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-attachment-available", "data-send-pending", "data-decoded-layout-ratio"] });
       const onAttachmentViewportChange = () => scheduleLatest();
       window.addEventListener("resize", onAttachmentViewportChange, { passive: true });
       observeRows();

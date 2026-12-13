@@ -29,6 +29,13 @@ export default function CachedChatImage(options) {
       const ready = () => {
         if (image.naturalWidth > 0) {
           setPreviewRatio(image);
+          // Converted RAW/HEIF previews may have no source dimensions or
+          // an orientation different from the original metadata. Publish
+          // the decoded ratio once, before marking the preview ready.
+          if (options.useDecodedLayout) {
+            const ratio = String(image.naturalWidth / image.naturalHeight);
+            if (frame.dataset.decodedLayoutRatio !== ratio) frame.dataset.decodedLayoutRatio = ratio;
+          }
           frame.dataset.ready = "true";
         }
       };
@@ -43,6 +50,7 @@ export default function CachedChatImage(options) {
         stopObserving?.();
         image.removeEventListener("load", ready);
         frame.removeAttribute("data-ready");
+        frame.removeAttribute("data-decoded-layout-ratio");
         image.remove();
         currentImage = undefined;
         cache.releaseImage(lease);

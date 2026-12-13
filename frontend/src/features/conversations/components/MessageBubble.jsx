@@ -22,7 +22,7 @@ import { AudioGlyphs, AudioTimeline } from "./AudioTransport.jsx";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
-import { attachmentKind, viewerType, photoDisplayUrl } from "../services/attachmentViewer.js";
+import { attachmentKind, viewerType, photoDisplayUrl, convertedImageExtension } from "../services/attachmentViewer.js";
 import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
@@ -178,8 +178,8 @@ function MessageBubble(options) {
   const [inlineFailed, setInlineFailed] = createSignal(false);
   const [inlinePlaying, setInlinePlaying] = createSignal(false);
   let bubble, inlineHost, stopInline;
-  // Freeze the geometry for this mounted message, even if SSE later enriches
-  // its media metadata. A remount uses the latest envelope.
+  // Freeze the metadata geometry across SSE updates. Converted photos can
+  // correct the placeholder once their actual preview has decoded.
   const layoutRatio = attachmentLayoutRatio(options.message);
   const textParts = createMemo(() => messageTextParts(options.message.text || ""));
   const firstLink = createMemo(() => textParts().find(part => part.href)?.href || "");
@@ -336,6 +336,7 @@ function MessageBubble(options) {
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={photoDisplayUrl(mediaUrl(), fileName(), mimeType())} alt="Фотография" width={media()?.width} height={media()?.height} tile={true}
+            useDecodedLayout={Boolean(convertedImageExtension(fileName(), mimeType()))}
              onOpen={() => openViewer()} />
         </Show>
         <Show when={mediaUrl() && isAudio()}>
