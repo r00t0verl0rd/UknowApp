@@ -1452,7 +1452,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       fire("touchend", []);
     });
     await page.waitForFunction(base => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - base * 2) < 1, originalGeometry.width);
-    // A second pinch reaches the 14x ceiling; zoom uses actual image layout
+    // A second pinch reaches the normal 14x stop; zoom uses actual image layout
     // dimensions rather than scaling a fitted compositor layer.
     await photoSurface.evaluate(el => {
       const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
@@ -1465,6 +1465,32 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const img = document.querySelector("dialog[open] .chat-zoom-photo img");
       return img && Math.abs(img.offsetWidth - base * 14) < 2 && !img.style.transform.includes("scale");
     }, originalGeometry.width);
+    const pixels = photoSurface.locator("canvas");
+    assert.equal(await pixels.count(), 0, "ordinary zoom does not allocate a WebGL surface");
+    const pinchPixels = factor => photoSurface.evaluate((el, factor) => {
+      const fire = (type, gap) => el.dispatchEvent(new TouchEvent(type, {
+        bubbles:true, cancelable:true,
+        touches:gap ? [-1, 1].map((sign, identifier) => new Touch({
+          identifier, target:el, clientX:195 + sign * gap, clientY:300,
+        })) : [],
+      }));
+      fire("touchstart", 25);
+      fire("touchmove", 25 * factor);
+      fire("touchend", 0);
+    }, factor);
+    const supportsGL = await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      return Boolean(gl);
+    });
+    await pinchPixels(4);
+    await page.waitForFunction(() => document.querySelector(".chat-zoom-photo img")?.style.transform.includes("scale"));
+    if (supportsGL) {
+      await pixels.waitFor({ timeout: 5000 });
+      assert.ok(await pixels.evaluate(el => el.width * el.height < 1010000 && getComputedStyle(el).pointerEvents === "none"));
+    }
+    await pinchPixels(0.25);
+    await pixels.waitFor({ state:"detached" });
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
     await photoSurface.tap();
     await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "hidden" });
