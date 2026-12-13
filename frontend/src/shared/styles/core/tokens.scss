@@ -29,9 +29,10 @@
   --success: #3F805E;
   --info: #4C76A3;
   --ui-shadow-message: 0 2px 8px rgba(54, 46, 66, 0.055);
-  /* Cyber Fusion wordmark: solid colors, shared by login and workspace. */
-  --brand-uknow: #42288D;
-  --brand-school: #CF530F;
+  /* Local display fonts keep the wordmark independent of UI typography. */
+  --font-family-brand: "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif;
+  --brand-weight:700;
+  --brand-tracking:-0.035em;
   --purple: #6E5986;
   --purple2: #87739C;
   --red: #B96B79;
@@ -122,8 +123,6 @@
   --ui-shadow-message: 0 3px 12px rgba(0, 0, 0, 0.14);
   color:var(--app-foreground);
   background:var(--app-background);
-  --brand-uknow: #C499FF;
-  --brand-school: #FF812E;
   --purple: #9b91c2;
   --purple2: #897eaf;
   --red: #e58c98;

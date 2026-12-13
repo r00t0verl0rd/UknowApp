@@ -418,6 +418,15 @@ test("installed mobile header stays visible after portrait landscape portrait ro
       });
       assert.equal(await page.locator(".sidebar").evaluate(el=>getComputedStyle(el).position),"relative");
       assert.equal(await page.locator(".workspace-shell").evaluate(el=>getComputedStyle(el).overflowY),"clip");
+      assert.ok(await page.locator(".workspace-shell").evaluate(el=>{
+        const style=getComputedStyle(el), r=el.getBoundingClientRect();
+        return style.position==="fixed" && Math.abs(r.top)<1 && Math.abs(r.left)<1 &&
+          Math.abs(r.width-innerWidth)<2 && Math.abs(r.height-innerHeight)<2 &&
+          style.backgroundColor===getComputedStyle(document.documentElement).backgroundColor &&
+          style.filter==="none" && style.backdropFilter==="none" &&
+          !document.querySelector(".browser-theme-edge");
+      }),"installed workspace has one matching full-viewport surface without artificial blur");
+      assert.equal(await page.locator(".sidebar").evaluate(el=>getComputedStyle(el).boxShadow),"none");
       assert.ok(await page.locator(".workspace-content").evaluate(el=>el.scrollTop>100),"content scroll survives rotation");
       assert.ok(await page.locator(".mobile-quick-actions .theme-toggle").evaluate(el=>{
         const r=el.getBoundingClientRect();

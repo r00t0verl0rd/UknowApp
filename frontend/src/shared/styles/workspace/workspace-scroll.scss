@@ -173,19 +173,25 @@
     overflow:clip;
     overscroll-behavior:none;
   }
-  :root[data-theme][data-workspace-installed]:not([data-workspace-keyboard]) .workspace-shell {
-    height:100vh;
-    height:100dvh;
+  /* Installed iOS may attach its native scroll-edge scrim to normal-flow
+     content even when the document cannot scroll. Match the fixed viewer
+     surface: one viewport-sized opaque canvas, not extra edge overlays. */
+  :root[data-theme][data-workspace-installed]:not([data-gallery-document]):not([data-workspace-keyboard]) .workspace-shell {
+    position:fixed;
+    inset:0;
+    height:auto;
     min-height:0;
     grid-template-rows:max-content minmax(0, 1fr);
     overflow:clip;
     overflow-anchor:none;
+    background:var(--workspace-background);
   }
   :root[data-theme][data-workspace-installed]:not([data-workspace-keyboard]) .workspace-shell > .sidebar {
     position:relative;
     inset:auto;
     align-self:start;
     overflow:clip;
+    box-shadow:none;
   }
   :root[data-theme][data-workspace-installed]:not([data-workspace-keyboard]) .workspace-shell > .content {
     height:100%;
@@ -199,8 +205,8 @@
   }
 }
 
-// The document canvas owns both viewport edges. A second full-screen fixed
-// surface can leave Safari sampling the previous palette after rotation.
+// Browser tabs retain the document canvas at both edges. The installed
+// workspace above uses a matching opaque viewport surface, without tint strips.
 :root[data-theme] .workspace-shell,
 :root[data-theme] .workspace-shell > .content,
 :root[data-theme] .workspace-shell > .content > .workspace-content {

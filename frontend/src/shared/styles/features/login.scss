@@ -41,15 +41,17 @@
   .login-brand h1 {
     min-width:0;
     margin:0;
-    color:var(--brand-uknow);
+    color:var(--purple);
     font-size:32px;
-    font-weight:800;
+    font-family:var(--font-family-brand);
+    font-weight:var(--brand-weight);
     line-height:1.15;
-    letter-spacing:-0.03em;
+    letter-spacing:var(--brand-tracking);
+    font-kerning:normal;
     text-align:center;
   }
   .login-brand h1 span {
-    color:var(--brand-school);
+    color:var(--red);
   }
   .login-theme-toggle {
     position:absolute;

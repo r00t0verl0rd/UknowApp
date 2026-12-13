@@ -27,20 +27,20 @@ test("the login screen, browser title and installable app share the UknowSchool 
   assert.match(login, /aria-label="Вход в UknowSchool"/);
 });
 
-test("login and workspace wordmarks share solid Cyber Fusion colors in both themes", () => {
+test("login and workspace share the original theme colors and local brand typography", () => {
   const styles = new URL("../src/shared/styles/", import.meta.url);
   const tokens = readFileSync(new URL("core/tokens.scss", styles), "utf8");
   const workspace = readFileSync(new URL("core/participant-surfaces.scss", styles), "utf8");
   const login = readFileSync(new URL("features/login.scss", styles), "utf8");
-  const darkStart = tokens.indexOf(':root[data-theme="dark-soft"]');
-  assert.ok(darkStart > 0);
-  const light = tokens.slice(0, darkStart), dark = tokens.slice(darkStart);
-  assert.match(light, /--brand-uknow: #42288D;/);
-  assert.match(light, /--brand-school: #CF530F;/);
-  assert.match(dark, /--brand-uknow: #C499FF;/);
-  assert.match(dark, /--brand-school: #FF812E;/);
-  assert.match(workspace, /\.brand\s*\{\s*color:var\(--brand-uknow\);/);
-  assert.match(workspace, /\.brand span span\s*\{\s*color:var\(--brand-school\);/);
-  assert.match(login, /\.login-brand h1\s*\{[^}]*color:var\(--brand-uknow\);/);
-  assert.match(login, /\.login-brand h1 span\s*\{\s*color:var\(--brand-school\);/);
+  assert.doesNotMatch(tokens, /--brand-(uknow|school):/);
+  assert.match(tokens, /--font-family-brand: "Avenir Next", Avenir,/);
+  assert.match(workspace, /\.brand\s*\{\s*color:var\(--purple\);/);
+  assert.match(workspace, /\.brand span span\s*\{\s*color:var\(--red\);/);
+  assert.match(login, /\.login-brand h1\s*\{[^}]*color:var\(--purple\);/);
+  assert.match(login, /\.login-brand h1 span\s*\{\s*color:var\(--red\);/);
+  for (const style of [workspace, login]) {
+    assert.match(style, /font-family:var\(--font-family-brand\);/);
+    assert.match(style, /font-weight:var\(--brand-weight\);/);
+    assert.match(style, /letter-spacing:var\(--brand-tracking\);/);
+  }
 });
