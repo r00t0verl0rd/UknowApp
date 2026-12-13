@@ -34,16 +34,16 @@ export default function LoginPage(options) {
             value={options.login}
             onInput={(e) => options.setLogin(e.target.value)}
             autoComplete="username"
-            placeholder="Имя"
-            aria-label="Имя"
+            placeholder="Логин"
+            aria-label="Логин"
           />
           <input
             type="password"
             value={options.password}
             onInput={(e) => options.setPassword(e.target.value)}
             autoComplete="current-password"
-            placeholder="Код доступа"
-            aria-label="Код доступа"
+            placeholder="Пароль"
+            aria-label="Пароль"
           />
           <Button variant="primary" class="login-submit" type="submit">
             Войти <ChevronRight size={17} />
