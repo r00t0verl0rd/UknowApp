@@ -19,17 +19,18 @@ async function assertThemeCanvas(page, surfaces) {
     document.body.append(sample);
     const chrome = getComputedStyle(sample).backgroundColor;
     sample.remove();
-    const edges = matchMedia("(pointer:coarse)").matches ? ["top", "bottom"].map(side => {
-      const element = document.querySelector(".browser-theme-edge-" + side);
+    const edgeElements = Array.from(document.querySelectorAll(".browser-theme-edge"));
+    const edges = matchMedia("(pointer:coarse)").matches ? edgeElements.map(element => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
-      return { side, display:style.display, inBrowser:matchMedia("(display-mode:browser)").matches,
-        color:style.backgroundColor, position:style.position,
+      return { display:style.display, color:style.backgroundColor, position:style.position,
         clip:style.backgroundClip, pointer:style.pointerEvents, filter:style.filter,
         width:rect.width, height:rect.height, left:rect.left, top:style.top, bottom:style.bottom,
         viewportWidth:document.documentElement.clientWidth, hidden:element.getAttribute("aria-hidden") };
     }) : [];
-    return { canvas, chrome, expected, edges, scheme: getComputedStyle(root).colorScheme,
+    return { canvas, chrome, expected, edges, edgeCount:edgeElements.length,
+      bottomCandidate:Boolean(document.querySelector(".browser-theme-edge-bottom")),
+      scheme: getComputedStyle(root).colorScheme,
       metaScheme: document.querySelector('meta[name="color-scheme"]').content,
       surfaces: selectors.map(selector => [selector, getComputedStyle(document.querySelector(selector)).backgroundColor]) };
   }, surfaces);
@@ -41,13 +42,9 @@ async function assertThemeCanvas(page, surfaces) {
     assert.equal(color, opaque ? result.canvas : "rgba(0, 0, 0, 0)", selector + ": " + JSON.stringify(result));
   }
   assert.notEqual(result.canvas, "rgba(0, 0, 0, 0)");
+  assert.equal(result.edgeCount, 1, "Only the top status-bar candidate may exist");
+  assert.equal(result.bottomCandidate, false, "The lower edge belongs to the document in every display mode");
   for (const edge of result.edges) {
-    if (edge.inBrowser && edge.side === "bottom") {
-      assert.equal(edge.display, "none", "Safari toolbar must composite the scrolling content");
-      assert.equal(edge.height, 0);
-      assert.equal(edge.width, 0);
-      continue;
-    }
     assert.equal(edge.display, "block");
     assert.equal(edge.color, result.canvas);
     assert.equal(edge.position, "fixed");
@@ -57,7 +54,7 @@ async function assertThemeCanvas(page, surfaces) {
     assert.equal(edge.hidden, "true");
     assert.ok(edge.height > 10 && edge.left === 0 && Math.abs(edge.width - edge.viewportWidth) <= 1,
       JSON.stringify(edge));
-    assert.equal(edge[edge.side], "0px");
+    assert.equal(edge.top, "0px");
   }
 }
 async function checkThemeSwitch(page) {
@@ -71,7 +68,6 @@ async function checkThemeSwitch(page) {
       const sample = () => edges.map(edge => edge.getBoundingClientRect().height);
       const shell = document.querySelector(".workspace-shell");
       const probe = { coarse: matchMedia("(pointer:coarse)").matches,
-        inBrowser: matchMedia("(display-mode:browser)").matches,
         before: sample(), during: [], page: shell.dataset.workspacePage };
       const observer = new MutationObserver(() => {
         if (root.hasAttribute("data-theme-switch")) probe.during.push(sample());
@@ -92,12 +88,10 @@ async function checkThemeSwitch(page) {
     });
     assert.equal(pulse.finalPage, pulse.page, "Theme change must not navigate");
     if (pulse.coarse) {
-      const expected = pulse.inBrowser ? [12, 0] : [12, 12];
-      const transient = pulse.inBrowser ? [13, 0] : [13, 13];
-      assert.deepEqual(pulse.before, expected);
-      assert.ok(pulse.during.some(heights => heights.every((height, index) => height === transient[index])),
+      assert.deepEqual(pulse.before, [12]);
+      assert.ok(pulse.during.some(heights => heights.length === 1 && heights[0] === 13),
         "WebKit edge geometry was not invalidated: " + JSON.stringify(pulse));
-      assert.deepEqual(pulse.after, expected);
+      assert.deepEqual(pulse.after, [12]);
     }
     const size = page.viewportSize();
     if (size.width === 390) {

@@ -17,9 +17,9 @@ body,
 }
 
 /* Safari 26+ samples fixed/sticky edge elements independently of theme-color.
-   Use the same document token at both edges. Clipping to empty text means
-   these real DOM elements do not paint over content or steal input. A height
-   greater than 10px allows WebKit to sample the computed solid color. */
+   Only the top edge needs a tint candidate. Empty text clipping prevents
+   visible painting; the document itself owns the lower edge in every mode.
+   A height greater than 10px allows WebKit to sample the computed color. */
 .browser-theme-edge {
   display:none;
 }
@@ -45,18 +45,5 @@ body,
   }
   .browser-theme-edge-top {
     top:0;
-  }
-  .browser-theme-edge-bottom {
-    bottom:0;
-  }
-}
-
-/* In a browser tab the lower toolbar must composite the scrolling document.
-   A fixed opaque-color candidate, even with no painted pixels, tells WebKit
-   to extend a solid tint into its scroll pocket. Keep the top candidate and
-   the installed-app behavior, but never reserve the browser's lower edge. */
-@media (display-mode:browser) {
-  .browser-theme-edge-bottom {
-    display:none;
   }
 }
