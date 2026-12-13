@@ -191,3 +191,10 @@ a:focus-visible {
   }
 
 }
+
+// Palette changes are atomic. Ordinary hover and focus transitions remain intact.
+:root[data-theme-switch] #root *,
+:root[data-theme-switch] dialog[open] * {
+  transition-duration:0s;
+  transition-delay:0s;
+}

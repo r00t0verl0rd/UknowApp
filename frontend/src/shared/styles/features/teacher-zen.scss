@@ -1,7 +1,7 @@
+@use "../core/primitives";
 /* Схема учеников преподавателя; все ученики остаются на одной странице. */
 .teacher-zen {
-  display:flex;
-  flex-direction:column;
+  @include primitives.stack;
   gap:14px;
   width:100%;
   min-width:0;
@@ -226,8 +226,7 @@
     background:transparent;
   }
   .teacher-zen-canvas {
-    display:flex;
-    flex-direction:column;
+    @include primitives.stack;
     align-items:center;
     gap:0;
     width:100%;

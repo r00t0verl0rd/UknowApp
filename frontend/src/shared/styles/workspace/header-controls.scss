@@ -8,20 +8,14 @@
   border-radius:10px;
   background:var(--ui-control-bg);
   color:var(--purple);
-  transition:
-    background-color var(--ui-transition-fast),
-    border-color var(--ui-transition-fast),
-    color var(--ui-transition-fast);
+  transition:var(--control-transition);
 }
 .push-toggle:disabled {
   opacity:0.45;
   cursor:not-allowed;
   transform:none;
 }
-.topbar-actions > .push-toggle,
-.mobile-quick-actions > .push-toggle,
-.topbar-actions > .theme-toggle,
-.mobile-quick-actions > .theme-toggle {
+:is(.topbar-actions, .mobile-quick-actions) > :is(.theme-toggle, .push-toggle) {
   flex:0 0 32px;
   width:32px;
   height:32px;
@@ -36,18 +30,13 @@
   color:var(--ui-control-text);
   box-shadow:var(--ui-shadow-soft);
 }
-.topbar-actions > .theme-toggle svg,
-.mobile-quick-actions > .theme-toggle svg,
-.topbar-actions > .push-toggle svg,
-.mobile-quick-actions > .push-toggle svg {
+:is(.topbar-actions, .mobile-quick-actions) > :is(.theme-toggle, .push-toggle) svg {
   width:15px;
   height:15px;
 }
 :root[data-theme] .workspace-shell {
   :is(.topbar-actions, .mobile-quick-actions) > button.push-toggle.active {
-    background:var(--ui-selected-bg);
-    border-color:var(--ui-selected-border);
-    color:var(--ui-selected-text);
+    @include primitives.selected;
     box-shadow:none;
   }
   :is(.topbar-actions, .mobile-quick-actions) > button.push-toggle.active:hover:not(:disabled) {
@@ -62,24 +51,15 @@
     box-shadow:none;
   }
 }
-:root[data-theme="dark-soft"] .topbar-actions > .theme-toggle,
-:root[data-theme="dark-soft"] .mobile-quick-actions > .theme-toggle {
-  @include primitives.control;
-  box-shadow:none;
-}
-.topbar-actions > .theme-toggle:hover,
-.mobile-quick-actions > .theme-toggle:hover {
+:is(.topbar-actions, .mobile-quick-actions) > .theme-toggle:hover {
   background:var(--button-bg-hover);
   border-color:var(--button-border-hover);
   color:var(--purple);
   box-shadow:var(--ui-shadow-soft);
 }
-:root[data-theme="dark-soft"] {
-  .topbar-actions > .push-toggle,
-  .mobile-quick-actions > .push-toggle {
-    @include primitives.control;
-    box-shadow:none;
-  }
+:root[data-theme="dark-soft"] :is(.topbar-actions, .mobile-quick-actions) > :is(.theme-toggle, .push-toggle) {
+  @include primitives.control;
+  box-shadow:none;
 }
 
 /* Touch browsers can retain :hover on the logout button when a gallery

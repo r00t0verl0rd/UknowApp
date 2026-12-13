@@ -9,12 +9,14 @@
 
 }
 .workspace-shell {
+  --content-bottom:max(var(--workspace-gutter), var(--safe-bottom));
   border-radius:0;
+  padding-inline:var(--safe-left) var(--safe-right);
   position:fixed;
   inset:var(--workspace-viewport-top, 0px) 0 auto;
   width:100%;
   display:grid;
-  grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) minmax(0, 1fr);
+  grid-template-columns:minmax(0, 1fr);
   grid-template-rows:minmax(0, 1fr);
   height:var(--workspace-viewport-height, 100dvh);
   min-height:0;
@@ -30,14 +32,7 @@
 }
 .workspace-shell > .sidebar {
   border-radius:0;
-
-}
-@media (min-width: 1025px) {
-  .workspace-shell > .sidebar {
-    min-height:0;
-  
-}
-
+  min-height:0;
 }
 .workspace-shell {
   > .content {
@@ -57,7 +52,7 @@
     overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;
     scrollbar-width:thin;
-    padding-bottom:max(var(--workspace-gutter), env(safe-area-inset-bottom, 0px));
+    padding-bottom:var(--content-bottom);
   }
 
 }
@@ -80,7 +75,6 @@
 }
 @media (max-width: 1024px) {
   .workspace-shell {
-    grid-template-columns:minmax(0, 1fr);
     grid-template-rows:max-content minmax(0, 1fr);
   
 }
@@ -113,10 +107,8 @@
       min-height:0;
     }
     > .content > .workspace-content {
-      padding-top:var(--workspace-gutter);
-      padding-bottom:max(var(--workspace-gutter), env(safe-area-inset-bottom, 0px));
       scroll-padding-top:var(--workspace-gutter);
-      scroll-padding-bottom:max(var(--workspace-gutter), env(safe-area-inset-bottom, 0px));
+      scroll-padding-bottom:var(--content-bottom);
     }
   
 }
@@ -150,16 +142,10 @@
     .workspace-shell:where(:not([data-workspace-page="chats"])) > .sidebar {
       position:sticky;
       inset:0 0 auto;
-      grid-column:1;
-      grid-row:1;
       align-self:start;
-      z-index:50;
-      max-height:none;
     
 }
     .workspace-shell:where(:not([data-workspace-page="chats"])) > .content {
-      grid-column:1;
-      grid-row:2;
       height:auto;
       overflow:visible;
     
@@ -209,10 +195,7 @@
     & .workspace-shell {
       position:fixed;
       inset:var(--workspace-viewport-top, 0px) 0 auto;
-      display:grid;
-      grid-template-columns:minmax(0, 1fr);
       grid-template-rows:minmax(0, 1fr);
-      width:100%;
       height:var(--workspace-viewport-height, 100dvh);
       min-height:0;
       overflow:hidden;
@@ -222,7 +205,6 @@
       display:none;
     }
     & .workspace-shell > .content {
-      grid-column:1;
       grid-row:1;
       height:100%;
       min-height:0;
@@ -230,8 +212,7 @@
     }
     & .workspace-shell > .content > .workspace-content,
     & .workspace-shell:has(.mobile-chat-back) > .content > .workspace-content {
-      display:flex;
-      flex-direction:column;
+      @include primitives.stack;
       flex:1 1 0;
       height:100%;
       min-height:0;
@@ -262,8 +243,7 @@
       display:none;
     }
     & .workspace-content:has(> .chat-list):has(.mobile-chat-back) > .chat-detail {
-      display:flex;
-      flex-direction:column;
+      @include primitives.stack;
     }
     & .workspace-content:has(> .chat-list) > .chat-detail > .messages {
       flex:1 1 0;
@@ -301,7 +281,8 @@
 @media (min-width:1025px) {
   .workspace-shell {
     --workspace-resize-gutter:16px;
-    grid-template-columns:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw)) var(--workspace-resize-gutter) minmax(0, 1fr);
+    --sidebar-size:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw));
+    grid-template-columns:var(--sidebar-size) var(--workspace-resize-gutter) minmax(0, 1fr);
     gap:0;
   }
   .workspace-shell > .sidebar { grid-column:1; grid-row:1; }
@@ -394,10 +375,8 @@
 /* Brand uses stable typography; only the panel geometry adapts. */
 @media (min-width:1025px) {
   :root .workspace-shell > .sidebar .brand {
-    display:flex;
+    @include primitives.center(flex);
     flex-direction:column;
-    align-items:center;
-    justify-content:center;
     gap:6px;
     width:100%;
     min-width:0;
@@ -415,11 +394,9 @@
   :root .workspace-shell > .sidebar .brand > span {
     font-size:22px;
     line-height:1.15;
-    white-space:nowrap;
+    @include primitives.truncate;
     text-align:center;
     max-width:100%;
-    overflow:hidden;
-    text-overflow:ellipsis;
   }
 }
 @media (max-width:1024px) {

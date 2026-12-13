@@ -1,3 +1,4 @@
+@use "../core/primitives";
 :root[data-theme="dark-soft"] {
   & .teacher-card {
     border:1px solid var(--teacher-card-border);
@@ -208,9 +209,7 @@
     width:100%;
   }
   .empty-students {
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    @include primitives.center(flex);
     min-height:clamp(32px, 5vw, 52px);
     margin-top:0;
     padding:7px 9px;

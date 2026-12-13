@@ -1244,6 +1244,26 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await nativeFileLink(audioTile.locator(".chat-audio-play"), "audio.mp3");
     await nativeFileLink(textPreview, "notes.txt");
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
+    const verifyRotation = async viewer => {
+      const rotate = viewer.getByRole("button", { name: "Повернуть на 90° по часовой стрелке" });
+      const stage = viewer.locator(".chat-viewer-stage");
+      const original = await stage.boundingBox();
+      const controls = await rotate.boundingBox();
+      assert.ok(controls.x < original.x + 60 && controls.y > original.y + original.height - 100);
+      for (const turn of [1, 2, 3, 0]) {
+        await rotate.tap();
+        await viewer.locator(`.chat-viewer-stage[data-turns="${turn}"]`).waitFor();
+        const rect = await stage.boundingBox();
+        for (const key of ["x", "y", "width", "height"])
+          assert.ok(Math.abs(rect[key] - original[key]) < 2, `rotation ${turn} moved ${key}`);
+        assert.deepEqual(await rotate.boundingBox(), controls);
+        assert.ok(await viewer.evaluate(el =>
+          [...el.querySelectorAll(".modal-head > button, .chat-viewer-rotate, .chat-media-download")].every(button => {
+            const box = button.getBoundingClientRect();
+            return button.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+          })), "rotated content must not capture toolbar taps");
+      }
+    };
     const verifyViewer = async (viewer, body) => {
       const edges = await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
@@ -1368,6 +1388,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("button", { name: "Предпросмотр: worksheet.pdf" }).click();
     await dialog.getByAltText("Страница 1", { exact: true }).waitFor();
     await verifyViewer(dialog, ".chat-document-viewer-content");
+    await verifyRotation(dialog);
     assert.equal(await dialog.locator(".chat-viewer-arrow, .chat-viewer-pagination").count(), 0, "mobile PDF has no side arrows");
     await dialog.evaluate(el => { window.rotationDocument = el; });
     for (const viewport of [{ width:844, height:390 }, { width:390, height:844 }]) {
@@ -1407,6 +1428,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.match(originalGeometry.source, /\/506\/media$/);
     assert.doesNotMatch(originalGeometry.source, /preview|blob:/);
     await verifyViewer(imageViewer, ".chat-image-viewer-track");
+    await verifyRotation(imageViewer);
     const photoFrameStyle = await imageViewer.locator(".chat-zoom-photo > img").evaluate(el => {
       const style = getComputedStyle(el);
       return { radius: style.borderRadius, outline: style.outline,
@@ -1654,6 +1676,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await mediaViewer.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
       await verifyViewer(mediaViewer, ".chat-media-viewer-body");
+      await verifyRotation(mediaViewer);
       await mediaViewer.getByRole("button", { name: "Закрыть медиа" }).click();
     }
     includeLaterHistory = true;
@@ -1803,8 +1826,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.getByRole("link", { name: "Скачать все" }).waitFor();
     await photo.click();
     await imageViewer.locator("img").waitFor();
+    assert.deepEqual(await imageViewer.boundingBox(), { x: 0, y: 0, width: 1440, height: 900 });
+    await imageViewer.locator(".chat-viewer-rotate").click();
+    await imageViewer.locator('.chat-viewer-stage[data-turns="1"]').waitFor();
     await imageViewer.evaluate(el => { window.galleryDialog = el; window.galleryToolbar = el.querySelector("footer"); window.galleryTitle = el.querySelector("h2"); });
     await imageViewer.getByRole("button", { name: "Перейти к вложению: audio.mp3", exact: true }).click();
+    await imageViewer.locator('.chat-viewer-stage[data-turns="0"]').waitFor();
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
     await imageViewer.getByRole("button", { name: "Перейти к вложению: clip.mp4", exact: true }).click();
     await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();

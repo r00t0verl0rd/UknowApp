@@ -61,7 +61,7 @@
   width:min(520px, calc(100vw - 28px));
   min-width:0;
   max-width:calc(100vw - 28px);
-  max-height:calc(100dvh - max(32px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  max-height:calc(100dvh - max(32px, var(--safe-top) + var(--safe-bottom)));
   margin:auto;
   --dialog-edge:clamp(12px, 2vw, 18px);
   --dialog-control-size:44px;
@@ -107,9 +107,7 @@
 }
 :root dialog.native-dialog {
   .modal-head {
-    display:flex;
-    align-items:center;
-    justify-content:space-between;
+    @include primitives.spread;
     gap:8px;
     margin-bottom:10px;
   }
@@ -258,7 +256,7 @@
 /* Единое размещение уведомлений и ошибок. */
 :root dialog.native-dialog.modal.native-feedback-dialog[open] {
   position:fixed;
-  inset:auto max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) auto;
+  inset:auto max(18px, var(--safe-right)) max(18px, var(--safe-bottom)) auto;
   z-index:1400;
   box-sizing:border-box;
   width:min(410px, calc(100vw - 32px));
@@ -279,13 +277,13 @@
 }
 @media (max-width: 760px) {
   :root dialog.native-dialog.modal.native-feedback-dialog[open] {
-    inset:auto 0 max(18px, env(safe-area-inset-bottom)) 0;
+    inset:auto 0 max(18px, var(--safe-bottom)) 0;
     margin-inline:auto;
   }
 }
 @media (max-width: 760px) and (display-mode: browser) {
   :root dialog.native-dialog.modal.native-feedback-dialog[open] {
-    bottom:max(94px, calc(env(safe-area-inset-bottom) + 24px));
+    bottom:max(94px, calc(var(--safe-bottom) + 24px));
   }
 }
 :root dialog.native-dialog.native-feedback-info .native-feedback-content > svg,
@@ -304,7 +302,7 @@
   :root dialog.native-dialog.modal[open] {
     width:calc(100vw - 20px);
     max-width:calc(100vw - 20px);
-    max-height:calc(100dvh - max(20px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+    max-height:calc(100dvh - max(20px, var(--safe-top) + var(--safe-bottom)));
     --dialog-edge:10px;
   }
   :root dialog.native-dialog {

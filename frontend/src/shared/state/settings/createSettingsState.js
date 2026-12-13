@@ -3,10 +3,17 @@ import { createSignal } from "solid-js";
 export function createSettingsState() {
   const root = document.documentElement;
   const [theme, setTheme] = createSignal(root.dataset.theme === "light" ? "light" : "dark-soft");
+  // Keep the canvas and its controls in the same palette on the first frame.
+  let frame;
   const toggleTheme = () => {
     const next = theme() === "dark-soft" ? "light" : "dark-soft";
     // All three values change in the same event, before the next paint.
+    cancelAnimationFrame(frame);
+    root.setAttribute("data-theme-switch", "");
     root.dataset.theme = next;
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => root.removeAttribute("data-theme-switch"));
+    });
     document.querySelector('meta[name="color-scheme"]')?.setAttribute(
       "content", next === "light" ? "light" : "dark",
     );

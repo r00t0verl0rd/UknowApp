@@ -115,6 +115,9 @@ export const IconCopy = icon("copy", () => (
     <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
   </>
 ));
+export const IconRotateCw = icon("rotate-cw", () => (
+  <path d="M21 3v6h-6 M21 9a9 9 0 1 0 0 6" />
+));
 export const IconRefreshCw = icon("refresh-cw", () => (
   <>
     <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />

@@ -1,3 +1,4 @@
+@use "../core/primitives";
 // Кнопка назначения остаётся компактной.
 :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn {
   box-sizing:border-box;
@@ -13,10 +14,7 @@
   font-weight:650;
   line-height:1.2;
   white-space:nowrap;
-  transition:
-    background-color var(--ui-transition-fast),
-    border-color var(--ui-transition-fast),
-    color var(--ui-transition-fast);
+  transition:var(--control-transition);
 }
 :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn svg {
   flex:0 0 13px;
@@ -126,9 +124,7 @@
   border-radius:10px;
 }
 :root dialog.native-dialog.participant-profile-modal .panel-access-value .password-code-refresh {
-  display:inline-flex;
-  align-items:center;
-  justify-content:center;
+  @include primitives.center;
   align-self:center;
   height:36px;
   min-height:36px;

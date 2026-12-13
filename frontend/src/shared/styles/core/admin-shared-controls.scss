@@ -2,10 +2,7 @@
 
 .add-student,
 .user-action-btn {
-  transition:
-    background-color var(--ui-transition-fast),
-    border-color var(--ui-transition-fast),
-    color var(--ui-transition-fast);
+  transition:var(--control-transition);
 }
 button.graph-person-action {
   appearance:none;

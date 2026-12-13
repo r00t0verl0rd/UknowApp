@@ -3,8 +3,8 @@
   align-items:center;
   justify-content:space-between;
 }
-@mixin center {
-  display:inline-flex;
+@mixin center($display: inline-flex) {
+  display:$display;
   align-items:center;
   justify-content:center;
 }
@@ -36,4 +36,12 @@
   background:var(--ui-selected-bg);
   border-color:var(--ui-selected-border);
   color:var(--ui-selected-text);
+}
+
+@mixin action-size($size: var(--icon-action-size)) {
+  width:$size;
+  min-width:$size;
+  max-width:$size;
+  height:$size;
+  min-height:$size;
 }

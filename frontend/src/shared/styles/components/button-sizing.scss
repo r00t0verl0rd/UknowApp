@@ -1,3 +1,4 @@
+@use "../core/primitives";
 // Единая минимальная область нажатия для кнопок.
 :root .btn:not(.ui-toolbar-control) {
   min-height:44px;
@@ -63,11 +64,8 @@
 @media (max-width: 1024px) {
   :root .workspace-shell .sidebar .mobile-quick-actions > button.ui-icon-button {
     --icon-action-size:40px;
-    flex:0 0 40px;
-    width:40px;
-    min-width:40px;
-    height:40px;
-    min-height:40px;
+    flex:0 0 var(--icon-action-size);
+    @include primitives.action-size;
     padding:8px;
   
 }
@@ -86,11 +84,6 @@
 @media (max-width: 360px) {
   :root .workspace-shell .sidebar .mobile-quick-actions > button.ui-icon-button {
     --icon-action-size:36px;
-    flex-basis:36px;
-    width:36px;
-    min-width:36px;
-    height:36px;
-    min-height:36px;
     padding:7px;
   
 }

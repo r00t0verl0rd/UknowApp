@@ -7,10 +7,7 @@ textarea {
 }
 button:not(.chat-item),
 .btn {
-  transition:
-    background-color var(--ui-transition-fast),
-    border-color var(--ui-transition-fast),
-    color var(--ui-transition-fast);
+  transition:var(--control-transition);
 }
 :where(button, input, select, textarea, [tabindex]):focus-visible {
   outline:none;

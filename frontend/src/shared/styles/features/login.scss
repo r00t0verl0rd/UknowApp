@@ -5,12 +5,10 @@
     min-height:100%;
   }
   .login-screen {
-    display:flex;
-    align-items:center;
-    justify-content:center;
+    @include primitives.center(flex);
     width:100%;
     min-height:100dvh;
-    padding:max(20px, env(safe-area-inset-top, 0px)) 16px max(24px, env(safe-area-inset-bottom, 0px));
+    padding:max(20px, var(--safe-top)) 16px max(24px, var(--safe-bottom));
   }
   .login-card {
     position:relative;
@@ -21,8 +19,7 @@
     border-radius:var(--ui-radius-lg);
   }
   .login-brand {
-    display:flex;
-    flex-direction:column;
+    @include primitives.stack;
     align-items:center;
     justify-content:center;
     gap:12px;
@@ -85,20 +82,6 @@
     margin-top:4px;
   }
 }
-@media (max-width: 1024px) and (display-mode: browser) {
-  :root[data-theme]:has(.login-screen),
-  :root[data-theme] body:has(.login-screen),
-  :root[data-theme] #root:has(.login-screen) {
-    min-height:100lvh;
-    overflow-x:clip;
-    overflow-y:auto;
-  }
-  :root[data-theme] .login-screen {
-    min-height:100lvh;
-    padding-top:max(20px, env(safe-area-inset-top, 0px));
-    padding-bottom:max(104px, calc(env(safe-area-inset-bottom, 0px) + 78px));
-  }
-}
 @media (max-width: 480px) {
   :root[data-theme] {
     .login-card {
@@ -113,13 +96,6 @@
 @supports not (min-height: 100dvh) {
   :root[data-theme] .login-screen {
     min-height:100vh;
-  }
-}
-@supports not (min-height: 100lvh) {
-  @media (max-width: 1024px) and (display-mode: browser) {
-    :root[data-theme] .login-screen {
-      min-height:100vh;
-    }
   }
 }
 :root[data-theme]:has(.login-screen) {

@@ -1,8 +1,8 @@
+@use "../core/primitives";
 // Личный кабинет преподавателя: компактная структура только его учеников.
 // Никаких административных кнопок или данных других учителей.
 .teacher-structure {
-  display:flex;
-  flex-direction:column;
+  @include primitives.stack;
   gap:12px;
   width:min(100%, 760px);
   min-width:0;

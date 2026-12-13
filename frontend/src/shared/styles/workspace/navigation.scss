@@ -39,10 +39,7 @@
     letter-spacing:-0.01em;
     text-decoration:none;
     text-align:left;
-    transition:
-      background-color var(--ui-transition-fast),
-      border-color var(--ui-transition-fast),
-      color var(--ui-transition-fast);
+    transition:var(--control-transition);
   }
   .sidebar :is(nav, .sidebar-bottom) > button.ui-menu-control > svg {
     flex:0 0 18px;

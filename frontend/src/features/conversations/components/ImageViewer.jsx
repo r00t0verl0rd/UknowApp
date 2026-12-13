@@ -1,7 +1,7 @@
 import { createSignal, createMemo, createEffect, For, Show } from "solid-js";
 import Modal from "../../../shared/components/Modal.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
-import { IconX as X, IconEye as Eye } from "../../../shared/components/Icons.jsx";
+import { IconRotateCw, IconX as X, IconEye as Eye } from "../../../shared/components/Icons.jsx";
 import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
@@ -23,6 +23,11 @@ export default function ImageViewer(options) {
     play: Boolean(initial.play), enterLastPage: false,
   });
   // Scalar memos isolate the preview loader from unrelated navigation changes.
+  // File changes replace navigation, while page changes preserve the document angle.
+  const turns = createMemo(() => navigation().turns ?? 0);
+  const rotate = () => setNavigation(current => ({
+    ...current, turns: ((current.turns ?? 0) + 1) % 4,
+  }));
   const selected = createMemo(() => navigation().src);
   const page = createMemo(() => navigation().page);
   const pages = createMemo(() => navigation().pages);
@@ -311,7 +316,7 @@ export default function ImageViewer(options) {
       </Show>
       <IconButton type="button" onClick={closeFromButton} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
-    <div ref={stageRef} class="chat-viewer-stage" data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
+    <div ref={stageRef} class="chat-viewer-stage" data-turns={turns()} data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
       onClick={stageClick} onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; ignoreStageClickUntil = performance.now() + 700; }}
       onKeyDown={event => {
@@ -327,13 +332,7 @@ export default function ImageViewer(options) {
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>
       <Show when={item().type === "photo"}>
-        <div class="chat-image-viewer-body">
-          <div class="chat-image-viewer-track" aria-label="Галерея изображений">
-            <div class="chat-image-viewer-slide">
-              <ZoomablePhoto src={item().src} alt={item().fileName} onTap={zoomedPhotoTap} />
-            </div>
-          </div>
-        </div>
+        <ZoomablePhoto src={item().src} alt={item().fileName} turns={turns()} onTap={zoomedPhotoTap} />
       </Show>
       <Show when={document()}>
         <For each={[item()]} keyed={value => value.src}>
@@ -366,6 +365,10 @@ export default function ImageViewer(options) {
           </div>
         </div>
       </Show>
+      <IconButton class="chat-viewer-rotate" onClick={rotate}
+        aria-label="Повернуть на 90° по часовой стрелке" title="Повернуть на 90° по часовой стрелке">
+        <IconRotateCw size={20} />
+      </IconButton>
       <AttachmentDownload src={item().src} fileName={item().fileName} compact />
     </footer>
   </Modal>;

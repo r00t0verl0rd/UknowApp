@@ -17,9 +17,7 @@
     background:var(--ui-control-bg);
   }
   .chat-section-tabs > button.chat-section-tab {
-    display:inline-flex;
-    align-items:center;
-    justify-content:center;
+    @include primitives.center;
     gap:4px;
     min-width:0;
     width:100%;
@@ -37,10 +35,7 @@
     white-space:nowrap;
     box-shadow:none;
     touch-action:manipulation;
-    transition:
-      background-color var(--ui-transition-fast),
-      border-color var(--ui-transition-fast),
-      color var(--ui-transition-fast);
+    transition:var(--control-transition);
   }
   .chat-section-tabs > button.chat-section-tab[aria-pressed="true"],
   .chat-section-tabs > button.chat-section-tab[aria-pressed="true"]:hover {

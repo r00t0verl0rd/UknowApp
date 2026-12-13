@@ -13,9 +13,19 @@ export default function ZoomablePhoto(options) {
   createEffect(() => [options.src], () => {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
     let width = 0, height = 0, viewWidth = 0, viewHeight = 0, originX = 0, originY = 0;
+    // Convert viewport touches to the unrotated axes of the image.
+    const local = point => {
+      const dx = point.clientX - originX, dy = point.clientY - originY;
+      switch (options.turns) {
+        case 1: return { clientX: dy, clientY: -dx };
+        case 2: return { clientX: -dx, clientY: -dy };
+        case 3: return { clientX: -dy, clientY: dx };
+        default: return { clientX: dx, clientY: dy };
+      }
+    };
     const measure = () => {
       const rect = surface.getBoundingClientRect();
-      viewWidth = rect.width; viewHeight = rect.height;
+      viewWidth = surface.clientWidth; viewHeight = surface.clientHeight;
       // Measure the fitted base independently of the current zoomed layout.
       const fit = image.naturalWidth && image.naturalHeight
         ? Math.min(1, viewWidth / image.naturalWidth, viewHeight / image.naturalHeight) : 0;
@@ -49,12 +59,12 @@ export default function ZoomablePhoto(options) {
       if (event.touches.length >= 2) {
         measure();
         const [a,b] = event.touches;
-        const p = center(a,b);
+        const p = center(local(a), local(b));
         pinch = { distance: Math.max(1,distance(a,b)), scale, x, y, p };
         pan = null; claimed = true; stop(event);
       } else if (scale > 1) {
         measure();
-        const p = event.touches[0];
+        const p = local(event.touches[0]);
         pan = { x, y, px:p.clientX, py:p.clientY, tap:true, at:performance.now() };
         claimed = true; stop(event);
       }
@@ -62,14 +72,14 @@ export default function ZoomablePhoto(options) {
     const move = event => {
       if (pinch && event.touches.length >= 2) {
         const [a,b] = event.touches;
-        const p = center(a,b);
+        const p = center(local(a), local(b));
         scale = clamp(pinch.scale * distance(a,b) / pinch.distance, 1, MAX_SCALE);
         const ratio = scale / pinch.scale;
-        x = p.x - originX - (pinch.p.x - originX - pinch.x) * ratio;
-        y = p.y - originY - (pinch.p.y - originY - pinch.y) * ratio;
+        x = p.x - (pinch.p.x - pinch.x) * ratio;
+        y = p.y - (pinch.p.y - pinch.y) * ratio;
         schedule(); stop(event);
       } else if (pan && event.touches.length === 1) {
-        const p = event.touches[0];
+        const p = local(event.touches[0]);
         if (Math.hypot(p.clientX - pan.px, p.clientY - pan.py) > 8) pan.tap = false;
         x = pan.x + p.clientX - pan.px; y = pan.y + p.clientY - pan.py;
         schedule(); stop(event);
@@ -78,11 +88,11 @@ export default function ZoomablePhoto(options) {
     const end = event => {
       if (!claimed) return;
       stop(event);
-      const point = event.changedTouches[0];
+      const point = event.changedTouches[0] && local(event.changedTouches[0]);
       const tapped = !pinch && pan?.tap && !event.touches.length && point &&
         Math.hypot(point.clientX - pan.px, point.clientY - pan.py) <= 8 && performance.now() - pan.at < 350;
       if (event.touches.length === 1 && scale > 1) {
-        const p = event.touches[0];
+        const p = local(event.touches[0]);
         pan = {x,y,px:p.clientX,py:p.clientY};
       } else pan = null;
       pinch = null;
@@ -127,7 +137,7 @@ export default function ZoomablePhoto(options) {
       surface.removeEventListener("gesturechange",gesture);
     };
   });
-  return <div ref={surface} class="chat-zoom-photo">
+  return <div ref={surface} class="chat-zoom-photo chat-image-viewer-track" aria-label="Галерея изображений">
     <img ref={image} class="chat-image-full" src={options.src} alt={options.alt} decoding="async" draggable={false} />
   </div>;
 }

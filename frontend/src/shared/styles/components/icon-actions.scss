@@ -4,10 +4,7 @@
   font:inherit;
   cursor:pointer;
   touch-action:manipulation;
-  transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
+  transition:var(--control-transition);
 
 }
 :root .ui-icon-button svg {
@@ -38,11 +35,7 @@
   place-items:center;
   box-sizing:border-box;
   flex:0 0 var(--icon-action-size);
-  width:var(--icon-action-size);
-  min-width:var(--icon-action-size);
-  max-width:var(--icon-action-size);
-  height:var(--icon-action-size);
-  min-height:var(--icon-action-size);
+  @include primitives.action-size;
   padding:0;
   border:1px solid var(--ui-border);
   border-radius:var(--icon-action-radius);
@@ -125,11 +118,7 @@
   place-items:center;
   box-sizing:border-box;
   flex:0 0 var(--icon-action-size);
-  width:var(--icon-action-size);
-  min-width:var(--icon-action-size);
-  max-width:var(--icon-action-size);
-  height:var(--icon-action-size);
-  min-height:var(--icon-action-size);
+  @include primitives.action-size;
   max-height:var(--icon-action-size);
   margin:0;
   padding:0;
@@ -140,10 +129,7 @@
   box-shadow:none;
   cursor:pointer;
   touch-action:manipulation;
-  transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease;
+  transition:var(--control-transition);
 
 }
 :root .workspace-shell .chat-head-tools > .ui-chat-head-action > svg {

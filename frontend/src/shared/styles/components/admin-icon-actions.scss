@@ -1,12 +1,9 @@
+@use "../core/primitives";
 :root .workspace-content:has(.admin-card) .person-actions .ui-icon-button,
 :root .workspace-content:has(.admin-card) .student-card > .ui-icon-button,
 :root .workspace-content:has(.admin-card) .unassigned-student-actions > .ui-icon-button {
   flex-basis:var(--icon-action-size);
-  width:var(--icon-action-size);
-  min-width:var(--icon-action-size);
-  max-width:var(--icon-action-size);
-  height:var(--icon-action-size);
-  min-height:var(--icon-action-size);
+  @include primitives.action-size;
 }
 :root .workspace-shell .workspace-content:has(.admin-card) .person-actions .ui-icon-button.ui-icon-button--student {
   background:#f4eadb;

@@ -1,37 +1,45 @@
+@use "../core/primitives";
 /* Media viewers use the viewport, not the geometry of a form dialog.
    The original image remains a real img for native long-press and zoom. */
+:root[data-theme]:has(.workspace-shell) dialog.native-dialog.modal.chat-image-viewer[open],
 :root dialog.native-dialog.modal.chat-image-viewer[open] {
   display:grid;
   grid-template-columns:minmax(0, 1fr);
   grid-template-rows:minmax(0, 1fr);
+  container-type:size;
+  isolation:isolate;
   --dialog-edge:12px;
   --dialog-control-size:44px;
-  --viewer-top:var(--dialog-edge);
-  --viewer-right:var(--dialog-edge);
-  --viewer-bottom:var(--dialog-edge);
-  --viewer-left:var(--dialog-edge);
+  --viewer-top:calc(var(--safe-top) + var(--dialog-edge));
+  --viewer-right:calc(var(--safe-right) + var(--dialog-edge));
+  --viewer-bottom:calc(var(--safe-bottom) + var(--dialog-edge));
+  --viewer-left:calc(var(--safe-left) + var(--dialog-edge));
   --viewer-control-bg:color-mix(in srgb, var(--surface) 88%, transparent);
   gap:0;
-  width:min(1440px, calc(100vw - 20px));
-  height:calc(100vh - 20px);
-  height:calc(100dvh - 20px);
-  max-width:calc(100vw - 20px);
-  max-height:calc(100dvh - 20px);
-  margin:auto;
+  inset:0 0 auto;
+  width:100%;
+  max-width:100%;
+  height:100vh;
+  height:100dvh;
+  max-height:100dvh;
+  margin:0;
   padding:0;
+  border:0;
+  border-radius:0;
   overflow:var(--viewer-overflow, hidden);
   -webkit-overflow-scrolling:auto;
-  border-radius:12px;
 }
 :root dialog.native-dialog.chat-image-viewer .modal-head {
-  position:absolute;
-  inset:var(--viewer-top) var(--viewer-right) auto var(--viewer-left);
+  grid-area:1 / 1;
+  position:relative;
+  inset:auto;
+  align-self:start;
   z-index:2;
   min-width:0;
   align-items:center;
   justify-content:flex-end;
   gap:6px;
-  margin:0;
+  margin:var(--viewer-top) var(--viewer-right) 0 var(--viewer-left);
   padding:0;
   pointer-events:none;
 }
@@ -56,34 +64,6 @@
   clip-path:inset(50%);
   white-space:nowrap;
 }
-.chat-image-viewer .chat-image-viewer-body {
-  display:block;
-  min-height:0;
-  min-width:0;
-  overflow:hidden;
-}
-.chat-image-viewer .chat-image-viewer-track {
-  display:flex;
-  width:100%;
-  height:100%;
-  min-height:0;
-  overflow-x:auto;
-  overflow-y:hidden;
-  scrollbar-width:none;
-}
-.chat-image-viewer .chat-image-viewer-track::-webkit-scrollbar {
-  display:none;
-}
-.chat-image-viewer .chat-image-viewer-slide {
-  flex:0 0 100%;
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  min-width:0;
-  height:100%;
-  min-height:0;
-  padding:0;
-}
 .chat-gallery-viewer .chat-image-full {
   display:block;
   margin-inline:auto;
@@ -93,57 +73,26 @@
   touch-action:auto;
 }
 .chat-image-viewer .chat-viewer-toolbar {
-  position:absolute;
-  inset:auto var(--viewer-right) var(--viewer-bottom) var(--viewer-left);
+  grid-area:1 / 1;
+  position:relative;
+  align-self:end;
+  margin:0 var(--viewer-right) var(--viewer-bottom) var(--viewer-left);
   z-index:2;
   min-width:0;
   padding:0;
   pointer-events:none;
 }
-.chat-gallery-viewer .chat-viewer-toolbar > :is(.chat-viewer-file-strip, .chat-attachment-actions) {
+.chat-gallery-viewer .chat-viewer-toolbar > * {
   pointer-events:auto;
 }
 /* Hiding the chrome does not resize or remount the active attachment. */
 .chat-gallery-viewer.is-chrome-hidden .chat-viewer-toolbar,
-.chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select) {
-  visibility:hidden;
-  pointer-events:none;
-}
-.chat-gallery-viewer.is-chrome-hidden:has(.chat-viewer-stage[data-file-kind="photo"]) .chat-viewer-chrome-toggle {
-  visibility:hidden;
-  pointer-events:none;
-}
+.chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select),
+.chat-gallery-viewer.is-chrome-hidden:has(.chat-viewer-stage[data-file-kind="photo"]) .chat-viewer-chrome-toggle,
 .chat-gallery-viewer.is-chrome-hidden:has(.chat-document-viewer-content > img) .chat-viewer-chrome-toggle {
   visibility:hidden;
   pointer-events:none;
 }
-@media (max-width:1024px), (pointer:coarse) {
-  :root[data-theme]:has(.workspace-shell) dialog.native-dialog.modal.chat-image-viewer[open],
-  :root dialog.native-dialog.modal.chat-image-viewer[open] {
-    inset:0 0 auto;
-    width:100%;
-    max-width:100%;
-    height:100vh;
-    height:100dvh;
-    max-height:100dvh;
-    margin:0;
-    --dialog-control-size:44px;
-    --viewer-top:calc(env(safe-area-inset-top, 0px) + var(--dialog-edge));
-    --viewer-right:calc(env(safe-area-inset-right, 0px) + var(--dialog-edge));
-    --viewer-bottom:calc(env(safe-area-inset-bottom, 0px) + var(--dialog-edge));
-    --viewer-left:calc(env(safe-area-inset-left, 0px) + var(--dialog-edge));
-    padding:0;
-    border:0;
-    border-radius:0;
-    overflow:var(--viewer-overflow, hidden);
-  }
-}
-@media (pointer:coarse) {
-  :root dialog.native-dialog.modal.chat-image-viewer[open] {
-    --dialog-control-size:44px;
-  }
-}
-
 .chat-media-viewer-body {
   display:grid;
   place-items:center;
@@ -191,15 +140,15 @@
   outline:none;
   overscroll-behavior:contain;
 }
-.chat-gallery-viewer .chat-image-viewer-track {
-  overflow:hidden;
-  scroll-snap-type:none;
-  touch-action:none;
+// The dialog owns the viewport. Only the stage swaps axes, never the controls.
+.chat-gallery-viewer .chat-viewer-stage:is([data-turns="1"], [data-turns="3"]) {
+  place-self:center;
+  width:100cqh;
+  height:100cqw;
 }
-.chat-gallery-viewer .chat-image-viewer-slide {
-  height:100%;
-  min-height:0;
-}
+.chat-gallery-viewer .chat-viewer-stage[data-turns="1"] { transform:rotate(90deg); }
+.chat-gallery-viewer .chat-viewer-stage[data-turns="2"] { transform:rotate(180deg); }
+.chat-gallery-viewer .chat-viewer-stage[data-turns="3"] { transform:rotate(270deg); }
 .chat-gallery-viewer .chat-document-viewer-content {
   min-height:0;
   min-width:0;
@@ -214,12 +163,8 @@
 .chat-gallery-viewer .chat-document-viewer-content p { margin:8px 0; }
 .chat-gallery-viewer .chat-document-viewer-content small { color:var(--muted); }
 .chat-gallery-viewer .chat-document-viewer-content > .chat-image-full {
-  display:block;
   width:auto;
   height:auto;
-  max-width:100%;
-  max-height:100%;
-  object-fit:contain;
 }
 .chat-gallery-viewer .chat-document-viewer-content > :is(p, small) {
   padding-inline:8px;
@@ -232,12 +177,10 @@
   min-width:0;
 }
 .chat-gallery-viewer .chat-document-viewer-content:has(> img.chat-image-full) {
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  @include primitives.center(flex);
 }
-.chat-gallery-viewer .chat-viewer-toolbar {
-  align-content:center;
+.chat-viewer-toolbar > .chat-viewer-rotate {
+  justify-self:start;
 }
 .chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
   flex:0 0 auto;
@@ -250,9 +193,7 @@
 
 /* Zoom the image only; title and actions are not part of the transform. */
 .chat-gallery-viewer .chat-zoom-photo {
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  @include primitives.center(flex);
   width:100%;
   height:100%;
   min-width:0;
@@ -264,9 +205,6 @@
   flex:none;
   width:auto;
   height:auto;
-  max-width:100%;
-  max-height:100%;
-  object-fit:contain;
   transform-origin:center;
 }
 
@@ -285,9 +223,7 @@
   grid-template-rows:minmax(0, 1fr) auto;
 }
 .chat-video-frame {
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  @include primitives.center(flex);
   width:100%;
   height:100%;
   min-width:0;
@@ -328,9 +264,7 @@
 .chat-audio-viewer-wave {
   width:min(90%, 560px);
   height:100%;
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  @include primitives.center(flex);
   gap:4px;
   overflow:hidden;
 }
@@ -374,17 +308,13 @@
 
 
 /* Use the same exact square for every attachment action in every role. */
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-chrome-toggle, .chat-viewer-toolbar .chat-media-download) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > button, .chat-viewer-toolbar :is(.ui-icon-button, .chat-media-download)) {
   appearance:none;
   display:inline-grid;
   place-items:center;
   box-sizing:border-box;
   flex:0 0 var(--dialog-control-size);
-  width:var(--dialog-control-size);
-  min-width:var(--dialog-control-size);
-  max-width:var(--dialog-control-size);
-  height:var(--dialog-control-size);
-  min-height:var(--dialog-control-size);
+  @include primitives.action-size(var(--dialog-control-size));
   max-height:var(--dialog-control-size);
   padding:0;
   margin:0;
@@ -398,11 +328,11 @@
   touch-action:manipulation;
   -webkit-tap-highlight-color:transparent;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-chrome-toggle, .chat-viewer-toolbar .chat-media-download):is(:hover, :focus-visible):not(:disabled) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > button, .chat-viewer-toolbar :is(.ui-icon-button, .chat-media-download)):is(:hover, :focus-visible):not(:disabled) {
   background:var(--ui-control-hover);
   border-color:var(--ui-border);
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-chrome-toggle, .chat-viewer-toolbar .chat-media-download) > svg {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > button, .chat-viewer-toolbar :is(.ui-icon-button, .chat-media-download)) > svg {
   width:18px;
   height:18px;
   stroke-width:1.8;
@@ -419,11 +349,11 @@
     gap:6px;
   }
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-chrome-toggle, .chat-viewer-toolbar .chat-media-download):focus-visible {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > button, .chat-viewer-toolbar :is(.ui-icon-button, .chat-media-download)):focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:-3px;
 }
-:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > .ui-icon-button, .chat-viewer-chrome-toggle, .chat-viewer-toolbar .chat-media-download):active:not(:disabled) {
+:root[data-theme] dialog.native-dialog.chat-gallery-viewer :is(.modal-head > button, .chat-viewer-toolbar :is(.ui-icon-button, .chat-media-download)):active:not(:disabled) {
   background:var(--ui-selected-bg);
 }
 
@@ -446,12 +376,12 @@
    right-aligned on the next row, with no wasted side columns. */
 :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar {
   display:grid;
-  grid-template-columns:minmax(0, 1fr);
+  grid-template-columns:repeat(2, minmax(0, 1fr));
   gap:4px;
   align-items:center;
 }
 .chat-gallery-viewer .chat-viewer-file-strip {
-  grid-column:1;
+  grid-column:1 / -1;
   min-width:0;
   overflow-x:auto;
   overflow-y:hidden;
@@ -479,9 +409,7 @@
 .chat-gallery-viewer .chat-viewer-file {
   appearance:none;
   box-sizing:border-box;
-  display:flex;
-  align-items:center;
-  justify-content:center;
+  @include primitives.center(flex);
   flex:0 0 auto;
   gap:5px;
   min-height:44px;
@@ -517,7 +445,7 @@
   color:var(--ink);
 }
 :root dialog.native-dialog.chat-gallery-viewer .chat-viewer-toolbar > .chat-attachment-actions {
-  grid-column:1;
+  grid-column:2;
   justify-self:end;
   margin:0;
 }

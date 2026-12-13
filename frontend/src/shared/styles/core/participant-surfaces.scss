@@ -76,10 +76,7 @@
   color:var(--ink);
 }
 .btn {
-  transition:
-    background-color var(--ui-transition-fast),
-    border-color var(--ui-transition-fast),
-    color var(--ui-transition-fast);
+  transition:var(--control-transition);
   background:var(--button-bg);
   color:var(--ink);
   border:1px solid var(--button-border);

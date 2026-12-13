@@ -104,9 +104,12 @@ export function installViewportEnvironment(win = window, doc = document) {
     // Removing the override on close prevents stale WebKit values from
     // compressing the navigation or moving the whole chat.
     if (workspaceOpen) {
-      root.style.setProperty("--workspace-viewport-height", `${height}px`);
-      root.style.setProperty("--workspace-viewport-top", `${top}px`);
-    } else {
+      const style = root.style;
+      if (style.getPropertyValue("--workspace-viewport-height") !== height + "px")
+        style.setProperty("--workspace-viewport-height", height + "px");
+      if (style.getPropertyValue("--workspace-viewport-top") !== top + "px")
+        style.setProperty("--workspace-viewport-top", top + "px");
+    } else if (root.style.getPropertyValue("--workspace-viewport-height")) {
       root.style.removeProperty("--workspace-viewport-height");
       root.style.removeProperty("--workspace-viewport-top");
     }

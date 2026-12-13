@@ -12,10 +12,7 @@
     letter-spacing:-0.01em;
     text-decoration:none;
     text-align:left;
-    transition:
-      background-color var(--ui-transition-fast),
-      border-color var(--ui-transition-fast),
-      color var(--ui-transition-fast);
+    transition:var(--control-transition);
   }
   .workspace-content .graph-add-participant.ui-menu-control {
     justify-content:center;
