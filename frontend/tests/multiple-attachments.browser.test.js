@@ -1946,6 +1946,36 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.deepEqual(archiveDownload.bytes, [80,75,5,6,...Array(18).fill(0)]);
     assert.equal(page.url(), chatUrl);
     assert.equal(await gallery.locator(".message-topline .chat-media-download").count(), 0);
+    // Simulate stale iOS hit regions independently of the host browser.
+    await photo.tap();
+    await imageViewer.locator(".chat-zoom-photo img").waitFor();
+    for (const viewport of [{ width:844, height:390 }, { width:390, height:844 }]) {
+      await page.setViewportSize(viewport);
+      await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
+    }
+    const stale = await page.addStyleTag({ content:
+      "dialog.chat-gallery-viewer :is(.modal-head, .chat-viewer-toolbar) * { pointer-events:none !important }" });
+    const tapThrough = async selector => {
+      const button = imageViewer.locator(selector);
+      const { x, y } = await button.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return { x:rect.x + rect.width/2, y:rect.y + rect.height/2 };
+      });
+      assert.ok(await page.evaluate(({ x, y }) =>
+        !!document.elementFromPoint(x, y)?.closest(".chat-viewer-stage"), { x, y }));
+      await page.touchscreen.tap(x, y);
+    };
+    await tapThrough(".chat-viewer-rotate");
+    await imageViewer.locator('.chat-viewer-stage[data-turns="1"]').waitFor({ timeout:3000 });
+    await tapThrough(".chat-viewer-toolbar .chat-media-download");
+    await saveDialog.getByRole("button", { name:"Отмена", exact:true }).tap();
+    await tapThrough(".chat-viewer-chrome-toggle");
+    await imageViewer.locator(".chat-viewer-toolbar").waitFor({ state:"hidden" });
+    await page.touchscreen.tap(195, 422);
+    await imageViewer.locator(".chat-viewer-toolbar").waitFor();
+    await tapThrough(".modal-head > .ui-icon-button");
+    await imageViewer.waitFor({ state:"detached" });
+    await stale.evaluate(el => el.remove());
     await iosVideo.press("Enter");
     const iosViewer = page.getByRole("dialog", { name:"clip.mp4", exact:true });
     const iosSave = iosViewer.getByRole("link", { name:"Скачать файл: clip.mp4", exact:true });

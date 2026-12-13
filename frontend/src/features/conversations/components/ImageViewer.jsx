@@ -6,6 +6,7 @@ import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
 import { swipeDirection, carouselResistance } from "../services/attachmentViewer.js";
+import { iosStandalone } from "../services/originalDownloadUrl.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
 
 // The dialog, title element, and action toolbar live for the entire session.
@@ -266,37 +267,112 @@ export default function ImageViewer(options) {
     }
   };
   const closeLabel = () => document() ? "Закрыть документ" : media() ? "Закрыть медиа" : "Закрыть изображение";
-  // A touch-generated click can be retargeted by mobile WebKit after the
-  // top-layer dialog disappears. Consume only a trailing click at the close
-  // button's coordinates; a new deliberate touch or keyboard click is safe.
+  // A compatibility click can land on the underlying chat after dismissal.
+  const suppressTrailingClick = ({ clientX, clientY }) => {
+    let timer;
+    const clear = () => {
+      clearTimeout(timer);
+      window.document.removeEventListener("click", suppress, true);
+      window.document.removeEventListener("touchstart", clear, true);
+      window.document.removeEventListener("pointerdown", clear, true);
+    };
+    const suppress = next => {
+      if (next.detail === 0 || Math.hypot(next.clientX - clientX, next.clientY - clientY) > 28) return;
+      next.preventDefault();
+      next.stopImmediatePropagation();
+      clear();
+    };
+    window.document.addEventListener("click", suppress, true);
+    window.document.addEventListener("touchstart", clear, { capture: true, passive: true });
+    // Hybrid devices also support a real mouse. A new pointer press must
+    // never be mistaken for the delayed compatibility click.
+    window.document.addEventListener("pointerdown", clear, { capture: true, passive: true });
+    timer = setTimeout(clear, 450);
+  };
   const closeFromButton = event => {
     const touchClick = event.pointerType === "touch" ||
       event.sourceCapabilities?.firesTouchEvents ||
       (!event.pointerType && window.matchMedia("(pointer: coarse)").matches);
-    if (event.detail !== 0 && touchClick) {
-      const { clientX, clientY } = event;
-      let timer;
-      const clear = () => {
-        clearTimeout(timer);
-        window.document.removeEventListener("click", suppress, true);
-        window.document.removeEventListener("touchstart", clear, true);
-        window.document.removeEventListener("pointerdown", clear, true);
-      };
-      const suppress = next => {
-        if (next.detail === 0 || Math.hypot(next.clientX - clientX, next.clientY - clientY) > 28) return;
-        next.preventDefault();
-        next.stopImmediatePropagation();
-        clear();
-      };
-      window.document.addEventListener("click", suppress, true);
-      window.document.addEventListener("touchstart", clear, { capture: true, passive: true });
-      // Hybrid devices also support a real mouse. A new pointer press must
-      // never be mistaken for the delayed compatibility click.
-      window.document.addEventListener("pointerdown", clear, { capture: true, passive: true });
-      timer = setTimeout(clear, 450);
-    }
+    if (event.detail !== 0 && touchClick) suppressTrailingClick(event);
     options.onClose?.();
   };
+
+  // In an installed iOS app the painted controls can outlive their hit regions
+  // after rotation. Only recover taps that WebKit delivered to the stage.
+  createEffect(() => [], () => {
+    if (!iosStandalone()) return;
+    const stage = stageRef;
+    const dialog = stage.closest("dialog");
+    let pending;
+    const controlAt = point => {
+      const controls = dialog.querySelectorAll(
+        ".modal-head > button, .chat-viewer-rotate, .chat-viewer-toolbar .chat-media-download, .chat-viewer-file",
+      );
+      for (const control of controls) {
+        const r = control.getBoundingClientRect();
+        if (point.clientX < r.left || point.clientX >= r.right ||
+            point.clientY < r.top || point.clientY >= r.bottom) continue;
+        if (control.disabled || getComputedStyle(control).visibility !== "visible") continue;
+        if (control.classList.contains("chat-viewer-file")) {
+          const strip = fileStrip.getBoundingClientRect();
+          if (point.clientX < strip.left || point.clientX >= strip.right) continue;
+        }
+        return control;
+      }
+    };
+    const reset = () => { pending = null; };
+    const start = event => {
+      reset();
+      if (event.touches.length !== 1) return;
+      const point = event.touches[0];
+      const control = controlAt(point);
+      if (!control) return;
+      touch = null;
+      pending = { control, point, time: performance.now() };
+      event.stopPropagation();
+    };
+    const move = event => {
+      if (!pending) return;
+      const p = event.touches[0];
+      if (event.touches.length !== 1 ||
+          Math.hypot(p.clientX - pending.point.clientX, p.clientY - pending.point.clientY) > 10) reset();
+    };
+    const end = event => {
+      const tap = pending;
+      reset();
+      if (!tap || event.touches.length) return;
+      if (performance.now() - tap.time > 500) {
+        ignoreStageClickUntil = performance.now() + 450;
+        return;
+      }
+      const point = event.changedTouches[0];
+      if (!point || point.identifier !== tap.point.identifier ||
+          Math.hypot(point.clientX - tap.point.clientX, point.clientY - tap.point.clientY) > 10 ||
+          controlAt(point) !== tap.control) return;
+      event.preventDefault();
+      event.stopPropagation();
+      suppressTrailingClick(point);
+      tap.control.click();
+    };
+    const click = event => {
+      if (!event.detail || event.button !== 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
+      const control = controlAt(event);
+      if (!control) return;
+      event.preventDefault();
+      event.stopPropagation();
+      control.click();
+    };
+    const listeners = new AbortController();
+    const capture = { capture:true, passive:true, signal:listeners.signal };
+    stage.addEventListener("touchstart", start, capture);
+    stage.addEventListener("touchmove", move, capture);
+    stage.addEventListener("touchcancel", reset, capture);
+    stage.addEventListener("touchend", end, { ...capture, passive:false });
+    stage.addEventListener("click", click, { ...capture, passive:false });
+    window.addEventListener("orientationchange", reset, capture);
+    window.addEventListener("resize", reset, capture);
+    return () => listeners.abort();
+  });
   return <Modal class={"chat-image-viewer chat-gallery-viewer" + (controlsHidden() ? " is-chrome-hidden" : "")}
     onClose={options.onClose}>
     <div class="modal-head">
