@@ -17,30 +17,29 @@
   --viewer-left:calc(var(--safe-left) + var(--dialog-edge));
   --viewer-control-bg:color-mix(in srgb, var(--surface) 88%, transparent);
   gap:0;
-  inset:0 0 auto;
+  inset:0;
   width:100%;
   max-width:100%;
-  height:100vh;
-  height:100dvh;
-  max-height:100dvh;
+  // Stretch to the fixed containing block even while dvh is stale on rotation.
+  height:auto;
+  max-height:none;
   margin:0;
   padding:0;
   border:0;
   border-radius:0;
   overflow:var(--viewer-overflow, hidden);
+  overflow:var(--viewer-overflow, clip);
   -webkit-overflow-scrolling:auto;
 }
 :root dialog.native-dialog.chat-image-viewer .modal-head {
-  grid-area:1 / 1;
-  position:relative;
-  inset:auto;
-  align-self:start;
+  position:absolute;
+  inset:var(--viewer-top) var(--viewer-right) auto var(--viewer-left);
   z-index:2;
   min-width:0;
   align-items:center;
   justify-content:flex-end;
   gap:6px;
-  margin:var(--viewer-top) var(--viewer-right) 0 var(--viewer-left);
+  margin:0;
   padding:0;
   pointer-events:none;
 }
@@ -74,10 +73,9 @@
   touch-action:auto;
 }
 .chat-image-viewer .chat-viewer-toolbar {
-  grid-area:1 / 1;
-  position:relative;
-  align-self:end;
-  margin:0 var(--viewer-right) var(--viewer-bottom) var(--viewer-left);
+  position:absolute;
+  inset:auto var(--viewer-right) var(--viewer-bottom) var(--viewer-left);
+  margin:0;
   z-index:2;
   min-width:0;
   padding:0;
@@ -201,6 +199,7 @@
   min-width:0;
   min-height:0;
   overflow:hidden;
+  overflow:clip;
   touch-action:none;
 }
 .chat-zoom-photo > canvas {

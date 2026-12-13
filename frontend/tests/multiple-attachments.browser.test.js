@@ -1980,6 +1980,31 @@ test("responsive attachment gallery keeps previews, role color and original acti
         !!document.elementFromPoint(x, y)?.closest(".chat-viewer-stage"), { x, y }));
       await page.touchscreen.tap(x, y);
     };
+    // A second failure mode after rotation: clientY is one status bar
+    // below the physical touch. The visible eye must still receive the tap.
+    await imageViewer.evaluate(dialog => {
+      Object.defineProperties(screen, {
+        width:{ configurable:true, value:innerWidth }, height:{ configurable:true, value:innerHeight },
+      });
+      try {
+        const rect = dialog.querySelector(".chat-viewer-chrome-toggle").getBoundingClientRect();
+        const target = dialog.querySelector(".chat-zoom-photo");
+        const x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+        const point = new Touch({ target, identifier:42, screenX:x, screenY:y, clientX:x, clientY:y + 50 });
+        for (const type of ["touchstart", "touchend"]) {
+          const event = new TouchEvent(type, { bubbles:true, cancelable:true,
+            touches:type === "touchstart" ? [point] : [], changedTouches:[point] });
+          target.dispatchEvent(event);
+          if (type === "touchend" && !event.defaultPrevented) throw Error("Missed shifted control");
+        }
+      } finally {
+        delete screen.width;
+        delete screen.height;
+      }
+    });
+    await imageViewer.locator(".chat-viewer-toolbar").waitFor({ state:"hidden", timeout:3000 });
+    await page.touchscreen.tap(195, 422);
+    await imageViewer.locator(".chat-viewer-toolbar").waitFor();
     await tapThrough(".chat-viewer-rotate");
     await imageViewer.locator('.chat-viewer-stage[data-turns="1"]').waitFor({ timeout:3000 });
     await tapThrough(".chat-viewer-toolbar .chat-media-download");

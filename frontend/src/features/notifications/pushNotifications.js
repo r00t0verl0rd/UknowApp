@@ -3,7 +3,7 @@ import { fetchApi } from "../../shared/services/api.js";
 function getPushSupport() {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  const standalone = window.matchMedia("(display-mode: standalone)").matches ||
+  const standalone = window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches ||
     navigator.standalone === true;
   // Для push на iOS Safari приложение нужно установить.
   if (isIOS && !standalone) {

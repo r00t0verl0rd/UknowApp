@@ -5,7 +5,7 @@
   "description": "Главное приложение онлайн-школы UknowSchool",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#202938",
   "theme_color": "#202938",
   "icons": [

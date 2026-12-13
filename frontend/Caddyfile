@@ -44,11 +44,11 @@
     header @hashedAssets Cache-Control "public, max-age=31536000, immutable"
 
     # Иконки должны отдаваться как файлы, без подмены HTML из SPA.
-    @appIcons path /logo-main.svg /logo-touch.png /logo-192.png /logo-big.png /manifest.webmanifest
+    @appIcons path /logo-main.svg /logo-touch.png /logo-192.png /logo-big.png
     header @appIcons Cache-Control "public, max-age=3600"
 
     # Обновления service worker должны быстро доходить до установленных приложений.
-    @serviceWorker path /sw.js /theme-init.js
+    @serviceWorker path /sw.js /theme-init.js /manifest.webmanifest
     header @serviceWorker Cache-Control "no-cache, must-revalidate"
 
     @chatUpload {

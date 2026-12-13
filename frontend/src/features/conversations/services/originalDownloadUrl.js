@@ -7,7 +7,7 @@ export function originalDownloadUrl(src) {
 export const appleTouch = () => /iPad|iPhone|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 export const iosStandalone = () => navigator.standalone === true ||
-  (appleTouch() && matchMedia("(display-mode: standalone)").matches);
+  (appleTouch() && matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches);
 // Some iOS home-screen apps navigate to the native file preview instead of
 // downloading. Never intentionally replace the chat browsing context.
 export const nativeDownloadTarget = () => iosStandalone() ? "_blank" : undefined;

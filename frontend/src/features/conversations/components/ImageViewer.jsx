@@ -304,7 +304,7 @@ export default function ImageViewer(options) {
     const stage = stageRef;
     const dialog = stage.closest("dialog");
     let pending;
-    const controlAt = point => {
+    const hit = point => {
       const controls = dialog.querySelectorAll(
         ".modal-head > button, .chat-viewer-rotate, .chat-viewer-toolbar .chat-media-download, .chat-viewer-file",
       );
@@ -320,10 +320,23 @@ export default function ImageViewer(options) {
         return control;
       }
     };
+    // Standalone WebKit may keep the pre-rotation client origin. Only use
+    // screen coordinates when the app actually occupies the whole display.
+    const controlAt = point => {
+      const viewport = window.visualViewport;
+      if (Math.abs(screen.width - innerWidth) <= 1 && Math.abs(screen.height - innerHeight) <= 1 &&
+          (!viewport || viewport.scale === 1) &&
+          point.screenX > 0 && point.screenY > 0 &&
+          point.screenX < innerWidth && point.screenY < innerHeight &&
+          Math.hypot(point.screenX - point.clientX, point.screenY - point.clientY) > 2) {
+        return hit({ clientX:point.screenX, clientY:point.screenY });
+      }
+      return hit(point);
+    };
     const reset = () => { pending = null; };
     const start = event => {
       reset();
-      if (event.touches.length !== 1) return;
+      if (event.touches.length !== 1 || !stage.contains(event.target)) return;
       const point = event.touches[0];
       const control = controlAt(point);
       if (!control) return;
@@ -355,7 +368,7 @@ export default function ImageViewer(options) {
       tap.control.click();
     };
     const click = event => {
-      if (!event.detail || event.button !== 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
+      if (!stage.contains(event.target) || !event.detail || event.button !== 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
       const control = controlAt(event);
       if (!control) return;
       event.preventDefault();
@@ -364,11 +377,11 @@ export default function ImageViewer(options) {
     };
     const listeners = new AbortController();
     const capture = { capture:true, passive:true, signal:listeners.signal };
-    stage.addEventListener("touchstart", start, capture);
-    stage.addEventListener("touchmove", move, capture);
-    stage.addEventListener("touchcancel", reset, capture);
-    stage.addEventListener("touchend", end, { ...capture, passive:false });
-    stage.addEventListener("click", click, { ...capture, passive:false });
+    dialog.addEventListener("touchstart", start, capture);
+    dialog.addEventListener("touchmove", move, capture);
+    dialog.addEventListener("touchcancel", reset, capture);
+    dialog.addEventListener("touchend", end, { ...capture, passive:false });
+    dialog.addEventListener("click", click, { ...capture, passive:false });
     window.addEventListener("orientationchange", reset, capture);
     window.addEventListener("resize", reset, capture);
     return () => listeners.abort();
