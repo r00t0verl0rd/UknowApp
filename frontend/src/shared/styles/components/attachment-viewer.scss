@@ -54,6 +54,13 @@
    content. The actual viewer is the viewport-constrained surface here,
    with the same canvas color. No additional tint strip or CSS blur.
    Browser tabs retain document flow so they can composite scroll pockets. */
+:root[data-theme][data-gallery-document="standalone"],
+:root[data-theme][data-gallery-document="standalone"] body {
+  height:100%;
+  min-height:0;
+  overflow:hidden;
+  overflow:clip;
+}
 :root[data-theme][data-gallery-document="standalone"] dialog.native-dialog.modal.chat-image-viewer[open] {
   position:fixed;
   inset:0;
@@ -113,11 +120,8 @@
 .chat-gallery-viewer .chat-viewer-toolbar > * {
   pointer-events:auto;
 }
-/* Keep the controls in independent hit-test/compositing layers, apart from
-   the transformed photo and its GPU canvas, on installed WebKit. */
-:root[data-gallery-document="standalone"] .chat-gallery-viewer :is(.modal-head, .chat-viewer-toolbar) {
-  transform:translateZ(0);
-}
+/* Keep the controls on their ordinary positioned layers. Forcing a GPU
+   layer here can leave stale WebKit hit regions after screen rotation. */
 .chat-gallery-viewer :is(.modal-head > button, .chat-viewer-rotate, .chat-media-download, .chat-viewer-file) {
   touch-action:manipulation;
 }
@@ -164,7 +168,9 @@
 /* One stable viewport for the complete ordered attachment group. Horizontal
    touch gestures select a file; vertical scrolling and pinch zoom remain native. */
 .chat-gallery-viewer .chat-viewer-stage {
-  // Keep transformed images and WebGL in a layer below the controls.
+  // The interactive viewport never rotates; only its content does.
+  position:relative;
+  isolation:isolate;
   z-index:0;
   display:grid;
   grid-area:1 / 1;
@@ -177,15 +183,19 @@
   outline:none;
   overscroll-behavior:contain;
 }
-/* The dialog owns the viewport. Only the stage swaps axes, never the controls. */
-.chat-gallery-viewer .chat-viewer-stage:is([data-turns="1"], [data-turns="3"]) {
-  place-self:center;
+/* Manual rotation swaps the content axes, not the hit-test viewport.
+   Absolute centering avoids grid overflow shifting the rotated content. */
+.chat-gallery-viewer .chat-viewer-stage:is([data-turns="1"], [data-turns="3"]) > * {
+  position:absolute;
+  top:50%;
+  left:50%;
   width:100cqh;
   height:100cqw;
+  transform-origin:center;
 }
-.chat-gallery-viewer .chat-viewer-stage[data-turns="1"] { transform:rotate(90deg); }
-.chat-gallery-viewer .chat-viewer-stage[data-turns="2"] { transform:rotate(180deg); }
-.chat-gallery-viewer .chat-viewer-stage[data-turns="3"] { transform:rotate(270deg); }
+.chat-gallery-viewer .chat-viewer-stage[data-turns="1"] > * { transform:translate(-50%, -50%) rotate(90deg); }
+.chat-gallery-viewer .chat-viewer-stage[data-turns="2"] > * { transform:rotate(180deg); }
+.chat-gallery-viewer .chat-viewer-stage[data-turns="3"] > * { transform:translate(-50%, -50%) rotate(270deg); }
 .chat-gallery-viewer .chat-document-viewer-content {
   min-height:0;
   min-width:0;

@@ -12,7 +12,7 @@ export default function ZoomablePhoto(options) {
   let surface, image;
   createEffect(() => [options.src], () => {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
-    let nearest;
+    let nearest, settleFrame = 0, settling = false;
     // Warm the shared GPU while the photo is open, well before deep zoom.
     // The fallback is only attached while the GPU surface is not active.
     const effect = createPixelLogo(surface, image, () => schedule());
@@ -76,7 +76,13 @@ export default function ZoomablePhoto(options) {
       const layoutScale = Math.min(rendered.scale, 8192 / Math.max(width, height));
       const view = { w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y,
         size:pixelSize(), borderScale:Math.max(1, rendered.scale / layoutScale) };
-      if (effect.update(view)) {
+      // At fitted size the original image is sufficient. Never composite
+      // two copies of a photo during a viewport/axis change.
+      if (rendered.scale <= 1 || !width || !height) {
+        effect.suspend();
+        nearest?.dispose();
+        nearest = null;
+      } else if (effect.update(view)) {
         nearest?.dispose();
         nearest = null;
       } else {
@@ -85,7 +91,7 @@ export default function ZoomablePhoto(options) {
       }
       if (!next.settled) schedule();
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
+    const schedule = () => { if (!frame && !settling) frame = requestAnimationFrame(paint); };
     const stop = event => { if (event.cancelable) event.preventDefault(); event.stopPropagation(); };
     const begin = event => {
       if (event.touches.length >= 2) {
@@ -182,20 +188,36 @@ export default function ZoomablePhoto(options) {
     };
     const cancel = event => { if (claimed) stop(event); claimed = false; pinch = pan = null; };
     const gesture = event => { if (event.cancelable) event.preventDefault(); };
-    // Discard coordinates from the old orientation. The same image stays mounted.
+    // Release the old canvas before WebKit snapshots the rotated page.
+    // Wait two paint frames after the final resize; keep native img mounted.
     const reflow = () => {
       release();
       pinch = pan = null;
       claimed = false;
-      measure();
-      rendered = { scale, x, y };
-      lastFrame = 0;
-      schedule();
+      settling = true;
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (settleFrame) cancelAnimationFrame(settleFrame);
+      effect.suspend();
+      nearest?.dispose();
+      nearest = null;
+      settleFrame = requestAnimationFrame(() => {
+        settleFrame = requestAnimationFrame(() => {
+          settleFrame = 0;
+          settling = false;
+          measure();
+          rendered = { scale, x, y };
+          lastFrame = 0;
+          schedule();
+        });
+      });
     };
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(reflow) : null;
     observer?.observe(surface);
     image.addEventListener("load", reflow);
     window.addEventListener("orientationchange", reflow);
+    window.addEventListener("resize", reflow);
+    window.visualViewport?.addEventListener("resize", reflow);
     surface.addEventListener("pointerdown", mouseDown);
     surface.addEventListener("pointermove", mouseMove);
     surface.addEventListener("lostpointercapture", release);
@@ -216,9 +238,12 @@ export default function ZoomablePhoto(options) {
       surface.removeEventListener("click", suppressDragClick, true);
       surface.removeEventListener("wheel", wheel);
       if (frame) cancelAnimationFrame(frame);
+      if (settleFrame) cancelAnimationFrame(settleFrame);
       observer?.disconnect();
       image.removeEventListener("load", reflow);
       window.removeEventListener("orientationchange", reflow);
+      window.removeEventListener("resize", reflow);
+      window.visualViewport?.removeEventListener("resize", reflow);
       for (const property of ["width", "height", "max-width", "max-height", "transform"]) {
         image.style.removeProperty(property);
       }

@@ -2118,6 +2118,16 @@ test("responsive attachment gallery keeps previews, role color and original acti
     for (const viewport of [{ width:844, height:390 }, { width:390, height:844 }]) {
       await page.setViewportSize(viewport);
       await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
+      await page.waitForFunction(()=>{
+        const stage=document.querySelector("dialog[open] .chat-viewer-stage");
+        return stage && getComputedStyle(stage).transform==="none" &&
+          !stage.querySelector("canvas") && window.scrollY===0;
+      });
+      assert.ok(await imageViewer.evaluate(el=>
+        [...el.querySelectorAll(".modal-head > button, .chat-viewer-rotate, .chat-media-download")].every(button=>{
+          const r=button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        })), "native toolbar targets survive viewport rotation without GPU promotion");
     }
     // Emulate status and home indicator insets. The image must still reach
     // both edges while every toolbar action stays in the safe rectangle.

@@ -39,7 +39,10 @@ function fitAttachmentGroups(history, groups, pendingLayouts) {
     const tools = header?.querySelector(".message-tools");
     const sender = header?.querySelector(":scope > b");
     const nameRange = document.createRange();
-    if (sender) nameRange.selectNodeContents(sender);
+    // Measuring the outer block includes its existing assigned width.
+    // Use the innermost text wrapper so decoded RAW cards and native PNG
+    // cards converge to the same header minimum regardless of old geometry.
+    if (sender) nameRange.selectNodeContents(sender.querySelector(".chat-name-fit-content") || sender);
     const minimum = (tools?.getBoundingClientRect().width || 0) +
       (sender ? (single ? Math.min(92, nameRange.getBoundingClientRect().width) : nameRange.getBoundingClientRect().width) : 0) + (single ? 8 : 16);
     const ratios = cards.map(card => {

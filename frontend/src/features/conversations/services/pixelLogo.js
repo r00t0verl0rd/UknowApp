@@ -363,7 +363,7 @@ export function createPixelLogo(surface, image, onReady) {
     if (view) resizeBuffer();
     onReady?.();
   }).catch(() => { failed = true; });
-  return { update, dispose() {
+  return { update, suspend() { view = null; hide(); }, dispose() {
     if (disposed) return;
     disposed = true;
     hide();

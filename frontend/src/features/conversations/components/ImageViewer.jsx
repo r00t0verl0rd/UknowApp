@@ -199,10 +199,12 @@ export default function ImageViewer(options) {
   };
   const [controlsHidden, setControlsHidden] = createSignal(false);
   let stageRef, ignoreStageClickUntil = 0;
-  const toggleControls = () => {
+  const toggleControls = event => {
     const hide = !controlsHidden();
     setControlsHidden(hide);
-    if (hide) stageRef?.focus({ preventScroll: true });
+    // Focusing the photo on a touch can pan the installed WebKit viewport.
+    // Preserve keyboard focus transfer, but never do it for a screen tap.
+    if (hide && event?.detail === 0 && !iosStandalone()) stageRef?.focus({ preventScroll: true });
   };
   const zoomedPhotoTap = () => {
     ignoreStageClickUntil = performance.now() + 450;
@@ -366,6 +368,13 @@ export default function ImageViewer(options) {
       settleFrame = requestAnimationFrame(() => {
         settleFrame = 0;
         if (!dialog.open) return;
+        if (iosStandalone()) {
+          if (window.scrollX || window.scrollY) window.scrollTo(0, 0);
+          for (const el of [window.document.documentElement, window.document.body, dialog]) {
+            if (el.scrollTop) el.scrollTop = 0;
+            if (el.scrollLeft) el.scrollLeft = 0;
+          }
+        }
         for (const panel of dialog.querySelectorAll(".modal-head, .chat-viewer-toolbar")) {
           panel.getBoundingClientRect();
         }
@@ -380,10 +389,13 @@ export default function ImageViewer(options) {
       if (native?.matches("a") && !iosStandalone()) return;
       // Never reroute a genuine player/seek/select gesture to a toolbar.
       if (!native && event.target.closest("audio, video, input, select, button, .chat-audio-center, .chat-audio-timeline")) return;
-      const control = native || controlAt(point);
+      // A stale native event target is not proof of the physical hit.
+      // Prefer the current geometry; fall back to a real native target
+      // only if its current bounds still contain the touch.
+      const control = controlAt(point);
       if (!control) return;
       touch = null;
-      pending = { control, native, point, time: performance.now() };
+      pending = { control, native: native === control, point, time: performance.now() };
       event.stopPropagation();
     };
     const move = event => {
