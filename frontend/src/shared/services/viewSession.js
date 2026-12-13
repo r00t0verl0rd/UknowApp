@@ -140,6 +140,9 @@ export function installViewRestoration({ root, userId, page }) {
   if (!root || userId == null) return () => {};
   const doc = root.ownerDocument;
   const win = doc.defaultView;
+  const fixedDocument = () => (win.navigator.standalone === true ||
+    win.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches) &&
+    win.matchMedia("(max-width: 1024px)").matches;
   const previousRestoration = win.history.scrollRestoration;
   win.history.scrollRestoration = "manual";
   let activePage = page;
@@ -170,7 +173,8 @@ export function installViewRestoration({ root, userId, page }) {
   };
   const collect = () => {
     const scrolling = doc.scrollingElement;
-    const documentPosition = readPosition(scrolling, true) || { top: 0, left: 0 };
+    const documentPosition = fixedDocument() ? { top:0, left:0 }
+      : readPosition(scrolling, true) || { top: 0, left: 0 };
     const patch = { document: documentPosition };
     for (const [name, element] of Object.entries(getContainers(root))) {
       patch[name] = readPosition(element, true);
@@ -195,6 +199,12 @@ export function installViewRestoration({ root, userId, page }) {
     const nodes = getContainers(root);
     for (const [name, saved] of Object.entries(pendingRestore)) {
       if (userInteracted.has(name)) {
+        delete pendingRestore[name];
+        continue;
+      }
+      if (name === "document" && fixedDocument()) {
+        // Do not restore an offset captured in a Safari tab into a PWA.
+        win.scrollTo(0,0);
         delete pendingRestore[name];
         continue;
       }
@@ -238,7 +248,7 @@ export function installViewRestoration({ root, userId, page }) {
     const baseName = target === doc || target === win
       ? "document"
       : CONTAINERS.find(([selector]) => target?.matches?.(selector))?.[1];
-    if (!baseName) return;
+    if (!baseName || (baseName === "document" && fixedDocument())) return;
     const name = target?.dataset?.viewScrollKey
       ? `${baseName}:${target.dataset.viewScrollKey}`
       : baseName;

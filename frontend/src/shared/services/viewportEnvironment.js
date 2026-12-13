@@ -5,6 +5,23 @@ export function installViewportEnvironment(win = window, doc = document) {
   const mobileQuery = win.matchMedia("(max-width: 1024px)");
   const browserQuery = win.matchMedia("(display-mode: browser)");
   const touchQuery = win.matchMedia("(pointer: coarse)");
+  const installedQuery = win.matchMedia("(display-mode: standalone), (display-mode: fullscreen)");
+  const installed = () => win.navigator.standalone === true || installedQuery.matches;
+  // A standalone workspace owns its viewport. Only inner content may scroll.
+  // WebKit can pan an overflow:hidden ancestor on focus/orientation changes.
+  const resetWorkspaceOffset = () => {
+    if (!installed() || !mobileQuery.matches || root.hasAttribute("data-gallery-document") ||
+        root.hasAttribute("data-workspace-keyboard") || doc.querySelector("dialog[open]")) return;
+    const shell = doc.querySelector(".workspace-shell");
+    if (!shell) return;
+    if (win.scrollX || win.scrollY) win.scrollTo(0, 0);
+    for (const element of [root, doc.body, doc.getElementById("root"), shell,
+      shell.querySelector(":scope > .sidebar"), shell.querySelector(":scope > .content")]) {
+      if (!element) continue;
+      if (element.scrollTop) element.scrollTop = 0;
+      if (element.scrollLeft) element.scrollLeft = 0;
+    }
+  };
   let animationFrame = 0;
   let previousHeight = -1;
   let previousTop = NaN;
@@ -22,6 +39,7 @@ export function installViewportEnvironment(win = window, doc = document) {
 
   const measure = () => {
     animationFrame = 0;
+    root.toggleAttribute("data-workspace-installed", installed());
     const layoutWidth = win.innerWidth;
     const layoutHeight = win.innerHeight;
     // During rotation WebKit can briefly expose the previous visual viewport.
@@ -114,6 +132,8 @@ export function installViewportEnvironment(win = window, doc = document) {
       root.style.removeProperty("--workspace-viewport-top");
     }
 
+    resetWorkspaceOffset();
+
     if (open && focused && form?.matches("dialog.native-dialog") && form.scrollHeight > form.clientHeight) {
       const bounds = field.getBoundingClientRect();
       const frame = form.getBoundingClientRect();
@@ -159,6 +179,8 @@ export function installViewportEnvironment(win = window, doc = document) {
   viewport?.addEventListener("resize", schedule);
   viewport?.addEventListener("scroll", onViewportScroll, { passive: true });
   win.addEventListener("resize", schedule);
+  win.addEventListener("scroll", resetWorkspaceOffset, { passive:true });
+  installedQuery.addEventListener("change", settleViewport);
   win.addEventListener("orientationchange", onOrientationChange);
   win.addEventListener("pageshow", settleViewport);
   win.addEventListener("uknow:viewportsettle", settleViewport);
@@ -173,6 +195,9 @@ export function installViewportEnvironment(win = window, doc = document) {
     viewport?.removeEventListener("resize", schedule);
     viewport?.removeEventListener("scroll", onViewportScroll);
     win.removeEventListener("resize", schedule);
+    win.removeEventListener("scroll", resetWorkspaceOffset);
+    installedQuery.removeEventListener("change", settleViewport);
+    root.removeAttribute("data-workspace-installed");
     win.removeEventListener("orientationchange", onOrientationChange);
     win.removeEventListener("pageshow", settleViewport);
     win.removeEventListener("uknow:viewportsettle", settleViewport);

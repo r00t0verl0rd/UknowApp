@@ -372,3 +372,61 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
     await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
   }
 });
+
+test("installed mobile header stays visible after portrait landscape portrait rotation", { timeout:30000 }, async () => {
+  const server = await preview({ preview:{host:"127.0.0.1",port:22236,strictPort:true},logLevel:"error" });
+  const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    await page.addInitScript(()=>{
+      Object.defineProperty(navigator,"standalone",{configurable:true,value:true});
+      localStorage.setItem("uknowapp-auth","1");
+    });
+    await page.route("**/api/**",route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==="/api/panel/me") return route.fulfill({json:{id:7,role:"admin",full_name:"Администратор",
+        permissions:["structure.view","dialogs.own","users.manage","school.manage","dialogs.observe","boards.view"]}});
+      if(path==="/api/admin/overview") return route.fulfill({json:{teachers:[],counts:{teachers:0,students:0}}});
+      return route.fulfill({json:[]});
+    });
+    await page.goto(HOST+"/boards");
+    await page.locator(".boards-placeholder").waitFor();
+    await page.getByRole("button",{name:"Структура",exact:true}).click();
+    await page.locator(".graph-legend-row").waitFor();
+    await page.locator(".workspace-content").evaluate(el=>{
+      const filler=document.createElement("div");
+      filler.style.cssText="height:2200px;flex:none";
+      el.append(filler);
+      el.scrollTop=180;
+    });
+    for(const viewport of [{width:844,height:390},{width:390,height:844},{width:844,height:390},{width:390,height:844}]){
+      await page.setViewportSize(viewport);
+      await page.evaluate(()=>{
+        window.dispatchEvent(new Event("orientationchange"));
+        window.scrollTo(0,55);
+        for(const el of [document.body,document.getElementById("root"),document.querySelector(".workspace-shell"),document.querySelector(".sidebar")]) el.scrollTop=55;
+        window.dispatchEvent(new Event("uknow:viewportsettle"));
+      });
+      await page.waitForFunction(()=>{
+        const shell=document.querySelector(".workspace-shell");
+        const side=shell.querySelector(".sidebar");
+        const brand=side.querySelector(".brand").getBoundingClientRect();
+        const actions=side.querySelector(".mobile-quick-actions").getBoundingClientRect();
+        return window.scrollY===0 && shell.scrollTop===0 && side.scrollTop===0 &&
+          Math.abs(side.getBoundingClientRect().top)<2 && brand.top>=0 && actions.top>=0 &&
+          brand.bottom<=side.getBoundingClientRect().bottom && actions.bottom<=side.getBoundingClientRect().bottom;
+      });
+      assert.equal(await page.locator(".sidebar").evaluate(el=>getComputedStyle(el).position),"relative");
+      assert.equal(await page.locator(".workspace-shell").evaluate(el=>getComputedStyle(el).overflowY),"clip");
+      assert.ok(await page.locator(".workspace-content").evaluate(el=>el.scrollTop>100),"content scroll survives rotation");
+      assert.ok(await page.locator(".mobile-quick-actions .theme-toggle").evaluate(el=>{
+        const r=el.getBoundingClientRect();
+        return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+      }),"header buttons remain hit-testable");
+    }
+    await page.close();
+  } finally {
+    await browser.close();
+    await new Promise((resolve,reject)=>server.httpServer.close(error=>error?reject(error):resolve()));
+  }
+});
