@@ -533,6 +533,8 @@
   min-height:0;
   margin-top:10px;
   box-sizing:border-box;
+  background:transparent;
+  border:0;
 }
 .chat-audio-track {
   position:relative;
@@ -737,10 +739,6 @@
 }
 .chat-composer .composer-send {
   margin-left:auto;
-}
-:root[data-theme="dark-soft"] .chat-audio-player {
-  background:var(--ui-control-bg);
-  border-color:var(--ui-border);
 }
 @media (min-width: 761px) and (max-width: 1024px) {
   .content > .workspace-content:has(> .chat-list) {
@@ -1301,6 +1299,8 @@
   padding:2px 4px 4px;
 }
 :is(.chat-attachment-grid, .chat-single-attachment) {
+  /* Match the original PNG thumbnail corners across all attachment kinds. */
+  --attachment-preview-radius:6px;
   --attachment-media-height:180px;
   --attachment-reclaimed-height:36px;
   --attachment-default-height:calc(var(--attachment-media-height) + var(--attachment-reclaimed-height));
@@ -1327,7 +1327,7 @@
   margin-inline-end:var(--attachment-tile-trailing, 0px);
   padding:0;
   border:0;
-  border-radius:6px;
+  border-radius:var(--attachment-preview-radius);
   background:transparent;
   box-shadow:none;
 }
@@ -1361,8 +1361,28 @@
   min-width:0;
   min-height:0;
   overflow:hidden;
+  border-radius:var(--attachment-preview-radius);
+  background:transparent;
+}
+/* One inset hairline per attachment, painted above the preview without
+   consuming layout space, intercepting gestures or changing its proportions. */
+.message .chat-attachment-visual {
+  position:relative;
   border-radius:var(--attachment-preview-radius, 6px);
   background:transparent;
+}
+.message .chat-attachment-visual::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:5;
+  box-sizing:border-box;
+  border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  border-radius:inherit;
+  pointer-events:none;
+}
+.message .chat-attachment-visual :is(.chat-media-frame, .chat-file-preview, .chat-document-preview, .chat-document-thumbnail, .chat-video-preview, .chat-video-poster:not(.chat-video-poster-round), .chat-video-poster:not(.chat-video-poster-round) > img, .chat-media-image, .chat-audio-player, .chat-pending-attachment, .chat-pending-attachment > img) {
+  border-radius:var(--attachment-preview-radius, 6px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {
   width:100%;
@@ -1383,7 +1403,7 @@
   width:100%;
   height:100%;
   object-fit:contain;
-  border-radius:6px;
+  border-radius:var(--attachment-preview-radius, 6px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-document-excerpt {
   width:100%;
@@ -1690,7 +1710,7 @@
   width:100%;
   height:100%;
   object-fit:contain;
-  border-radius:6px;
+  border-radius:var(--attachment-preview-radius, 6px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster-round {
   width:min(100%, var(--attachment-preview-height));
@@ -1795,10 +1815,10 @@
   margin:0;
 }
 
-/* Static loading surfaces: no animated skeleton and no geometry change on load. */
+/* Loading previews use the role bubble's own background, with no matte. */
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-media-frame:not([data-ready="true"]),
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-video-poster[data-poster-ready="false"] {
-  background:color-mix(in srgb, var(--ink) 5%, var(--surface));
+  background:transparent;
 }
 /* Every image and poster remains fully visible, even with missing metadata. */
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-media-frame {
@@ -1812,7 +1832,7 @@
   width:100%;
   height:100%;
   object-fit:contain;
-  border-radius:6px;
+  border-radius:var(--attachment-preview-radius, 6px);
 }
 
 /* Stable poster observation target in conversation history. */
@@ -1869,6 +1889,7 @@
   height:100%;
   margin:0;
   padding:6px;
+  background:transparent;
 }
 
 /* Shared panel frame for every role. Chat layout must not depend on the

@@ -771,6 +771,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await gallery.locator(".chat-attachment-item").filter({ has: page.locator(".chat-attachment-visual .chat-media-frame") }).locator(".chat-media-frame").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => [...document.querySelectorAll(".chat-attachment-item .chat-media-image, .chat-attachment-item .chat-document-thumbnail")].filter(img => img.naturalWidth > 0).length === 2);
     assert.ok(await contours(), "loaded previews maximize the slot without distorting or painting a matte");
+    assert.ok(await gallery.evaluate(el=>{
+      const frames=[...el.querySelectorAll(".chat-attachment-visual")];
+      const reference=frames.find(frame=>frame.querySelector(".chat-media-image"));
+      if (!reference || frames.length<8) return false;
+      const png=getComputedStyle(reference,"::after");
+      return png.borderTopWidth==="1px" && png.borderRadius==="6px" &&
+        frames.every(frame=>{
+          const rim=getComputedStyle(frame,"::after");
+          return rim.borderTopWidth===png.borderTopWidth && rim.borderColor===png.borderColor &&
+            rim.borderRadius===png.borderRadius && rim.pointerEvents==="none" &&
+            getComputedStyle(frame).backgroundColor==="rgba(0, 0, 0, 0)";
+        }) && getComputedStyle(el.querySelector(".chat-audio-player")).backgroundColor==="rgba(0, 0, 0, 0)";
+    }),"all attachment previews share the PNG contour and transparent role background");
     assert.ok(await aligned(), "decoded previews preserve row alignment");
     // A deliberately late poster has a different ratio from its reserved
     // slot. The group and every card must stay pixel-stable on decode.
