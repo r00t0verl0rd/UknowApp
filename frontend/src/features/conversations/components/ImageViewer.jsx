@@ -391,7 +391,7 @@ export default function ImageViewer(options) {
     window.addEventListener("resize", reset, capture);
     return () => listeners.abort();
   });
-  return <Modal class={"chat-image-viewer chat-gallery-viewer" + (controlsHidden() ? " is-chrome-hidden" : "")}
+  return <Modal documentView class={"chat-image-viewer chat-gallery-viewer" + (controlsHidden() ? " is-chrome-hidden" : "")}
     onClose={options.onClose}>
     <div class="modal-head">
       <h2 class="chat-viewer-accessible-title">{item().fileName}</h2>

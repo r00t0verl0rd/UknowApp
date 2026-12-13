@@ -1266,6 +1266,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
       }
     };
     const verifyViewer = async (viewer, body) => {
+      const presentation = await viewer.evaluate(el => ({
+        documentView:document.documentElement.hasAttribute("data-gallery-document"),
+        nativeTopLayer:el.matches(":modal"),
+        position:getComputedStyle(el).position,
+        background:getComputedStyle(el).backgroundColor,
+        workspaceInert:document.getElementById("root").inert,
+        workspaceVisibility:getComputedStyle(document.getElementById("root")).visibility,
+      }));
+      assert.deepEqual(presentation, {
+        documentView:true, nativeTopLayer:false, position:"relative",
+        background:"rgba(0, 0, 0, 0)", workspaceInert:true, workspaceVisibility:"hidden",
+      }, "gallery is the document surface, not a fixed native top-layer modal");
       const edges = await viewer.evaluate(el => {
         const d = el.getBoundingClientRect();
         const head = el.querySelector(".modal-head").getBoundingClientRect();
@@ -1634,7 +1646,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
         assert.equal(await page.evaluate(() => window.getSelection().toString()), selected.text);
         await page.evaluate(() => window.getSelection().removeAllRanges());
       }
-      await fileViewer.getByRole("button", { name: "Закрыть документ" }).click();
+      if (name === "example.py") await page.keyboard.press("Escape");
+      else await fileViewer.getByRole("button", { name: "Закрыть документ" }).click();
+      await fileViewer.waitFor({ state:"detached" });
+      assert.ok(await page.evaluate(() => !document.documentElement.hasAttribute("data-gallery-document") &&
+        !document.getElementById("root").inert &&
+        getComputedStyle(document.getElementById("root")).visibility === "visible"),
+      "closing the document viewer restores the workspace");
     }
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).tap({ position: { x: 16, y: 16 } });

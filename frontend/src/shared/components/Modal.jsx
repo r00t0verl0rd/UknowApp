@@ -1,7 +1,57 @@
 import { Portal } from "@solidjs/web";
 import { createUniqueId, createEffect } from "solid-js";
-// Нативный диалог управляет фокусом, Escape и затемнением фона.
-// Все окна приложения используют один нативный браузерный диалог.
+// Ordinary forms use the native top layer. Full-screen attachments need
+// document layout instead: Safari suppresses its scroll pockets for fixed
+// top-layer elements. Keep native dialog semantics, but open nonmodally
+// and explicitly isolate the underlying workspace for this one presentation.
+function enterDocumentView(dialog, onClose) {
+  const page = document.documentElement;
+  const app = document.getElementById("root");
+  const previousFocus = document.activeElement;
+  const previousInert = app?.inert;
+  const scroll = { x:window.scrollX, y:window.scrollY };
+  const keydown = event => {
+    if (event.defaultPrevented) return;
+    if (event.key === "Escape") {
+      // Native video fullscreen must get first refusal of Escape.
+      if (document.fullscreenElement || document.webkitFullscreenElement ||
+          dialog.querySelector("video")?.webkitDisplayingFullscreen) return;
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const items = [...dialog.querySelectorAll(
+      'button, a[href], input, select, textarea, [tabindex], video[controls], audio[controls]',
+    )].filter(element => element.tabIndex >= 0 && !element.disabled &&
+      element.getClientRects().length && getComputedStyle(element).visibility === "visible");
+    if (!items.length) {
+      event.preventDefault();
+      dialog.querySelector(".dialog-focus-start")?.focus({ preventScroll:true });
+      return;
+    }
+    const index = items.indexOf(document.activeElement);
+    if ((event.shiftKey && index <= 0) || (!event.shiftKey && index === items.length - 1)) {
+      event.preventDefault();
+      items[event.shiftKey ? items.length - 1 : 0].focus({ preventScroll:true });
+    }
+  };
+  if (app) app.inert = true;
+  page.setAttribute("data-gallery-document", "");
+  dialog.show();
+  window.scrollTo(0, 0);
+  dialog.addEventListener("keydown", keydown);
+  return () => {
+    dialog.removeEventListener("keydown", keydown);
+    if (dialog.open) dialog.close();
+    page.removeAttribute("data-gallery-document");
+    if (app) app.inert = previousInert;
+    if (previousFocus?.isConnected && typeof previousFocus.focus === "function") {
+      previousFocus.focus({ preventScroll:true });
+    }
+    window.scrollTo(scroll.x, scroll.y);
+  };
+}
 export default function Modal(options) {
   let dialogRef = null;
   const fallbackTitleId = createUniqueId();
@@ -10,8 +60,10 @@ export default function Modal(options) {
     () => {
       const dialog = dialogRef;
       if (!dialog) return undefined;
+      let leaveDocumentView;
       if (!dialog.open) {
-        dialog.showModal();
+        if (options.documentView) leaveDocumentView = enterDocumentView(dialog, () => options.onClose?.());
+        else dialog.showModal();
         // Keep the focus inside the modal without highlighting a control.
         // Subsequent Tab/Shift+Tab and native focus restoration still work.
         dialog.querySelector(".dialog-focus-start")?.focus({ preventScroll: true });
@@ -23,7 +75,8 @@ export default function Modal(options) {
         if (heading && !heading.id) heading.id = fallbackTitleId;
       }
       return () => {
-        if (dialog.open) dialog.close();
+        if (leaveDocumentView) leaveDocumentView();
+        else if (dialog.open) dialog.close();
         // Native dialog focus restoration and iOS media dismissal can change
         // the viewport without firing a normal window resize.
         if (dialog.classList.contains("chat-gallery-viewer")) {
