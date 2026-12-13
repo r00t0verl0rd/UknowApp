@@ -58,6 +58,8 @@ export function createPixelLogo(surface, image) {
     const { size, strength } = view;
     grid.style.left = left + "px";
     grid.style.top = top + "px";
+    grid.style.width = bounds.cols * size + "px";
+    grid.style.height = bounds.rows * size + "px";
     grid.style.setProperty("--pixel-logo-size", size + "px");
     grid.style.opacity = String(strength * strength * (3 - 2 * strength));
     const key = [sx, sy, ex, ey].join();
