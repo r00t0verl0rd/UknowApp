@@ -1,39 +1,26 @@
 import { createEffect } from "solid-js";
 import { zoomCurve, smoothZoom } from "../services/photoZoom.js";
-import { createPixelLogo, preparePixelLogo } from "../services/pixelLogo.js";
+import { createPixelLogo } from "../services/pixelLogo.js";
 import { createNearestPhoto } from "../services/photoPixels.js";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const center = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
-const LOGO_START = 30;
-
 // Single-finger touches at 1x bubble to the attachment gallery.
 export default function ZoomablePhoto(options) {
   let surface, image;
   createEffect(() => [options.src], () => {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
-    let effect;
-    const nearest = createNearestPhoto(surface, image);
+    let nearest;
+    // Warm the shared GPU while the photo is open, well before deep zoom.
+    // The fallback is only attached while the GPU surface is not active.
+    const effect = createPixelLogo(surface, image, () => schedule());
     let rendered = { scale: 1, x: 0, y: 0 }, lastFrame = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const pixelSize = () => width * rendered.scale / image.naturalWidth;
     // A single source pixel can grow beyond both viewport dimensions.
     const limit = () => width ? 1.5 * Math.max(viewWidth, viewHeight) * image.naturalWidth / width : 1;
-    const updatePixels = moving => {
-      const size = pixelSize();
-      // Warm the original SVG during deep zoom, without a GPU context.
-      if (size > 8) preparePixelLogo();
-      if (!(size > LOGO_START) || !viewWidth || !viewHeight) {
-        effect?.dispose();
-        effect = null;
-        return;
-      }
-      effect ??= createPixelLogo(surface, image);
-      effect.update({ w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y, size,
-        strength:Math.min(1, (size - LOGO_START) / 44), moving });
-    };
     let width = 0, height = 0, viewWidth = 0, viewHeight = 0, originX = 0, originY = 0;
     // Convert viewport touches to the unrotated axes of the image.
     const local = point => {
@@ -87,9 +74,15 @@ export default function ZoomablePhoto(options) {
         image.style.transform = "translate3d(" + rendered.x + "px," + rendered.y + "px,0)" + extra;
       }
       const layoutScale = Math.min(rendered.scale, 8192 / Math.max(width, height));
-      nearest.update({ w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y,
-        size:pixelSize(), borderScale:Math.max(1, rendered.scale / layoutScale) });
-      updatePixels(!next.settled);
+      const view = { w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y,
+        size:pixelSize(), borderScale:Math.max(1, rendered.scale / layoutScale) };
+      if (effect.update(view)) {
+        nearest?.dispose();
+        nearest = null;
+      } else {
+        nearest ??= createNearestPhoto(surface, image);
+        nearest.update(view);
+      }
       if (!next.settled) schedule();
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
@@ -215,8 +208,8 @@ export default function ZoomablePhoto(options) {
     surface.addEventListener("gesturestart", gesture, {passive:false});
     surface.addEventListener("gesturechange", gesture, {passive:false});
     return () => {
-      effect?.dispose();
-      nearest.dispose();
+      effect.dispose();
+      nearest?.dispose();
       surface.removeEventListener("pointerdown", mouseDown);
       surface.removeEventListener("pointermove", mouseMove);
       surface.removeEventListener("lostpointercapture", release);

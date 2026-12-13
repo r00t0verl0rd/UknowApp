@@ -1472,8 +1472,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await nearest.waitFor();
     assert.ok(await nearest.evaluate(el => !el.getContext("2d").imageSmoothingEnabled &&
       getComputedStyle(el).pointerEvents === "none"), "photo uses nearest-neighbor sampling before the easter egg");
-    const pixels = photoSurface.locator(".chat-pixel-logo-grid");
-    assert.equal(await pixels.count(), 0, "ordinary zoom does not mount SVG logos");
+    const pixels = photoSurface.locator("canvas.chat-pixel-logo-surface");
+    assert.equal(await pixels.count(), 0, "GPU prepares offscreen before deep zoom");
+    const supportsGL = await page.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2");
+      gl?.getExtension("WEBGL_lose_context")?.loseContext();
+      return Boolean(gl);
+    });
     const pinchPixels = (type, gap) => photoSurface.evaluate((el, [type, gap]) => {
       const fire = (type, gap) => el.dispatchEvent(new TouchEvent(type, {
         bubbles:true, cancelable:true,
@@ -1491,47 +1496,53 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await pinchPixels("touchstart", 5);
     await pinchPixels("touchmove", 16);
     await waitPixel(15);
-    assert.equal(await pixels.count(), 0, "plain pixels precede the logos");
+    const inspectEffect = () => pixels.evaluate(el => {
+      const gl = el.getContext("webgl2");
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const uniform = name => gl.getUniform(program, gl.getUniformLocation(program, name));
+      const active = gl.getParameter(gl.ACTIVE_TEXTURE);
+      gl.activeTexture(gl.TEXTURE0);
+      const nearest = gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER) === gl.NEAREST &&
+        gl.getTexParameter(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER) === gl.NEAREST;
+      gl.activeTexture(active);
+      return { nearest, strength:uniform("strength"), pulse:uniform("pulse"),
+        rotation:Array.from(uniform("rotation")), linked:gl.getProgramParameter(program, gl.LINK_STATUS),
+        area:el.width * el.height, pointer:getComputedStyle(el).pointerEvents };
+    });
+    if (supportsGL) {
+      await pixels.waitFor({ timeout:5000 });
+      assert.equal((await inspectEffect()).strength, 0, "GPU draws plain pixels before logos");
+      await pixels.evaluate(el => { window.preparedPixelCanvas = el; });
+    }
     await pinchPixels("touchmove", 160);
     await waitPixel(1.49 * Math.max(stageBefore.width, stageBefore.height));
-    await pixels.waitFor({ timeout:5000 });
-    assert.equal(await photoSurface.locator("canvas").count(), 1, "only the nearest-neighbor photo canvas is mounted");
-    assert.ok(await nearest.evaluate(el => !el.getContext("2d").imageSmoothingEnabled));
-    const inspectEffect = () => pixels.evaluate(el => {
-      const cells = [...el.querySelectorAll(".chat-pixel-logo")];
-      return { count:cells.length, pointer:getComputedStyle(el).pointerEvents,
-        opacity:Number(getComputedStyle(el).opacity), transform:getComputedStyle(el).transform,
-        logos:cells.map(cell => {
-          const stamp = getComputedStyle(cell, "::before");
-          return { direction:stamp.animationDirection, animation:stamp.animationName,
-            image:stamp.backgroundImage, scale:parseFloat(stamp.scale) };
-        }) };
-    });
-    let visual = await inspectEffect();
-    assert.ok(visual.count > 0);
-    assert.equal(visual.pointer, "none");
-    assert.ok(visual.opacity > .99 && visual.transform !== "none", "SVG grid fades in fully at deep zoom");
-    assert.ok(visual.logos.every(logo => logo.animation.includes("pixel-logo-spin") &&
-      logo.animation.includes("pixel-logo-pulse") && logo.image.includes("/pixel-logo.svg") &&
-      logo.scale >= .699 && logo.scale <= .751));
-    await page.waitForFunction(() => !document.querySelector(".chat-pixel-logo-grid")?.hasAttribute("data-paused"),
-      null, { timeout:5000 });
-    for (const endpoint of [.70, .75]) {
-      await page.waitForFunction(endpoint => {
-        const cell = document.querySelector(".chat-pixel-logo");
-        return Math.abs(parseFloat(getComputedStyle(cell, "::before").scale) - endpoint) < .004;
-      }, endpoint, { timeout:5000 });
+    assert.equal(await photoSurface.locator(".chat-pixel-logo-grid, .chat-pixel-logo").count(), 0);
+    if (supportsGL) {
+      await pixels.waitFor({ timeout:5000 });
+      assert.equal(await photoSurface.locator("canvas").count(), 1, "one active photo renderer");
+      assert.ok(await pixels.evaluate(el => el === window.preparedPixelCanvas), "zoom reuses the prewarmed GPU canvas");
+      const visual = await inspectEffect();
+      assert.ok(visual.linked && visual.nearest && visual.area <= 550000 && visual.pointer === "none");
+      assert.equal(visual.strength, 1);
+      for (const sign of [-1,1]) {
+        await page.waitForFunction(sign => {
+          const gl = document.querySelector(".chat-pixel-logo-surface")?.getContext("webgl2");
+          const program = gl?.getParameter(gl.CURRENT_PROGRAM);
+          return program && sign * gl.getUniform(program, gl.getUniformLocation(program, "pulse")) > .022;
+        }, sign, { timeout:5000 });
+      }
+      await page.emulateMedia({ reducedMotion:"reduce" });
+      await page.waitForFunction(() => {
+        const gl = document.querySelector(".chat-pixel-logo-surface")?.getContext("webgl2");
+        const program = gl?.getParameter(gl.CURRENT_PROGRAM);
+        return program && gl.getUniform(program, gl.getUniformLocation(program, "pulse")) === 0;
+      }, null, { timeout:5000 });
+      assert.deepEqual((await inspectEffect()).rotation, [1,0]);
+      await page.emulateMedia({ reducedMotion:"no-preference" });
+    } else {
+      assert.equal(await pixels.count(), 0);
+      assert.ok(await nearest.evaluate(el => !el.getContext("2d").imageSmoothingEnabled));
     }
-    await page.emulateMedia({ reducedMotion:"reduce" });
-    await page.waitForFunction(() => {
-      const cell = document.querySelector(".chat-pixel-logo");
-      return cell && getComputedStyle(cell, "::before").animationName === "none";
-    });
-    visual = await inspectEffect();
-    assert.ok(visual.logos.every(logo => Math.abs(logo.scale - .725) < .001));
-    await page.emulateMedia({ reducedMotion:"no-preference" });
-    await page.waitForFunction(() =>
-      getComputedStyle(document.querySelector(".chat-pixel-logo"), "::before").animationName.includes("pixel-logo-spin"));
     await pinchPixels("touchmove", 5);
     await pinchPixels("touchend", 0);
     await page.waitForFunction(scale => {
@@ -1539,6 +1550,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return Math.abs(img.getBoundingClientRect().width / img.naturalWidth - scale) < 0.01;
     }, firstScale, { timeout:4000 });
     await pixels.waitFor({ state:"detached" });
+    await nearest.waitFor();
+    assert.equal(await photoSurface.locator("canvas").count(), 1);
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
     await photoSurface.tap();
     await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "hidden" });

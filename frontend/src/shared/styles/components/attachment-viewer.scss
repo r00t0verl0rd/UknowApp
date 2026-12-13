@@ -234,7 +234,8 @@
 }
 /* The screen-sized nearest-neighbor surface is independent of the native
    image's very large layout dimensions and receives no pointer events. */
-.chat-photo-nearest {
+.chat-photo-nearest,
+.chat-pixel-logo-surface {
   position:absolute;
   inset:0;
   display:block;
@@ -242,53 +243,7 @@
   height:100%;
   pointer-events:none;
   image-rendering:pixelated;
-  z-index:0;
-}
-/* Move the entire SVG grid together above the sharp source pixels. */
-.chat-pixel-logo-grid {
-  position:absolute;
-  left:0;
-  top:0;
-  pointer-events:none;
   z-index:1;
-  transform-origin:0 0;
-}
-.chat-pixel-logo {
-  position:absolute;
-  display:block;
-  width:var(--pixel-logo-size);
-  height:var(--pixel-logo-size);
-}
-.chat-pixel-logo::before {
-  content:"";
-  display:block;
-  width:100%;
-  height:100%;
-  background:url("/pixel-logo.svg") center / contain no-repeat;
-  animation:pixel-logo-spin 8s linear infinite, pixel-logo-pulse 3s ease-in-out infinite;
-  animation-delay:var(--pixel-spin-delay, 0s), var(--pixel-pulse-delay, 0s);
-}
-.chat-pixel-logo.is-counterclockwise::before {
-  animation-direction:reverse, normal;
-  animation-delay:var(--pixel-spin-delay, 0s), calc(var(--pixel-pulse-delay, 0s) - 1.5s);
-}
-@keyframes pixel-logo-spin {
-  from { rotate:0turn; }
-  to { rotate:1turn; }
-}
-@keyframes pixel-logo-pulse {
-  0%, 100% { scale:.70; }
-  50% { scale:.75; }
-}
-.chat-pixel-logo-grid[data-paused] .chat-pixel-logo::before {
-  animation-play-state:paused;
-}
-@media (prefers-reduced-motion:reduce) {
-  .chat-pixel-logo::before {
-    animation:none;
-    rotate:0turn;
-    scale:.725;
-  }
 }
 .chat-gallery-viewer .chat-zoom-photo > img {
   flex:none;
