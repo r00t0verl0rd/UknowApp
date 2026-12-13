@@ -280,7 +280,13 @@ export function createPixelLogo(surface, image, onReady) {
   }
   function animate(now) {
     frame = 0;
-    if (!active || disposed || document.hidden || motion.matches || strength <= 0) {
+    if (!active || disposed || document.hidden || strength <= 0) {
+      previousDraw = null; nextDraw = 0; return;
+    }
+    if (motion.matches) {
+      // Paint the static frame even if the media-query change event is
+      // delivered after this animation callback.
+      draw(now);
       previousDraw = null; nextDraw = 0; return;
     }
     if (now >= nextDraw - 2) {

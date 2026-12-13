@@ -37,7 +37,6 @@ export function attachRadialAudio(media, host) {
   const target = new Float32Array(RAYS), bands = new Float32Array(RAYS);
   let source, analyser, pending, disposed = false, running = false, frame = 0;
   let last = 0, energy = 0, w = 0, h = 0, color = "#a78bfa";
-  let quiet = true;
   function paint() {
     if (!w || !h) return;
     ctx.clearRect(0,0,w,h);
@@ -106,7 +105,7 @@ export function attachRadialAudio(media, host) {
       const level = Math.min(1,rmsLevel(samples)*3);
       spectrumBands(bins, context.sampleRate, target);
       // Silence really is silence. No oscillator or random motion.
-      quiet = level < .008;
+      const quiet = level < .008;
       energy += ((quiet ? 0 : level)-energy)*.28;
       for (let i=0;i<RAYS;i++) {
         const value = quiet ? 0 : target[i]*Math.min(1,level*3);
@@ -152,6 +151,7 @@ export function attachRadialAudio(media, host) {
         // Keep a direct audible route, with the analyser on a parallel tap.
         source.connect(context.destination);
         source.connect(analyser);
+        context.addEventListener("statechange",sync);
         mount();
         sync();
       }).catch(() => { analyser = undefined; halt(); }).finally(() => { pending = undefined; });
@@ -181,6 +181,7 @@ export function attachRadialAudio(media, host) {
     motion.removeEventListener("change",sync);
     observer?.disconnect();
     theme.disconnect();
+    if (source) context.removeEventListener("statechange",sync);
     source?.disconnect();
     analyser?.disconnect();
     canvas.remove();

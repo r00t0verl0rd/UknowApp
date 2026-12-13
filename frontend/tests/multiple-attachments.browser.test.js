@@ -996,6 +996,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => !window.audioReplay.paused && window.audioReplay.currentTime > .1);
     assert.ok(await audioReplay.evaluate(el => el === window.audioReplay && el.getAttribute("src") === window.audioReplaySource),
       "audio replay keeps its native player and source");
+    await audioReplay.evaluate(el => { el.currentTime = 2.15; });
+    await page.waitForFunction(() => window.audioReplay.currentTime > 2.2 &&
+      !window.audioReplay.ended && document.querySelector(".chat-audio-wave[data-audio-running]")?.dataset.audioLevel === "0.000",
+      null, { timeout:5000 });
     await audioReplay.dispatchEvent("keydown", { key: "Escape" });
     assert.ok(await audioPlay.isVisible(), "explicit dismissal restores audio preview");
 
