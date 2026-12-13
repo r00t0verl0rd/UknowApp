@@ -1978,6 +1978,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
         }), [top, right, bottom, left]));
       await safe.evaluate(el => el.remove());
     }
+    // A delayed click after a native toolbar tap must not toggle the photo.
+    const eye = imageViewer.locator(".chat-viewer-chrome-toggle");
+    for (let cycle = 0; cycle < 2; cycle++) {
+      const box = await eye.boundingBox();
+      await eye.tap();
+      await imageViewer.locator("footer").waitFor({ state:"hidden", timeout:2500 });
+      await imageViewer.locator(".chat-zoom-photo").evaluate((el, box) =>
+        el.dispatchEvent(new MouseEvent("click", { bubbles:true, cancelable:true, detail:1,
+          clientX:box.x + box.width/2, clientY:box.y + box.height/2 })), box);
+      assert.equal(await eye.isVisible(), false);
+      await page.touchscreen.tap(195, 422);
+      await eye.waitFor({ timeout:2500 });
+    }
     const stale = await page.addStyleTag({ content:
       "dialog.chat-gallery-viewer :is(.modal-head, .chat-viewer-toolbar) * { pointer-events:none !important }" });
     const tapThrough = async selector => {

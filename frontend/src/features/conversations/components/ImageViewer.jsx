@@ -6,7 +6,7 @@ import AttachmentDownload from "./AttachmentDownload.jsx";
 import { DocumentContent, attachmentFormat } from "./AttachmentPreview.jsx";
 import MediaContent from "./MediaViewer.jsx";
 import { swipeDirection, carouselResistance, photoDisplayUrl } from "../services/attachmentViewer.js";
-import { iosStandalone } from "../services/originalDownloadUrl.js";
+import { appleTouch, iosStandalone } from "../services/originalDownloadUrl.js";
 import ZoomablePhoto from "./ZoomablePhoto.jsx";
 
 // The dialog, title element, and action toolbar live for the entire session.
@@ -297,10 +297,10 @@ export default function ImageViewer(options) {
     options.onClose?.();
   };
 
-  // In an installed iOS app the painted controls can outlive their hit regions
-  // after rotation. Only recover taps that WebKit delivered to the stage.
+  // Route toolbar taps before photo gestures. WebKit can deliver a touch to
+  // the stage after a rotation or retarget its delayed click after hiding UI.
   createEffect(() => [], () => {
-    if (!iosStandalone()) return;
+    if (!iosStandalone() && !appleTouch()) return;
     const stage = stageRef;
     const dialog = stage.closest("dialog");
     let pending;
@@ -323,6 +323,8 @@ export default function ImageViewer(options) {
     // Standalone WebKit may keep the pre-rotation client origin. Only use
     // screen coordinates when the app actually occupies the whole display.
     const controlAt = point => {
+      const direct = hit(point);
+      if (direct || !iosStandalone()) return direct;
       const viewport = window.visualViewport;
       if (Math.abs(screen.width - innerWidth) <= 1 && Math.abs(screen.height - innerHeight) <= 1 &&
           (!viewport || viewport.scale === 1) &&
@@ -331,17 +333,19 @@ export default function ImageViewer(options) {
           Math.hypot(point.screenX - point.clientX, point.screenY - point.clientY) > 2) {
         return hit({ clientX:point.screenX, clientY:point.screenY });
       }
-      return hit(point);
     };
     const reset = () => { pending = null; };
     const start = event => {
       reset();
-      if (event.touches.length !== 1 || !stage.contains(event.target)) return;
+      if (event.touches.length !== 1) return;
       const point = event.touches[0];
-      const control = controlAt(point);
+      // Leave scrolling file strips, native selects and long presses intact.
+      const native = event.target.closest(".modal-head > button, .chat-viewer-rotate, .chat-viewer-toolbar .chat-media-download");
+      if (native?.matches("a") && !iosStandalone()) return;
+      const control = native || (stage.contains(event.target) && controlAt(point));
       if (!control) return;
       touch = null;
-      pending = { control, point, time: performance.now() };
+      pending = { control, native, point, time: performance.now() };
       event.stopPropagation();
     };
     const move = event => {
@@ -361,11 +365,12 @@ export default function ImageViewer(options) {
       const point = event.changedTouches[0];
       if (!point || point.identifier !== tap.point.identifier ||
           Math.hypot(point.clientX - tap.point.clientX, point.clientY - tap.point.clientY) > 10 ||
-          controlAt(point) !== tap.control) return;
+          (!tap.native && controlAt(point) !== tap.control)) return;
       event.preventDefault();
       event.stopPropagation();
       suppressTrailingClick(point);
       tap.control.click();
+      ignoreStageClickUntil = performance.now() + 450;
     };
     const click = event => {
       if (!stage.contains(event.target) || !event.detail || event.button !== 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;

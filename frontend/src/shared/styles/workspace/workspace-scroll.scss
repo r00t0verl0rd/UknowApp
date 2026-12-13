@@ -12,8 +12,8 @@
   --content-bottom:max(var(--workspace-gutter), var(--safe-bottom));
   border-radius:0;
   padding-inline:var(--safe-left) var(--safe-right);
-  position:fixed;
-  inset:var(--workspace-viewport-top, 0px) 0 auto;
+  position:relative;
+  inset:auto;
   width:100%;
   display:grid;
   grid-template-columns:minmax(0, 1fr);
@@ -160,17 +160,16 @@
 }
 
 }
-/* Paint the actual document as well as the fixed chat shell. Safari samples
-   the document canvas for its native top and bottom chrome; a transparent
-   body or root must not reveal a different underlying theme. */
-:root[data-theme],
-:root[data-theme] body,
-:root[data-theme] #root,
+// The document canvas owns both viewport edges. A second full-screen fixed
+// surface can leave Safari sampling the previous palette after rotation.
 :root[data-theme] .workspace-shell,
-:root[data-theme] .workspace-shell > .sidebar,
 :root[data-theme] .workspace-shell > .content,
-:root[data-theme] .workspace-shell > .content > .topbar,
 :root[data-theme] .workspace-shell > .content > .workspace-content {
+  background:transparent;
+}
+// Sticky navigation must cover scrolling rows.
+:root[data-theme] .workspace-shell > .sidebar,
+:root[data-theme] .workspace-shell > .content > .topbar {
   background:var(--workspace-background);
 }
 

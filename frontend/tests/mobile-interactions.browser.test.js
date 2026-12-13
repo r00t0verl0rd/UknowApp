@@ -26,7 +26,10 @@ async function assertThemeCanvas(page, surfaces) {
   assert.equal(result.chrome, result.canvas, JSON.stringify(result));
   assert.equal(result.scheme, result.expected, JSON.stringify(result));
   assert.equal(result.metaScheme, result.expected, JSON.stringify(result));
-  for (const [selector, color] of result.surfaces) assert.equal(color, result.canvas, selector + ": " + JSON.stringify(result));
+  for (const [selector, color] of result.surfaces) {
+    const opaque = selector === "html" || selector.endsWith(".sidebar");
+    assert.equal(color, opaque ? result.canvas : "rgba(0, 0, 0, 0)", selector + ": " + JSON.stringify(result));
+  }
   assert.notEqual(result.canvas, "rgba(0, 0, 0, 0)");
 }
 async function checkThemeSwitch(page) {
@@ -34,6 +37,15 @@ async function checkThemeSwitch(page) {
   for (let i = 0; i < 2; i++) {
     await toggle.click();
     await assertThemeCanvas(page);
+    const size = page.viewportSize();
+    if (size.width === 390) {
+      for (const viewport of [{ width:size.height, height:size.width }, size]) {
+        await page.setViewportSize(viewport);
+        await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
+        await assertThemeCanvas(page);
+        assert.notEqual(await page.locator(".workspace-shell").evaluate(el => getComputedStyle(el).position), "fixed");
+      }
+    }
   }
 }
 

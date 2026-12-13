@@ -1,6 +1,7 @@
 /* The initial canvas matches the workspace, including Safari's safe areas.
    The same surface tokens are used after the main stylesheet loads. */
 html {
+  background-color:var(--surface);
   color-scheme:dark;
   --surface:#202938;
 }
@@ -13,5 +14,4 @@ body,
 #root {
   min-height:100%;
   margin:0;
-  background-color:var(--surface);
 }

@@ -85,12 +85,11 @@
   pointer-events:auto;
 }
 /* Hiding the chrome does not resize or remount the active attachment. */
-.chat-gallery-viewer.is-chrome-hidden .chat-viewer-toolbar,
-.chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select),
-.chat-gallery-viewer.is-chrome-hidden:has(.chat-viewer-stage[data-file-kind="photo"]) .chat-viewer-chrome-toggle,
-.chat-gallery-viewer.is-chrome-hidden:has(.chat-document-viewer-content > img) .chat-viewer-chrome-toggle {
-  visibility:hidden;
-  pointer-events:none;
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .chat-viewer-toolbar,
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select),
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden:has(.chat-viewer-stage[data-file-kind="photo"]) .chat-viewer-chrome-toggle,
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden:has(.chat-document-viewer-content > img) .chat-viewer-chrome-toggle {
+  display:none;
 }
 .chat-media-viewer-body {
   display:grid;
@@ -128,6 +127,8 @@
 /* One stable viewport for the complete ordered attachment group. Horizontal
    touch gestures select a file; vertical scrolling and pinch zoom remain native. */
 .chat-gallery-viewer .chat-viewer-stage {
+  // Keep transformed images and WebGL in a layer below the controls.
+  z-index:0;
   display:grid;
   grid-area:1 / 1;
   grid-template-columns:minmax(0, 1fr);

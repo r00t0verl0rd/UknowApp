@@ -2,7 +2,6 @@
 :root[data-theme] {
   body:has(.login-screen),
   #root:has(.login-screen) {
-    background:var(--workspace-background);
     min-height:100%;
   }
   .login-screen {
