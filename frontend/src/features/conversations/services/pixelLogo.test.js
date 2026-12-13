@@ -20,12 +20,12 @@ test("overscan avoids uploads on small pans and clips to the original photo", ()
   assert.deepEqual(paddedPhotoCrop({ sx:0, sy:0, ex:1, ey:1 }, 1, 1),
     { sx:0, sy:0, ex:1, ey:1 });
 });
-test("fade has no count cutoff and follows zoom smoothly in both directions", () => {
+test("fade follows zoom smoothly and caps logo opacity at 50 percent", () => {
   assert.equal(logoOpacity(12), 0);
   assert.equal(logoOpacity(30), 0);
-  assert.equal(logoOpacity(37), .5);
-  assert.equal(logoOpacity(44), 1);
-  assert.equal(logoOpacity(1000), 1);
+  assert.equal(logoOpacity(37), .25);
+  assert.equal(logoOpacity(44), .5);
+  assert.equal(logoOpacity(1000), .5);
   assert.ok(logoOpacity(30.01) > 0 && logoOpacity(30.01) < .001);
 });
 test("rotation and opposite size pulses stay within 70–75 percent", () => {

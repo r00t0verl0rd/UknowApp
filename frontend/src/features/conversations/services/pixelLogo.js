@@ -3,6 +3,7 @@
 export const PIXEL_CANVAS_START = 12;
 export const LOGO_START = 30;
 export const LOGO_FULL = 44;
+const LOGO_MAX_OPACITY = 0.5;
 export const MAX_RENDER_PIXELS = 550000;
 const LOGO_SIZE = 1024;
 const FPS = 30;
@@ -13,7 +14,7 @@ export function advanceLogoTime(elapsed, previous, now) {
 
 export function logoOpacity(size) {
   const t = Math.max(0, Math.min(1, (size - LOGO_START) / (LOGO_FULL - LOGO_START)));
-  return t * t * (3 - 2 * t);
+  return LOGO_MAX_OPACITY * t * t * (3 - 2 * t);
 }
 
 export function visiblePhotoCrop(nw, nh, { w, h, x, y, size }) {
