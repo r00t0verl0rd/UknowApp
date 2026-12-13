@@ -19,7 +19,7 @@ export default function ZoomablePhoto(options) {
     const pixelSize = () => width * rendered.scale / image.naturalWidth;
     // A single source pixel can grow beyond both viewport dimensions.
     const limit = () => width ? 1.5 * Math.max(viewWidth, viewHeight) * image.naturalWidth / width : 1;
-    const updatePixels = () => {
+    const updatePixels = moving => {
       const size = pixelSize();
       // Warm the original SVG during deep zoom, without a GPU context.
       if (size > 8) preparePixelLogo();
@@ -30,7 +30,7 @@ export default function ZoomablePhoto(options) {
       }
       effect ??= createPixelLogo(surface, image);
       effect.update({ w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y, size,
-        strength:Math.min(1, (size - LOGO_START) / 44) });
+        strength:Math.min(1, (size - LOGO_START) / 44), moving });
     };
     let width = 0, height = 0, viewWidth = 0, viewHeight = 0, originX = 0, originY = 0;
     // Convert viewport touches to the unrotated axes of the image.
@@ -84,7 +84,7 @@ export default function ZoomablePhoto(options) {
         image.style.height = (height * layoutScale) + "px";
         image.style.transform = "translate3d(" + rendered.x + "px," + rendered.y + "px,0)" + extra;
       }
-      updatePixels();
+      updatePixels(!next.settled);
       if (!next.settled) schedule();
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };

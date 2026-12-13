@@ -1495,41 +1495,39 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const inspectEffect = () => pixels.evaluate(el => {
       const cells = [...el.querySelectorAll(".chat-pixel-logo")];
       return { count:cells.length, pointer:getComputedStyle(el).pointerEvents,
+        sampled:el.hasAttribute("data-sampled"), transform:getComputedStyle(el).transform,
         logos:cells.map(cell => {
-          const style = getComputedStyle(cell);
           const stamp = getComputedStyle(cell, "::before");
-          const matrix = new DOMMatrixReadOnly(stamp.transform);
-          return { direction:style.animationDirection, spin:style.animationName,
-            pulse:stamp.animationName, image:stamp.backgroundImage,
-            scale:Math.hypot(matrix.a, matrix.b) };
+          return { direction:stamp.animationDirection, animation:stamp.animationName,
+            image:stamp.backgroundImage, scale:parseFloat(stamp.scale),
+            background:getComputedStyle(cell).backgroundColor };
         }) };
     });
     let visual = await inspectEffect();
     assert.ok(visual.count > 0 && visual.count <= 150);
     assert.equal(visual.pointer, "none");
-    assert.ok(visual.logos.every(logo => logo.spin === "pixel-logo-spin" &&
-      logo.pulse === "pixel-logo-pulse" && logo.image.includes("/logo-main.svg") &&
-      logo.scale >= .599 && logo.scale <= .751));
-    // At maximum zoom one cell may fill the whole viewport. Exercise the
-    // animated CSS keyframes directly on a visible cell, including both ends.
-    for (const endpoint of [.60, .75]) {
+    assert.ok(visual.sampled && visual.transform !== "none", "sharp sampled pixels move as one grid");
+    assert.ok(visual.logos.every(logo => logo.animation.includes("pixel-logo-spin") &&
+      logo.animation.includes("pixel-logo-pulse") && logo.image.includes("/pixel-logo.svg") &&
+      logo.scale >= .699 && logo.scale <= .751 && logo.background !== "rgba(0, 0, 0, 0)"));
+    await page.waitForFunction(() => !document.querySelector(".chat-pixel-logo-grid")?.hasAttribute("data-paused"),
+      null, { timeout:5000 });
+    for (const endpoint of [.70, .75]) {
       await page.waitForFunction(endpoint => {
         const cell = document.querySelector(".chat-pixel-logo");
-        const matrix = new DOMMatrixReadOnly(getComputedStyle(cell, "::before").transform);
-        return Math.abs(Math.hypot(matrix.a, matrix.b) - endpoint) < .008;
+        return Math.abs(parseFloat(getComputedStyle(cell, "::before").scale) - endpoint) < .004;
       }, endpoint, { timeout:5000 });
     }
     await page.emulateMedia({ reducedMotion:"reduce" });
     await page.waitForFunction(() => {
       const cell = document.querySelector(".chat-pixel-logo");
-      return cell && getComputedStyle(cell).animationName === "none" &&
-        getComputedStyle(cell, "::before").animationName === "none";
+      return cell && getComputedStyle(cell, "::before").animationName === "none";
     });
     visual = await inspectEffect();
-    assert.ok(visual.logos.every(logo => Math.abs(logo.scale - .675) < .001));
+    assert.ok(visual.logos.every(logo => Math.abs(logo.scale - .725) < .001));
     await page.emulateMedia({ reducedMotion:"no-preference" });
     await page.waitForFunction(() =>
-      getComputedStyle(document.querySelector(".chat-pixel-logo")).animationName === "pixel-logo-spin");
+      getComputedStyle(document.querySelector(".chat-pixel-logo"), "::before").animationName.includes("pixel-logo-spin"));
     await pinchPixels("touchmove", 5);
     await pinchPixels("touchend", 0);
     await page.waitForFunction(scale => {
