@@ -1,6 +1,8 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { configureNativeMedia, startViewerVideo } from "../services/inlineVideo.js";
 import { attachRadialAudio } from "../services/radialAudio.js";
+import { bindAudioTransport } from "../services/audioTransport.js";
+import { AudioGlyphs, AudioTimeline } from "./AudioTransport.jsx";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
@@ -22,6 +24,7 @@ export default function MediaContent(options) {
     if (!element) return;
     if (options.audio) configureNativeMedia(element, true, options.fileName);
     const visualizer = options.audio ? attachRadialAudio(element, wave) : null;
+    const stopTransport = options.audio ? bindAudioTransport(element, wave?.closest(".chat-audio-viewer"), visualizer, { bindToggle:true }) : null;
     const measureVideo = () => {
       if (element.videoWidth && element.videoHeight) {
         setFailed(false);
@@ -85,6 +88,7 @@ export default function MediaContent(options) {
       if (stopVideo) stopVideo();
       else {
         element.pause();
+        stopTransport?.();
         visualizer?.dispose();
         element.removeAttribute("src");
         element.load();
@@ -95,11 +99,14 @@ export default function MediaContent(options) {
     <Show when={options.audio} fallback={
       <div ref={frame} class="chat-video-frame" />
     }>
-      <a ref={wave} class="chat-audio-viewer-wave chat-radial-audio chat-native-file-link" href={originalDownloadUrl(options.src)}
-        download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Оригинал: " + options.fileName}
-        onClick={event => { if (event.detail !== 0) event.preventDefault(); }}>
-      </a>
-      <audio ref={player} controls preload="auto" src={options.src} aria-label={options.fileName}
+      <div class="chat-audio-viewer-orbit">
+        <a ref={wave} class="chat-audio-viewer-wave chat-radial-audio chat-native-file-link" href={originalDownloadUrl(options.src)}
+          download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Оригинал: " + options.fileName}
+          onClick={event => { if (event.detail !== 0) event.preventDefault(); }} />
+        <button type="button" class="chat-audio-center" aria-label={"Воспроизвести аудио: " + options.fileName}><AudioGlyphs /></button>
+      </div>
+      <AudioTimeline />
+      <audio ref={player} preload="auto" src={options.src} aria-label={options.fileName}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onError={() => setFailed(true)} />
     </Show>

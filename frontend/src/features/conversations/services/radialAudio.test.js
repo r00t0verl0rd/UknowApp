@@ -30,3 +30,11 @@ test("color energy follows the real low, mid and high spectrum", () => {
   assert.equal(frequencyEnergy(b)[0],0);
   assert.ok(frequencyEnergy(b)[2]>0);
 });
+
+import { formatAudioTime } from "./audioTransport.js";
+test("audio clock handles metadata, minutes and hours",()=>{
+  assert.equal(formatAudioTime(NaN),"--:--");
+  assert.equal(formatAudioTime(0),"00:00");
+  assert.equal(formatAudioTime(65.9),"01:05");
+  assert.equal(formatAudioTime(3661),"1:01:01");
+});

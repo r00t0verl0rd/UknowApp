@@ -931,10 +931,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
         a.top >= b.top - 1 && a.bottom <= b.bottom + 1;
       return control.width > 0 && control.height > 0 &&
         inside(control, bounds) && inside(control, tile) &&
-        inside(wave, bounds) && control.bottom <= wave.top + 1;
+        inside(wave, bounds) && inside(control, wave) &&
+        Math.abs(control.x+control.width/2-wave.x-wave.width/2)<2 &&
+        Math.abs(control.y+control.height/2-wave.y-wave.height/2)<2;
     });
     assert.ok(await audioControlFits(), "audio play button stays inside its thumbnail");
-    assert.ok(await audioPlay.evaluate(el => el.classList.contains("chat-media-open-play") && getComputedStyle(el).backgroundColor === "rgba(0, 0, 0, 0)"), "audio shares the video play icon without a decorative button background");
+    assert.ok(await audioPlay.evaluate(el => el.classList.contains("chat-audio-center")), "audio has a central transport");
     // Simulate short tiles next to wide photographs in mixed attachment groups.
     // The control remains inside the tile even when the decorative wave shrinks.
     for (const [width, height] of [[48, 36], [70, 52], [100, 64], [120, 80], [160, 100], [200, 140]]) {
@@ -958,7 +960,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await audioPlay.click();
     await page.waitForFunction(() => {
       const audio = document.querySelector("audio.chat-inline-audio");
-      return audio?.controls && audio.currentTime > .1 && !audio.paused;
+      return audio && audio.currentTime > .1 && !audio.paused;
     });
     assert.equal(await page.locator("dialog.chat-gallery-viewer[open]").count(), 0);
     const afterAudio = await audioVisual.boundingBox();
@@ -966,31 +968,38 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.deepEqual(await wave.boundingBox(), beforeWave, "wave stays in place beside native playback");
     assert.ok(await wave.evaluate(el => el === window.inlineWave), "the original wave remains mounted");
     const nativeAudio = audioVisual.locator("audio.chat-inline-audio");
-    assert.equal(await audioPlay.isVisible(), false, "only native playback controls remain visible");
+    const center = audioVisual.locator(".chat-audio-center");
+    assert.ok(await center.isVisible(), "central pause control remains visible");
+    await page.waitForFunction(()=>document.querySelector(".chat-audio-center[data-playing]"));
+    const timeline = audioVisual.locator(".chat-audio-timeline");
+    assert.ok((await timeline.boundingBox()).y >= beforeWave.y+beforeWave.height-1, "seek row is below the orbit");
+    await page.waitForFunction(()=>document.querySelector(".is-inline-audio-active .chat-audio-timeline input:not(:disabled)"));
     const animated = () => wave.evaluate(el => el.hasAttribute("data-audio-running"));
     await page.waitForFunction(() => Number(document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.dataset.audioLevel) > .05);
     assert.equal(await animated(), true);
     assert.equal(await wave.locator("canvas").count(),1,"one real audio analyser canvas");
-    await nativeAudio.evaluate(el => el.pause());
+    await center.click();
     await page.waitForFunction(() => !document.querySelector(".is-inline-audio-playing"));
     assert.equal(await animated(), false, "native pause stops the waveform");
-    await nativeAudio.evaluate(el => el.play());
+    await center.click();
     await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.hasAttribute("data-audio-running"));
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForFunction(() => !document.querySelector(".chat-audio-wave[data-audio-running]"));
     assert.equal(await animated(), false, "reduced motion preference disables audio visualization");
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    assert.ok(await audioVisual.locator("audio").evaluate(el => {
+    assert.ok(await center.evaluate(el => {
       const r = el.getBoundingClientRect();
-      return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === el;
+      return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }));
+    await timeline.locator("input").evaluate(el=>{el.value="400";el.dispatchEvent(new Event("input",{bubbles:true}));});
+    assert.ok(await nativeAudio.evaluate(el=>Math.abs(el.currentTime-1.2)<.5), "seek changes real media time");
     await playButton.click();
     await gallery.locator("video.chat-inline-video").waitFor();
     assert.equal(await gallery.locator("audio.chat-inline-audio").count(), 0, "starting video releases inline audio");
     await page.waitForFunction(() => document.querySelector("video.chat-inline-video")?.ended);
     await audioPlay.click();
     assert.equal(await gallery.locator("video.chat-inline-video").count(), 0, "starting audio releases the previous video");
-    await gallery.locator("audio.chat-inline-audio").waitFor({ state: "visible" });
+    await gallery.locator("audio.chat-inline-audio").waitFor({ state: "attached" });
     await page.waitForFunction(() => document.querySelector("audio.chat-inline-audio")?.ended);
     const audioReplay = gallery.locator("audio.chat-inline-audio");
     await audioReplay.evaluate(el => { window.audioReplay = el; window.audioReplaySource = el.getAttribute("src"); });
@@ -999,7 +1008,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => !window.audioReplay.paused && window.audioReplay.currentTime > .1);
     assert.ok(await audioReplay.evaluate(el => el === window.audioReplay && el.getAttribute("src") === window.audioReplaySource),
       "audio replay keeps its native player and source");
-    await audioReplay.evaluate(el => { el.currentTime = 2.15; });
+    await timeline.locator("input").evaluate(el=>{el.value=String(2.15/3*1000);el.dispatchEvent(new Event("input",{bubbles:true}));});
     await page.waitForFunction(() => window.audioReplay.currentTime > 2.2 &&
       !window.audioReplay.ended && document.querySelector(".chat-audio-wave[data-audio-running]")?.dataset.audioLevel === "0.000",
       null, { timeout:5000 });
@@ -1009,7 +1018,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await gallery.getByRole("button", { name: "Открыть файл: " + name, exact: true }).click({ position: { x: 16, y: 16 } });
       const mediaDialog = page.getByRole("dialog", { name, exact: true });
-      await mediaDialog.locator(tag).waitFor();
+      await mediaDialog.locator(tag).waitFor({ state:tag==="audio"?"attached":"visible" });
       // Opening the original surface previews either media type paused.
       assert.equal(await mediaDialog.locator(tag).evaluate(el => el.paused), true);
       await mediaDialog.getByRole("link", { name: "Скачать файл: " + name, exact: true }).waitFor();
@@ -1641,7 +1650,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     };
     await swipe(1);
     await imageViewer.getByRole("heading", { name: "audio.mp3" }).waitFor();
-    await imageViewer.locator("audio[controls]").waitFor();
+    await imageViewer.locator("audio").waitFor({ state:"attached" });
     // Use the area away from native audio controls.
     await swipe(1);
     await imageViewer.getByRole("heading", { name: "clip.mp4" }).waitFor();
@@ -1717,7 +1726,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     for (const [name, tag] of [["audio.mp3", "audio"], ["clip.mp4", "video"]]) {
       await page.getByRole("button", { name: "Открыть файл: " + name, exact: true }).tap({ position: { x: 16, y: 16 } });
       const mediaViewer = page.getByRole("dialog", { name, exact: true });
-      await mediaViewer.locator(tag).waitFor();
+      await mediaViewer.locator(tag).waitFor({ state:tag==="audio"?"attached":"visible" });
       assert.ok(await mediaViewer.evaluate(el => document.activeElement === el.querySelector(".dialog-focus-start")), "no control is focused on opening");
       if (tag === "video") assert.ok(await mediaViewer.locator(tag).evaluate(video =>
         video.dispatchEvent(new MouseEvent("contextmenu", { bubbles:true, cancelable:true })) &&

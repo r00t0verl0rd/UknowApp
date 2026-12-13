@@ -17,6 +17,8 @@ import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
 import DeferredVideoPlayer from "./DeferredVideoPlayer.jsx";
 import { startInlineAudio, startInlineVideo, stopActiveInlineVideo } from "../services/inlineVideo.js";
+import { toggleAudio } from "../services/audioTransport.js";
+import { AudioGlyphs, AudioTimeline } from "./AudioTransport.jsx";
 import MessageLinkPreview from "./MessageLinkPreview.jsx";
 import ImageViewer from "./ImageViewer.jsx";
 import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
@@ -28,18 +30,19 @@ import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
 // The play surface is a real original-file link, like the video thumbnail.
 function AudioPreview(options) {
   return <div class="chat-audio-player">
-    <a role="button" class="chat-media-open-play chat-audio-play chat-native-file-link" href={originalDownloadUrl(options.src)}
-      download={options.fileName} target={nativeDownloadTarget()} rel="noopener"
-      aria-label={"Воспроизвести аудио: " + options.fileName}
-      onTouchStart={options.onTouchStart} onTouchEnd={options.onTouchEnd}
-      onTouchCancel={options.onTouchEnd} onContextMenu={options.onContextMenu}
-      onClick={options.onPlay} onKeyDown={event => { if (event.key === " ") options.onPlay(event); }}>
-      <Play size={24} fill="currentColor" />
-    </a>
-    {options.children}
-    <div class="chat-audio-track" aria-hidden="true">
-      <div class="chat-audio-wave chat-radial-audio" />
+    <div class="chat-audio-track">
+      <div class="chat-audio-wave chat-radial-audio" aria-hidden="true" />
+      <a role="button" class="chat-media-open-play chat-audio-play chat-audio-center chat-native-file-link" href={originalDownloadUrl(options.src)}
+        download={options.fileName} target={nativeDownloadTarget()} rel="noopener"
+        aria-label={"Воспроизвести аудио: " + options.fileName}
+        onTouchStart={options.onTouchStart} onTouchEnd={options.onTouchEnd}
+        onTouchCancel={options.onTouchEnd} onContextMenu={options.onContextMenu}
+        onClick={options.onPlay} onKeyDown={event => { if (event.key === " ") options.onPlay(event); }}>
+        <AudioGlyphs />
+      </a>
     </div>
+    <AudioTimeline />
+    {options.children}
   </div>;
 }
 // One native popover is shared by a standalone message or an attachment group.
@@ -251,7 +254,11 @@ function MessageBubble(options) {
   const playInline = event => {
     event.preventDefault();
     if (event.type === "click" && event.detail !== 0 && performance.now() < suppressUntil) return;
-    if (inlineActive() || !inlineHost || !mediaUrl()) return;
+    if (inlineActive()) {
+      if (isAudio()) toggleAudio(inlineHost?.querySelector("audio"));
+      return;
+    }
+    if (!inlineHost || !mediaUrl()) return;
     const visual = event.currentTarget.closest(".chat-attachment-visual");
     setInlineFailed(false);
     setInlinePlaying(false);

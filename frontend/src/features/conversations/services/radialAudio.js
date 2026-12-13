@@ -1,17 +1,16 @@
 // A real analyser of the native audio element. One shared AudioContext;
 // no additional download, microphone permission or synthetic waveform.
 let context;
-const RAYS = 72;
+const RAYS = 80;
 const PALETTES = {
   // Original Uknow red #f73031, violet #42288d, lilac #c499ff.
   // Lift deep violet on dark surfaces for legibility.
-  dark:[[247,48,49],[146,111,241],[196,153,255]],
-  light:[[221,39,48],[66,40,141],[157,99,214]],
+  dark:[[146,100,230],[196,153,255],[247,48,49]],
+  light:[[66,40,141],[157,99,214],[221,39,48]],
 };
 const rgb = c => "rgb(" + c.map(Math.round).join(",") + ")";
 const mix = (a,b,t) => a.map((v,i)=>v+(b[i]-v)*t);
 const typeFor = u => u < .38 ? 0 : u < .76 ? 1 : 2;
-const types = Array.from({length:RAYS},(_,i)=>typeFor(1-Math.abs(2*i/RAYS-1)));
 const idleShape = Array.from({length:RAYS},(_,i)=>{
   const angle = i*Math.PI*2/RAYS;
   return .25+.48*Math.pow(Math.sin(angle*5),2)+.18*Math.pow(Math.cos(angle*9),2);
@@ -64,7 +63,7 @@ export function attachRadialAudio(media, host) {
   const target = new Float32Array(RAYS), bands = new Float32Array(RAYS);
   let source, analyser, pending, disposed = false, running = false, frame = 0;
   let last = 0, energy = 0, w = 0, h = 0, palette = PALETTES.dark;
-  let previousEnergy = 0, lastPulse = -Infinity, pulseIndex = 0;
+  let previousEnergy = 0, lastPulse = -Infinity, pulseIndex = 0, phase = 0, heat = 0;
   let waveColor = [196,153,255];
   const pulses = Array.from({length:3},()=>({age:2, strength:0,color:[196,153,255]}));
   function paint() {
@@ -72,69 +71,79 @@ export function attachRadialAudio(media, host) {
     ctx.clearRect(0,0,w,h);
     const extent = Math.min(w,h) / 2;
     const idle = !running;
-    const e = idle ? .25 : energy;
-    const r = extent * (.40 + .055*e);
-    const core = extent * (.31 + .025*e);
-    const accent = idle ? palette[2] : waveColor;
+    const e = idle ? .22 : energy;
+    const r = extent * (.40 + .035*e);
+    const core = extent * .38;
+    const accent = idle ? palette[1] : waveColor;
+    const dark = palette === PALETTES.dark;
+    const orange = dark ? [255,129,46] : [207,83,15];
+    const gold = dark ? [255,209,132] : [191,117,24];
+    const warmth = idle ? .42 : heat;
     ctx.save();
     ctx.translate(w/2,h/2);
-    // Outer shockwaves are finite, emitted only on real energy increases.
-    ctx.lineWidth = Math.max(.8,extent*.014);
+    // One spatial gradient per frame. Spectral balance steers the hue,
+    // while actual RMS energy controls the warm orange/gold highlights.
+    const g = ctx.createLinearGradient(-extent*.8,extent*.72,extent*.8,-extent*.72);
+    const stops = [palette[0],palette[1],mix(palette[1],palette[2],.54),palette[2],
+      mix(palette[2],orange,.65+warmth*.35),mix(orange,gold,.4+warmth*.6)];
+    for (let i=0;i<stops.length;i++) {
+      const c = idle ? stops[i] : mix(stops[i],accent,.16*(1-warmth));
+      g.addColorStop(i/(stops.length-1),rgb(c));
+    }
+    ctx.strokeStyle = g;
+    // Dashed cybernetic orbits. Their phase advances only on audible input.
+    for (let j=0;j<3;j++) {
+      ctx.globalAlpha = [.38,.64,.24][j];
+      ctx.lineWidth = Math.max(.65,extent*(j===1?.017:.009));
+      ctx.setLineDash((j===1?[.29,.10,.07,.10]:[.018,.055]).map(v=>Math.max(1,v*extent)));
+      ctx.lineDashOffset = phase*extent*(j%2?.13:-.09);
+      ctx.beginPath();ctx.arc(0,0,extent*(.82+j*.062),0,Math.PI*2);ctx.stroke();
+    }
+    ctx.setLineDash([]);
     for (const pulse of pulses) {
       if (pulse.age >= 1) continue;
       ctx.globalAlpha = (1-pulse.age)*(.25+.55*pulse.strength);
-      ctx.strokeStyle = rgb(pulse.color);
-      ctx.beginPath();
-      ctx.arc(0,0,extent*(.60+.37*pulse.age),0,Math.PI*2);
-      ctx.stroke();
+      ctx.strokeStyle = rgb(mix(pulse.color,orange,pulse.strength*.55));
+      ctx.lineWidth = Math.max(.8,extent*.015);
+      ctx.beginPath();ctx.arc(0,0,extent*(.63+.34*pulse.age),0,Math.PI*2);ctx.stroke();
     }
-    ctx.globalAlpha = .25;
-    ctx.strokeStyle = rgb(accent);
-    ctx.setLineDash([Math.max(1,extent*.025),Math.max(2,extent*.045)]);
-    ctx.beginPath();ctx.arc(0,0,extent*.91,0,Math.PI*2);ctx.stroke();
+    // Long digital rays drawn as one batched dashed path, not DOM elements.
+    ctx.strokeStyle = g;
+    ctx.globalAlpha = idle ? .87 : .98;
+    ctx.lineCap = "butt";
+    ctx.lineWidth = Math.max(.8,Math.min(3,extent*.024));
+    ctx.setLineDash([Math.max(2,extent*.057),Math.max(1,extent*.024)]);
+    ctx.beginPath();
+    for (let i=0;i<RAYS;i++) {
+      const [x,y] = angles[i];
+      const value = idle ? idleShape[i] : bands[i];
+      const length = extent*(.12+.32*value+.065*e);
+      ctx.moveTo(x*r,y*r);
+      ctx.lineTo(x*(r+length),y*(r+length));
+    }
+    ctx.stroke();
     ctx.setLineDash([]);
-    // Long, separated rays. Each frequency family is painted in one batch.
-    ctx.lineCap = "round";
-    ctx.lineWidth = Math.max(.8,Math.min(3,extent*.032));
-    for (let type=0;type<3;type++) {
-      ctx.globalAlpha = idle ? .74 : .96;
-      ctx.strokeStyle = rgb(palette[type]);
-      ctx.beginPath();
-      for (let i=0;i<RAYS;i++) {
-        if (types[i] !== type) continue;
-        const [x,y] = angles[i];
-        const value = idle ? idleShape[i] : bands[i];
-        const length = extent*(.105+.39*value+.10*e);
-        ctx.moveTo(x*r,y*r);
-        ctx.lineTo(x*(r+length),y*(r+length));
-      }
-      ctx.stroke();
-    }
-    // A soft chromatic core, with three contours shaped like Uknow petals.
-    ctx.globalAlpha = .20+.18*e;
+    // Petal-shaped Uknow core around the real central Play/Pause button.
+    ctx.globalAlpha = .16+.18*e;
     const glow = ctx.createRadialGradient(0,0,0,0,0,core);
     glow.addColorStop(0,rgb(accent));glow.addColorStop(1,"rgba(0,0,0,0)");
     ctx.fillStyle = glow;
     ctx.beginPath();ctx.arc(0,0,core,0,Math.PI*2);ctx.fill();
     for (let layer=0;layer<3;layer++) {
-      ctx.globalAlpha = .58+.10*layer;
-      ctx.strokeStyle = rgb(mix(palette[layer],accent,idle?.12:.35*e));
+      ctx.globalAlpha = .7+.09*layer;
+      ctx.strokeStyle = g;
       ctx.lineWidth = Math.max(.8,extent*.014);
       ctx.beginPath();
       for (let i=0;i<=RAYS;i++) {
         const j=i%RAYS, [x,y]=angles[j];
         const v=idle?idleShape[j]:bands[j];
-        const petal = Math.cos(j*2*Math.PI/RAYS*8+layer*.8);
-        const radius = core*(.63+layer*.14+petal*.11+(idle?.07:.20)*v);
+        const petal = Math.cos(j*2*Math.PI/RAYS*8+layer*.8+phase*.18);
+        const radius = core*(.63+layer*.14+petal*(.085+.04*e)+.12*v);
         if (i===0) ctx.moveTo(x*radius,y*radius);
         else ctx.lineTo(x*radius,y*radius);
       }
       ctx.closePath();ctx.stroke();
     }
-    ctx.globalAlpha = .65;
-    ctx.strokeStyle = rgb(accent);
-    ctx.lineWidth = Math.max(.7,extent*.012);
-    ctx.beginPath();ctx.arc(0,0,r*.91,0,Math.PI*2);ctx.stroke();
     ctx.restore();
   }
   function size() {
@@ -164,6 +173,8 @@ export function attachRadialAudio(media, host) {
     last = 0;
     energy = 0;
     previousEnergy = 0;
+    heat = 0;
+    phase = 0;
     lastPulse = -Infinity;
     for (const pulse of pulses) pulse.age = 2;
     bands.fill(0);
@@ -195,6 +206,9 @@ export function attachRadialAudio(media, host) {
       }
       const weights = frequencyEnergy(target);
       const total = weights[0]+weights[1]+weights[2];
+      const warmth = quiet ? 0 : Math.min(1,loudness*(.7+.3*(weights[2]/Math.max(.001,total))));
+      heat += (warmth-heat)*.18;
+      if (!quiet) phase += dt*energy*5;
       if (!quiet && total>0) {
         const desired = [0,1,2].map(channel=>
           weights.reduce((sum,v,i)=>sum+v*palette[i][channel],0)/total);
@@ -217,7 +231,7 @@ export function attachRadialAudio(media, host) {
         document.hidden || media.paused || media.ended || media.seeking || media.readyState < 3) { halt(); return; }
     if (running) return;
     running = true;
-    waveColor = palette[2].slice();
+    waveColor = palette[1].slice();
     host.setAttribute("data-audio-running","");
     frame = requestAnimationFrame(tick);
   }

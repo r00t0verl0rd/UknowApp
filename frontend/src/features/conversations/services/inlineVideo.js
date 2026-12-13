@@ -1,4 +1,5 @@
 import { attachRadialAudio } from "./radialAudio.js";
+import { bindAudioTransport } from "./audioTransport.js";
 
 // Only one native media session at a time. Never load the original until
 // the user explicitly opens it; let the browser buffer and replay it.
@@ -50,7 +51,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   const onHidden = () => {
     if (document.hidden) video.pause();
   };
-  let stopped = false, visualizer;
+  let stopped = false, visualizer, stopTransport;
   const stop = () => {
     if (stopped) return;
     stopped = true;
@@ -64,6 +65,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
     for (const event of pauseEvents) video.removeEventListener(event, notifyPaused);
     notifyPaused();
     video.pause();
+    stopTransport?.();
     visualizer?.dispose();
     video.removeAttribute("src");
     video.load();
@@ -93,6 +95,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   video.src = src;
   if (audio) {
     visualizer = attachRadialAudio(video, waveHost);
+    stopTransport = bindAudioTransport(video, waveHost?.closest(".chat-audio-player"), visualizer, { onEscape:stop });
     if (play) visualizer.prime();
   }
   // Call play in the original click/keyboard event, not a delayed effect:
