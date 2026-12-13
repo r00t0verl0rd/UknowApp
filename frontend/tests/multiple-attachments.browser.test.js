@@ -1,3 +1,4 @@
+import { zoomCurve } from "../src/features/conversations/services/photoZoom.js";
 import { portraitPoster, inlineTestVideo } from "./fixtures/media.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -1451,7 +1452,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       fire("touchmove", [[1,90,300],[2,290,300]]);
       fire("touchend", []);
     });
-    await page.waitForFunction(base => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - base * 2) < 1, originalGeometry.width);
+    const firstScale = zoomCurve(Infinity).scale(Math.log(2));
+    await page.waitForFunction(width => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - width) < 1, originalGeometry.width * firstScale);
     const pixels = photoSurface.locator("canvas");
     assert.equal(await pixels.count(), 0, "ordinary zoom does not allocate a WebGL surface");
     const pinchPixels = (type, gap) => photoSurface.evaluate((el, [type, gap]) => {
@@ -1473,8 +1475,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const img = document.querySelector(".chat-zoom-photo img");
       return img.getBoundingClientRect().width / img.naturalWidth >= target;
     }, size, { timeout: 4000 });
-    await pinchPixels("touchstart", 22);
-    await pinchPixels("touchmove", 70);
+    await pinchPixels("touchstart", 5);
+    await pinchPixels("touchmove", 16);
     await waitPixel(15);
     assert.equal(await pixels.count(), 0, "plain pixels precede the logos");
     await pinchPixels("touchmove", 160);
@@ -1483,12 +1485,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await pixels.waitFor({ timeout: 5000 });
       assert.ok(await pixels.evaluate(el => el.width * el.height < 1010000 && getComputedStyle(el).pointerEvents === "none"));
     }
-    await pinchPixels("touchmove", 22);
+    await pinchPixels("touchmove", 5);
     await pinchPixels("touchend", 0);
-    await page.waitForFunction(() => {
+    await page.waitForFunction(scale => {
       const img = document.querySelector(".chat-zoom-photo img");
-      return Math.abs(img.getBoundingClientRect().width / img.naturalWidth - 2) < 0.01;
-    }, null, { timeout:4000 });
+      return Math.abs(img.getBoundingClientRect().width / img.naturalWidth - scale) < 0.01;
+    }, firstScale, { timeout:4000 });
     await pixels.waitFor({ state:"detached" });
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
     await photoSurface.tap();
@@ -1914,13 +1916,15 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await groupSave.getAttribute("target"), null);
     await page.evaluate(() => { window.holdFilePreparation = true; });
     await groupSave.click();
-    const saveDialog = page.getByRole("dialog", { name: "Подготовка файла", exact: true });
-    const shareButton = saveDialog.getByRole("button", { name: "Сохранить…", exact: true });
+    const saveDialog = page.getByRole("dialog", { name: "Загрузка", exact: true });
+    const shareButton = saveDialog.getByRole("button", { name: "Сохранить", exact: true });
     await shareButton.waitFor();
     const progress = saveDialog.getByRole("progressbar", { name: "Загрузка файла" });
     await progress.waitFor();
     assert.equal(await progress.getAttribute("aria-valuenow"), null, "unknown total has no invented percentage");
     assert.equal(await shareButton.isEnabled(), false);
+    await saveDialog.getByText("Ожидаем ответ сервера").waitFor();
+    await saveDialog.getByText("Прошло").waitFor();
     await page.waitForFunction(() => {
       const fill = document.querySelector(".chat-download-dialog .chat-download-progress-fill");
       return fill && getComputedStyle(fill).backgroundColor !== "rgba(0, 0, 0, 0)" &&
@@ -1931,6 +1935,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.evaluate(() => { window.holdFilePreparation = false; window.releaseFilePreparation(); });
     await page.waitForFunction(() => !document.querySelector("dialog.chat-download-dialog .btn.primary").disabled);
     assert.equal(await progress.getAttribute("aria-valuenow"), "100", "ready file fills the bar");
+    assert.match(await saveDialog.innerText(), /Средняя скорость/);
+    assert.match(await saveDialog.innerText(), /Время загрузки/);
+    assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await page.evaluate(() => window.sharedFiles.length), 0, "fetch does not automatically invoke sharing");
     await page.evaluate(() => { window.cancelShare = true; });
     await shareButton.click();

@@ -2,9 +2,15 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { iosStandalone, originalDownloadUrl } from "../services/originalDownloadUrl.js";
 import { readShareFile } from "../services/standaloneDownload.js";
 import { IconDownload as Download, IconX as X } from "../../../shared/components/Icons.jsx";
+import { formatFileSize } from "./AttachmentPreview.jsx";
 import Modal from "../../../shared/components/Modal.jsx";
 import Button from "../../../shared/components/Button.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
+
+function duration(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return minutes ? minutes + " мин " + seconds % 60 + " с" : seconds + " с";
+}
 
 // Prepare on the first tap, then open the real OS share sheet on a fresh
 // user gesture. Slow connections cannot expire that gesture during fetch.
@@ -12,26 +18,46 @@ function StandaloneDownload(options) {
   const [file, setFile] = createSignal(null);
   const [error, setError] = createSignal("");
   const [sharing, setSharing] = createSignal(false);
-  const [progress, setProgress] = createSignal(null);
-  const percent = () => file() ? 100 : progress();
+  const [stats, setStats] = createSignal({ received:0, total:null, elapsed:0, speed:0 });
+  const percent = () => file() ? 100 : stats().total
+    ? Math.min(99, Math.floor(stats().received / stats().total * 100)) : null;
+  const remaining = () => Math.ceil((stats().total - stats().received) / stats().speed);
   let live = true;
   createEffect(() => [], () => {
     const controller = new AbortController();
     if (typeof navigator.share !== "function" || typeof navigator.canShare !== "function") {
       setError("Сохранение файлов здесь недоступно. Откройте этот чат в Safari.");
     } else {
-      void readShareFile(options.url, options.fileName, controller.signal, (received, total) => {
-        if (live) setProgress(total && received <= total ? Math.min(99, Math.floor(received / total * 100)) : null);
+      const start = performance.now();
+      let received = 0, total = null;
+      const samples = [{ time:start, bytes:0 }];
+      const update = (done = false) => {
+        const now = performance.now();
+        // Recent throughput for the estimate, whole transfer average on completion.
+        while (samples.length > 1 && samples[1].time <= now - 4000) samples.shift();
+        const base = done ? { time:start, bytes:0 } : samples[0];
+        const speed = Math.round((received - base.bytes) * 1000 / Math.max(1, now - base.time));
+        samples.push({ time:now, bytes:received });
+        setStats({ received, total, elapsed:Math.floor((now - start) / 1000), speed });
+      };
+      const timer = setInterval(update, 500);
+      controller.signal.addEventListener("abort", () => clearInterval(timer), { once:true });
+      void readShareFile(options.url, options.fileName, controller.signal, (bytes, length) => {
+        received = bytes;
+        total = length && bytes <= length ? length : null;
+        if (!bytes) update();
       }).then(result => {
         if (!live) return;
         if (!navigator.canShare({ files: [result] })) {
           setError("Этот тип файла нельзя сохранить через системное меню. Откройте чат в Safari.");
           return;
         }
+        total = received = result.size;
+        update(true);
         setFile(result);
       }).catch(reason => {
         if (live) setError(reason?.message || "Не удалось получить файл. Откройте чат в Safari.");
-      });
+      }).finally(() => clearInterval(timer));
     }
     return () => { live = false; controller.abort(); };
   });
@@ -51,23 +77,41 @@ function StandaloneDownload(options) {
   };
   return <Modal class="chat-download-dialog" onClose={options.onClose}>
     <div class="modal-head">
-      <h2>Подготовка файла</h2>
+      <h2>Загрузка</h2>
       <IconButton aria-label="Закрыть сохранение" onClick={options.onClose}><X size={20} /></IconButton>
     </div>
     <p style={{ "overflow-wrap": "anywhere" }}>{options.fileName}</p>
     <Show when={!error()}>
+      <div class="chat-download-stats">
+        <span>{file() || stats().received ? "Загружено" : stats().total ? "Размер файла" : "Ожидаем ответ сервера"}</span>
+        <strong>{file() || !stats().received ? formatFileSize(stats().total) :
+          formatFileSize(stats().received) + (stats().total ? " из " + formatFileSize(stats().total) : "")}</strong>
+      </div>
       <div class="chat-download-progress" role="progressbar" aria-label="Загрузка файла"
         aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent() ?? undefined}
         data-indeterminate={percent() === null ? "true" : "false"}>
         <span class="chat-download-progress-fill" style={{ width: percent() === null ? undefined : percent() + "%" }} />
       </div>
+      <div class="chat-download-stats hint">
+        <span>{file() ? "Средняя скорость" : "Скорость"}</span>
+        <span>{stats().received ? formatFileSize(stats().speed) + "/с" : "—"}</span>
+        <span>{file() ? "Время загрузки" : "Прошло"}</span>
+        <span>{file() && !stats().elapsed ? "Меньше секунды" : duration(stats().elapsed)}</span>
+        <Show when={!file() && stats().total}>
+          <span>Осталось</span>
+          <span>{stats().speed ? "≈ " + duration(remaining()) : "—"}</span>
+        </Show>
+        <Show when={percent() !== null}>
+          <span>Прогресс</span><span>{percent()}%</span>
+        </Show>
+      </div>
     </Show>
     <Show when={error() || file()}>
-      <p class="hint" role="status">{error() || "Нажмите «Сохранить…», затем выберите «Сохранить в Файлы» в системном меню."}</p>
+      <p class="hint" role="status">{error() || "Нажмите «Сохранить», затем выберите «Сохранить в Файлы» в системном меню."}</p>
     </Show>
     <div class="modal-actions">
       <Button onClick={options.onClose}>Отмена</Button>
-      <Button variant="primary" disabled={!file() || Boolean(error()) || sharing()} onClick={share}>Сохранить…</Button>
+      <Button variant="primary" disabled={!file() || Boolean(error()) || sharing()} onClick={share}>Сохранить</Button>
     </div>
   </Modal>;
 }

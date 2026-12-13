@@ -359,6 +359,14 @@
 
 
 /* File preparation in the installed iOS web app; no artificial progress. */
+.chat-download-dialog .chat-download-stats {
+  display:grid;
+  grid-template-columns:1fr auto;
+  gap:6px 12px;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+  > :nth-child(even) { text-align:end; }
+}
 .chat-download-dialog .chat-download-progress {
   position:relative;
   overflow:hidden;
