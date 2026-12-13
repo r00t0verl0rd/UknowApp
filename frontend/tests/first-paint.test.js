@@ -32,6 +32,7 @@ test("installed iOS app avoids the translucent status bar and browser chrome fol
   assert.match(critical, /\.browser-theme-edge\s*\{[^}]*position:fixed;[^}]*height:12px;[^}]*pointer-events:none;[^}]*background-color:var\(--surface\);[^}]*background-clip:text;/s);
   assert.match(critical, /\.browser-theme-edge-top\s*\{\s*top:0;/);
   assert.match(critical, /\.browser-theme-edge-bottom\s*\{\s*bottom:0;/);
+  assert.match(critical, /@media\s*\(display-mode:\s*browser\)\s*\{\s*\.browser-theme-edge-bottom\s*\{\s*display:none;/);
   assert.match(critical, /html\[data-theme-switch\]\s+\.browser-theme-edge\s*\{\s*height:13px;/);
   assert.match(runtime, /frame = requestAnimationFrame\(\(\) => \{\s*frame = requestAnimationFrame\(\(\) => \{\s*root.removeAttribute\("data-theme-switch"\)/);
   const surface = (css, selector) => {

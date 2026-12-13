@@ -23,7 +23,8 @@ async function assertThemeCanvas(page, surfaces) {
       const element = document.querySelector(".browser-theme-edge-" + side);
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
-      return { side, color:style.backgroundColor, position:style.position,
+      return { side, display:style.display, inBrowser:matchMedia("(display-mode:browser)").matches,
+        color:style.backgroundColor, position:style.position,
         clip:style.backgroundClip, pointer:style.pointerEvents, filter:style.filter,
         width:rect.width, height:rect.height, left:rect.left, top:style.top, bottom:style.bottom,
         viewportWidth:document.documentElement.clientWidth, hidden:element.getAttribute("aria-hidden") };
@@ -41,6 +42,13 @@ async function assertThemeCanvas(page, surfaces) {
   }
   assert.notEqual(result.canvas, "rgba(0, 0, 0, 0)");
   for (const edge of result.edges) {
+    if (edge.inBrowser && edge.side === "bottom") {
+      assert.equal(edge.display, "none", "Safari toolbar must composite the scrolling content");
+      assert.equal(edge.height, 0);
+      assert.equal(edge.width, 0);
+      continue;
+    }
+    assert.equal(edge.display, "block");
     assert.equal(edge.color, result.canvas);
     assert.equal(edge.position, "fixed");
     assert.equal(edge.clip, "text");
@@ -63,6 +71,7 @@ async function checkThemeSwitch(page) {
       const sample = () => edges.map(edge => edge.getBoundingClientRect().height);
       const shell = document.querySelector(".workspace-shell");
       const probe = { coarse: matchMedia("(pointer:coarse)").matches,
+        inBrowser: matchMedia("(display-mode:browser)").matches,
         before: sample(), during: [], page: shell.dataset.workspacePage };
       const observer = new MutationObserver(() => {
         if (root.hasAttribute("data-theme-switch")) probe.during.push(sample());
@@ -83,10 +92,12 @@ async function checkThemeSwitch(page) {
     });
     assert.equal(pulse.finalPage, pulse.page, "Theme change must not navigate");
     if (pulse.coarse) {
-      assert.deepEqual(pulse.before, [12, 12]);
-      assert.ok(pulse.during.some(heights => heights.every(height => height === 13)),
+      const expected = pulse.inBrowser ? [12, 0] : [12, 12];
+      const transient = pulse.inBrowser ? [13, 0] : [13, 13];
+      assert.deepEqual(pulse.before, expected);
+      assert.ok(pulse.during.some(heights => heights.every((height, index) => height === transient[index])),
         "WebKit edge geometry was not invalidated: " + JSON.stringify(pulse));
-      assert.deepEqual(pulse.after, [12, 12]);
+      assert.deepEqual(pulse.after, expected);
     }
     const size = page.viewportSize();
     if (size.width === 390) {

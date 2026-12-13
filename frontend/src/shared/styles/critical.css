@@ -50,3 +50,13 @@ body,
     bottom:0;
   }
 }
+
+/* In a browser tab the lower toolbar must composite the scrolling document.
+   A fixed opaque-color candidate, even with no painted pixels, tells WebKit
+   to extend a solid tint into its scroll pocket. Keep the top candidate and
+   the installed-app behavior, but never reserve the browser's lower edge. */
+@media (display-mode:browser) {
+  .browser-theme-edge-bottom {
+    display:none;
+  }
+}
