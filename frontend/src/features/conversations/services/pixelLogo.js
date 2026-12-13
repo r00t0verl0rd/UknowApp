@@ -1,6 +1,6 @@
 // One triangle covers the visible area. The photo texture contains only the
 // visible source pixels, so even a panorama fits on a mobile GPU.
-const FPS = 18;
+const FPS = 30;
 const vertex = `#version 300 es
 out vec2 uv;
 void main() {
@@ -22,7 +22,10 @@ void main() {
   vec2 cell = floor(p);
   vec4 pixel = texelFetch(photo, ivec2(cell), 0);
   vec2 local = (fract(p) - 0.5) / 0.88;
-  float phase = angle + dot(cell + seed, vec2(0.37, 0.61));
+  // Anchor parity to the source image so panning never flips direction.
+  vec2 source = cell + seed;
+  float direction = 1.0 - 2.0 * mod(source.x + source.y, 2.0);
+  float phase = direction * angle;
   float c = cos(phase), s = sin(phase);
   vec2 coord = mat2(c, -s, s, c) * local + 0.5;
   // Explicit LOD avoids blurred edges at the discontinuities between cells.
@@ -76,10 +79,10 @@ export function createPixelLogo(surface, image) {
   function draw(now) {
     frame = 0;
     if (disposed || document.hidden || !view || !ready) return;
-    // Keep input redraws responsive, but advance the animation only 18 times/s.
+    // Keep input redraws responsive, but advance the animation at the target frame rate.
     const tick = Math.floor(now * FPS / 1000);
     if (tick !== last) {
-      const revolution = FPS * 9;
+      const revolution = FPS * 15;
       gl.uniform1f(locations.angle, motion.matches ? 0 : (tick % revolution) * 2 * Math.PI / revolution);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       last = tick;

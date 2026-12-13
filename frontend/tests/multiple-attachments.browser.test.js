@@ -1473,8 +1473,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const img = document.querySelector(".chat-zoom-photo img");
       return img.getBoundingClientRect().width / img.naturalWidth >= target;
     }, size, { timeout: 4000 });
-    await pinchPixels("touchstart", 25);
-    await pinchPixels("touchmove", 80);
+    await pinchPixels("touchstart", 22);
+    await pinchPixels("touchmove", 70);
     await waitPixel(15);
     assert.equal(await pixels.count(), 0, "plain pixels precede the logos");
     await pinchPixels("touchmove", 160);
@@ -1483,7 +1483,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await pixels.waitFor({ timeout: 5000 });
       assert.ok(await pixels.evaluate(el => el.width * el.height < 1010000 && getComputedStyle(el).pointerEvents === "none"));
     }
-    await pinchPixels("touchmove", 25);
+    await pinchPixels("touchmove", 22);
     await pinchPixels("touchend", 0);
     await page.waitForFunction(() => {
       const img = document.querySelector(".chat-zoom-photo img");

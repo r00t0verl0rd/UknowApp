@@ -5,11 +5,11 @@ const center = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.cl
 const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
 // Keep ordinary inspection linear. In log space the remaining range is a
-// quadratic with matching slope at 3x, reaching the viewport limit at 12x
+// quadratic with matching slope at 3x, reaching the viewport limit at 14x
 // finger spread. Inverting it at gesture start avoids jumps on re-grip.
 const KNEE = Math.log(3);
-const SPAN = Math.log(12) - KNEE;
-const LOGO_START = 36;
+const SPAN = Math.log(14) - KNEE;
+const LOGO_START = 30;
 function zoomCurve(limit) {
   const acceleration = Math.max(0, Math.log(limit) - KNEE - SPAN) / (SPAN * SPAN);
   return {
