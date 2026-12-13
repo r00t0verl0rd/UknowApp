@@ -31,9 +31,7 @@ void main() {
   // Explicit LOD avoids blurred edges at the discontinuities between cells.
   float lod = log2(float(textureSize(logo, 0).x) * length(dFdx(p)) / 0.88);
   vec4 mark = textureLod(logo, coord, lod);
-  float ink = dot(mark.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 tint = mix(pixel.rgb * 0.35, mix(pixel.rgb, vec3(1.0), 0.85), ink);
-  color = vec4(mix(pixel.rgb, tint, mark.a * strength), pixel.a);
+  color = vec4(mix(pixel.rgb, mark.rgb, mark.a * strength), pixel.a);
 }`;
 
 function programFor(gl) {
@@ -134,7 +132,7 @@ export function createPixelLogo(surface, image) {
       gl.viewport(0, 0, cw, ch);
       gl.uniform4f(locations.region, u - sx, v - sy, width / size, height / size);
       gl.uniform2f(locations.seed, sx, sy);
-      gl.uniform1f(locations.strength, 0.88 * strength * strength * (3 - 2 * strength));
+      gl.uniform1f(locations.strength, strength * strength * (3 - 2 * strength));
       if (!canvas.isConnected) surface.append(canvas);
       refresh();
     } catch { dispose(); }
