@@ -1575,9 +1575,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await photoSurface.locator("canvas").count(), 1);
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
     await photoSurface.tap();
-    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "hidden" });
+    assert.equal(await imageViewer.locator(".modal-head > .ui-icon-button").isVisible(), true, "zoomed photo tap does not hide controls");
+    await imageViewer.getByRole("button", { name:"Скрыть элементы управления" }).tap();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state:"hidden" });
     await photoSurface.tap();
-    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state: "visible" });
+    assert.equal(await imageViewer.locator(".modal-head > .ui-icon-button").isVisible(), false, "zoomed photo tap does not restore controls");
+    await imageViewer.getByRole("button", { name:"Показать элементы управления" }).tap();
+    await imageViewer.locator(".modal-head > .ui-icon-button").waitFor({ state:"visible" });
     assert.deepEqual(await photoSurface.boundingBox(), stageBefore, "zoomed taps leave the viewport stable");
     const closePhoto = imageViewer.getByRole("button", { name: "Закрыть изображение" });
     const closeBounds = await closePhoto.boundingBox();
@@ -2083,9 +2087,13 @@ test("responsive attachment gallery keeps previews, role color and original acti
       await imageViewer.locator(".chat-zoom-photo").evaluate((el, box) =>
         el.dispatchEvent(new MouseEvent("click", { bubbles:true, cancelable:true, detail:1,
           clientX:box.x + box.width/2, clientY:box.y + box.height/2 })), box);
-      assert.equal(await eye.isVisible(), false);
+      assert.equal(await eye.isVisible(), true, "eye stays visible while toolbar is hidden");
       await page.touchscreen.tap(195, 422);
-      await eye.waitFor({ timeout:2500 });
+      assert.equal(await imageViewer.locator("footer").isVisible(), false, "stage touch cannot restore controls");
+      await eye.tap();
+      await imageViewer.locator("footer").waitFor({ timeout:2500 });
+      await page.touchscreen.tap(195, 422);
+      assert.equal(await imageViewer.locator("footer").isVisible(), true, "stage touch cannot hide controls");
     }
     const stale = await page.addStyleTag({ content:
       "dialog.chat-gallery-viewer :is(.modal-head, .chat-viewer-toolbar) * { pointer-events:none !important }" });
@@ -2123,6 +2131,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     });
     await imageViewer.locator(".chat-viewer-toolbar").waitFor({ state:"hidden", timeout:3000 });
     await page.touchscreen.tap(195, 422);
+    assert.equal(await imageViewer.locator(".chat-viewer-toolbar").isVisible(), false);
+    await tapThrough(".chat-viewer-chrome-toggle");
     await imageViewer.locator(".chat-viewer-toolbar").waitFor();
     await tapThrough(".chat-viewer-rotate");
     await imageViewer.locator('.chat-viewer-stage[data-turns="1"]').waitFor({ timeout:3000 });
@@ -2131,6 +2141,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await tapThrough(".chat-viewer-chrome-toggle");
     await imageViewer.locator(".chat-viewer-toolbar").waitFor({ state:"hidden" });
     await page.touchscreen.tap(195, 422);
+    assert.equal(await imageViewer.locator(".chat-viewer-toolbar").isVisible(), false);
+    await tapThrough(".chat-viewer-chrome-toggle");
     await imageViewer.locator(".chat-viewer-toolbar").waitFor();
     await tapThrough(".modal-head > .ui-icon-button");
     await imageViewer.waitFor({ state:"detached" });

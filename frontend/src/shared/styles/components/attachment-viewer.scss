@@ -113,12 +113,13 @@
 .chat-gallery-viewer .chat-viewer-toolbar > * {
   pointer-events:auto;
 }
-/* Hiding the chrome does not resize or remount the active attachment. */
+/* Hiding the chrome never removes the eye, which is the sole toggle. */
 :root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .chat-viewer-toolbar,
-:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select),
-:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden:has(.chat-viewer-stage[data-file-kind="photo"]) .chat-viewer-chrome-toggle,
-:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden:has(.chat-document-viewer-content > img) .chat-viewer-chrome-toggle {
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select):not(.chat-viewer-chrome-toggle) {
   display:none;
+}
+:root dialog.native-dialog.chat-image-viewer .modal-head > .chat-viewer-chrome-toggle[aria-pressed="true"] {
+  opacity:.75;
 }
 .chat-media-viewer-body {
   display:grid;

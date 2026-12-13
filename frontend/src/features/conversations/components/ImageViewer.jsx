@@ -199,21 +199,9 @@ export default function ImageViewer(options) {
   };
   const [controlsHidden, setControlsHidden] = createSignal(false);
   let stageRef, ignoreStageClickUntil = 0;
-  const toggleControls = () => {
-    const hide = !controlsHidden();
-    setControlsHidden(hide);
-    if (hide) stageRef?.focus({ preventScroll: true });
-  };
-  const zoomedPhotoTap = () => {
-    ignoreStageClickUntil = performance.now() + 450;
-    toggleControls();
-  };
-  const stageClick = event => {
-    if (event.detail === 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
-    if (!(event.target instanceof Element) ||
-        event.target.closest('button, input, select, audio, video, [data-selectable-text="true"], a:not(.chat-native-file-link)')) return;
-    toggleControls();
-  };
+  // Only the explicit eye control changes toolbar visibility. Keep it
+  // focusable and visible in both states; stage gestures never toggle it.
+  const toggleControls = () => setControlsHidden(!controlsHidden());
   let touch = null;
   createEffect(() => [], () => {
     const reset = () => { touch = null; };
@@ -411,14 +399,9 @@ export default function ImageViewer(options) {
       <IconButton type="button" onClick={closeFromButton} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
     <div ref={stageRef} class="chat-viewer-stage" data-turns={turns()} data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
-      onClick={stageClick} onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
+      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; ignoreStageClickUntil = performance.now() + 700; }}
       onKeyDown={event => {
-        if (event.target === stageRef && event.key === " ") {
-          event.preventDefault();
-          toggleControls();
-          return;
-        }
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.shiftKey || event.ctrlKey ||
             event.metaKey || event.altKey || selectingText() ||
             event.target.closest('video, audio, input, select, button, a, [data-selectable-text="true"]')) return;
@@ -426,7 +409,7 @@ export default function ImageViewer(options) {
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>
       <Show when={item().type === "photo"}>
-        <ZoomablePhoto src={photoDisplayUrl(item().src, item().fileName, item().mime)} alt={item().fileName} turns={turns()} onTap={zoomedPhotoTap} />
+        <ZoomablePhoto src={photoDisplayUrl(item().src, item().fileName, item().mime)} alt={item().fileName} turns={turns()} />
       </Show>
       <Show when={document()}>
         <For each={[item()]} keyed={value => value.src}>
