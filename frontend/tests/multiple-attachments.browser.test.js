@@ -777,8 +777,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       if (!reference || frames.length<8) return false;
       const png=getComputedStyle(reference,"::after");
       const outer=getComputedStyle(el.closest(".chat-attachment-group"));
-      return png.borderTopWidth==="1px" && png.borderRadius==="10px" &&
+      const inset=parseFloat(outer.paddingBottom)+parseFloat(outer.borderBottomWidth);
+      return png.borderTopWidth==="1px" && png.borderRadius==="7px" &&
         outer.borderBottomLeftRadius==="12px" &&
+        parseFloat(outer.borderBottomLeftRadius)-parseFloat(png.borderRadius)===inset &&
         outer.borderBottomRightRadius===outer.borderBottomLeftRadius &&
         frames.every(frame=>{
           const rim=getComputedStyle(frame,"::after");
@@ -2298,10 +2300,12 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       const frame=el.querySelector(".chat-attachment-visual");
       const inner=getComputedStyle(frame);
       const rim=getComputedStyle(frame,"::after");
-      return inner.borderRadius==="10px" && rim.borderRadius===inner.borderRadius &&
+      const inset=parseFloat(outer.paddingBottom)+parseFloat(outer.borderBottomWidth);
+      return inner.borderRadius==="7px" && rim.borderRadius===inner.borderRadius &&
         outer.borderBottomLeftRadius==="12px" &&
+        parseFloat(outer.borderBottomLeftRadius)-parseFloat(inner.borderRadius)===inset &&
         outer.borderBottomLeftRadius===outer.borderBottomRightRadius;
-    }), "single attachment uses the agreed 12px outer and 10px inner radius");
+    }), "single attachment corners are concentric at the existing inset");
     const snapshot = el => {
       const rect = node => { const r = node.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; };
       return { bounds: rect(el), tiles: [...el.querySelectorAll(".chat-attachment-item")].map(rect) };
