@@ -79,8 +79,8 @@
   
 }
   :root[data-theme] .workspace-shell > .sidebar {
-    position:relative;
-    inset:auto;
+    position:sticky;
+    inset:0 0 auto;
     grid-column:1;
     grid-row:1;
     z-index:50;

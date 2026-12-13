@@ -54,7 +54,11 @@ for (const filePath of scssFiles) {
   const file = path.relative(cssDir, filePath);
   const source = fs.readFileSync(filePath, "utf8");
   totalBytes += Buffer.byteLength(source);
-  const ast = postcss.parse(source, { from: file });
+  // PostCSS parses CSS, not Sass silent comments. Mask standalone // comments
+  // without moving source line/column numbers or touching quoted URLs.
+  // The actual SCSS is still compiled and validated below by Sass.
+  const cssSource = source.replace(/^[ \t]*\/\/[^\r\n]*/gm, line => " ".repeat(line.length));
+  const ast = postcss.parse(cssSource, { from: file });
   ast.walkRules(rule => {
     rules++;
     if (/\.([A-Za-z_][\w-]*)\.\1(?![\w-])/.test(rule.selector)) {

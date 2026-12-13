@@ -17,16 +17,21 @@ test("first paint does not wait for remote font requests", () => {
   assert.match(html, /src="\/src\/main\.jsx"/);
 });
 
-test("installed iOS app paints under the status bar and browser chrome follows the saved theme", () => {
+test("installed iOS app avoids the translucent status bar and browser chrome follows the saved theme", () => {
   const html = read("index.html");
   assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/);
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/);
-  assert.match(html, /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/);
-  assert.equal(html.match(/apple-mobile-web-app-status-bar-style/g).length, 1);
+  assert.doesNotMatch(html, /name="apple-mobile-web-app-status-bar-style"/);
+  for (const side of ["top", "bottom"]) {
+    assert.ok(html.includes(`class="browser-theme-edge browser-theme-edge-${side}" aria-hidden="true"`));
+  }
   const init = read("public/theme-init.js");
   const runtime = read("src/shared/state/settings/createSettingsState.js");
   const critical = read("src/shared/styles/critical.css");
   const tokens = read("src/shared/styles/core/tokens.scss");
+  assert.match(critical, /\.browser-theme-edge\s*\{[^}]*position:fixed;[^}]*height:12px;[^}]*pointer-events:none;[^}]*background-color:var\(--surface\);[^}]*background-clip:text;/s);
+  assert.match(critical, /\.browser-theme-edge-top\s*\{\s*top:0;/);
+  assert.match(critical, /\.browser-theme-edge-bottom\s*\{\s*bottom:0;/);
   const surface = (css, selector) => {
     const rule = css.slice(css.indexOf(selector) + selector.length);
     const color = rule.slice(0, rule.indexOf("}")).match(/--surface:\s*(#[\da-f]{6})\s*;/i)?.[1];

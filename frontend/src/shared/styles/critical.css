@@ -15,3 +15,31 @@ body,
   min-height:100%;
   margin:0;
 }
+
+/* Safari 26+ samples fixed/sticky edge elements independently of theme-color.
+   Use the same document token at both edges. Clipping to empty text means
+   these real DOM elements do not paint over content or steal input. A height
+   greater than 10px allows WebKit to sample the computed solid color. */
+.browser-theme-edge {
+  display:none;
+}
+@media (pointer:coarse) {
+  .browser-theme-edge {
+    display:block;
+    position:fixed;
+    left:0;
+    right:0;
+    height:12px;
+    z-index:2147483647;
+    pointer-events:none;
+    background-color:var(--surface);
+    -webkit-background-clip:text;
+    background-clip:text;
+  }
+  .browser-theme-edge-top {
+    top:0;
+  }
+  .browser-theme-edge-bottom {
+    bottom:0;
+  }
+}

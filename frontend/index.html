@@ -3,9 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <!-- Extend the canvas under the iOS status bar. Only interactive UI needs safe insets. -->
+    <!-- Let iOS paint a solid status bar; black-translucent triggers the native scroll-edge blur. -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#202938" />
     <link rel="stylesheet" href="/src/shared/styles/critical.css" />
@@ -22,6 +21,9 @@
     <!-- Vite emits the hashed stylesheet at the end of head. Read its theme
          tokens only after the stylesheet, before mounting any UI. -->
     <script src="/theme-init.js"></script>
+    <!-- Real fixed edge candidates for WebKit chrome sampling, not visual overlays. -->
+    <div class="browser-theme-edge browser-theme-edge-top" aria-hidden="true"></div>
+    <div class="browser-theme-edge browser-theme-edge-bottom" aria-hidden="true"></div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

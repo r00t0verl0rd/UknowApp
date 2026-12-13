@@ -127,6 +127,12 @@ export function installViewportEnvironment(win = window, doc = document) {
     if (!animationFrame) animationFrame = win.requestAnimationFrame(measure);
   };
   const settleViewport = () => {
+    // Rotation, BFCache restoration and native fullscreen can rebuild browser
+    // chrome without changing the app theme. Reassert both native hints.
+    const scheme = root.dataset.theme === "light" ? "light" : "dark";
+    const color = win.getComputedStyle(root).getPropertyValue("--surface").trim();
+    doc.querySelector('meta[name="color-scheme"]')?.setAttribute("content", scheme);
+    if (color) doc.querySelector('meta[name="theme-color"]')?.setAttribute("content", color);
     for (const timer of settleTimers) win.clearTimeout(timer);
     schedule();
     settleTimers = [80, 250, 500, 900].map(delay => win.setTimeout(schedule, delay));

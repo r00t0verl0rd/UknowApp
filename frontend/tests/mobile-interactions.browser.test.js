@@ -19,7 +19,16 @@ async function assertThemeCanvas(page, surfaces) {
     document.body.append(sample);
     const chrome = getComputedStyle(sample).backgroundColor;
     sample.remove();
-    return { canvas, chrome, expected, scheme: getComputedStyle(root).colorScheme,
+    const edges = matchMedia("(pointer:coarse)").matches ? ["top", "bottom"].map(side => {
+      const element = document.querySelector(".browser-theme-edge-" + side);
+      const style = getComputedStyle(element);
+      const rect = element.getBoundingClientRect();
+      return { side, color:style.backgroundColor, position:style.position,
+        clip:style.backgroundClip, pointer:style.pointerEvents, filter:style.filter,
+        width:rect.width, height:rect.height, left:rect.left, top:style.top, bottom:style.bottom,
+        viewportWidth:document.documentElement.clientWidth, hidden:element.getAttribute("aria-hidden") };
+    }) : [];
+    return { canvas, chrome, expected, edges, scheme: getComputedStyle(root).colorScheme,
       metaScheme: document.querySelector('meta[name="color-scheme"]').content,
       surfaces: selectors.map(selector => [selector, getComputedStyle(document.querySelector(selector)).backgroundColor]) };
   }, surfaces);
@@ -31,6 +40,17 @@ async function assertThemeCanvas(page, surfaces) {
     assert.equal(color, opaque ? result.canvas : "rgba(0, 0, 0, 0)", selector + ": " + JSON.stringify(result));
   }
   assert.notEqual(result.canvas, "rgba(0, 0, 0, 0)");
+  for (const edge of result.edges) {
+    assert.equal(edge.color, result.canvas);
+    assert.equal(edge.position, "fixed");
+    assert.equal(edge.clip, "text");
+    assert.equal(edge.pointer, "none");
+    assert.equal(edge.filter, "none");
+    assert.equal(edge.hidden, "true");
+    assert.ok(edge.height > 10 && edge.left === 0 && Math.abs(edge.width - edge.viewportWidth) <= 1,
+      JSON.stringify(edge));
+    assert.equal(edge[edge.side], "0px");
+  }
 }
 async function checkThemeSwitch(page) {
   const toggle = page.locator(".theme-toggle:visible");
@@ -41,7 +61,13 @@ async function checkThemeSwitch(page) {
     if (size.width === 390) {
       for (const viewport of [{ width:size.height, height:size.width }, size]) {
         await page.setViewportSize(viewport);
-        await page.evaluate(() => window.dispatchEvent(new Event("orientationchange")));
+        await page.evaluate(() => {
+          // Simulate stale native hints on orientation/BFCache restoration.
+          document.querySelector('meta[name="theme-color"]').content = "#ff0000";
+          document.querySelector('meta[name="color-scheme"]').content = "light dark";
+          window.dispatchEvent(new Event("orientationchange"));
+          window.dispatchEvent(new Event("pageshow"));
+        });
         await assertThemeCanvas(page);
         assert.notEqual(await page.locator(".workspace-shell").evaluate(el => getComputedStyle(el).position), "fixed");
       }
