@@ -1605,7 +1605,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
       assert.ok(await pixels.evaluate(el => el === window.preparedPixelCanvas), "zoom reuses the prewarmed GPU canvas");
       const visual = await inspectEffect();
       assert.ok(visual.linked && visual.nearest && visual.area <= 550000 && visual.pointer === "none");
-      assert.equal(visual.strength, 1);
+      assert.equal(visual.strength, 0.5, "GPU caps logo opacity at 50 percent");
       for (const sign of [-1,1]) {
         await page.waitForFunction(sign => {
           const gl = document.querySelector(".chat-pixel-logo-surface")?.getContext("webgl2");
