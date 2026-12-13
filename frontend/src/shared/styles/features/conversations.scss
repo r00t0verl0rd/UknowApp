@@ -1381,7 +1381,19 @@
   border-radius:inherit;
   pointer-events:none;
 }
-.message .chat-attachment-visual :is(.chat-media-frame, .chat-file-preview, .chat-document-preview, .chat-document-thumbnail, .chat-video-preview, .chat-video-poster:not(.chat-video-poster-round), .chat-video-poster:not(.chat-video-poster-round) > img, .chat-media-image, .chat-audio-player, .chat-pending-attachment, .chat-pending-attachment > img) {
+.message .chat-attachment-visual :is(
+  .chat-media-frame,
+  .chat-file-preview,
+  .chat-document-preview,
+  .chat-document-thumbnail,
+  .chat-video-preview,
+  .chat-video-poster:not(.chat-video-poster-round),
+  .chat-video-poster:not(.chat-video-poster-round) > img,
+  .chat-media-image,
+  .chat-audio-player,
+  .chat-pending-attachment,
+  .chat-pending-attachment > img
+) {
   border-radius:var(--attachment-preview-radius, 6px);
 }
 :is(.chat-attachment-item, .chat-single-attachment[data-attachment-available="true"]) .chat-attachment-visual > :is(.chat-media-frame, .chat-file-preview) {
