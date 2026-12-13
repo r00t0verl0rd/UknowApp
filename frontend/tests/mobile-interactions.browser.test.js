@@ -55,8 +55,39 @@ async function assertThemeCanvas(page, surfaces) {
 async function checkThemeSwitch(page) {
   const toggle = page.locator(".theme-toggle:visible");
   for (let i = 0; i < 2; i++) {
+    // Capture the actual transient geometry before Playwright's click resolves.
+    // The page must not need navigation or scrolling to invalidate the tint.
+    await page.evaluate(() => {
+      const root = document.documentElement;
+      const edges = Array.from(document.querySelectorAll(".browser-theme-edge"));
+      const sample = () => edges.map(edge => edge.getBoundingClientRect().height);
+      const shell = document.querySelector(".workspace-shell");
+      const probe = { coarse: matchMedia("(pointer:coarse)").matches,
+        before: sample(), during: [], page: shell.dataset.workspacePage };
+      const observer = new MutationObserver(() => {
+        if (root.hasAttribute("data-theme-switch")) probe.during.push(sample());
+      });
+      observer.observe(root, { attributes:true, attributeFilter:["data-theme-switch", "data-theme"] });
+      window.__themeEdgeProbe = { probe, observer };
+    });
     await toggle.click();
     await assertThemeCanvas(page);
+    await page.waitForFunction(() => !document.documentElement.hasAttribute("data-theme-switch"));
+    const pulse = await page.evaluate(() => {
+      const { probe, observer } = window.__themeEdgeProbe;
+      observer.disconnect();
+      delete window.__themeEdgeProbe;
+      return { ...probe, after: Array.from(document.querySelectorAll(".browser-theme-edge"),
+        edge => edge.getBoundingClientRect().height),
+        finalPage: document.querySelector(".workspace-shell").dataset.workspacePage };
+    });
+    assert.equal(pulse.finalPage, pulse.page, "Theme change must not navigate");
+    if (pulse.coarse) {
+      assert.deepEqual(pulse.before, [12, 12]);
+      assert.ok(pulse.during.some(heights => heights.every(height => height === 13)),
+        "WebKit edge geometry was not invalidated: " + JSON.stringify(pulse));
+      assert.deepEqual(pulse.after, [12, 12]);
+    }
     const size = page.viewportSize();
     if (size.width === 390) {
       for (const viewport of [{ width:size.height, height:size.width }, size]) {

@@ -35,6 +35,13 @@ body,
     background-color:var(--surface);
     -webkit-background-clip:text;
     background-clip:text;
+    transition:none;
+  }
+  /* WebKit can cache an edge tint even after its computed color changes.
+     Invalidate the edge geometry for a painted frame during a theme switch.
+     Both sizes stay above the sampling threshold; no visible pixels or layout change. */
+  html[data-theme-switch] .browser-theme-edge {
+    height:13px;
   }
   .browser-theme-edge-top {
     top:0;
