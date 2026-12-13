@@ -4,10 +4,26 @@ const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const center = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
 const distance = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
 
-// Resize the decoded original at the requested zoom; only pan uses a transform.
-// This avoids magnifying a cached, low-resolution compositor surface on WebKit.
-const NORMAL_LIMIT = 14;
-const PIXEL_LIMIT = 48;
+// Keep ordinary inspection linear. In log space the remaining range is a
+// quadratic with matching slope at 3x, reaching the viewport limit at 12x
+// finger spread. Inverting it at gesture start avoids jumps on re-grip.
+const KNEE = Math.log(3);
+const SPAN = Math.log(12) - KNEE;
+const LOGO_START = 36;
+function zoomCurve(limit) {
+  const acceleration = Math.max(0, Math.log(limit) - KNEE - SPAN) / (SPAN * SPAN);
+  return {
+    position(scale) {
+      const d = Math.log(scale) - KNEE;
+      return d <= 0 ? Math.log(scale) : KNEE + 2 * d / (1 + Math.sqrt(1 + 4 * acceleration * d));
+    },
+    scale(position) {
+      const d = Math.max(0, position - KNEE);
+      return clamp(Math.exp(position + acceleration * d * d), 1, limit);
+    },
+  };
+}
+
 // Single-finger touches at 1x bubble to the attachment gallery.
 export default function ZoomablePhoto(options) {
   let surface, image;
@@ -15,20 +31,22 @@ export default function ZoomablePhoto(options) {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
     let effect, loading = false, disposed = false, unavailable = false;
     const pixelSize = () => width * scale / image.naturalWidth;
-    const limit = () => width ? Math.max(NORMAL_LIMIT, PIXEL_LIMIT * image.naturalWidth / width) : NORMAL_LIMIT;
+    // A single source pixel can grow beyond both viewport dimensions.
+    const limit = () => width ? 1.5 * Math.max(viewWidth, viewHeight) * image.naturalWidth / width : 1;
     const updatePixels = () => {
       const size = pixelSize();
-      if (scale <= NORMAL_LIMIT || !(size > NORMAL_LIMIT) || !viewWidth || !viewHeight) {
+      image.style.imageRendering = size >= 4 ? "pixelated" : "";
+      if (!(size > LOGO_START) || !viewWidth || !viewHeight) {
         effect?.dispose();
         effect = null;
         return;
       }
       if (effect) {
-        effect.update({ w:viewWidth, h:viewHeight, x, y, size });
+        effect.update({ w:viewWidth, h:viewHeight, x, y, size, strength:Math.min(1, (size - LOGO_START) / 44) });
       } else if (!loading && !unavailable) {
         loading = true;
         import("../services/pixelLogo.js").then(({ createPixelLogo }) => {
-          if (disposed || scale <= NORMAL_LIMIT || !(pixelSize() > NORMAL_LIMIT)) return;
+          if (disposed || !(pixelSize() > LOGO_START)) return;
           effect = createPixelLogo(surface, image);
           unavailable = !effect;
           schedule();
@@ -73,7 +91,7 @@ export default function ZoomablePhoto(options) {
         image.style.maxWidth = "none";
         image.style.maxHeight = "none";
         // Bound native layout dimensions even for very large originals.
-        const layoutScale = Math.min(NORMAL_LIMIT, scale);
+        const layoutScale = Math.min(scale, 8192 / Math.max(width, height));
         const extra = scale > layoutScale ? " scale(" + scale / layoutScale + ")" : "";
         image.style.width = (width * layoutScale) + "px";
         image.style.height = (height * layoutScale) + "px";
@@ -88,8 +106,8 @@ export default function ZoomablePhoto(options) {
         measure();
         const [a,b] = event.touches;
         const p = center(local(a), local(b));
-        // A fresh pinch past the normal zoom stop unlocks pixel inspection.
-        pinch = { limit: scale >= NORMAL_LIMIT ? limit() : NORMAL_LIMIT, distance: Math.max(1,distance(a,b)), scale, x, y, p };
+        const curve = zoomCurve(limit());
+        pinch = { curve, position:curve.position(scale), distance:Math.max(1, distance(a,b)), scale, x, y, p };
         pan = null; claimed = true; stop(event);
       } else if (scale > 1) {
         measure();
@@ -102,7 +120,8 @@ export default function ZoomablePhoto(options) {
       if (pinch && event.touches.length >= 2) {
         const [a,b] = event.touches;
         const p = center(local(a), local(b));
-        scale = clamp(pinch.scale * distance(a,b) / pinch.distance, 1, pinch.limit);
+        const spread = Math.max(1, distance(a,b)) / pinch.distance;
+        scale = pinch.curve.scale(pinch.position + Math.log(spread));
         const ratio = scale / pinch.scale;
         x = p.x - (pinch.p.x - pinch.x) * ratio;
         y = p.y - (pinch.p.y - pinch.y) * ratio;
@@ -137,7 +156,8 @@ export default function ZoomablePhoto(options) {
       if (!width) return;
       event.preventDefault();
       const p = local(event);
-      const next = clamp(scale * Math.exp(-event.deltaY * (event.deltaMode ? 0.06 : 0.002)), 1, limit());
+      const curve = zoomCurve(limit());
+      const next = curve.scale(curve.position(scale) - event.deltaY * (event.deltaMode ? 0.06 : 0.002));
       x = p.clientX - (p.clientX - x) * next / scale;
       y = p.clientY - (p.clientY - y) * next / scale;
       scale = next;
@@ -206,7 +226,7 @@ export default function ZoomablePhoto(options) {
       observer?.disconnect();
       image.removeEventListener("load", reflow);
       window.removeEventListener("orientationchange", reflow);
-      for (const property of ["width", "height", "max-width", "max-height", "transform"]) {
+      for (const property of ["width", "height", "max-width", "max-height", "transform", "image-rendering"]) {
         image.style.removeProperty(property);
       }
       surface.removeEventListener("touchstart",begin);

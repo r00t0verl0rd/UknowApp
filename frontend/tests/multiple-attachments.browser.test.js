@@ -1452,44 +1452,43 @@ test("responsive attachment gallery keeps previews, role color and original acti
       fire("touchend", []);
     });
     await page.waitForFunction(base => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - base * 2) < 1, originalGeometry.width);
-    // A second pinch reaches the normal 14x stop; zoom uses actual image layout
-    // dimensions rather than scaling a fitted compositor layer.
-    await photoSurface.evaluate(el => {
-      const fire = (type, points) => el.dispatchEvent(new TouchEvent(type, { bubbles:true, cancelable:true,
-        touches:points.map(([identifier,clientX,clientY]) => new Touch({identifier,target:el,clientX,clientY})) }));
-      fire("touchstart", [[1,140,300],[2,160,300]]);
-      fire("touchmove", [[1,60,300],[2,260,300]]);
-      fire("touchend", []);
-    });
-    await page.waitForFunction(base => {
-      const img = document.querySelector("dialog[open] .chat-zoom-photo img");
-      return img && Math.abs(img.offsetWidth - base * 14) < 2 && !img.style.transform.includes("scale");
-    }, originalGeometry.width);
     const pixels = photoSurface.locator("canvas");
     assert.equal(await pixels.count(), 0, "ordinary zoom does not allocate a WebGL surface");
-    const pinchPixels = factor => photoSurface.evaluate((el, factor) => {
+    const pinchPixels = (type, gap) => photoSurface.evaluate((el, [type, gap]) => {
       const fire = (type, gap) => el.dispatchEvent(new TouchEvent(type, {
         bubbles:true, cancelable:true,
         touches:gap ? [-1, 1].map((sign, identifier) => new Touch({
           identifier, target:el, clientX:195 + sign * gap, clientY:300,
         })) : [],
       }));
-      fire("touchstart", 25);
-      fire("touchmove", 25 * factor);
-      fire("touchend", 0);
-    }, factor);
+      fire(type, gap);
+    }, [type, gap]);
     const supportsGL = await page.evaluate(() => {
       const gl = document.createElement("canvas").getContext("webgl2");
       gl?.getExtension("WEBGL_lose_context")?.loseContext();
       return Boolean(gl);
     });
-    await pinchPixels(4);
-    await page.waitForFunction(() => document.querySelector(".chat-zoom-photo img")?.style.transform.includes("scale"));
+    // Keep both fingers down throughout the transition into the pixel effect.
+    const waitPixel = async size => page.waitForFunction(target => {
+      const img = document.querySelector(".chat-zoom-photo img");
+      return img.getBoundingClientRect().width / img.naturalWidth >= target;
+    }, size, { timeout: 4000 });
+    await pinchPixels("touchstart", 25);
+    await pinchPixels("touchmove", 80);
+    await waitPixel(15);
+    assert.equal(await pixels.count(), 0, "plain pixels precede the logos");
+    await pinchPixels("touchmove", 160);
+    await waitPixel(1.49 * Math.max(stageBefore.width, stageBefore.height));
     if (supportsGL) {
       await pixels.waitFor({ timeout: 5000 });
       assert.ok(await pixels.evaluate(el => el.width * el.height < 1010000 && getComputedStyle(el).pointerEvents === "none"));
     }
-    await pinchPixels(0.25);
+    await pinchPixels("touchmove", 25);
+    await pinchPixels("touchend", 0);
+    await page.waitForFunction(() => {
+      const img = document.querySelector(".chat-zoom-photo img");
+      return Math.abs(img.getBoundingClientRect().width / img.naturalWidth - 2) < 0.01;
+    }, null, { timeout:4000 });
     await pixels.waitFor({ state:"detached" });
     assert.deepEqual(await imageViewer.locator(".modal-head").boundingBox(), titleBefore, "pinch does not scale toolbar");
     await photoSurface.tap();
