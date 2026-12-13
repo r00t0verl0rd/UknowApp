@@ -18,7 +18,6 @@ import { chatUnreadCount } from "../../shared/services/inboxState.js";
 import { isUnreadIncoming } from "./services/messageState.js";
 import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble, { DeliveryDetails, MessageReadReceipt } from "./components/MessageBubble.jsx";
-import AttachmentContour from "./components/AttachmentContour.jsx";
 import { AttachmentDownloadLink } from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
 import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime, attachmentArchiveName } from "./services/formatMessageTime.js";
@@ -509,7 +508,6 @@ export default function ChatsPage(options) {
                     <div class={"message chat-attachment-group " + item().messages[0].sender_role}
                       data-send-pending={item().messages.some(message => message.local_send_job && message.local_send_state !== "failed") ? "true" : undefined}
                       data-view-anchor={"message:" + item().messages[0].id}>
-                      <AttachmentContour outer />
                       <div class="chat-attachment-group-heading message-topline">
                         <b data-chat-name-role={item().messages[0].sender_role} title={item().messages[0].sender}>{item().messages[0].sender}</b>
                         <div class="message-tools">

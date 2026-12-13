@@ -26,7 +26,6 @@ import { attachmentKind, viewerType, photoDisplayUrl, convertedImageExtension } 
 import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
-import AttachmentContour from "./AttachmentContour.jsx";
 
 // The play surface is a real original-file link, like the video thumbnail.
 function AudioPreview(options) {
@@ -305,7 +304,6 @@ function MessageBubble(options) {
     <div ref={bubble} class={"message " + options.message.sender_role + (options.grouped ? " chat-attachment-item" : hasAttachment() ? " chat-single-attachment" : "") + (inlineActive() && isVideo() ? " is-inline-video-playing" : "")} data-view-anchor={options.omitAnchor ? undefined : "message:" + options.message.id}
       data-attachment-available={mediaUrl() ? "true" : undefined}
       style={{ "--card-layout-ratio": String(layoutRatio) }}>
-      <Show when={!options.grouped && hasAttachment()}><AttachmentContour outer /></Show>
       <div class="message-content">
         <Show when={!options.grouped || options.message.can_delete}>
         <div class="message-topline">
@@ -334,7 +332,6 @@ function MessageBubble(options) {
         {/* Keep existing media nodes when only read/delivery status changes. */}
         <Show when={hasAttachment()}>
           <div class={"chat-attachment-visual" + (inlineActive() ? (isAudio() ? " is-inline-audio-active" + (inlinePlaying() ? " is-inline-audio-playing" : "") : " is-inline-video-active") : "")}>
-        <AttachmentContour />
         <Show when={mediaUrl() && kind() === "photo"}>
           <CachedChatImage cache={options.cache} chatKey={options.chatKey} messageId={options.message.id}
             src={photoDisplayUrl(mediaUrl(), fileName(), mimeType())} alt="Фотография" width={media()?.width} height={media()?.height} tile={true}
