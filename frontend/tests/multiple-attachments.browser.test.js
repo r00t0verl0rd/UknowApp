@@ -40,6 +40,26 @@ async function assertClockPhase(clock) {
   }), "the rendered hand follows one clockwise document timeline");
 }
 
+// Media seeking requires the same byte-range contract as the real file API.
+async function fulfillSeekableMedia(route, body, contentType) {
+  const headers = { "Accept-Ranges": "bytes", "Content-Type": contentType };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(route.request().headers().range || "");
+  if (!range || (!range[1] && !range[2])) {
+    return route.fulfill({ status: 200, headers: { ...headers, "Content-Length": String(body.length) }, body });
+  }
+  const start = range[1] ? Number(range[1]) : Math.max(0, body.length - Number(range[2]));
+  const end = range[1] && range[2] ? Math.min(body.length - 1, Number(range[2])) : body.length - 1;
+  if (start >= body.length || end < start) {
+    return route.fulfill({ status: 416, headers: { ...headers, "Content-Range": "bytes */" + body.length }, body: "" });
+  }
+  return route.fulfill({
+    status: 206,
+    headers: { ...headers, "Content-Range": "bytes " + start + "-" + end + "/" + body.length,
+      "Content-Length": String(end - start + 1) },
+    body: body.subarray(start, end + 1),
+  });
+}
+
 const multipartField = (body, name) => body.match(new RegExp('name="' + name + '"\\r\\n\\r\\n([^\\r\\n]*)'))?.[1];
 
 // Real browser download requests bypass Playwright's intercepted routes.
@@ -589,7 +609,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
         // Real tone in the first two seconds, then silence, to verify the
         // analyser is driven by actual audio rather than playback state.
         for (let i=0;i<16000;i++) wav.writeInt16LE(Math.round(10000*Math.sin(i*2*Math.PI*440/8000)),44+i*2);
-        return route.fulfill({ contentType: "audio/wav", body: wav });
+        return fulfillSeekableMedia(route, wav, "audio/wav");
       }
       if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
       await route.fulfill({ json });
@@ -1015,11 +1035,25 @@ test("responsive attachment gallery keeps previews, role color and original acti
       return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
     }));
     await nativeAudio.evaluate(el=>el.pause());
-    await timeline.locator("input").evaluate(el=>{el.value="400";el.dispatchEvent(new Event("input",{bubbles:true}));});
+    await page.waitForFunction(()=>{
+      const audio=document.querySelector("audio.chat-inline-audio");
+      return audio && audio.paused && audio.seekable.length > 0 &&
+        audio.seekable.end(audio.seekable.length-1) >= audio.duration*.4;
+    },null,{timeout:5000});
+    // Exercise the real enabled range control, not the native audio API.
+    await timeline.locator("input").fill("400");
     await page.waitForFunction(()=>{
       const audio=document.querySelector("audio.chat-inline-audio");
       return audio && !audio.seeking && Math.abs(audio.currentTime-audio.duration*.4)<.15;
-    },null,{timeout:5000});
+    },null,{timeout:5000}).catch(async error=>{
+      const state=await nativeAudio.evaluate(el=>({
+        currentTime:el.currentTime,duration:el.duration,seeking:el.seeking,
+        readyState:el.readyState,networkState:el.networkState,
+        seekable:Array.from({length:el.seekable.length},(_,i)=>[el.seekable.start(i),el.seekable.end(i)]),
+        range:el.closest(".chat-audio-player").querySelector("input").value,
+      }));
+      throw new Error("Audio range seek did not settle: "+JSON.stringify(state),{cause:error});
+    });
     await playButton.click();
     await gallery.locator("video.chat-inline-video").waitFor();
     assert.equal(await gallery.locator("audio.chat-inline-audio").count(), 0, "starting video releases inline audio");
@@ -2425,6 +2459,7 @@ test("converted RAW photo cards use decoded proportions like PNG cards", {timeou
   try {
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH});
     const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(5000);
     await page.addInitScript(()=>{
       localStorage.setItem("uknowapp-auth","1");
       window.EventSource=class extends EventTarget {close(){}};
@@ -2457,11 +2492,17 @@ test("converted RAW photo cards use decoded proportions like PNG cards", {timeou
       return route.fulfill({json});
     });
     await page.goto(HOST+"/dialogs");
-    if(!await page.locator(".chat-head").count()) await page.locator(".chat-item").first().click();
+    // A mobile detail panel may already be mounted but hidden. Open the
+    // conversation through its list item, as in the other gallery tests.
+    await page.locator(".chat-item").first().waitFor({state:"visible"});
+    await page.locator(".chat-item").first().click();
+    await page.locator(".chat-detail").waitFor({state:"visible"});
     for(const id of [801,802,803]){
       const row=page.locator('[data-view-anchor="message:'+id+'"]');
       await row.scrollIntoViewIfNeeded();
-      await row.locator(".chat-media-frame[data-ready=true]").waitFor();
+      await row.locator(".chat-media-frame[data-ready=true]").waitFor().catch(async error=>{
+        throw new Error("Preview did not decode for message "+id+"; requests: "+JSON.stringify(requests),{cause:error});
+      });
     }
     const check=async()=>{
       await page.waitForFunction(()=>{
@@ -2470,6 +2511,14 @@ test("converted RAW photo cards use decoded proportions like PNG cards", {timeou
         const boxes=rows.map(row=>row.querySelector(".chat-attachment-visual").getBoundingClientRect());
         return boxes.every(r=>Math.abs(r.width/r.height-24/34)<.025 &&
           Math.abs(r.width-boxes[0].width)<2 && Math.abs(r.height-boxes[0].height)<2);
+      },null,{timeout:5000}).catch(async error=>{
+        const state=await page.locator(".messages > .chat-single-attachment").evaluateAll(rows=>rows.map(row=>{
+          const frame=row.querySelector(".chat-media-frame"),tile=row.querySelector(".chat-attachment-visual");
+          const rect=tile?.getBoundingClientRect();
+          return {id:row.dataset.viewAnchor,decoded:frame?.dataset.decodedLayoutRatio,
+            width:rect?.width,height:rect?.height,layout:row.style.getPropertyValue("--card-layout-ratio")};
+        }));
+        throw new Error("RAW preview geometry differs from PNG: "+JSON.stringify(state),{cause:error});
       });
       const boxes=await page.locator(".messages > .chat-single-attachment").evaluateAll(rows=>rows.map(row=>{
         const tile=row.querySelector(".chat-attachment-visual").getBoundingClientRect();
@@ -2480,8 +2529,12 @@ test("converted RAW photo cards use decoded proportions like PNG cards", {timeou
     };
     await check();
     assert.equal(await page.locator(".chat-media-frame[data-decoded-layout-ratio]").count(),2);
-    assert.ok(requests.some(url=>url.includes("/802/media?document_preview=true")));
-    assert.ok(requests.some(url=>url.includes("/803/media?document_preview=true")));
+    for (const id of [802,803]) {
+      assert.ok(requests.some(value=>{
+        const url=new URL(value,HOST);
+        return url.pathname.endsWith("/"+id+"/media") && url.searchParams.get("document_preview")==="true";
+      }),"converted preview requested for "+id);
+    }
     await page.setViewportSize({width:844,height:390});
     await check();
     await page.setViewportSize({width:390,height:844});
