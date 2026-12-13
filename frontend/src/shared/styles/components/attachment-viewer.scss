@@ -113,13 +113,20 @@
 .chat-gallery-viewer .chat-viewer-toolbar > * {
   pointer-events:auto;
 }
-/* Hiding the chrome never removes the eye, which is the sole toggle. */
-:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .chat-viewer-toolbar,
-:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select):not(.chat-viewer-chrome-toggle) {
-  display:none;
+/* Keep the controls in independent hit-test/compositing layers, apart from
+   the transformed photo and its GPU canvas, on installed WebKit. */
+:root[data-gallery-document="standalone"] .chat-gallery-viewer :is(.modal-head, .chat-viewer-toolbar) {
+  transform:translateZ(0);
 }
-:root dialog.native-dialog.chat-image-viewer .modal-head > .chat-viewer-chrome-toggle[aria-pressed="true"] {
-  opacity:.75;
+.chat-gallery-viewer :is(.modal-head > button, .chat-viewer-rotate, .chat-media-download, .chat-viewer-file) {
+  touch-action:manipulation;
+}
+/* Hiding the chrome does not resize or remount the active attachment. */
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .chat-viewer-toolbar,
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden .modal-head > :is(.ui-icon-button, select),
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden:has(.chat-viewer-stage[data-file-kind="photo"]) .chat-viewer-chrome-toggle,
+:root[data-theme] dialog.native-dialog[open].chat-gallery-viewer.is-chrome-hidden:has(.chat-document-viewer-content > img) .chat-viewer-chrome-toggle {
+  display:none;
 }
 .chat-media-viewer-body {
   display:grid;

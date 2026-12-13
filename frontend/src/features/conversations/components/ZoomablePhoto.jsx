@@ -101,7 +101,7 @@ export default function ZoomablePhoto(options) {
         measure();
         ({ scale, x, y } = rendered);
         const p = local(event.touches[0]);
-        pan = { x, y, px:p.clientX, py:p.clientY };
+        pan = { x, y, px:p.clientX, py:p.clientY, tap:true, at:performance.now() };
         claimed = true; stop(event);
       }
     };
@@ -117,6 +117,7 @@ export default function ZoomablePhoto(options) {
         schedule(); stop(event);
       } else if (pan && event.touches.length === 1) {
         const p = local(event.touches[0]);
+        if (Math.hypot(p.clientX - pan.px, p.clientY - pan.py) > 8) pan.tap = false;
         x = pan.x + p.clientX - pan.px; y = pan.y + p.clientY - pan.py;
         schedule(); stop(event);
       } else if (claimed) stop(event);
@@ -124,6 +125,9 @@ export default function ZoomablePhoto(options) {
     const end = event => {
       if (!claimed) return;
       stop(event);
+      const point = event.changedTouches[0] && local(event.changedTouches[0]);
+      const tapped = !pinch && pan?.tap && !event.touches.length && point &&
+        Math.hypot(point.clientX - pan.px, point.clientY - pan.py) <= 8 && performance.now() - pan.at < 350;
       if (event.touches.length === 1 && scale > 1) {
         ({ scale, x, y } = rendered);
         const p = local(event.touches[0]);
@@ -133,6 +137,7 @@ export default function ZoomablePhoto(options) {
       if (!event.touches.length) {
         claimed = false;
         if (scale < 1.0005) { scale = 1; x = y = 0; schedule(); }
+        if (tapped) options.onTap?.();
       }
     };
     const wheel = event => {

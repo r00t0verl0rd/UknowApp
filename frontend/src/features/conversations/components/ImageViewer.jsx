@@ -199,9 +199,21 @@ export default function ImageViewer(options) {
   };
   const [controlsHidden, setControlsHidden] = createSignal(false);
   let stageRef, ignoreStageClickUntil = 0;
-  // Only the explicit eye control changes toolbar visibility. Keep it
-  // focusable and visible in both states; stage gestures never toggle it.
-  const toggleControls = () => setControlsHidden(!controlsHidden());
+  const toggleControls = () => {
+    const hide = !controlsHidden();
+    setControlsHidden(hide);
+    if (hide) stageRef?.focus({ preventScroll: true });
+  };
+  const zoomedPhotoTap = () => {
+    ignoreStageClickUntil = performance.now() + 450;
+    toggleControls();
+  };
+  const stageClick = event => {
+    if (event.detail === 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
+    if (!(event.target instanceof Element) ||
+        event.target.closest('button, input, select, audio, video, [data-selectable-text="true"], a:not(.chat-native-file-link)')) return;
+    toggleControls();
+  };
   let touch = null;
   createEffect(() => [], () => {
     const reset = () => { touch = null; };
@@ -291,7 +303,17 @@ export default function ImageViewer(options) {
     if (!iosStandalone() && !appleTouch()) return;
     const stage = stageRef;
     const dialog = stage.closest("dialog");
-    let pending;
+    let pending, settleFrame = 0;
+    // The OS may retarget a touch to body after a PWA orientation change.
+    // Never intercept a different dialog, native media controls, or the chat.
+    const ownsEvent = event => {
+      if (!dialog.open || !dialog.isConnected) return false;
+      const target = event.target;
+      if (!(target instanceof Element)) return false;
+      if ([...document.querySelectorAll("dialog[open]")].some(other => other !== dialog)) return false;
+      return dialog.contains(target) || (iosStandalone() &&
+        (target === document.body || target === document.documentElement));
+    };
     const hit = point => {
       const controls = dialog.querySelectorAll(
         ".modal-head > button, .chat-viewer-rotate, .chat-viewer-toolbar .chat-media-download, .chat-viewer-file",
@@ -300,7 +322,8 @@ export default function ImageViewer(options) {
         const r = control.getBoundingClientRect();
         if (point.clientX < r.left || point.clientX >= r.right ||
             point.clientY < r.top || point.clientY >= r.bottom) continue;
-        if (control.disabled || getComputedStyle(control).visibility !== "visible") continue;
+        if (control.disabled || !control.getClientRects().length ||
+            getComputedStyle(control).visibility !== "visible") continue;
         if (control.classList.contains("chat-viewer-file")) {
           const strip = fileStrip.getBoundingClientRect();
           if (point.clientX < strip.left || point.clientX >= strip.right) continue;
@@ -308,29 +331,56 @@ export default function ImageViewer(options) {
         return control;
       }
     };
-    // Standalone WebKit may keep the pre-rotation client origin. Only use
-    // screen coordinates when the app actually occupies the whole display.
+    // Client coordinates are authoritative when they hit a current control.
+    // In a fullscreen PWA, screen coordinates can recover a stale origin even
+    // when the usable viewport excludes the status/home-indicator insets.
     const controlAt = point => {
       const direct = hit(point);
       if (direct || !iosStandalone()) return direct;
       const viewport = window.visualViewport;
-      if (Math.abs(screen.width - innerWidth) <= 1 && Math.abs(screen.height - innerHeight) <= 1 &&
-          (!viewport || viewport.scale === 1) &&
-          point.screenX > 0 && point.screenY > 0 &&
-          point.screenX < innerWidth && point.screenY < innerHeight &&
-          Math.hypot(point.screenX - point.clientX, point.screenY - point.clientY) > 2) {
+      if (viewport && Math.abs(viewport.scale - 1) > .02) return;
+      const bounds = dialog.getBoundingClientRect();
+      const style = getComputedStyle(dialog);
+      const inset = name => parseFloat(style.getPropertyValue("--safe-" + name)) || 0;
+      const widthTolerance = Math.max(24,inset("left")+inset("right")+8);
+      const heightTolerance = Math.max(96,inset("top")+inset("bottom")+8);
+      if ((screen.width > screen.height) !== (bounds.width > bounds.height) ||
+          Math.abs(screen.width - bounds.width) > widthTolerance ||
+          Math.abs(screen.height - bounds.height) > heightTolerance) return;
+      if (point.screenX > 0 && point.screenY > 0 &&
+          point.screenX < screen.width && point.screenY < screen.height &&
+          Math.abs(point.screenX-point.clientX) <= widthTolerance &&
+          Math.abs(point.screenY-point.clientY) <= heightTolerance &&
+          Math.hypot(point.screenX-point.clientX,point.screenY-point.clientY)>2) {
         return hit({ clientX:point.screenX, clientY:point.screenY });
       }
     };
     const reset = () => { pending = null; };
+    const settle = () => {
+      reset();
+      touch = null;
+      ignoreStageClickUntil = 0;
+      if (settleFrame) cancelAnimationFrame(settleFrame);
+      // Re-read the new toolbar geometry after layout settles, without
+      // remounting media, resetting the zoom or changing native safe areas.
+      settleFrame = requestAnimationFrame(() => {
+        settleFrame = 0;
+        if (!dialog.open) return;
+        for (const panel of dialog.querySelectorAll(".modal-head, .chat-viewer-toolbar")) {
+          panel.getBoundingClientRect();
+        }
+      });
+    };
     const start = event => {
       reset();
-      if (event.touches.length !== 1) return;
+      if (!ownsEvent(event) || event.touches.length !== 1) return;
       const point = event.touches[0];
       // Leave scrolling file strips, native selects and long presses intact.
       const native = event.target.closest(".modal-head > button, .chat-viewer-rotate, .chat-viewer-toolbar .chat-media-download");
       if (native?.matches("a") && !iosStandalone()) return;
-      const control = native || (stage.contains(event.target) && controlAt(point));
+      // Never reroute a genuine player/seek/select gesture to a toolbar.
+      if (!native && event.target.closest("audio, video, input, select, button, .chat-audio-center, .chat-audio-timeline")) return;
+      const control = native || controlAt(point);
       if (!control) return;
       touch = null;
       pending = { control, native, point, time: performance.now() };
@@ -345,7 +395,7 @@ export default function ImageViewer(options) {
     const end = event => {
       const tap = pending;
       reset();
-      if (!tap || event.touches.length) return;
+      if (!tap || !ownsEvent(event) || event.touches.length) return;
       if (performance.now() - tap.time > 500) {
         ignoreStageClickUntil = performance.now() + 450;
         return;
@@ -361,7 +411,10 @@ export default function ImageViewer(options) {
       ignoreStageClickUntil = performance.now() + 450;
     };
     const click = event => {
-      if (!stage.contains(event.target) || !event.detail || event.button !== 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
+      if (!ownsEvent(event) || !event.detail || event.button !== 0 || performance.now() < ignoreStageClickUntil || selectingText()) return;
+      // Real toolbar clicks should follow their native handler. This path
+      // recovers only misdirected compatibility clicks.
+      if (event.target.closest("button, input, select, audio, video, .chat-audio-center, .chat-media-download, a:not(.chat-native-file-link)")) return;
       const control = controlAt(event);
       if (!control) return;
       event.preventDefault();
@@ -370,14 +423,20 @@ export default function ImageViewer(options) {
     };
     const listeners = new AbortController();
     const capture = { capture:true, passive:true, signal:listeners.signal };
-    dialog.addEventListener("touchstart", start, capture);
-    dialog.addEventListener("touchmove", move, capture);
-    dialog.addEventListener("touchcancel", reset, capture);
-    dialog.addEventListener("touchend", end, { ...capture, passive:false });
-    dialog.addEventListener("click", click, { ...capture, passive:false });
-    window.addEventListener("orientationchange", reset, capture);
-    window.addEventListener("resize", reset, capture);
-    return () => listeners.abort();
+    document.addEventListener("touchstart", start, capture);
+    document.addEventListener("touchmove", move, capture);
+    document.addEventListener("touchcancel", reset, capture);
+    document.addEventListener("touchend", end, { ...capture, passive:false });
+    document.addEventListener("click", click, { ...capture, passive:false });
+    window.addEventListener("orientationchange", settle, capture);
+    window.addEventListener("resize", settle, capture);
+    window.visualViewport?.addEventListener("resize", settle, capture);
+    window.addEventListener("uknow:viewportsettle", settle, capture);
+    window.screen?.orientation?.addEventListener?.("change", settle, capture);
+    return () => {
+      listeners.abort();
+      if (settleFrame) cancelAnimationFrame(settleFrame);
+    };
   });
   return <Modal documentView class={"chat-image-viewer chat-gallery-viewer" + (controlsHidden() ? " is-chrome-hidden" : "")}
     onClose={options.onClose}>
@@ -399,9 +458,14 @@ export default function ImageViewer(options) {
       <IconButton type="button" onClick={closeFromButton} aria-label={closeLabel()}><X size={20} /></IconButton>
     </div>
     <div ref={stageRef} class="chat-viewer-stage" data-turns={turns()} data-file-kind={item().type} tabindex="0" aria-label="Область просмотра вложения"
-      onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
+      onClick={stageClick} onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}
       onTouchCancel={() => { touch = null; }} onContextMenu={() => { touch = null; ignoreStageClickUntil = performance.now() + 700; }}
       onKeyDown={event => {
+        if (event.target === stageRef && event.key === " ") {
+          event.preventDefault();
+          toggleControls();
+          return;
+        }
         if (!["ArrowLeft", "ArrowRight"].includes(event.key) || event.shiftKey || event.ctrlKey ||
             event.metaKey || event.altKey || selectingText() ||
             event.target.closest('video, audio, input, select, button, a, [data-selectable-text="true"]')) return;
@@ -409,7 +473,7 @@ export default function ImageViewer(options) {
         swipe(event.key === "ArrowLeft" ? -1 : 1);
       }}>
       <Show when={item().type === "photo"}>
-        <ZoomablePhoto src={photoDisplayUrl(item().src, item().fileName, item().mime)} alt={item().fileName} turns={turns()} />
+        <ZoomablePhoto src={photoDisplayUrl(item().src, item().fileName, item().mime)} alt={item().fileName} turns={turns()} onTap={zoomedPhotoTap} />
       </Show>
       <Show when={document()}>
         <For each={[item()]} keyed={value => value.src}>
