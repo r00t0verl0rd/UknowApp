@@ -775,17 +775,22 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const frames=[...el.querySelectorAll(".chat-attachment-visual")];
       const reference=frames.find(frame=>frame.querySelector(".chat-media-image"));
       if (!reference || frames.length<8) return false;
-      const png=getComputedStyle(reference,"::after");
-      const outer=getComputedStyle(el.closest(".chat-attachment-group"));
+      const png=getComputedStyle(reference.querySelector(":scope > .chat-attachment-contour rect"));
+      const group=el.closest(".chat-attachment-group");
+      const outer=getComputedStyle(group);
+      const outline=getComputedStyle(group.querySelector(":scope > .chat-attachment-contour-outer rect"));
       const inset=parseFloat(outer.paddingBottom)+parseFloat(outer.borderBottomWidth);
-      return png.borderTopWidth==="1px" && png.borderRadius==="7px" &&
+      return png.strokeWidth==="1px" && png.rx==="6.5px" &&
+        outline.rx==="11.5px" && outline.shapeRendering==="crispEdges" &&
         outer.borderBottomLeftRadius==="12px" &&
-        parseFloat(outer.borderBottomLeftRadius)-parseFloat(png.borderRadius)===inset &&
+        parseFloat(outline.rx)-parseFloat(png.rx)===inset &&
         outer.borderBottomRightRadius===outer.borderBottomLeftRadius &&
         frames.every(frame=>{
-          const rim=getComputedStyle(frame,"::after");
-          return rim.borderTopWidth===png.borderTopWidth && rim.borderColor===png.borderColor &&
-            rim.borderRadius===png.borderRadius && rim.pointerEvents==="none" &&
+          const svg=frame.querySelector(":scope > .chat-attachment-contour");
+          const rim=getComputedStyle(svg.querySelector("rect"));
+          return rim.strokeWidth===png.strokeWidth && rim.stroke===png.stroke &&
+            rim.rx===png.rx && rim.shapeRendering==="crispEdges" &&
+            getComputedStyle(svg).pointerEvents==="none" &&
             getComputedStyle(frame).backgroundColor==="rgba(0, 0, 0, 0)";
         }) && getComputedStyle(el.querySelector(".chat-audio-player")).backgroundColor==="rgba(0, 0, 0, 0)";
     }),"all attachment previews share the PNG contour and transparent role background");
@@ -2299,11 +2304,13 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       const outer=getComputedStyle(el);
       const frame=el.querySelector(".chat-attachment-visual");
       const inner=getComputedStyle(frame);
-      const rim=getComputedStyle(frame,"::after");
+      const rim=getComputedStyle(frame.querySelector(":scope > .chat-attachment-contour rect"));
+      const outline=getComputedStyle(el.querySelector(":scope > .chat-attachment-contour-outer rect"));
       const inset=parseFloat(outer.paddingBottom)+parseFloat(outer.borderBottomWidth);
-      return inner.borderRadius==="7px" && rim.borderRadius===inner.borderRadius &&
+      return inner.borderRadius==="7px" && rim.rx==="6.5px" && outline.rx==="11.5px" &&
+        rim.shapeRendering==="crispEdges" && outline.shapeRendering==="crispEdges" &&
         outer.borderBottomLeftRadius==="12px" &&
-        parseFloat(outer.borderBottomLeftRadius)-parseFloat(inner.borderRadius)===inset &&
+        parseFloat(outline.rx)-parseFloat(rim.rx)===inset &&
         outer.borderBottomLeftRadius===outer.borderBottomRightRadius;
     }), "single attachment corners are concentric at the existing inset");
     const snapshot = el => {

@@ -1293,6 +1293,19 @@
   --attachment-bubble-radius:12px;
   --attachment-preview-radius:calc(var(--attachment-bubble-radius) - var(--attachment-inset) - 1px);
   border-radius:var(--attachment-bubble-radius);
+  position:relative;
+  /* Retain the 1px layout border, but paint its color only in the SVG. */
+  border-color:transparent;
+  --attachment-outer-stroke:var(--ui-border);
+}
+.messages > .message:is(.chat-single-attachment, .chat-attachment-group).student {
+  --attachment-outer-stroke:var(--role-student-border);
+}
+.messages > .message:is(.chat-single-attachment, .chat-attachment-group).teacher {
+  --attachment-outer-stroke:var(--role-teacher-border);
+}
+.messages > .message:is(.chat-single-attachment, .chat-attachment-group).admin {
+  --attachment-outer-stroke:var(--role-admin-border);
 }
 /* Compact outer bubble and justified, edge-to-edge media rows. */
 .messages > .message.chat-attachment-group {
@@ -1370,22 +1383,38 @@
   border-radius:var(--attachment-preview-radius);
   background:transparent;
 }
-/* One inset hairline per attachment, painted above the preview without
-   consuming layout space, intercepting gestures or changing its proportions. */
+/* One closed vector stroke per contour, independent of content layout.
+   crispEdges requests hard raster edges instead of browser border smoothing. */
 .message .chat-attachment-visual {
   position:relative;
   border-radius:var(--attachment-preview-radius, 7px);
   background:transparent;
 }
-.message .chat-attachment-visual::after {
-  content:"";
+.message .chat-attachment-contour {
+  display:block;
   position:absolute;
   inset:0;
+  width:100%;
+  height:100%;
   z-index:5;
-  box-sizing:border-box;
-  border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-  border-radius:inherit;
+  overflow:hidden;
   pointer-events:none;
+  shape-rendering:crispEdges;
+}
+.message .chat-attachment-contour > rect {
+  width:calc(100% - 1px);
+  height:calc(100% - 1px);
+  rx:calc(var(--attachment-preview-radius, 7px) - .5px);
+  stroke:color-mix(in srgb, var(--ink) 18%, transparent);
+}
+.message > .chat-attachment-contour-outer {
+  inset:-1px;
+  width:calc(100% + 2px);
+  height:calc(100% + 2px);
+}
+.message > .chat-attachment-contour-outer > rect {
+  rx:calc(var(--attachment-bubble-radius, 12px) - .5px);
+  stroke:color-mix(in srgb, var(--attachment-outer-stroke), var(--graph-card-hover-border) var(--chat-bubble-hover, 0%));
 }
 .message .chat-attachment-visual :is(
   .chat-media-frame,
@@ -2041,6 +2070,9 @@
   .messages > .message:hover {
     --chat-bubble-hover:100%;
     border-color:var(--graph-card-hover-border);
+  }
+  .messages > .message:is(.chat-single-attachment, .chat-attachment-group):hover {
+    border-color:transparent;
   }
 }
 @media (prefers-reduced-motion: reduce) {
