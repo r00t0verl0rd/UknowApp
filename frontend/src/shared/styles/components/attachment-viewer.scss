@@ -314,22 +314,32 @@
   gap:4px;
   overflow:hidden;
 }
-.chat-audio-viewer-wave > span {
-  width:clamp(3px, 1.4vw, 10px);
-  border-radius:12px;
-  background:var(--purple);
-  opacity:.75;
+.chat-radial-audio {
+  position:relative;
+  display:grid;
+  place-items:center;
+  min-height:0;
+  overflow:hidden;
+  color:var(--purple);
 }
-.chat-audio-viewer.is-playing .chat-audio-viewer-wave > span {
-  animation:chat-viewer-wave .85s ease-in-out infinite alternate;
-  animation-delay:calc(var(--bar-index) * -65ms);
+.chat-radial-audio:not(:has(canvas))::before {
+  content:"";
+  display:block;
+  width:min(48%, 92px);
+  height:auto;
+  max-height:80%;
+  aspect-ratio:1;
+  border:1px solid currentColor;
+  border-radius:50%;
+  opacity:.45;
 }
-@keyframes chat-viewer-wave {
-  from { transform:scaleY(.45); }
-  to { transform:scaleY(1.35); }
-}
-@media (prefers-reduced-motion:reduce) {
-  .chat-audio-viewer.is-playing .chat-audio-viewer-wave > span { animation:none; }
+.chat-radial-audio-canvas {
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  pointer-events:none;
 }
 
 /* File surfaces expose native link menus; only original photographs expose

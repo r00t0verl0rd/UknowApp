@@ -1,12 +1,13 @@
 import { createEffect, createSignal, Show } from "solid-js";
 import { configureNativeMedia, startViewerVideo } from "../services/inlineVideo.js";
+import { attachRadialAudio } from "../services/radialAudio.js";
 import { setPreviewRatio } from "../services/previewRatio.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 
 // Keep one native media element for the entire viewing session.
 // Orientation and native presentation-mode changes must not recreate it.
 export default function MediaContent(options) {
-  let player, frame;
+  let player, frame, wave;
   let fitVideo = () => {};
   const [failed, setFailed] = createSignal(false);
   const [playing, setPlaying] = createSignal(false);
@@ -20,6 +21,7 @@ export default function MediaContent(options) {
     const element = options.audio ? player : frame?.querySelector("video");
     if (!element) return;
     if (options.audio) configureNativeMedia(element, true, options.fileName);
+    const visualizer = options.audio ? attachRadialAudio(element, wave) : null;
     const measureVideo = () => {
       if (element.videoWidth && element.videoHeight) {
         setFailed(false);
@@ -66,6 +68,7 @@ export default function MediaContent(options) {
     if (options.audio && options.play) {
       // Only an explicit play action starts playback. A rejected request leaves
       // the native play control available, without replacing the player.
+      visualizer?.prime();
       const result = element?.play();
       if (result) void result.catch(() => {});
     }
@@ -82,6 +85,7 @@ export default function MediaContent(options) {
       if (stopVideo) stopVideo();
       else {
         element.pause();
+        visualizer?.dispose();
         element.removeAttribute("src");
         element.load();
       }
@@ -91,11 +95,9 @@ export default function MediaContent(options) {
     <Show when={options.audio} fallback={
       <div ref={frame} class="chat-video-frame" />
     }>
-      <a class="chat-audio-viewer-wave chat-native-file-link" href={originalDownloadUrl(options.src)}
+      <a ref={wave} class="chat-audio-viewer-wave chat-radial-audio chat-native-file-link" href={originalDownloadUrl(options.src)}
         download={options.fileName} target={nativeDownloadTarget()} rel="noopener" aria-label={"Оригинал: " + options.fileName}
         onClick={event => { if (event.detail !== 0) event.preventDefault(); }}>
-        {[12, 19, 31, 16, 43, 26, 54, 37, 21, 48, 65, 33, 17, 47, 28, 57, 34, 20, 42, 25, 50, 34, 15, 29, 19].map((height, index) =>
-          <span style={{ height: height + "%", "--bar-index": index }} />)}
       </a>
       <audio ref={player} controls preload="auto" src={options.src} aria-label={options.fileName}
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}

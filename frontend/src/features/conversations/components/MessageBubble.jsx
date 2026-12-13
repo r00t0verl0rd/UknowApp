@@ -25,11 +25,6 @@ import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
 
-// Высоты декоративной звуковой волны общие для всех плееров — не создаём массив при каждом рендере.
-const AUDIO_WAVE_BARS = [
-  4, 7, 10, 6, 13, 8, 15, 10, 6, 12, 17, 9, 5, 13, 8, 16, 11, 6, 14, 9, 17, 7, 12, 5, 15, 9, 13, 6, 11, 16, 8,
-  12, 5, 14, 9, 7,
-];
 // The play surface is a real original-file link, like the video thumbnail.
 function AudioPreview(options) {
   return <div class="chat-audio-player">
@@ -43,10 +38,7 @@ function AudioPreview(options) {
     </a>
     {options.children}
     <div class="chat-audio-track" aria-hidden="true">
-      <div class="chat-audio-wave">
-        {AUDIO_WAVE_BARS.map((height, index) => <span style={{ height: height + "px",
-          "--wave-delay": -((index * 137) % 900) + "ms" }} />)}
-      </div>
+      <div class="chat-audio-wave chat-radial-audio" />
     </div>
   </div>;
 }
@@ -268,6 +260,7 @@ function MessageBubble(options) {
     stopInline = start(inlineHost, {
       src: mediaUrl(), fileName: fileName(),
       poster: visual?.querySelector(".chat-video-poster img")?.src || "",
+      waveHost:visual?.querySelector(".chat-audio-wave"),
       onPlaybackChange: setInlinePlaying,
       onStop: () => { setInlineActive(false); setInlineFailed(false); setInlinePlaying(false); stopInline = undefined; },
       onError: () => setInlineFailed(true),

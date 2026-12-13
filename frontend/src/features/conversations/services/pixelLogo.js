@@ -6,6 +6,10 @@ export const LOGO_FULL = 44;
 export const MAX_RENDER_PIXELS = 550000;
 const LOGO_SIZE = 1024;
 const FPS = 30;
+const FRAME_MS = 1000 / FPS;
+export function advanceLogoTime(elapsed, previous, now) {
+  return previous == null ? elapsed : elapsed + Math.min(FRAME_MS, Math.max(0, now - previous));
+}
 
 export function logoOpacity(size) {
   const t = Math.max(0, Math.min(1, (size - LOGO_START) / (LOGO_FULL - LOGO_START)));
@@ -204,7 +208,7 @@ export function createPixelLogo(surface, image, onReady) {
   const crop = document.createElement("canvas");
   const ctx = crop.getContext("2d");
   let gpu, region, view, disposed = false, failed = false, frame = 0;
-  let active = false, strength = 0, lastDraw = -Infinity, startedAt;
+  let active = false, strength = 0, nextDraw = 0, previousDraw = null, elapsed = 0;
   let background = [0,0,0], outline = 0, corner = 0;
   let preparedSize = "";
   const token = { lost() {
@@ -214,6 +218,8 @@ export function createPixelLogo(surface, image, onReady) {
   function hide() {
     cancel();
     active = false;
+    previousDraw = null;
+    nextDraw = 0;
     if (gpu?.owner === token) gpu.canvas.remove();
   }
   function appearance() {
@@ -262,25 +268,42 @@ export function createPixelLogo(surface, image, onReady) {
   }
   function draw(now) {
     if (!active || disposed || document.hidden || !gpu || gpu.lost) return;
-    startedAt ??= now;
-    const { c, s, pulse } = logoMotion((now - startedAt) / 1000, motion.matches);
+    if (!motion.matches && strength > 0) {
+      elapsed = advanceLogoTime(elapsed, previousDraw, now);
+      previousDraw = now;
+    } else previousDraw = null;
+    const { c, s, pulse } = logoMotion(elapsed / 1000, motion.matches);
     const { gl, locations:l } = gpu;
     gl.uniform2f(l.rotation, c, s);
     gl.uniform1f(l.pulse, pulse);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    lastDraw = now;
   }
   function animate(now) {
     frame = 0;
-    if (!active || disposed || document.hidden || motion.matches || strength <= 0) return;
-    if (now - lastDraw >= 1000 / FPS - 1) draw(now);
+    if (!active || disposed || document.hidden || motion.matches || strength <= 0) {
+      previousDraw = null; nextDraw = 0; return;
+    }
+    if (now >= nextDraw - 2) {
+      draw(now);
+      // Use a stable 30fps deadline rather than a threshold from the last
+      // callback (which can alternate 33ms and 50ms on a 60Hz display).
+      nextDraw += FRAME_MS;
+      if (nextDraw <= now) nextDraw = now + FRAME_MS;
+    }
     frame = requestAnimationFrame(animate);
   }
   function refresh() {
-    cancel();
-    if (!active || document.hidden) return;
-    draw(performance.now());
-    if (!motion.matches && strength > 0) frame = requestAnimationFrame(animate);
+    if (!active || document.hidden) {
+      cancel(); previousDraw = null; nextDraw = 0; return;
+    }
+    const now = performance.now();
+    draw(now);
+    if (!motion.matches && strength > 0) {
+      if (!frame) {
+        nextDraw = now + FRAME_MS;
+        frame = requestAnimationFrame(animate);
+      }
+    } else { cancel(); nextDraw = 0; }
   }
   function update(next) {
     view = next;

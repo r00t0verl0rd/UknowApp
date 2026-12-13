@@ -586,6 +586,9 @@ test("responsive attachment gallery keeps previews, role color and original acti
         wav.writeUInt32LE(8000, 24); wav.writeUInt32LE(16000, 28);
         wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
         wav.write("data", 36); wav.writeUInt32LE(samples * 2, 40);
+        // Real tone in the first two seconds, then silence, to verify the
+        // analyser is driven by actual audio rather than playback state.
+        for (let i=0;i<16000;i++) wav.writeInt16LE(Math.round(10000*Math.sin(i*2*Math.PI*440/8000)),44+i*2);
         return route.fulfill({ contentType: "audio/wav", body: wav });
       }
       if (path.endsWith("/506/media")) return route.fulfill({ contentType: "image/png", body: png });
@@ -961,16 +964,18 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await wave.evaluate(el => el === window.inlineWave), "the original wave remains mounted");
     const nativeAudio = audioVisual.locator("audio.chat-inline-audio");
     assert.equal(await audioPlay.isVisible(), false, "only native playback controls remain visible");
-    const animated = () => wave.evaluate(el => el.getAnimations({ subtree: true }).some(animation => animation.playState === "running"));
-    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
+    const animated = () => wave.evaluate(el => el.hasAttribute("data-audio-running"));
+    await page.waitForFunction(() => Number(document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.dataset.audioLevel) > .05);
     assert.equal(await animated(), true);
+    assert.equal(await wave.locator("canvas").count(),1,"one real audio analyser canvas");
     await nativeAudio.evaluate(el => el.pause());
     await page.waitForFunction(() => !document.querySelector(".is-inline-audio-playing"));
     assert.equal(await animated(), false, "native pause stops the waveform");
     await nativeAudio.evaluate(el => el.play());
-    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.getAnimations({ subtree: true }).length > 0);
+    await page.waitForFunction(() => document.querySelector(".is-inline-audio-playing .chat-audio-wave")?.hasAttribute("data-audio-running"));
     await page.emulateMedia({ reducedMotion: "reduce" });
-    assert.equal(await animated(), false, "reduced motion preference disables decorative animation");
+    await page.waitForFunction(() => !document.querySelector(".chat-audio-wave[data-audio-running]"));
+    assert.equal(await animated(), false, "reduced motion preference disables audio visualization");
     await page.emulateMedia({ reducedMotion: "no-preference" });
     assert.ok(await audioVisual.locator("audio").evaluate(el => {
       const r = el.getBoundingClientRect();

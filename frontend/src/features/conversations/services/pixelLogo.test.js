@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { visiblePhotoCrop, paddedPhotoCrop, logoOpacity, logoMotion, renderBuffer,
-  MAX_RENDER_PIXELS } from "./pixelLogo.js";
+  MAX_RENDER_PIXELS, advanceLogoTime } from "./pixelLogo.js";
 
 test("source crop stays anchored during pan, including partial pixels", () => {
   const view = { w:100, h:100, x:0, y:0, size:20 };
@@ -54,4 +54,11 @@ test("easter egg always uses the colored brand asset, including test deployment"
   assert.equal(stamp, brand);
   assert.match(stamp, /#f73031/);
   assert.match(stamp, /#42288d/);
+});
+
+test("logo phase does not jump after missed frames or a hidden page", () => {
+  assert.equal(advanceLogoTime(100,null,5000),100);
+  assert.equal(advanceLogoTime(100,50,66),116);
+  assert.ok(advanceLogoTime(100,50,5000) < 134);
+  assert.equal(advanceLogoTime(100,50,40),100);
 });

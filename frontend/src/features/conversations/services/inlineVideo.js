@@ -1,3 +1,5 @@
+import { attachRadialAudio } from "./radialAudio.js";
+
 // Only one native media session at a time. Never load the original until
 // the user explicitly opens it; let the browser buffer and replay it.
 let active = null;
@@ -32,7 +34,7 @@ export function configureNativeMedia(video, audio, fileName) {
 }
 
 // Audio and video share the same playback owner, cleanup and user gesture.
-function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange, play = true }, audio, inline = true) {
+function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlaybackChange, waveHost, play = true }, audio, inline = true) {
   stopActiveInlineVideo();
   const video = audio ? document.createElement("audio") : document.createElement("video");
   video.className = audio ? "chat-inline-audio" : inline ? "chat-inline-video" : "chat-native-viewer-video";
@@ -48,7 +50,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   const onHidden = () => {
     if (document.hidden) video.pause();
   };
-  let stopped = false;
+  let stopped = false, visualizer;
   const stop = () => {
     if (stopped) return;
     stopped = true;
@@ -62,6 +64,7 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
     for (const event of pauseEvents) video.removeEventListener(event, notifyPaused);
     notifyPaused();
     video.pause();
+    visualizer?.dispose();
     video.removeAttribute("src");
     video.load();
     video.remove();
@@ -88,6 +91,10 @@ function startInlineMedia(host, { src, poster, fileName, onStop, onError, onPlay
   if (audio) document.addEventListener("visibilitychange", onHidden);
   host.appendChild(video);
   video.src = src;
+  if (audio) {
+    visualizer = attachRadialAudio(video, waveHost);
+    if (play) visualizer.prime();
+  }
   // Call play in the original click/keyboard event, not a delayed effect:
   // WebKit requires this gesture for playback with sound.
   if (play) void video.play()?.catch(() => {
