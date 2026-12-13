@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { visibleLogoGrid, MAX_PIXEL_LOGOS, fitsLogoBudget, bufferedLogoGrid } from "./pixelLogo.js";
+import { visibleLogoGrid, bufferedLogoGrid, logoOpacity } from "./pixelLogo.js";
 import { readFileSync } from "node:fs";
 
 test("visible logos remain anchored to source pixels as the photo pans", () => {
@@ -11,28 +11,33 @@ test("visible logos remain anchored to source pixels as the photo pans", () => {
     { sx:1, sy:2, ex:7, ey:8, cols:6, rows:6, left:-10, top:-10 });
 });
 
-test("visible logos are clipped to image bounds and limited to the animation budget", () => {
+test("every visible source pixel gets a logo, without a count cutoff", () => {
   const view = { w:390, h:844, x:0, y:0, size:30 };
-  assert.equal(visibleLogoGrid(100, 100, view), null);
+  const dense = visibleLogoGrid(100, 100, view);
+  assert.ok(dense.cols * dense.rows > 150);
   const large = visibleLogoGrid(100, 100, { ...view, size:100 });
-  assert.ok(large.cols * large.rows <= MAX_PIXEL_LOGOS);
+  assert.ok(large.cols * large.rows < dense.cols * dense.rows);
   assert.deepEqual(visibleLogoGrid(1, 1, { ...view, size:100 }),
     { sx:0, sy:0, ex:1, ey:1, cols:1, rows:1, left:145, top:372 });
   assert.equal(visibleLogoGrid(100, 100, { ...view, size:0 }), null);
 });
 
-test("budget does not flicker across source pixel boundaries", () => {
-  const view = { w:390, h:844, x:0, y:0, size:60 };
-  assert.equal(fitsLogoBudget(1000, 1000, view), true);
-  assert.equal(fitsLogoBudget(1000, 1000, { ...view, size:30 }), false);
+test("overscan keeps source coordinates stable even in dense grids", () => {
+  const view = { w:390, h:844, x:0, y:0, size:30 };
   const a = visibleLogoGrid(1000, 1000, view);
   const padded = bufferedLogoGrid(a, 1000, 1000);
-  assert.ok(padded.cols * padded.rows <= MAX_PIXEL_LOGOS);
-  assert.ok(padded.sx <= a.sx && padded.ex >= a.ex);
-  const b = visibleLogoGrid(1000, 1000, { ...view, size:100 });
-  const expanded = bufferedLogoGrid(b, 1000, 1000);
-  assert.equal(expanded.sx, b.sx - 1);
-  assert.equal(expanded.ey, b.ey + 1);
+  assert.equal(padded.sx, a.sx - 1);
+  assert.equal(padded.ey, a.ey + 1);
+  assert.ok(padded.cols * padded.rows > 150);
+});
+
+test("logo fade is continuous and reversible from zero to one", () => {
+  assert.equal(logoOpacity(0), 0);
+  assert.equal(logoOpacity(1), 1);
+  assert.equal(logoOpacity(.5), .5);
+  assert.ok(logoOpacity(.01) > 0 && logoOpacity(.01) < .001);
+  assert.equal(logoOpacity(-1), 0);
+  assert.equal(logoOpacity(2), 1);
 });
 
 test("easter egg always uses the colored brand asset, including test deployment", () => {

@@ -232,8 +232,19 @@
   overflow:clip;
   touch-action:none;
 }
-/* Move the complete, solid-color pixel grid with one transform. Only the
-   original SVG is animated, never the source pixel backgrounds. */
+/* The screen-sized nearest-neighbor surface is independent of the native
+   image's very large layout dimensions and receives no pointer events. */
+.chat-photo-nearest {
+  position:absolute;
+  inset:0;
+  display:block;
+  width:100%;
+  height:100%;
+  pointer-events:none;
+  image-rendering:pixelated;
+  z-index:0;
+}
+/* Move the entire SVG grid together above the sharp source pixels. */
 .chat-pixel-logo-grid {
   position:absolute;
   left:0;
@@ -241,9 +252,6 @@
   pointer-events:none;
   z-index:1;
   transform-origin:0 0;
-}
-.chat-pixel-logo-grid[data-sampled] {
-  background:var(--workspace-background);
 }
 .chat-pixel-logo {
   position:absolute;
@@ -257,7 +265,6 @@
   width:100%;
   height:100%;
   background:url("/pixel-logo.svg") center / contain no-repeat;
-  opacity:var(--pixel-logo-opacity, 1);
   animation:pixel-logo-spin 8s linear infinite, pixel-logo-pulse 3s ease-in-out infinite;
   animation-delay:var(--pixel-spin-delay, 0s), var(--pixel-pulse-delay, 0s);
 }
@@ -288,6 +295,8 @@
   width:auto;
   height:auto;
   transform-origin:center;
+  image-rendering:crisp-edges;
+  image-rendering:pixelated;
 }
 
 /* Fit the actual video element (including native controls) to its content,

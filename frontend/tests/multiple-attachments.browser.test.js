@@ -1468,6 +1468,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     });
     const firstScale = zoomCurve(Infinity).scale(Math.log(2));
     await page.waitForFunction(width => Math.abs(document.querySelector("dialog[open] .chat-zoom-photo img")?.getBoundingClientRect().width - width) < 1, originalGeometry.width * firstScale);
+    const nearest = photoSurface.locator("canvas.chat-photo-nearest");
+    await nearest.waitFor();
+    assert.ok(await nearest.evaluate(el => !el.getContext("2d").imageSmoothingEnabled &&
+      getComputedStyle(el).pointerEvents === "none"), "photo uses nearest-neighbor sampling before the easter egg");
     const pixels = photoSurface.locator(".chat-pixel-logo-grid");
     assert.equal(await pixels.count(), 0, "ordinary zoom does not mount SVG logos");
     const pinchPixels = (type, gap) => photoSurface.evaluate((el, [type, gap]) => {
@@ -1491,25 +1495,25 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await pinchPixels("touchmove", 160);
     await waitPixel(1.49 * Math.max(stageBefore.width, stageBefore.height));
     await pixels.waitFor({ timeout:5000 });
-    assert.equal(await photoSurface.locator("canvas").count(), 0, "SVG effect has no canvas or WebGL surface");
+    assert.equal(await photoSurface.locator("canvas").count(), 1, "only the nearest-neighbor photo canvas is mounted");
+    assert.ok(await nearest.evaluate(el => !el.getContext("2d").imageSmoothingEnabled));
     const inspectEffect = () => pixels.evaluate(el => {
       const cells = [...el.querySelectorAll(".chat-pixel-logo")];
       return { count:cells.length, pointer:getComputedStyle(el).pointerEvents,
-        sampled:el.hasAttribute("data-sampled"), transform:getComputedStyle(el).transform,
+        opacity:Number(getComputedStyle(el).opacity), transform:getComputedStyle(el).transform,
         logos:cells.map(cell => {
           const stamp = getComputedStyle(cell, "::before");
           return { direction:stamp.animationDirection, animation:stamp.animationName,
-            image:stamp.backgroundImage, scale:parseFloat(stamp.scale),
-            background:getComputedStyle(cell).backgroundColor };
+            image:stamp.backgroundImage, scale:parseFloat(stamp.scale) };
         }) };
     });
     let visual = await inspectEffect();
-    assert.ok(visual.count > 0 && visual.count <= 150);
+    assert.ok(visual.count > 0);
     assert.equal(visual.pointer, "none");
-    assert.ok(visual.sampled && visual.transform !== "none", "sharp sampled pixels move as one grid");
+    assert.ok(visual.opacity > .99 && visual.transform !== "none", "SVG grid fades in fully at deep zoom");
     assert.ok(visual.logos.every(logo => logo.animation.includes("pixel-logo-spin") &&
       logo.animation.includes("pixel-logo-pulse") && logo.image.includes("/pixel-logo.svg") &&
-      logo.scale >= .699 && logo.scale <= .751 && logo.background !== "rgba(0, 0, 0, 0)"));
+      logo.scale >= .699 && logo.scale <= .751));
     await page.waitForFunction(() => !document.querySelector(".chat-pixel-logo-grid")?.hasAttribute("data-paused"),
       null, { timeout:5000 });
     for (const endpoint of [.70, .75]) {

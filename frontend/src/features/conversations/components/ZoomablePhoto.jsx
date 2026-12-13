@@ -1,6 +1,7 @@
 import { createEffect } from "solid-js";
 import { zoomCurve, smoothZoom } from "../services/photoZoom.js";
 import { createPixelLogo, preparePixelLogo } from "../services/pixelLogo.js";
+import { createNearestPhoto } from "../services/photoPixels.js";
 
 const clamp = (n, min, max) => Math.min(max, Math.max(min, n));
 const center = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
@@ -14,6 +15,7 @@ export default function ZoomablePhoto(options) {
   createEffect(() => [options.src], () => {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
     let effect;
+    const nearest = createNearestPhoto(surface, image);
     let rendered = { scale: 1, x: 0, y: 0 }, lastFrame = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const pixelSize = () => width * rendered.scale / image.naturalWidth;
@@ -84,6 +86,9 @@ export default function ZoomablePhoto(options) {
         image.style.height = (height * layoutScale) + "px";
         image.style.transform = "translate3d(" + rendered.x + "px," + rendered.y + "px,0)" + extra;
       }
+      const layoutScale = Math.min(rendered.scale, 8192 / Math.max(width, height));
+      nearest.update({ w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y,
+        size:pixelSize(), borderScale:Math.max(1, rendered.scale / layoutScale) });
       updatePixels(!next.settled);
       if (!next.settled) schedule();
     };
@@ -211,6 +216,7 @@ export default function ZoomablePhoto(options) {
     surface.addEventListener("gesturechange", gesture, {passive:false});
     return () => {
       effect?.dispose();
+      nearest.dispose();
       surface.removeEventListener("pointerdown", mouseDown);
       surface.removeEventListener("pointermove", mouseMove);
       surface.removeEventListener("lostpointercapture", release);
