@@ -1497,27 +1497,35 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await waitPixel(1.49 * Math.max(stageBefore.width, stageBefore.height));
     if (supportsGL) {
       await pixels.waitFor({ timeout: 5000 });
-      assert.ok(await pixels.evaluate(el => el.width * el.height < 1010000 && getComputedStyle(el).pointerEvents === "none"));
+      assert.ok(await pixels.evaluate(el => el.width * el.height < 610000 && getComputedStyle(el).pointerEvents === "none"));
       const inspectEffect = () => pixels.evaluate(el => {
         const gl = el.getContext("webgl2");
         const program = gl.getParameter(gl.CURRENT_PROGRAM);
         const uniform = name => gl.getUniform(program, gl.getUniformLocation(program, name));
-        return { animated:uniform("animated"), angle:uniform("angle"), linked:gl.getProgramParameter(program, gl.LINK_STATUS) };
+        return { pulse:uniform("pulse"), rotation:Array.from(uniform("rotation")),
+          linked:gl.getProgramParameter(program, gl.LINK_STATUS) };
       });
-      assert.equal((await inspectEffect()).linked, true, "energy shader links on the browser GPU");
-      assert.equal((await inspectEffect()).animated, 1);
+      assert.equal((await inspectEffect()).linked, true, "simple pulse shader links on the browser GPU");
+      // Both extremes must occur, not merely a static difference in logo size.
+      for (const sign of [-1, 1]) {
+        await page.waitForFunction(sign => {
+          const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
+          const program = gl?.getParameter(gl.CURRENT_PROGRAM);
+          return program && sign * gl.getUniform(program, gl.getUniformLocation(program, "pulse")) > 0.23;
+        }, sign, { timeout:5000 });
+      }
       await page.emulateMedia({ reducedMotion:"reduce" });
       await page.waitForFunction(() => {
         const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
         const program = gl?.getParameter(gl.CURRENT_PROGRAM);
-        return program && gl.getUniform(program, gl.getUniformLocation(program, "animated")) === 0;
+        return program && gl.getUniform(program, gl.getUniformLocation(program, "pulse")) === 0;
       });
-      assert.equal((await inspectEffect()).angle, 0, "reduced motion stops rotation, pulses and arcs");
+      assert.deepEqual((await inspectEffect()).rotation, [1, 0], "reduced motion stops rotation and size animation");
       await page.emulateMedia({ reducedMotion:"no-preference" });
       await page.waitForFunction(() => {
         const gl = document.querySelector(".chat-zoom-photo canvas")?.getContext("webgl2");
         const program = gl?.getParameter(gl.CURRENT_PROGRAM);
-        return program && gl.getUniform(program, gl.getUniformLocation(program, "animated")) === 1;
+        return program && Math.abs(gl.getUniform(program, gl.getUniformLocation(program, "pulse"))) > 0.1;
       });
     }
     await pinchPixels("touchmove", 5);

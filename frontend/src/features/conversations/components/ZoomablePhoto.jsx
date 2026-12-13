@@ -12,7 +12,7 @@ export default function ZoomablePhoto(options) {
   let surface, image;
   createEffect(() => [options.src], () => {
     let scale = 1, x = 0, y = 0, pinch = null, pan = null, frame = 0, claimed = false;
-    let effect, loading = false, disposed = false, unavailable = false;
+    let effect, loading = false, disposed = false, unavailable = false, pixelModule;
     let rendered = { scale: 1, x: 0, y: 0 }, lastFrame = 0;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const pixelSize = () => width * rendered.scale / image.naturalWidth;
@@ -20,6 +20,12 @@ export default function ZoomablePhoto(options) {
     const limit = () => width ? 1.5 * Math.max(viewWidth, viewHeight) * image.naturalWidth / width : 1;
     const updatePixels = () => {
       const size = pixelSize();
+      // Start fetching the small shader module and brand texture during deep
+      // zoom, before the logos appear. Normal photo viewing stays untouched.
+      if (size > 8 && !pixelModule && !unavailable) {
+        pixelModule = import("../services/pixelLogo.js");
+        pixelModule.then(module => module.preparePixelLogo()).catch(() => {});
+      }
       if (!(size > LOGO_START) || !viewWidth || !viewHeight) {
         effect?.dispose();
         effect = null;
@@ -29,7 +35,7 @@ export default function ZoomablePhoto(options) {
         effect.update({ w:viewWidth, h:viewHeight, x:rendered.x, y:rendered.y, size, strength:Math.min(1, (size - LOGO_START) / 44) });
       } else if (!loading && !unavailable) {
         loading = true;
-        import("../services/pixelLogo.js").then(({ createPixelLogo }) => {
+        (pixelModule ??= import("../services/pixelLogo.js")).then(({ createPixelLogo }) => {
           if (disposed || !(pixelSize() > LOGO_START)) return;
           effect = createPixelLogo(surface, image);
           unavailable = !effect;
