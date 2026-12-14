@@ -15,45 +15,14 @@ from fastapi import Response
 from fastapi.responses import JSONResponse
 
 from app.infrastructure.storage.media import image_preview_path
+from app.infrastructure.storage.image_types import (
+    CONVERTED_IMAGE_EXTENSIONS as _IMAGE_EXTENSIONS,
+    CONVERTED_IMAGE_MIMES as _IMAGE_MIME_EXTENSIONS,
+    image_mime_for_attachment,
+)
 
 _MAX_SOURCE = 32 * 1024**2
 _MAX_IMAGE_SOURCE = 128 * 1024**2
-_IMAGE_EXTENSIONS = {
-    "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf",
-    "orf", "rw2", "rwl", "pef", "srw", "raw", "kdc", "dcr", "mos",
-    "mrw", "erf", "3fr", "fff", "iiq", "heic", "heif", "hif", "tif",
-    "tiff", "psd", "jp2", "j2k", "jpf", "jpx", "ico", "tga", "dds",
-    "avif",
-}
-_IMAGE_MIME_EXTENSIONS = {
-    "image/x-adobe-dng": "dng",
-    "image/dng": "dng",
-    "image/x-canon-cr2": "cr2",
-    "image/x-canon-cr3": "cr3",
-    "image/x-nikon-nef": "nef",
-    "image/x-nikon-nrw": "nrw",
-    "image/x-sony-arw": "arw",
-    "image/x-fuji-raf": "raf",
-    "image/x-olympus-orf": "orf",
-    "image/x-panasonic-rw2": "rw2",
-    "image/x-pentax-pef": "pef",
-    "image/x-samsung-srw": "srw",
-    "image/x-raw": "raw",
-    "image/heic": "heic",
-    "image/heif": "heif",
-    "image/heic-sequence": "heic",
-    "image/heif-sequence": "heif",
-    "image/tiff": "tiff",
-    "image/vnd.adobe.photoshop": "psd",
-    "image/jp2": "jp2",
-    "image/jpx": "jpx",
-    "image/x-icon": "ico",
-    "image/vnd.microsoft.icon": "ico",
-    "image/x-tga": "tga",
-    "image/vnd-ms.dds": "dds",
-    "image/avif": "avif"
-}
-
 _MAX_XML = 2 * 1024**2
 _MAX_LINES = 500
 _MAX_LINE = 4096
@@ -329,7 +298,7 @@ def _cached_image_preview(path, extension, page, request):
 def document_preview_response(path: Path, media: dict, page: int, request=None) -> Response:
     """Never expose arbitrary HTML, SVG, XML or original office markup inline."""
     extension = Path(media.get("file_name") or "").suffix.lower()
-    mime = str(media.get("mime_type") or "").lower()
+    mime = image_mime_for_attachment(path, media.get("file_name"), media.get("mime_type")) or str(media.get("mime_type") or "").lower()
     extension = {
         "application/pdf": ".pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
@@ -338,9 +307,7 @@ def document_preview_response(path: Path, media: dict, page: int, request=None) 
     }.get(mime, extension)
     if not extension and str(media.get("file_name") or "").lower() == "dockerfile":
         extension = ".dockerfile"
-    image_extension = extension.lstrip(".")
-    if image_extension not in _IMAGE_EXTENSIONS:
-        image_extension = _IMAGE_MIME_EXTENSIONS.get(mime, "")
+    image_extension = _IMAGE_MIME_EXTENSIONS.get(mime, "") or extension.lstrip(".")
     if image_extension in _IMAGE_EXTENSIONS:
         return _cached_image_preview(path, image_extension, page, request)
     if extension not in _OFFICE | _TEXT | {".pdf"}:

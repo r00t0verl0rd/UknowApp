@@ -13,7 +13,7 @@ from app.infrastructure.storage.media import (
     attachment_dimensions,
     attachment_size_error,
     panel_attachment_limit,
-    safe_media_type,
+    attachment_mime_type,
 )
 
 # Large multipart uploads are already spooled to disk by Starlette.
@@ -86,10 +86,10 @@ def store_panel_attachment(file: UploadFile, conversation_id: int, *, personal: 
         raise
 
     reported_mime_type = file.content_type or mimetypes.guess_type(original_name)[0]
-    mime_type = safe_media_type(reported_mime_type)
+    mime_type = attachment_mime_type(target_path, original_name, reported_mime_type)
     if mime_type == "image/gif":
         kind = "animation"
-    elif mime_type.startswith("image/"):
+    elif mime_type in {"image/jpeg", "image/png", "image/webp", "image/bmp"}:
         kind = "photo"
     elif mime_type.startswith("video/"):
         kind = "video"

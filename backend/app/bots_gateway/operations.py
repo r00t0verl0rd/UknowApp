@@ -9,7 +9,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import begin_serialized_write
-from app.infrastructure.storage.media import provider_attachment_limit, safe_media_type
+from app.infrastructure.storage.media import provider_attachment_limit, attachment_mime_type
 from app.infrastructure.storage.message_metadata import encode_message_metadata
 from app.models import (
     Assignment,
@@ -425,7 +425,7 @@ def receive_message(db, platform, payload, enabled_platforms, media_path):
             raise ValueError("media not uploaded")
         filename = str(media.get("file_name") or "attachment").replace("\\", "/").rsplit("/", 1)[-1]
         metadata["media"] = {"kind": kind, "file_name": filename[:180],
-            "mime_type": safe_media_type(media.get("mime_type")), "file_size": path.stat().st_size,
+            "mime_type": attachment_mime_type(path, filename, media.get("mime_type")), "file_size": path.stat().st_size,
             "local_path": storage_key, "archive_status": "stored"}
         for key in ("width", "height"):
             dimension = media.get(key)

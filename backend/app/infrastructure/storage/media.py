@@ -16,6 +16,9 @@ from fastapi.responses import FileResponse
 from PIL import Image
 
 from app.core.config import ROOT_DIR
+from app.infrastructure.storage.image_types import (
+    NATIVE_IMAGE_MIMES, detected_image_mime, image_mime_for_attachment,
+)
 
 logger = logging.getLogger(__name__)
 MEDIA_DIR = ROOT_DIR / "data" / "media"
@@ -67,6 +70,11 @@ def safe_media_type(value: str | None) -> str:
     """Неизвестные типы файлов отдавать на скачивание."""
     normalized = (value or "").split(";", 1)[0].strip().lower()
     return normalized if normalized in SAFE_MEDIA_TYPES else "application/octet-stream"
+
+
+def attachment_mime_type(path: Path, filename: str | None, reported: str | None) -> str:
+    """Keep recognized conversion hints in metadata, never in the inline allowlist."""
+    return image_mime_for_attachment(path, filename, reported) or safe_media_type(reported)
 
 
 def media_content_disposition(kind: str | None, value: str | None) -> str:
@@ -189,8 +197,12 @@ def annotate_media_availability(metadata: dict, directory: Path | None = None) -
     if isinstance(media, dict):
         path = stored_media_path(media, directory)
         media["available"] = path is not None
-        if path is not None and not all(type(media.get(key)) is int and media[key] > 0 for key in ("width", "height")):
-            media.update(attachment_dimensions(path, str(media.get("mime_type") or "")))
+        if path is not None:
+            image_mime = image_mime_for_attachment(path, media.get("file_name"), media.get("mime_type"))
+            if image_mime:
+                media["mime_type"] = image_mime
+            if not all(type(media.get(key)) is int and media[key] > 0 for key in ("width", "height")):
+                media.update(attachment_dimensions(path, str(media.get("mime_type") or "")))
     return metadata
 
 
@@ -218,18 +230,23 @@ def delete_message_media(metadata_json: str | None) -> None:
 def attachment_response(request: Request, path: Path, media: dict, *, download: bool = False) -> Response:
     """Revalidate only after the caller has checked current chat access."""
     stat = path.stat()
-    version = f"{path.name}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
+    actual = detected_image_mime(path)
+    native = actual if actual in NATIVE_IMAGE_MIMES else None
+    mime_type = safe_media_type(actual or media.get("mime_type"))
+    disposition = "inline" if native else media_content_disposition(media.get("kind"), mime_type)
+    # A corrected MIME/disposition must not revalidate an old octet-stream
+    # response under the same ETag.
+    version = f"{path.name}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}:{mime_type}:{disposition}:{download}"
     etag = '"' + hashlib.sha256(version.encode()).hexdigest() + '"'
     headers = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Cookie",
                "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
     validators = request.headers.get("if-none-match", "").split(",")
     if any(value.strip().removeprefix("W/") in {etag, "*"} for value in validators):
         return Response(status_code=304, headers=headers)
-    mime_type = safe_media_type(media.get("mime_type"))
     response = FileResponse(path, stat_result=stat, headers=headers,
                             media_type=mime_type,
                             filename=media.get("file_name") or path.name,
-                            content_disposition_type="attachment" if download else media_content_disposition(media.get("kind"), media.get("mime_type")))
+                            content_disposition_type="attachment" if download else disposition)
     # Native Range handling, including Safari's two-byte probes and suffix
     # requests for MP4 metadata, stays with Starlette. Start sending small
     # chunks immediately; do not wait for a large block before the first frame.

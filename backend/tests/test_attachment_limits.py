@@ -181,3 +181,40 @@ def test_legacy_video_uses_cached_poster_without_starting_a_probe(tmp_path, monk
     Image.new("RGB", (27, 48)).save(media.video_preview_path(video))
     monkeypatch.setattr(media.subprocess, "run", lambda *args, **kwargs: pytest.fail("history must not invoke ffprobe"))
     assert media.attachment_dimensions(video, "video/mp4") == {"width": 27, "height": 48}
+
+
+@pytest.mark.parametrize("fmt,mime", [("JPEG", "image/jpeg"), ("PNG", "image/png"),
+    ("GIF", "image/gif"), ("WEBP", "image/webp"), ("BMP", "image/bmp"),
+    ("TIFF", "image/tiff"), ("ICO", "image/x-icon")])
+@pytest.mark.parametrize("reported", ["application/octet-stream", "application/pdf", "image/png", None])
+def test_image_mime_uses_bytes_for_new_and_legacy_attachments(tmp_path, monkeypatch, fmt, mime, reported):
+    from PIL import Image
+    from starlette.requests import Request
+
+    monkeypatch.setattr(uploads, "MEDIA_DIR", tmp_path)
+    data = io.BytesIO()
+    Image.new("RGB", (32, 32), "red").save(data, format=fmt)
+    original = data.getvalue()
+    data.seek(0)
+    size, filename, relative, stored_mime, kind = uploads.store_panel_attachment(
+        SimpleNamespace(size=len(original), file=data, filename="unknown.bin", content_type=reported), 1)
+    assert stored_mime == mime
+    path = tmp_path / relative
+    assert path.read_bytes() == original
+    legacy = {"kind": "document", "file_name": filename, "archive_status": "stored",
+              "local_path": str(relative), "file_size": size, "mime_type": reported}
+    assert media.annotate_media_availability({"media": legacy.copy()}, tmp_path)["media"]["mime_type"] == mime
+    request = Request({"type": "http", "headers": []})
+    response = media.attachment_response(request, path, legacy)
+    if mime in {"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"}:
+        assert response.headers["content-type"] == mime
+        assert response.headers["content-disposition"].startswith("inline")
+    download = media.attachment_response(request, path, legacy, download=True)
+    assert download.headers["content-disposition"].startswith("attachment")
+
+
+def test_unknown_bytes_named_jpg_are_not_promoted_to_image(tmp_path):
+    path = tmp_path / "fake.jpg"
+    path.write_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'/>")
+    assert media.attachment_mime_type(path, path.name, "application/octet-stream") == "application/octet-stream"
+    assert media.attachment_mime_type(path, path.name, "image/svg+xml") == "application/octet-stream"

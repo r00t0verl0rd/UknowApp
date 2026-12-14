@@ -43,3 +43,13 @@ test("photo display source uses conversion only when needed", () => {
   assert.equal(photoDisplayUrl(url, "photo.heic", "image/heic"), url + "?document_preview=true");
   assert.equal(attachmentKind({content_type:"document",metadata:{media:{file_name:"large.dng",file_size:129*1024**2}}}), "document");
 });
+
+test("server-normalized image MIME takes precedence over document kind and misleading extension", () => {
+  for (const mime_type of ["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp", " IMAGE/JPEG; charset=binary "]) {
+    const file_name = "misnamed.heic";
+    assert.equal(attachmentKind({content_type:"document",metadata:{media:{file_name,mime_type}}}), "photo");
+    assert.equal(photoDisplayUrl("/media", file_name, mime_type), "/media");
+  }
+  assert.equal(attachmentKind({content_type:"document",metadata:{media:{file_name:"unknown.bin",mime_type:"image/tiff"}}}), "photo");
+  assert.equal(photoDisplayUrl("/media", "unknown.bin", "image/tiff"), "/media?document_preview=true");
+});

@@ -156,3 +156,11 @@ def test_special_image_cache_reuses_generated_png(tmp_path, monkeypatch):
     assert second.body == first.body
     assert second.headers["etag"] == first.headers["etag"]
     assert path.is_file()
+
+
+def test_special_image_preview_ignores_wrong_filename_and_mime(tmp_path):
+    path = tmp_path / "stored"
+    Image.new("RGB", (32, 32), "red").save(path, format="TIFF")
+    response = document_preview_response(path, {"file_name": "wrong.pdf", "mime_type": "application/pdf"}, 1)
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/png"

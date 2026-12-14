@@ -1,3 +1,5 @@
+const NATIVE_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"]);
+const normalizeMime = mime => String(mime || "").split(";", 1)[0].trim().toLowerCase();
 const CONVERTED_IMAGE_EXTENSIONS = new Set("dng cr2 cr3 nef nrw arw srf sr2 raf orf rw2 rwl pef srw raw kdc dcr mos mrw erf 3fr fff iiq heic heif hif tif tiff psd jp2 j2k jpf jpx ico tga dds avif".split(" "));
 const CONVERTED_IMAGE_MIMES = {
   "image/x-adobe-dng": "dng",
@@ -30,9 +32,10 @@ const CONVERTED_IMAGE_MIMES = {
 
 export function convertedImageExtension(name, mime) {
   const ext = String(name || "").toLowerCase().match(/\.([a-z0-9]{1,10})$/)?.[1];
-  if (CONVERTED_IMAGE_EXTENSIONS.has(ext)) return ext;
-  const normalized = String(mime || "").split(";", 1)[0].trim().toLowerCase();
-  return Object.hasOwn(CONVERTED_IMAGE_MIMES, normalized) ? CONVERTED_IMAGE_MIMES[normalized] : "";
+  const normalized = normalizeMime(mime);
+  if (NATIVE_IMAGE_MIMES.has(normalized)) return "";
+  return Object.hasOwn(CONVERTED_IMAGE_MIMES, normalized) ? CONVERTED_IMAGE_MIMES[normalized] :
+    CONVERTED_IMAGE_EXTENSIONS.has(ext) ? ext : "";
 }
 
 // Keep the original URL for download and gallery identity; only the image source changes.
@@ -44,7 +47,7 @@ export function photoDisplayUrl(src, name, mime) {
 // Same MIME classification for the history and its full-screen viewer.
 export function attachmentKind(message) {
   const media = message.metadata?.media;
-  const mime = String(media?.mime_type || "").toLowerCase();
+  const mime = normalizeMime(media?.mime_type);
   const kind = media?.kind || message.content_type;
   if (mime === "image/svg+xml" || /\.svg$/i.test(media?.file_name || "")) return "document";
   if (kind === "video_note" || kind === "animated_sticker") return kind;
