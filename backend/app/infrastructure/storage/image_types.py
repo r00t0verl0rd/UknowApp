@@ -1,7 +1,7 @@
 """Image metadata detection without decoding pixels or trusting a client MIME type."""
+import struct
 from functools import lru_cache
 from pathlib import Path
-import struct
 
 from PIL import Image
 

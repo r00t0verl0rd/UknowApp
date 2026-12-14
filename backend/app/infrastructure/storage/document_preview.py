@@ -14,12 +14,10 @@ from zipfile import BadZipFile, ZipFile
 from fastapi import Response
 from fastapi.responses import JSONResponse
 
+from app.infrastructure.storage.image_types import CONVERTED_IMAGE_EXTENSIONS as _IMAGE_EXTENSIONS
+from app.infrastructure.storage.image_types import CONVERTED_IMAGE_MIMES as _IMAGE_MIME_EXTENSIONS
+from app.infrastructure.storage.image_types import image_mime_for_attachment
 from app.infrastructure.storage.media import image_preview_path
-from app.infrastructure.storage.image_types import (
-    CONVERTED_IMAGE_EXTENSIONS as _IMAGE_EXTENSIONS,
-    CONVERTED_IMAGE_MIMES as _IMAGE_MIME_EXTENSIONS,
-    image_mime_for_attachment,
-)
 
 _MAX_SOURCE = 32 * 1024**2
 _MAX_IMAGE_SOURCE = 128 * 1024**2

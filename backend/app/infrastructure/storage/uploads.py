@@ -11,9 +11,9 @@ from fastapi import HTTPException, UploadFile
 from app.infrastructure.storage.media import (
     MEDIA_DIR,
     attachment_dimensions,
+    attachment_mime_type,
     attachment_size_error,
     panel_attachment_limit,
-    attachment_mime_type,
 )
 
 # Large multipart uploads are already spooled to disk by Starlette.

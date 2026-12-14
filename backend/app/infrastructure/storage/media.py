@@ -17,7 +17,9 @@ from PIL import Image
 
 from app.core.config import ROOT_DIR
 from app.infrastructure.storage.image_types import (
-    NATIVE_IMAGE_MIMES, detected_image_mime, image_mime_for_attachment,
+    NATIVE_IMAGE_MIMES,
+    detected_image_mime,
+    image_mime_for_attachment,
 )
 
 logger = logging.getLogger(__name__)
