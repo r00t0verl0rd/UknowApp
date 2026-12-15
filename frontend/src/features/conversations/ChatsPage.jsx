@@ -525,7 +525,8 @@ export default function ChatsPage(options) {
                           <Show when={!item().messages.some(message => message.local_send_job) && item().messages.some(message =>
                             message.metadata?.media?.archive_status === "stored" && message.metadata.media.available !== false)}>
                             <AttachmentDownloadLink src={messageMediaUrl(item().messages[0].id, options.selectedChat.type === "personal") + "?group=true&tz_offset=" + attachmentArchiveName(item().messages[0].created_at).offset}
-                              fileName={attachmentArchiveName(item().messages[0].created_at).fileName} label="Скачать все" compact />
+                              fileName={attachmentArchiveName(item().messages[0].created_at).fileName} label="Скачать все" compact
+                              senderRole={item().messages[0].sender_role} />
                           </Show>
                         </div>
                       </div>

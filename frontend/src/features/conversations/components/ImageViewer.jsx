@@ -13,7 +13,7 @@ import ZoomablePhoto from "./ZoomablePhoto.jsx";
 // Navigation changes only the active file and its content.
 export default function ImageViewer(options) {
   const items = createMemo(() => options.items?.length ? options.items : [{
-    src: options.src, fileName: options.fileName, size: options.size, type: "photo",
+    src: options.src, fileName: options.fileName, size: options.size, type: "photo", senderRole: options.senderRole,
   }]);
   const initialSrc = options.src;
   const initial = options.initial || {};
@@ -522,7 +522,7 @@ export default function ImageViewer(options) {
         aria-label="Повернуть на 90° по часовой стрелке" title="Повернуть на 90° по часовой стрелке">
         <IconRotateCw size={20} />
       </IconButton>
-      <AttachmentDownload src={item().src} fileName={item().fileName} compact />
+      <AttachmentDownload src={item().src} fileName={item().fileName} compact senderRole={item().senderRole || options.senderRole} />
     </footer>
   </Modal>;
 }

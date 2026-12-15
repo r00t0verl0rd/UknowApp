@@ -2080,9 +2080,19 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await shareButton.isEnabled(), false);
     assert.equal(await saveDialog.locator("h2").innerText(), "Скачивание");
     assert.equal(await saveDialog.locator(".modal-actions > .btn.ghost").innerText(), "Отмена");
-    assert.equal(await saveDialog.evaluate(el => getComputedStyle(el).borderRadius), "16px");
-    assert.equal(await saveDialog.locator(".modal-head h2").evaluate(el => getComputedStyle(el).fontSize), "20px");
-    assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    assert.equal(await saveDialog.evaluate(el => getComputedStyle(el).borderRadius), "12px");
+    assert.equal(await saveDialog.locator(".modal-head h2").evaluate(el => getComputedStyle(el).fontSize), "15px");
+    assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= 300));
+    assert.equal(await saveDialog.evaluate(el => el.classList.contains("role-student")), true,
+      "download palette follows the sender, not the viewing admin");
+    assert.ok(await saveDialog.evaluate(el => {
+      const dialog = getComputedStyle(el);
+      const bubble = getComputedStyle(document.querySelector(".chat-attachment-group.student"));
+      return dialog.getPropertyValue("--chat-bubble-base").trim() === bubble.getPropertyValue("--chat-bubble-base").trim()
+        && dialog.getPropertyValue("--chat-bubble-border").trim() === bubble.getPropertyValue("--chat-bubble-border").trim()
+        && dialog.backgroundImage.startsWith("linear-gradient");
+    }));
+    assert.equal(await shareButton.evaluate(el => el.getBoundingClientRect().height), 40);
     await saveDialog.getByText("Ожидаем ответ сервера").waitFor();
     assert.doesNotMatch(await saveDialog.innerText(), /Прошло|Прогресс|Скачено/);
     await page.waitForFunction(() => {
@@ -2240,6 +2250,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await iosViewer.locator(".chat-attachment-actions > *").count(), 1);
     await iosSave.click();
     await saveDialog.waitFor();
+    assert.equal(await saveDialog.evaluate(el => el.classList.contains("role-student")), true,
+      "viewer download keeps the attachment sender palette");
     await saveDialog.getByRole("button", { name: "Отмена", exact: true }).click();
     await saveDialog.waitFor({ state: "detached" });
     assert.equal(await iosViewer.count(), 1, "cancel returns to the original viewer");

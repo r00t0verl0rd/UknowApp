@@ -1994,17 +1994,26 @@
   --chat-bubble-base:var(--surface);
   --chat-bubble-end:var(--surface);
 }
-.messages > .message.student {
+.messages > .message.student,
+.chat-download-dialog.role-student {
   --chat-bubble-base:var(--role-student-soft);
   --chat-bubble-end:color-mix(in srgb, var(--surface) 24%, var(--role-student-soft));
+  --chat-bubble-border:var(--role-student-border);
+  --chat-bubble-accent:var(--role-student);
 }
-.messages > .message.teacher {
+.messages > .message.teacher,
+.chat-download-dialog.role-teacher {
   --chat-bubble-base:var(--role-teacher-soft);
   --chat-bubble-end:color-mix(in srgb, var(--surface) 24%, var(--role-teacher-soft));
+  --chat-bubble-border:var(--role-teacher-border);
+  --chat-bubble-accent:var(--role-teacher);
 }
-.messages > .message.admin {
+.messages > .message.admin,
+.chat-download-dialog.role-admin {
   --chat-bubble-base:var(--role-admin-soft);
   --chat-bubble-end:color-mix(in srgb, var(--surface) 24%, var(--role-admin-soft));
+  --chat-bubble-border:var(--role-admin-border);
+  --chat-bubble-accent:var(--role-admin);
 }
 .messages > .message {
   background-image:linear-gradient(

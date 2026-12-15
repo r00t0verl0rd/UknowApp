@@ -260,7 +260,7 @@ function MessageBubble(options) {
       return { src: messageMediaUrl(message.id, options.personalChat), fileName: file.file_name ||
         (message.id === options.message.id ? fileName() : "Вложение"), size: file.file_size,
         mime: String(file.mime_type || "").toLowerCase(), type: viewerType(attachmentKind(message)),
-        ratio: attachmentLayoutRatio(message) };
+        ratio: attachmentLayoutRatio(message), senderRole: message.sender_role };
     });
   const openViewer = (extra = {}) => {
     if (viewerOpen()) return;
@@ -317,7 +317,7 @@ function MessageBubble(options) {
               participants={options.deliveryRecipients} personalChat={options.personalChat} />
           </Show>
           <Show when={!options.grouped && mediaUrl()}>
-            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact />
+            <AttachmentDownloadLink src={mediaUrl()} fileName={fileName()} compact senderRole={options.message.sender_role} />
           </Show>
           {options.message.can_delete && (
             <IconButton
@@ -433,7 +433,7 @@ function MessageBubble(options) {
           </div>
         </Show>
         <Show when={viewerOpen() && mediaUrl()}>
-          <ImageViewer src={mediaUrl()} fileName={fileName()} size={media()?.file_size}
+          <ImageViewer src={mediaUrl()} fileName={fileName()} size={media()?.file_size} senderRole={options.message.sender_role}
             items={viewerItems()} initial={viewerOpen()}
             onClose={() => setViewerOpen(null)} />
         </Show>

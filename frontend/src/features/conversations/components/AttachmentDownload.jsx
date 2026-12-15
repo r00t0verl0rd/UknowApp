@@ -75,35 +75,38 @@ function StandaloneDownload(options) {
       if (live) setSharing(false);
     }
   };
-  return <Modal class="chat-download-dialog" onClose={options.onClose}>
+  const roleClass = ["admin", "teacher", "student"].includes(options.senderRole)
+    ? " role-" + options.senderRole : "";
+  return <Modal class={"chat-download-dialog" + roleClass} onClose={options.onClose}>
     <div class="modal-head">
       <div>
         <h2 aria-live="polite">{file() ? "Скачено" : "Скачивание"}</h2>
       </div>
       <IconButton aria-label="Закрыть сохранение" onClick={options.onClose}><X /></IconButton>
     </div>
-    <div class="stack chat-download-body">
+    <div class="chat-download-body">
       <p class="chat-download-name">{options.fileName}</p>
       <Show when={!error()}>
-        <Show when={file() || stats().received || stats().total} fallback={<span>Ожидаем ответ сервера</span>}>
-          <strong>{file() || !stats().received ? formatFileSize(stats().total) :
-            formatFileSize(stats().received) + (stats().total ? " из " + formatFileSize(stats().total) : "")}</strong>
-        </Show>
+        <div class="chat-download-size">
+          <Show when={file() || stats().received || stats().total} fallback={<span>Ожидаем ответ сервера</span>}>
+            <span>{file() || !stats().received ? formatFileSize(stats().total) :
+              formatFileSize(stats().received) + (stats().total ? " из " + formatFileSize(stats().total) : "")}</span>
+          </Show>
+          <Show when={percent() !== null}>
+            <span>{percent()}%</span>
+          </Show>
+        </div>
         <div class="chat-download-progress" role="progressbar" aria-label="Скачивание файла"
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent() ?? undefined}
           data-indeterminate={percent() === null ? "true" : "false"}>
           <span class="chat-download-progress-fill" style={{ width: percent() === null ? undefined : percent() + "%" }} />
         </div>
-        <div class="chat-download-stats hint">
-          <span>{file() ? "Средняя скорость" : "Скорость"}</span>
-          <span>{stats().received ? formatFileSize(stats().speed) + "/с" : "—"}</span>
-          <Show when={file()}>
-            <span>Время</span>
-            <span>{stats().elapsed ? duration(stats().elapsed) : "Меньше секунды"}</span>
-          </Show>
-          <Show when={!file() && stats().total}>
-            <span>Осталось</span>
-            <span>{stats().speed ? "≈ " + duration(remaining()) : "—"}</span>
+        <div class="chat-download-stats">
+          <span>{file() ? "Средняя скорость: " : ""}{stats().received ? formatFileSize(stats().speed) + "/с" : "—"}</span>
+          <Show when={file()} fallback={
+            <span>Осталось: {stats().total && stats().speed ? "≈ " + duration(remaining()) : "—"}</span>
+          }>
+            <span>Время: {stats().elapsed ? duration(stats().elapsed) : "Меньше секунды"}</span>
           </Show>
         </div>
       </Show>
@@ -126,7 +129,9 @@ export function AttachmentDownloadLink(options) {
   const save = event => {
     if (!iosStandalone()) return;
     event.preventDefault();
-    if (!request()) setRequest({ url: originalDownloadUrl(options.src), fileName: options.fileName });
+    if (!request()) setRequest({
+      url: originalDownloadUrl(options.src), fileName: options.fileName, senderRole: options.senderRole,
+    });
   };
   return <>
     <a class="chat-media-download" href={originalDownloadUrl(options.src)}
@@ -135,7 +140,8 @@ export function AttachmentDownloadLink(options) {
       <Show when={!options.compact}><span>{options.label || "Скачать"}</span></Show>
     </a>
     <Show when={request()}>
-      <StandaloneDownload url={request().url} fileName={request().fileName} onClose={() => setRequest(null)} />
+      <StandaloneDownload url={request().url} fileName={request().fileName}
+        senderRole={request().senderRole} onClose={() => setRequest(null)} />
     </Show>
   </>;
 }

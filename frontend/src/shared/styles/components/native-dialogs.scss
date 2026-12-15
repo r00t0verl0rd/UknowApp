@@ -358,81 +358,152 @@
 }
 
 
-/* Shared compact dialogs: participant forms and attachment downloads. */
-:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog)[open] {
+/* Compact participant dialogs. */
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal)[open] {
   width:min(430px, calc(100vw - 24px));
   max-width:calc(100vw - 24px);
   max-height:calc(100dvh - max(20px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
   padding:clamp(14px, 3vw, 20px);
   border-radius:16px;
 }
-:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head {
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head {
   align-items:center;
   gap:10px;
   margin-bottom:14px;
 }
-:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head .eyebrow {
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head .eyebrow {
   font-size:10px;
   font-weight:650;
   letter-spacing:0.075em;
 }
-:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head h2 {
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head h2 {
   margin:3px 0 0;
   font-size:20px;
   font-weight:750;
   line-height:1.25;
 }
-:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head > .ui-icon-button {
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head > .ui-icon-button {
   --icon-action-size:40px;
   flex:none;
 }
 @media (max-width: 480px) {
-  :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog)[open] {
+  :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal)[open] {
     width:calc(100vw - 20px);
     max-width:calc(100vw - 20px);
     padding:14px 12px;
   }
 }
 
-/* File preparation in the installed iOS web app; no artificial progress. */
-:root dialog.native-dialog.chat-download-dialog .chat-download-body {
-  gap:10px;
-  font-size:14px;
+/* The download dialog uses the same role palette as a message bubble.
+   Keep the native top layer and system share flow, not the full form geometry. */
+:root dialog.native-dialog.modal.chat-download-dialog[open] {
+  --dialog-control-size:36px;
+  width:min(300px, calc(100vw - 24px));
+  max-width:calc(100vw - 24px);
+  padding:10px;
+  border-radius:12px;
+  border-color:var(--chat-bubble-border, var(--ui-border));
+  background:linear-gradient(110deg,
+    var(--chat-bubble-base, var(--surface)),
+    var(--chat-bubble-end, var(--surface)));
+  box-shadow:var(--ui-shadow-raised);
 }
-.chat-download-dialog .chat-download-body > :is(p, strong) {
-  margin:0;
-  overflow-wrap:anywhere;
+:root dialog.native-dialog.chat-download-dialog {
+  .modal-head {
+    gap:6px;
+    margin-bottom:6px;
+  }
+  .modal-head h2 {
+    margin:0;
+    font-size:15px;
+    line-height:1.25;
+    font-weight:700;
+    color:var(--chat-bubble-accent, var(--ink));
+  }
+  .modal-head > .ui-icon-button {
+    border-radius:8px;
+    background:transparent;
+    border-color:var(--chat-bubble-border, var(--ui-border));
+    color:var(--chat-bubble-accent, var(--ink));
+  }
+  .chat-download-body {
+    display:grid;
+    gap:5px;
+    min-width:0;
+    padding:6px;
+    border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+    border-radius:7px;
+    font-size:12px;
+    overflow-wrap:anywhere;
+  }
+  .chat-download-name {
+    margin:0;
+    font-size:13px;
+    font-weight:600;
+    text-align:center;
+  }
+  .chat-download-body > .hint {
+    margin:0;
+    color:var(--muted);
+    font-size:11px;
+    line-height:1.4;
+  }
+  .modal-actions {
+    display:grid;
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+    gap:6px;
+    margin-top:8px;
+    min-height:40px;
+  }
+  .modal-actions > .btn {
+    width:100%;
+    min-height:40px;
+    height:40px;
+    max-height:40px;
+    border-radius:8px;
+    padding:0 6px;
+    font-size:12px;
+    line-height:1.2;
+    border:1px solid var(--chat-bubble-border, var(--ui-border));
+    background:color-mix(in srgb, var(--chat-bubble-base, var(--surface)) 90%, var(--ink));
+    color:var(--ink);
+  }
+  .modal-actions > .btn.primary {
+    background:color-mix(in srgb, var(--chat-bubble-base, var(--surface)) 70%, var(--chat-bubble-accent, var(--purple)));
+    color:var(--ink);
+  }
+  .modal-actions > .btn:hover:not(:disabled),
+  .modal-head > .ui-icon-button:hover:not(:disabled) {
+    background:color-mix(in srgb, var(--chat-bubble-base, var(--surface)) 65%, var(--chat-bubble-accent, var(--purple)));
+  }
 }
-.chat-download-dialog .chat-download-name {
-  font-weight:600;
-}
-.chat-download-dialog .chat-download-body > .hint {
-  color:var(--muted);
-  font-size:12px;
-  line-height:1.5;
+.chat-download-dialog :is(.chat-download-size, .chat-download-stats) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:2px 6px;
+  min-width:0;
+  font-variant-numeric:tabular-nums;
 }
 .chat-download-dialog .chat-download-stats {
-  display:grid;
-  grid-template-columns:1fr auto;
-  gap:6px 12px;
-  font-variant-numeric:tabular-nums;
-  overflow-wrap:anywhere;
-  > :nth-child(even) { text-align:end; }
+  color:var(--muted);
+  font-size:11px;
 }
 .chat-download-dialog .chat-download-progress {
   position:relative;
   overflow:hidden;
-  height:8px;
+  height:6px;
   margin:0;
-  border:1px solid var(--ui-border);
+  border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
   border-radius:999px;
-  background:var(--ui-control-bg, var(--line));
+  background:color-mix(in srgb, var(--chat-bubble-base, var(--surface)) 85%, var(--ink));
 }
 .chat-download-dialog .chat-download-progress-fill {
   display:block;
   height:100%;
   border-radius:inherit;
-  background:var(--success);
+  background:var(--chat-bubble-accent, var(--success));
 }
 .chat-download-dialog .chat-download-progress[data-indeterminate="true"] .chat-download-progress-fill {
   width:40%;
