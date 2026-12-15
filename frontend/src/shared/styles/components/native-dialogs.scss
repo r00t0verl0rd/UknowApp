@@ -358,7 +358,59 @@
 }
 
 
+/* Shared compact dialogs: participant forms and attachment downloads. */
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog)[open] {
+  width:min(430px, calc(100vw - 24px));
+  max-width:calc(100vw - 24px);
+  max-height:calc(100dvh - max(20px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
+  padding:clamp(14px, 3vw, 20px);
+  border-radius:16px;
+}
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head {
+  align-items:center;
+  gap:10px;
+  margin-bottom:14px;
+}
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head .eyebrow {
+  font-size:10px;
+  font-weight:650;
+  letter-spacing:0.075em;
+}
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head h2 {
+  margin:3px 0 0;
+  font-size:20px;
+  font-weight:750;
+  line-height:1.25;
+}
+:root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog) .modal-head > .ui-icon-button {
+  --icon-action-size:40px;
+  flex:none;
+}
+@media (max-width: 480px) {
+  :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal, .chat-download-dialog)[open] {
+    width:calc(100vw - 20px);
+    max-width:calc(100vw - 20px);
+    padding:14px 12px;
+  }
+}
+
 /* File preparation in the installed iOS web app; no artificial progress. */
+:root dialog.native-dialog.chat-download-dialog .chat-download-body {
+  gap:10px;
+  font-size:14px;
+}
+.chat-download-dialog .chat-download-body > :is(p, strong) {
+  margin:0;
+  overflow-wrap:anywhere;
+}
+.chat-download-dialog .chat-download-name {
+  font-weight:600;
+}
+.chat-download-dialog .chat-download-body > .hint {
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.5;
+}
 .chat-download-dialog .chat-download-stats {
   display:grid;
   grid-template-columns:1fr auto;
@@ -370,8 +422,8 @@
 .chat-download-dialog .chat-download-progress {
   position:relative;
   overflow:hidden;
-  height:10px;
-  margin:16px 0;
+  height:8px;
+  margin:0;
   border:1px solid var(--ui-border);
   border-radius:999px;
   background:var(--ui-control-bg, var(--line));

@@ -45,34 +45,6 @@
 }
 
 
-/* Единый компактный размер форм участника. */
-:root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal)[open] {
-  width:min(430px, calc(100vw - 24px));
-  max-width:calc(100vw - 24px);
-  max-height:calc(100dvh - max(20px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
-  padding:clamp(14px, 3vw, 20px);
-  border-radius:16px;
-}
-:root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal) .modal-head {
-  align-items:center;
-  gap:10px;
-  margin-bottom:14px;
-}
-:root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal) .modal-head .eyebrow {
-  font-size:10px;
-  font-weight:650;
-  letter-spacing:0.075em;
-}
-:root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal) .modal-head h2 {
-  margin:3px 0 0;
-  font-size:20px;
-  font-weight:750;
-  line-height:1.25;
-}
-:root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal) .modal-head > .ui-icon-button {
-  --icon-action-size:40px;
-  flex:none;
-}
 :root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal) form.stack {
   gap:10px;
 }
@@ -180,11 +152,6 @@
   border-radius:11px;
 }
 @media (max-width: 480px) {
-  :root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal)[open] {
-    width:calc(100vw - 20px);
-    max-width:calc(100vw - 20px);
-    padding:14px 12px;
-  }
   :root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal)
     .modal-actions.participant-form-actions > .btn.primary {
     max-width:none;

@@ -2071,16 +2071,20 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await groupSave.getAttribute("target"), null);
     await page.evaluate(() => { window.holdFilePreparation = true; });
     await groupSave.click();
-    const saveDialog = page.getByRole("dialog", { name: /^(Загрузка|Загружено)$/ });
+    const saveDialog = page.getByRole("dialog", { name: /^(Скачивание|Скачено)$/ });
     const shareButton = saveDialog.getByRole("button", { name: "Сохранить", exact: true });
     await shareButton.waitFor();
-    const progress = saveDialog.getByRole("progressbar", { name: "Загрузка файла" });
+    const progress = saveDialog.getByRole("progressbar", { name: "Скачивание файла" });
     await progress.waitFor();
     assert.equal(await progress.getAttribute("aria-valuenow"), null, "unknown total has no invented percentage");
     assert.equal(await shareButton.isEnabled(), false);
-    assert.equal(await saveDialog.locator("h2").innerText(), "Загрузка");
+    assert.equal(await saveDialog.locator("h2").innerText(), "Скачивание");
+    assert.equal(await saveDialog.locator(".modal-actions > .btn.ghost").innerText(), "Отмена");
+    assert.equal(await saveDialog.evaluate(el => getComputedStyle(el).borderRadius), "16px");
+    assert.equal(await saveDialog.locator(".modal-head h2").evaluate(el => getComputedStyle(el).fontSize), "20px");
+    assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     await saveDialog.getByText("Ожидаем ответ сервера").waitFor();
-    assert.doesNotMatch(await saveDialog.innerText(), /Прошло|Прогресс|Загружено/);
+    assert.doesNotMatch(await saveDialog.innerText(), /Прошло|Прогресс|Скачено/);
     await page.waitForFunction(() => {
       const fill = document.querySelector(".chat-download-dialog .chat-download-progress-fill");
       return fill && getComputedStyle(fill).backgroundColor !== "rgba(0, 0, 0, 0)" &&
@@ -2092,8 +2096,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(() => !document.querySelector("dialog.chat-download-dialog .btn.primary").disabled);
     assert.equal(await progress.getAttribute("aria-valuenow"), "100", "ready file fills the bar");
     assert.match(await saveDialog.innerText(), /Средняя скорость/);
-    assert.equal(await saveDialog.locator("h2").innerText(), "Загружено");
-    assert.equal((await saveDialog.innerText()).match(/Загружено/g)?.length, 1);
+    assert.equal(await saveDialog.locator("h2").innerText(), "Скачено");
+    assert.equal((await saveDialog.innerText()).match(/Скачено/g)?.length, 1);
     assert.doesNotMatch(await saveDialog.innerText(), /Прошло|Прогресс|Время загрузки/);
     assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.equal(await page.evaluate(() => window.sharedFiles.length), 0, "fetch does not automatically invoke sharing");
