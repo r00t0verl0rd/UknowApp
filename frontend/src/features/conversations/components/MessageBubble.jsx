@@ -25,11 +25,12 @@ import { AttachmentDownloadLink } from "./AttachmentDownload.jsx";
 import { attachmentKind, viewerType, photoDisplayUrl, convertedImageExtension } from "../services/attachmentViewer.js";
 import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
-import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
+import AttachmentPreview, { attachmentFormat, formatFileSize } from "./AttachmentPreview.jsx";
 import { formatUploadSpeed, formatUploadRemaining } from "../services/uploadPresentation.js";
 
 function AttachmentUploadProgress(options) {
   const progress = () => options.message.local_upload_progress;
+  const size = () => formatFileSize(options.message.metadata?.media?.file_size);
   const failed = () => options.message.local_send_state === "failed";
   const processing = () => progress()?.phase === "processing";
   const label = () => failed() ? "Отправка не завершена"
@@ -41,6 +42,9 @@ function AttachmentUploadProgress(options) {
         <span>{progress().percent}%</span>
       </Show>
     </small>
+    <Show when={size()}>
+      <small class="chat-upload-details chat-upload-size">Размер: {size()}</small>
+    </Show>
     <Show when={!failed()}>
       <Show when={!progress() || progress()?.percent != null}
         fallback={<progress max="100" aria-label="Загрузка файла" />}>

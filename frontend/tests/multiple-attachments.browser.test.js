@@ -215,6 +215,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
             ["first.txt", "drop-a.txt", "drop-b.txt"]);
           assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
           assert.equal(await page.locator(".chat-pending-attachment progress").count(), 3);
+          assert.deepEqual(await page.locator(".chat-upload-size").allTextContents(), ["Размер: 8 Б", "Размер: 8 Б", "Размер: 8 Б"]);
           assert.equal(await page.locator(".chat-upload-heading").filter({ hasText: "В очереди" }).count(), 2);
           assert.equal(await page.locator(".chat-upload-heading").filter({ hasText: /Загрузка|Обработка/ }).count(), 1);
           const pendingClock = page.locator('.chat-attachment-group-heading .message-read-status[aria-label="Отправляется"] .lucide-clock-3');
