@@ -214,6 +214,9 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
           assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(),
             ["first.txt", "drop-a.txt", "drop-b.txt"]);
           assert.equal(messages.length, 0, "local attachment cards render before server confirms any upload");
+          assert.equal(await page.locator(".chat-pending-attachment progress").count(), 3);
+          assert.equal(await page.locator(".chat-upload-heading").filter({ hasText: "В очереди" }).count(), 2);
+          assert.equal(await page.locator(".chat-upload-heading").filter({ hasText: /Загрузка|Обработка/ }).count(), 1);
           const pendingClock = page.locator('.chat-attachment-group-heading .message-read-status[aria-label="Отправляется"] .lucide-clock-3');
           await pendingClock.waitFor();
           assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 1);
@@ -252,6 +255,8 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         } finally { releaseUpload(); releaseSecondUpload(); }
         await page.getByText(/Не удалось отправить «drop-a.txt»/).waitFor();
         assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "failed send stops the pending clock");
+        assert.equal(await page.locator(".chat-pending-attachment progress").count(), 0);
+        assert.equal(await page.locator(".chat-upload-heading").filter({ hasText: "Отправка не завершена" }).count(), 2);
         await page.getByRole("button", { name: "Закрыть уведомление об ошибке" }).click();
         assert.deepEqual(await page.locator(".chat-pending-attachment > span").allTextContents(), ["drop-a.txt", "drop-b.txt"]);
         assert.equal(await page.locator(".messages > .message").count(), 1, "partial server confirmation never splits the batch");
@@ -261,6 +266,7 @@ test("multiple picker and file drops send once, keep unsent files, and retry wit
         await page.getByRole("button", { name: "Повторить", exact: true }).click();
         await page.locator(".chat-pending-attachment").first().waitFor({ state: "detached" });
         assert.equal(await page.locator(".message-read-status .lucide-clock-3").count(), 0, "confirmed send stops the pending clock");
+        assert.equal(await page.locator(".chat-upload-progress").count(), 0);
         assert.equal(await textarea.inputValue(), "Следующий черновик", "retry does not overwrite the next draft");
         await textarea.fill("");
         assert.deepEqual(attempts.map(item => item.name), ["first.txt", "drop-a.txt", "drop-a.txt", "drop-b.txt"]);

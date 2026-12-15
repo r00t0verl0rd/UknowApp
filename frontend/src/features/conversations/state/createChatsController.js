@@ -83,6 +83,7 @@ export function createChatsController(options) {
     const pending = jobs.filter(job => job.key === key)
       .flatMap(job => job.parts.map(part => ({
         ...part.row, local_send_state: job.status,
+        local_upload_progress: part.uploadProgress,
         delivery_status: job.status === "failed" ? "failed" : "pending",
       })));
     // SSE can confirm a client ID before its HTTP response arrives.
@@ -446,7 +447,13 @@ export function createChatsController(options) {
       if (!validJob(job)) return;
       try {
         const message = part.file
-          ? await sendConversationAttachment(job.chat.id, part.file, part.text, part.id, job.chat.type === "personal")
+          ? await sendConversationAttachment(job.chat.id, part.file, part.text, part.id, job.chat.type === "personal", progress => {
+            if (!validJob(job)) return;
+            updateJob(id, current => ({
+              ...current,
+              parts: current.parts.map(item => item.id === part.id ? { ...item, uploadProgress: progress } : item),
+            }));
+          })
           : await (job.chat.type === "personal" ? sendPersonalMessage : sendConversationText)(
             options.request, job.chat.id, part.text, part.id);
         if (!message || !(Number(message.id) > 0)) throw new Error("Сервер не подтвердил сообщение");
@@ -472,7 +479,10 @@ export function createChatsController(options) {
   const retryPending = id => {
     const job = options.chatState.pendingSends.find(item => item.id === id);
     if (!job || job.status !== "failed" || !validJob(job)) return;
-    updateJob(id, current => ({ ...current, status: "queued" }));
+    updateJob(id, current => ({
+      ...current, status: "queued",
+      parts: current.parts.map(part => ({ ...part, uploadProgress: undefined })),
+    }));
     options.chatState.enqueueSend(() => runJob(id));
   };
   const sendChatMessage = event => {

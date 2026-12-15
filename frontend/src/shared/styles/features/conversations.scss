@@ -2117,30 +2117,69 @@
   }
 }
 
-/* The local outbox has no blocking progress surface. Failed sends can be
-   retried independently, and local images never fetch a server preview. */
+/* Upload progress belongs to the individual optimistic attachment. */
 .chat-pending-attachment {
-  display:grid;
-  justify-items:center;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
   gap:4px;
+  box-sizing:border-box;
+  width:100%;
   min-width:0;
   max-width:100%;
+  max-height:100%;
   padding:6px;
   overflow:hidden;
 }
 .chat-pending-attachment > img {
   display:block;
+  flex:0 1 auto;
+  min-height:0;
   max-width:100%;
   max-height:216px;
   object-fit:contain;
 }
 .chat-pending-attachment > span {
+  flex:none;
   min-width:0;
   max-width:100%;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
   font-size:12px;
+}
+.chat-upload-progress {
+  display:grid;
+  flex:none;
+  width:100%;
+  min-width:0;
+  gap:3px;
+  color:var(--ink);
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+}
+.chat-upload-heading,
+.chat-upload-details {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:2px 6px;
+  font-size:inherit;
+  overflow-wrap:anywhere;
+}
+.chat-upload-details {
+  color:var(--muted);
+}
+.chat-upload-progress > progress {
+  display:block;
+  width:100%;
+  min-width:0;
+  height:6px;
+  accent-color:var(--success);
+}
+.messages > .message.chat-single-attachment:has(.chat-upload-progress) {
+  min-width:min(220px, 100%);
 }
 .chat-send-retry {
   min-height:32px;

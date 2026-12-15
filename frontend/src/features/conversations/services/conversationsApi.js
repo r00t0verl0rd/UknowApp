@@ -1,4 +1,4 @@
-import { apiUrl, request } from "../../../shared/services/api.js";
+import { apiUrl, uploadRequest } from "../../../shared/services/api.js";
 
 export const HISTORY_PAGE_SIZE = 50;
 
@@ -92,13 +92,13 @@ export function sendConversationText(request, chatId, text, clientMessageId) {
   });
 }
 
-export async function sendConversationAttachment(chatId, file, text, clientMessageId, personal = false) {
+export async function sendConversationAttachment(chatId, file, text, clientMessageId, personal = false, onProgress) {
   const form = new FormData();
   form.append("file", file);
   form.append("text", text);
   if (clientMessageId) form.append("client_message_id", clientMessageId);
   const path = personal ? "/api/panel/personal-conversations/" : "/api/panel/conversations/";
-  return request(path + chatId + "/attachments", { method: "POST", body: form });
+  return uploadRequest(path + chatId + "/attachments", form, onProgress);
 }
 
 export function messageMediaUrl(messageId, personal = false) {

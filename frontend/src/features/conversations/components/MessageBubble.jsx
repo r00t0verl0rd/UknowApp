@@ -26,6 +26,35 @@ import { attachmentKind, viewerType, photoDisplayUrl, convertedImageExtension } 
 import { attachmentLayoutRatio } from "../services/attachmentLayout.js";
 import { originalDownloadUrl, nativeDownloadTarget } from "../services/originalDownloadUrl.js";
 import AttachmentPreview, { attachmentFormat } from "./AttachmentPreview.jsx";
+import { formatUploadSpeed, formatUploadRemaining } from "../services/uploadPresentation.js";
+
+function AttachmentUploadProgress(options) {
+  const progress = () => options.message.local_upload_progress;
+  const failed = () => options.message.local_send_state === "failed";
+  const processing = () => progress()?.phase === "processing";
+  const label = () => failed() ? "Отправка не завершена"
+    : processing() ? "Обработка…" : progress() ? "Загрузка…" : "В очереди";
+  return <div class="chat-upload-progress">
+    <small class="chat-upload-heading">
+      <span>{label()}</span>
+      <Show when={!failed() && progress()?.percent != null}>
+        <span>{progress().percent}%</span>
+      </Show>
+    </small>
+    <Show when={!failed()}>
+      <Show when={!progress() || progress()?.percent != null}
+        fallback={<progress max="100" aria-label="Загрузка файла" />}>
+        <progress max="100" value={progress()?.percent ?? 0} aria-label="Загрузка файла" />
+      </Show>
+      <Show when={!processing()}>
+        <small class="chat-upload-details">
+          <span>{formatUploadSpeed(progress()?.speed)}</span>
+          <span>Осталось: {formatUploadRemaining(progress()?.remaining)}</span>
+        </small>
+      </Show>
+    </Show>
+  </div>;
+}
 
 // The play surface is a real original-file link, like the video thumbnail.
 function AudioPreview(options) {
@@ -393,6 +422,7 @@ function MessageBubble(options) {
               <img src={options.message.local_preview} alt={fileName()} />
             </Show>
             <span>{fileName()}</span>
+            <AttachmentUploadProgress message={options.message} />
           </div>
         </Show>
         {unavailable() && !options.message.local_send_job && <small class="chat-media-status">Вложение недоступно</small>}
