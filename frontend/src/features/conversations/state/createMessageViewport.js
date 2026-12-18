@@ -352,7 +352,9 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
                 if (group && (record.attributeName === "data-send-pending" || record.attributeName === "data-decoded-layout-ratio" || record.target.classList.contains("chat-attachment-grid") ||
                     (group.classList.contains("chat-single-attachment") &&
                       (record.target === group || record.target.classList.contains("message-tools") ||
-                       record.target.classList.contains("message-content") || record.attributeName === "data-attachment-available")))) dirtyGroups.add(group);
+                       record.target.classList.contains("message-content") ||
+                       record.target.classList.contains("chat-attachment-visual") ||
+                       record.attributeName === "data-attachment-available")))) dirtyGroups.add(group);
               }
             }
             if (rowsChanged) observeRows();
