@@ -10,10 +10,26 @@ test("messages since local midnight show only the hour and minute", () => {
   }
 });
 
-test("yesterday's messages show date and time even if less than 24 hours old", () => {
-  const now = new Date(2026, 10, 22, 0, 1).getTime();
-  assert.equal(formatMessageTime(new Date(2026, 10, 21, 23, 59).toISOString(), now), "21.11, 23:59");
-  assert.equal(formatMessageTime(new Date(2026, 10, 20, 12, 30).toISOString(), now), "20.11, 12:30");
+test("messages from earlier in the current Monday-starting week show weekday and time", () => {
+  const now = new Date(2026, 10, 22, 12, 30).getTime(); // Sunday
+  for (const [day, expected] of [[16, "пн"], [17, "вт"], [18, "ср"], [19, "чт"], [20, "пт"], [21, "сб"]]) {
+    assert.equal(formatMessageTime(new Date(2026, 10, day, 9, 15).toISOString(), now), expected + ", 09:15");
+  }
+  assert.equal(formatMessageTime(new Date(2026, 10, 15, 23, 59).toISOString(), now), "15/11, 23:59");
+});
+
+test("a new week starts exactly at Monday 00:00 local time", () => {
+  const monday = new Date(2026, 10, 23, 0, 0).getTime();
+  const sunday = new Date(2026, 10, 22, 23, 59).toISOString();
+  assert.equal(formatMessageTime(sunday, monday - 1), "23:59");
+  assert.equal(formatMessageTime(sunday, monday), "22/11, 23:59");
+  assert.equal(formatMessageTime(new Date(2026, 10, 23, 0, 0).toISOString(), monday), "00:00");
+});
+
+test("messages from the prior week or year show DD/MM and time", () => {
+  const now = new Date(2027, 0, 4, 9, 0).getTime(); // Monday
+  assert.equal(formatMessageTime(new Date(2027, 0, 3, 23, 59).toISOString(), now), "03/01, 23:59");
+  assert.equal(formatMessageTime(new Date(2026, 11, 31, 10, 5).toISOString(), now), "31/12, 10:05");
 });
 
 test("open conversations change message labels at exactly local midnight", () => {
@@ -21,7 +37,7 @@ test("open conversations change message labels at exactly local midnight", () =>
   const midnight = new Date(2027, 0, 1).getTime();
   assert.equal(nextLocalMidnight(midnight - 1), midnight);
   assert.equal(formatMessageTime(stamp, midnight - 1), "23:59");
-  assert.equal(formatMessageTime(stamp, midnight), "31.12, 23:59");
+  assert.equal(formatMessageTime(stamp, midnight), "чт, 23:59");
 });
 
 test("next midnight follows the local calendar across daylight saving changes", () => {
@@ -41,8 +57,10 @@ test("naive timestamps are interpreted as UTC and offsets are preserved", () => 
 test("archive filename always contains the local message date and minute", () => {
   const stamp = "2026-12-05T10:22:00Z";
   const date = new Date(stamp);
+  const localStamp = String(date.getDate()).padStart(2, "0") + "." + String(date.getMonth() + 1).padStart(2, "0")
+    + ", " + String(date.getHours()).padStart(2, "0") + ":" + String(date.getMinutes()).padStart(2, "0");
   assert.deepEqual(attachmentArchiveName(stamp), {
-    fileName: "Attachments (" + formatMessageTime(stamp, nextLocalMidnight(date.getTime())) + ").zip",
+    fileName: "Attachments (" + localStamp + ").zip",
     offset: -date.getTimezoneOffset(),
   });
   assert.equal(attachmentArchiveName("invalid").fileName, "Attachments.zip");
