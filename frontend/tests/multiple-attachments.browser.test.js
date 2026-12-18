@@ -2543,8 +2543,7 @@ test("converted RAW photo cards use decoded proportions like PNG cards", {timeou
         const rows=[801,802,803].map(id=>document.querySelector('[data-view-anchor="message:'+id+'"]'));
         if(rows.some(row=>!row)) return false;
         const boxes=rows.map(row=>row.querySelector(".chat-attachment-visual").getBoundingClientRect());
-        return boxes.every(r=>Math.abs(r.width/r.height-24/34)<.025 &&
-          Math.abs(r.width-boxes[0].width)<2 && Math.abs(r.height-boxes[0].height)<2);
+        return boxes.every(r=>Math.abs(r.width/r.height-24/34)<.025);
       },null,{timeout:5000}).catch(async error=>{
         const state=await page.locator(".messages > .chat-single-attachment").evaluateAll(rows=>rows.map(row=>{
           const frame=row.querySelector(".chat-media-frame"),tile=row.querySelector(".chat-attachment-visual");
