@@ -408,7 +408,7 @@ test("message timestamps share a locally hosted Cyrillic font and one readable s
   const styles = readFileSync(path.join(frontend, "src/shared/styles/features/conversations.scss"), "utf8");
   const rule = styles.match(/\.message-time\s*\{([^}]+)\}/)[1];
   assert.match(rule, /font-family:"Uknow Timestamp"/);
-  assert.match(rule, /font-size:12px;/);
+  assert.match(rule, /font-size:10px;/);
   assert.match(rule, /font-weight:400;/);
   assert.match(rule, /font-variant-numeric:lining-nums tabular-nums;/);
   assert.match(styles, /src:url\("\/fonts\/uknow-timestamp\.woff2"\) format\("woff2"\)/);
