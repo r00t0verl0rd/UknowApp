@@ -403,3 +403,18 @@ test("photo lease is keyed by identity and original source, not display metadata
   assert.match(photo, /\(\) => \[options\.cache, options\.chatKey, options\.messageId, options\.src\]/);
   assert.match(photo, /\(\) => \[options\.alt\]/);
 });
+
+test("message timestamps share a locally hosted Cyrillic font and one readable size", () => {
+  const styles = readFileSync(path.join(frontend, "src/shared/styles/features/conversations.scss"), "utf8");
+  const rule = styles.match(/\.message-time\s*\{([^}]+)\}/)[1];
+  assert.match(rule, /font-family:"Uknow Timestamp"/);
+  assert.match(rule, /font-size:12px;/);
+  assert.match(rule, /font-weight:400;/);
+  assert.match(rule, /font-variant-numeric:lining-nums tabular-nums;/);
+  assert.match(styles, /src:url\("\/fonts\/uknow-timestamp\.woff2"\) format\("woff2"\)/);
+  assert.equal(readFileSync(path.join(frontend, "public/fonts/uknow-timestamp.woff2")).subarray(0, 4).toString(), "wOF2");
+  for (const component of ["ChatsPage.jsx", "components/MessageBubble.jsx"]) {
+    const source = readFileSync(path.join(frontend, "src/features/conversations", component), "utf8");
+    assert.match(source, /<time class="message-time">\{formatMessageTime\(/);
+  }
+});
