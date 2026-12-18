@@ -20,7 +20,7 @@ import { messageTextParts } from "./services/messageTextParts.js";
 import MessageBubble, { DeliveryDetails, MessageReadReceipt } from "./components/MessageBubble.jsx";
 import { AttachmentDownloadLink } from "./components/AttachmentDownload.jsx";
 import { messageMediaUrl } from "./services/conversationsApi.js";
-import { MESSAGE_DAY_MS, parseMessageDate, formatMessageTime, attachmentArchiveName } from "./services/formatMessageTime.js";
+import { nextLocalMidnight, formatMessageTime, attachmentArchiveName } from "./services/formatMessageTime.js";
 import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
@@ -129,25 +129,26 @@ export default function ChatsPage(options) {
     },
   );
 
-  // Один таймер обновляет даты сообщений при достижении 24 часов.
+  // Один таймер обновляет даты всех сообщений в локальную полночь.
   createEffect(
-    () => [options.visibleMessages, messageNowMs()],
+    () => messageNowMs(),
     () => {
-      let nextBoundary = Infinity;
-      for (const message of options.visibleMessages) {
-        const sentAt = parseMessageDate(message.created_at);
-        if (sentAt === null) continue;
-        const boundary = sentAt + MESSAGE_DAY_MS;
-        if (boundary > messageNowMs() && boundary < nextBoundary) {
-          nextBoundary = boundary;
-        }
-      }
-      if (nextBoundary === Infinity) return undefined;
+      const refresh = () => setMessageNowMs(Date.now());
       const timeout = window.setTimeout(
-        () => setMessageNowMs(Date.now()),
-        Math.max(1, nextBoundary - Date.now() + 10),
+        refresh,
+        Math.max(1, nextLocalMidnight(messageNowMs()) - Date.now()),
       );
-      return () => window.clearTimeout(timeout);
+      // После сна устройства или возвращения на вкладку сверяем локальное время.
+      const refreshVisible = () => {
+        if (document.visibilityState === "visible") refresh();
+      };
+      window.addEventListener("focus", refresh);
+      document.addEventListener("visibilitychange", refreshVisible);
+      return () => {
+        window.clearTimeout(timeout);
+        window.removeEventListener("focus", refresh);
+        document.removeEventListener("visibilitychange", refreshVisible);
+      };
     },
   );
   const deliveryRecipients = () => options.selectedChat.type === "personal"
