@@ -22,6 +22,7 @@ from .modules.administration.restore import (
     apply_pending_data_restore,
     finish_startup_restore,
 )
+from .modules.notifications.service import run_push_queue
 from .modules.notifications.vapid import reload_vapid_keys
 from .modules.personal_chat.operations import retry_personal_media_cleanup
 
@@ -116,6 +117,8 @@ async def _start_services(app: FastAPI, restoring: bool):
     app.state.bots_gateway = gateway
     cleanup_task = asyncio.create_task(_retry_media_cleanup())
     runtime_task = asyncio.create_task(_monitor_runtime(app))
+    push_stop = asyncio.Event()
+    push_task = asyncio.create_task(run_push_queue(push_stop))
     try:
         await gateway.start()
         yield
@@ -123,7 +126,8 @@ async def _start_services(app: FastAPI, restoring: bool):
         await gateway.close()
         cleanup_task.cancel()
         runtime_task.cancel()
-        await asyncio.gather(cleanup_task, runtime_task, return_exceptions=True)
+        push_stop.set()
+        await asyncio.gather(cleanup_task, runtime_task, push_task, return_exceptions=True)
 
 
 app = FastAPI(

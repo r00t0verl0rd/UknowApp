@@ -29,7 +29,7 @@ from app.modules.auth.service import (
     revoke_panel_session,
 )
 from app.modules.dependencies import Admin, Db, PanelUser
-from app.modules.notifications import vapid
+from app.modules.notifications import service as push_service, vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
 from app.request_validation import login_payload
 
@@ -170,11 +170,28 @@ def remove_push_subscription(payload: dict, request: Request, principal: PanelUs
         raise HTTPException(503, "Push registry unavailable") from exc
 
 
+@router.post("/push/receipt", status_code=204)
+def push_receipt(payload: dict, request: Request):
+    # No account cookie is required: the encrypted push contains a one-job secret.
+    verify_request_origin(request)
+    token, status = payload.get("token"), payload.get("status")
+    if (not isinstance(token, str) or len(token) != 64 or
+        any(char not in "0123456789abcdef" for char in token) or
+        not isinstance(status, str) or status not in push_service.RECEIPTS):
+        raise HTTPException(400, "Invalid push receipt")
+    try:
+        push_service.acknowledge(token, status)
+    except (SQLAlchemyError, OSError) as exc:
+        raise HTTPException(503, "Push queue unavailable") from exc
+    return Response(status_code=204)
+
+
 @router.get("/admin/push/diagnostics")
 def push_diagnostics(_: Admin, db: Db):
     try:
         with runtime_database.RuntimeSessionLocal() as runtime:
             rows = runtime.scalars(select(PushSubscription).order_by(PushSubscription.id)).all()
+            queue, latest = push_service.queue_diagnostics(runtime)
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Push registry unavailable") from exc
     now = datetime.now(UTC)
@@ -182,11 +199,15 @@ def push_diagnostics(_: Admin, db: Db):
         PanelSession.token_hash.in_({row.session_hash for row in rows if row.session_hash})))}
     def device(row):
         session_active = active_sessions.get(row.session_hash) == (row.role, row.user_id) if row.session_hash else None
+        receipt = latest.get((row.id, row.revision))
         return {"id": row.id, "role": row.role, "user_id": row.user_id,
                 "provider": urlsplit(row.endpoint).hostname,
                 "created_at": row.created_at, "synced_at": row.synced_at,
                 "last_attempt_at": row.last_attempt_at, "last_success_at": row.last_success_at,
                 "state": row.delivery_state or "registered", "http_status": row.last_http_status,
+                "last_received_at": receipt.received_at if receipt else None,
+                "last_receipt_status": receipt.receipt_status if receipt else None,
+                "last_receipt_at": receipt.receipt_at if receipt else None,
                 "session_active": session_active,
                 "eligible": row.delivery_state != "expired" and session_active is True}
     devices = [device(row) for row in rows]
@@ -194,7 +215,7 @@ def push_diagnostics(_: Admin, db: Db):
             "registered": len(devices), "eligible": sum(d["eligible"] for d in devices),
             "admin_devices": sum(d["role"] == "admin" for d in devices),
             "admin_eligible": sum(d["role"] == "admin" and d["eligible"] for d in devices),
-            "devices": devices}
+            "devices": devices, "queue": queue}
 
 
 @router.get("/admin/bots/diagnostics")

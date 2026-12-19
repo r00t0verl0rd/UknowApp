@@ -38,21 +38,25 @@ def test_optional_previews_can_be_switched_on(monkeypatch):
 
 
 def test_push_delivery_selects_admin_specific_payload(api, monkeypatch):
-    sent = []
-    monkeypatch.setattr(push_service, "is_safe_push_endpoint", lambda endpoint: True)
-    monkeypatch.setattr(
-        push_service, "webpush", lambda **kwargs: sent.append(json.loads(kwargs["data"])),
-    )
-    base = {"endpoint": "https://web.push.apple.com/something",
-            "keys": {"p256dh": "key", "auth": "auth"}}
-    targets = [
-        {"id": 1, "role": "teacher", **base},
-        {"id": 2, "role": "admin", **base},
-    ]
-    push_service._deliver(
-        targets, json.dumps({"body": "Анна: Привет"}),
-        json.dumps({"body": "Анна → Иван: Привет"}),
-    )
-    assert sorted(item["body"] for item in sent) == sorted([
-        "Анна: Привет", "Анна → Иван: Привет",
-    ])
+    from app.models import PushJob
+    from app.core import runtime_database
+    from app.modules.notifications import vapid
+    from app.modules.system import routes
+    make_client, users, sessions = api
+    monkeypatch.setattr(routes, "is_safe_push_endpoint", lambda endpoint: True)
+    monkeypatch.setattr(vapid, "VAPID_PRIVATE_KEY", "fake-private-key")
+    for number, (username, password) in enumerate((
+        ("test-admin", "a-long-test-password-123"),  # pragma: allowlist secret
+        ("teacher-one", "teacher-password-1"),
+    )):
+        client = make_client()
+        assert client.post("/api/auth/login", json={"username": username, "password": password}).status_code == 200
+        assert client.post("/api/push/subscribe", json={"endpoint": f"https://web.push.apple.com/{number}",
+            "keys": {"p256dh": "k"*30, "auth": "a"*16}}).status_code == 200
+    with sessions() as db:
+        push_service.schedule_push(db, [users["teacher-one"]], "Message", "Анна: Привет",
+                                   include_admin=True, admin_body="Анна → Иван: Привет")
+    with runtime_database.RuntimeSessionLocal() as db:
+        assert sorted(json.loads(job.payload)["body"] for job in db.query(PushJob)) == sorted([
+            "Анна: Привет", "Анна → Иван: Привет",
+        ])

@@ -81,6 +81,32 @@ class PushSubscription(RuntimeBase):
     last_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class PushJob(RuntimeBase):
+    """Durable per-device delivery; token is a secret receipt capability."""
+    __tablename__ = "push_jobs"
+    __table_args__ = (
+        Index("ix_push_jobs_due", "state", "next_attempt_at"),
+        Index("ix_push_jobs_device", "subscription_id", "revision", "received_at"),
+        Index("ix_push_jobs_expiry", "expires_at"),
+    )
+
+    token: Mapped[str] = mapped_column(String(64), primary_key=True)
+    subscription_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    payload: Mapped[str | None] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease: Mapped[str | None] = mapped_column(String(64))
+    lease_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    http_status: Mapped[int | None] = mapped_column(Integer)
+    received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    receipt_status: Mapped[str | None] = mapped_column(String(24))
+    receipt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
 class PanelSession(Base):
     __tablename__ = "panel_sessions"
 

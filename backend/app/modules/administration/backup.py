@@ -32,6 +32,11 @@ def _create_database_snapshot(destination: Path) -> None:
         with closing(sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)) as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
             target.execute("PRAGMA journal_mode=DELETE")
+            # Restoring a historical backup must never resend historical push.
+            if target.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='push_jobs'").fetchone():
+                target.execute("PRAGMA secure_delete=ON")
+                target.execute("DELETE FROM push_jobs")
+                target.commit()
     except sqlite3.Error as exc:
         raise HTTPException(400, "Не удалось создать корректный снимок SQLite") from exc
     common.validate_database(destination)
@@ -140,6 +145,11 @@ def _build_full_backup(archive_path: Path, staging_root: Path) -> dict:
         with closing(sqlite3.connect(runtime_path.as_uri() + "?mode=ro", uri=True)) as source, closing(sqlite3.connect(destination)) as target:
             source.backup(target)
             target.execute("PRAGMA journal_mode=DELETE")
+            # Restoring a historical backup must never resend historical push.
+            if target.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='push_jobs'").fetchone():
+                target.execute("PRAGMA secure_delete=ON")
+                target.execute("DELETE FROM push_jobs")
+                target.commit()
 
     # Exclude files that disagree with the snapshot's declared size/checksum.
     issues = common.media_reference_issues(staged_database, staged_data, failures)

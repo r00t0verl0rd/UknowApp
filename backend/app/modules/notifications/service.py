@@ -1,29 +1,39 @@
-"""Web Push для авторизованных пользователей."""
+"""Durable, leased, per-device Web Push queue in the technical Runtime DB."""
 
+import asyncio
 import json
 import logging
+import random
+import time
 from collections.abc import Iterable
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
-from datetime import UTC, datetime
-from threading import BoundedSemaphore
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from secrets import token_hex
 from urllib.parse import parse_qs, urlsplit
 
 from pywebpush import WebPushException, webpush
-from sqlalchemy import or_, select, update
-from sqlalchemy.exc import SQLAlchemyError
+from requests.exceptions import RequestException
+from sqlalchemy import delete, func, or_, select, text, update
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core import config, database, runtime_database
-from app.models import PanelSession, PushSubscription
+from app.models import PanelSession, PushJob, PushSubscription
 from app.modules.notifications import vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
 
 logger = logging.getLogger(__name__)
-# Сетевые запросы выполняются в общем ограниченном пуле.
+MAX_ATTEMPTS = 6
+TTL = timedelta(hours=24)
+LEASE = timedelta(minutes=2)
+RETENTION = timedelta(days=7)
+RECEIPTS = frozenset({"received", "displayed", "generic", "active_chat", "access_denied", "invalid_payload", "display_failed"})
 _PUSH_POOL = ThreadPoolExecutor(max_workers=10, thread_name_prefix="web-push")
-_RESULT_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="push-results")
-_DISPATCH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="push-dispatch")
-_NOTIFICATION_SLOTS = BoundedSemaphore(128)
+
+
+def _utc(value):
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value
 
 
 def schedule_push(
@@ -35,160 +45,253 @@ def schedule_push(
     include_admin: bool = False,
     admin_body: str | None = None,
 ) -> None:
-    """Отправлять push в фоне, не задерживая сообщения."""
+    """Commit the delivery intent before returning. Main message data is separate."""
     if not vapid.VAPID_PRIVATE_KEY:
         return
     ids = {int(user_id) for user_id in user_ids if user_id}
-    if not ids and not include_admin:
-        return
-    if not _NOTIFICATION_SLOTS.acquire(blocking=False):
-        logger.warning("Push backlog full; notification skipped")
-        return
-    scheduled = False
-    try:
-        _DISPATCH_POOL.submit(_dispatch, ids, title, body, url, include_admin, admin_body)
-        scheduled = True
-    except RuntimeError:
-        logger.exception("Unable to schedule Push")
-    finally:
-        if not scheduled:
-            _NOTIFICATION_SLOTS.release()
-
-
-def _dispatch(ids, title, body, url, include_admin, admin_body):
-    handed_off = False
-    try:
-        handed_off = _dispatch_batch(ids, title, body, url, include_admin, admin_body)
-    finally:
-        if not handed_off:
-            _NOTIFICATION_SLOTS.release()
-
-
-def _finish_notification(futures):
-    try:
-        _collect(futures)
-    finally:
-        _NOTIFICATION_SLOTS.release()
-
-
-def _dispatch_batch(ids, title, body, url, include_admin, admin_body):
     conditions = [PushSubscription.user_id.in_(ids)] if ids else []
     if include_admin:
         conditions.append(PushSubscription.role == "admin")
     if not conditions:
-        return
-    try:
-        with runtime_database.RuntimeSessionLocal() as runtime:
-            subscriptions = runtime.scalars(select(PushSubscription).where(or_(*conditions),
-                or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state != "expired"))).all()
-            targets = [{
-                "id": item.id, "role": item.role, "user_id": item.user_id, "revision": item.revision,
-                "session_hash": item.session_hash, "endpoint": item.endpoint,
-                "keys": {"p256dh": item.p256dh, "auth": item.auth},
-            } for item in subscriptions if item.session_hash]
-        if not targets:
-            return False
-        # Выбираем сессии только получателей уведомления.
-        with database.SessionLocal() as main:
-            hashes = {item["session_hash"] for item in targets}
-            active = {row.token_hash: (row.role, row.user_id) for row in main.scalars(select(PanelSession).where(
-                PanelSession.token_hash.in_(hashes), PanelSession.expires_at > datetime.now(UTC)))}
-        targets = [item for item in targets if item["session_hash"] in active and active[item["session_hash"]] == (item["role"], item["user_id"])]
-    except (SQLAlchemyError, OSError) as exc:
-        logger.warning("Push registry unavailable: %s", type(exc).__name__)
-        return
-    if not targets:
         return
     query = parse_qs(urlsplit(url).query)
     try:
         conversation_id = int(query.get("openConversation", ["0"])[0]) or None
     except (TypeError, ValueError):
         conversation_id = None
-    data = {
-        "title": title[:80],
-        "body": body[:160],
-        "url": url if url.startswith("/") else "/",
-        "tag": url if url.startswith("/") else "uknowapp-message",
-        "conversation_id": conversation_id,
-        "conversation_type": query.get("type", ["conversation"])[0],
-    }
-    payload = json.dumps(data, ensure_ascii=False)
-    admin_payload = (
-        json.dumps({**data, "body": admin_body[:160]}, ensure_ascii=False)
-        if admin_body is not None else None
-    )
-    # Отправляем уведомления через общий пул, не блокируя отдельный поток.
-    futures = _submit(targets, payload, admin_payload)
-    _RESULT_POOL.submit(_finish_notification, futures)
-    return True
+    data = {"title": title[:80], "body": body[:160],
+            "url": url if url.startswith("/") else "/",
+            "tag": url if url.startswith("/") else "uknowapp-message",
+            "conversation_id": conversation_id,
+            "conversation_type": query.get("type", ["conversation"])[0]}
+    now = datetime.now(UTC)
+    for retry in range(3):
+        try:
+            # A brief write transaction also serializes enqueue with subscription edits.
+            with runtime_database.RuntimeSessionLocal() as runtime:
+                runtime.execute(text("BEGIN IMMEDIATE"))
+                targets = runtime.scalars(select(PushSubscription).where(or_(*conditions),
+                    PushSubscription.session_hash.is_not(None), PushSubscription.revision.is_not(None),
+                    or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state != "expired"))).all()
+                for item in targets:
+                    token = token_hex(32)
+                    payload = {**data, "receipt_token": token}
+                    if item.role == "admin" and admin_body is not None:
+                        payload["body"] = admin_body[:160]
+                    runtime.add(PushJob(token=token, subscription_id=item.id, revision=item.revision,
+                        payload=json.dumps(payload, ensure_ascii=False), state="queued", attempts=0,
+                        created_at=now, expires_at=now+TTL, next_attempt_at=now))
+                runtime.commit()
+                return
+        except OperationalError as exc:
+            # A short lock conflict is recoverable; other Runtime errors are not.
+            if "locked" not in str(exc.orig).lower() or retry == 2:
+                logger.error("Push enqueue failed (%s); message remains in Main DB", type(exc).__name__)
+                return
+            time.sleep(.05*(retry+1))
+        except (SQLAlchemyError, OSError) as exc:
+            logger.error("Push enqueue failed (%s); message remains in Main DB", type(exc).__name__)
+            return
+
+def _claim(now):
+    """SQLite serializes claims across workers; a crashed lease is reclaimable."""
+    with runtime_database.RuntimeSessionLocal() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        due = or_(PushJob.state.in_(("queued", "retry")),
+                  (PushJob.state == "sending") & (PushJob.lease_until <= now))
+        db.execute(update(PushJob).where(due, PushJob.received_at.is_not(None)).values(
+            state="accepted", payload=None, lease=None, lease_until=None))
+        db.execute(update(PushJob).where(due, or_(PushJob.expires_at <= now,
+            PushJob.attempts >= MAX_ATTEMPTS)).values(state="failed", payload=None, lease=None, lease_until=None))
+        db.execute(delete(PushJob).where(PushJob.expires_at < now-RETENTION))
+        jobs = db.scalars(select(PushJob).where(due, PushJob.next_attempt_at <= now,
+            PushJob.expires_at > now, PushJob.attempts < MAX_ATTEMPTS)
+            .order_by(PushJob.next_attempt_at, PushJob.created_at).limit(10)).all()
+        for job in jobs:
+            job.state = "sending"
+            job.attempts += 1
+            job.lease = token_hex(16)
+            job.lease_until = now+LEASE
+        db.commit()
+        return jobs
 
 
-def _send_one(target, payload, admin_payload):
-    attempt_at = datetime.now(UTC)
-    state, status = "failed", None
+def _target(job):
+    """Revalidate ownership, revision and expiry before every network attempt."""
+    with runtime_database.RuntimeSessionLocal() as db:
+        current = db.get(PushJob, job.token)
+        if not current or current.lease != job.lease or current.received_at is not None:
+            return None
+        sub = db.get(PushSubscription, job.subscription_id)
+        if not sub or sub.revision != job.revision or sub.delivery_state == "expired" or not sub.session_hash:
+            return None
+        target = {"id": sub.id, "role": sub.role, "user_id": sub.user_id, "revision": sub.revision,
+                  "session_hash": sub.session_hash, "endpoint": sub.endpoint,
+                  "keys": {"p256dh": sub.p256dh, "auth": sub.auth}}
+    with database.SessionLocal() as main:
+        active = main.scalar(select(PanelSession).where(PanelSession.token_hash == target["session_hash"],
+            PanelSession.expires_at > datetime.now(UTC)))
+        if not active or (active.role, active.user_id) != (target["role"], target["user_id"]):
+            return None
+    return target
+
+
+def _retry_after(response, now):
+    raw = (getattr(response, "headers", None) or {}).get("Retry-After")
+    if not raw:
+        return 0
     try:
-        if not is_safe_push_endpoint(target["endpoint"]):
-            state = "invalid_endpoint"
-        else:
-            response = webpush(
-                subscription_info={"endpoint": target["endpoint"], "keys": target["keys"]},
-                data=(admin_payload if target["role"] == "admin" and admin_payload is not None else payload),
-                vapid_private_key=vapid.VAPID_PRIVATE_KEY,
-                vapid_claims={"sub": config.VAPID_SUBJECT},
-                ttl=86400, timeout=8,
-            )
-            status = getattr(response, "status_code", None)
-            state = "accepted" if status is None or 200 <= status < 300 else "failed"
+        return max(0, int(raw))
+    except (ValueError, TypeError):
+        try:
+            return max(0, (_utc(parsedate_to_datetime(raw))-now).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            return 0
+
+
+def _classify(status):
+    if status is not None and 200 <= status < 300:
+        return "accepted"
+    if status in {404, 410}:
+        return "expired"
+    if status is None or status in {408, 425, 429} or 500 <= status < 600:
+        return "retry"
+    return "failed"
+
+
+def _send_one(target, payload, expires_at):
+    attempted = datetime.now(UTC)
+    response = None
+    status = None
+    ttl = int((_utc(expires_at)-attempted).total_seconds())
+    if ttl <= 0:
+        return attempted, "failed", None, 0
+    try:
+        if not is_safe_push_endpoint(target["endpoint"], raise_dns_errors=True):
+            return attempted, "invalid_endpoint", None, 0
+        response = webpush(subscription_info={"endpoint": target["endpoint"], "keys": target["keys"]},
+            data=payload, vapid_private_key=vapid.VAPID_PRIVATE_KEY,
+            vapid_claims={"sub": config.VAPID_SUBJECT}, ttl=ttl, timeout=8)
+        status = getattr(response, "status_code", None)
+        state = _classify(status)
     except WebPushException as exc:
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        state = "expired" if status in {404, 410} else "failed"
-    except Exception as exc:  # noqa: BLE001 - isolate each provider attempt
-        # Ошибка одной подписки не отменяет остальные отправки.
+        response = exc.response
+        status = getattr(response, "status_code", None)
+        state = _classify(status)
+    except (RequestException, OSError):
+        state = "retry"
+    except Exception as exc:  # noqa: BLE001 - malformed subscription or provider
         logger.warning("Web Push attempt failed id=%s type=%s", target["id"], type(exc).__name__)
-    if state != "accepted":
-        logger.warning("Web Push id=%s state=%s status=%s", target["id"], state, status)
-    return target, attempt_at, state, status
+        state = "failed"
+    return attempted, state, status, _retry_after(response, attempted)
 
 
-def _submit(targets, payload, admin_payload):
-    return [_PUSH_POOL.submit(_send_one, target, payload, admin_payload) for target in targets]
-
-
-def _collect(futures):
-    pending = set(futures)
-    while pending:
-        ready, pending = wait(pending, return_when=FIRST_COMPLETED)
-        ready = list(ready)
-        for offset in range(0, len(ready), 16):
-            try:
-                with runtime_database.RuntimeSessionLocal() as db:
-                    for future in ready[offset:offset+16]:
-                        _record_result(db, future)
-                    db.commit()
-            except Exception as exc:  # noqa: BLE001 - isolate background result failures
-                logger.warning("Web Push diagnostics update failed (%s)", type(exc).__name__)
-
-
-def _record_result(db, future):
-    target, attempted, state, status = future.result()
-    if "revision" not in target:
-        return
-    conditions = (PushSubscription.id == target["id"],
-                  PushSubscription.endpoint == target["endpoint"],
-                  PushSubscription.revision == target["revision"],
-                  PushSubscription.p256dh == target["keys"]["p256dh"],
-                  PushSubscription.auth == target["keys"]["auth"])
-    values = {"last_attempt_at": attempted, "delivery_state": state, "last_http_status": status}
+def _record_result(db, target, attempted, state, status):
+    conditions = (PushSubscription.id == target["id"], PushSubscription.revision == target["revision"])
     db.execute(update(PushSubscription).where(*conditions,
         or_(PushSubscription.last_attempt_at.is_(None), PushSubscription.last_attempt_at <= attempted),
         or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state != "expired")
-    ).values(**values))
+    ).values(last_attempt_at=attempted, delivery_state=state, last_http_status=status))
     if state == "accepted":
         db.execute(update(PushSubscription).where(*conditions,
             or_(PushSubscription.last_success_at.is_(None), PushSubscription.last_success_at <= attempted)
         ).values(last_success_at=attempted))
 
 
-def _deliver(targets: list[dict], payload: str, admin_payload: str | None = None) -> None:
-    """Synchronous test/maintenance entrypoint; network attempts run in parallel."""
-    _collect(_submit(targets, payload, admin_payload))
+def _finish(job, target, result):
+    attempted, state, status, retry_after = result
+    now = datetime.now(UTC)
+    delay = max(retry_after, (15, 60, 300, 900, 3600, 3600)[job.attempts-1] + random.uniform(0, 10))
+    # Cap before timedelta construction (an untrusted Retry-After can be huge).
+    next_attempt = now+timedelta(seconds=min(delay, TTL.total_seconds()+1))
+    if state == "retry" and (job.attempts >= MAX_ATTEMPTS or next_attempt >= _utc(job.expires_at)):
+        state = "failed"
+    provider_state = state
+    with runtime_database.RuntimeSessionLocal() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        current = db.get(PushJob, job.token)
+        if not current or current.lease != job.lease:
+            return  # Lease expired/reclaimed or receipt already completed this delivery.
+        if current.received_at is not None:
+            state = "accepted"
+        current.state = state
+        current.http_status = status
+        current.next_attempt_at = next_attempt
+        current.lease = None
+        current.lease_until = None
+        if state != "retry":
+            current.payload = None
+        if target:
+            _record_result(db, target, attempted, provider_state, status)
+        db.commit()
+
+
+def process_queue():
+    """Only network requests use the pool. The queue survives process termination."""
+    if not vapid.VAPID_PRIVATE_KEY:
+        return 0
+    jobs = _claim(datetime.now(UTC))
+    pending = []
+    for job in jobs:
+        try:
+            target = _target(job)
+        except (SQLAlchemyError, OSError):
+            _finish(job, None, (datetime.now(UTC), "retry", None, 0))
+            continue
+        if target is None:
+            _finish(job, None, (datetime.now(UTC), "cancelled", None, 0))
+        else:
+            pending.append((job, target, _PUSH_POOL.submit(_send_one, target, job.payload, job.expires_at)))
+    for job, target, future in pending:
+        _finish(job, target, future.result())
+    return len(jobs)
+
+
+async def run_push_queue(stop):
+    while not stop.is_set():
+        try:
+            count = await asyncio.to_thread(process_queue)
+        except Exception as exc:  # DB/data/network errors must not stop future polling
+            logger.warning("Push queue will retry (%s)", type(exc).__name__)
+            count = 0
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=.2 if count else 2)
+        except TimeoutError:
+            pass
+
+
+def acknowledge(token, status):
+    """A 256-bit capability can ACK one job only, even without a logged-in cookie."""
+    now = datetime.now(UTC)
+    with runtime_database.RuntimeSessionLocal() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        job = db.get(PushJob, token)
+        if not job or job.attempts == 0 or _utc(job.expires_at)+RETENTION < now:
+            return
+        if job.received_at is None:
+            job.received_at = now
+        if status != "received" and job.receipt_status is None:
+            job.receipt_status = status
+            job.receipt_at = now
+        # A late ACK rules out another retry. Preserve a sending lease so the
+        # provider response can still be recorded by its owner.
+        if job.state in {"queued", "retry", "failed"}:
+            job.state = "accepted"
+            job.payload = None
+        db.commit()
+
+
+def queue_diagnostics(db):
+    counts = dict(db.execute(select(PushJob.state, func.count()).group_by(PushJob.state)).all())
+    receipts = dict(db.execute(select(PushJob.receipt_status, func.count()).where(
+        PushJob.receipt_status.is_not(None)).group_by(PushJob.receipt_status)).all())
+    counts["received"] = db.scalar(select(func.count()).select_from(PushJob).where(PushJob.received_at.is_not(None)))
+    counts["accepted_without_receipt"] = db.scalar(select(func.count()).select_from(PushJob).where(
+        PushJob.state == "accepted", PushJob.received_at.is_(None)))
+    # Most recent receipt for each current device revision. No tokens or bodies.
+    ranked = select(PushJob.subscription_id, PushJob.revision, PushJob.received_at,
+        PushJob.receipt_status, PushJob.receipt_at,
+        func.row_number().over(partition_by=(PushJob.subscription_id, PushJob.revision),
+                              order_by=PushJob.received_at.desc()).label("rank")).where(PushJob.received_at.is_not(None)).subquery()
+    latest = {(r.subscription_id, r.revision): r for r in db.execute(select(ranked).where(ranked.c.rank == 1))}
+    return {"states": counts, "receipts": receipts}, latest

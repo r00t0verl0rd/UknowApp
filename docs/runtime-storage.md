@@ -6,7 +6,7 @@ Main DB: школьные данные, авторизация, назначен
 
 ## Runtime DB — техническое состояние
 
-Runtime DB: `data/runtime/runtime.db`, отдельный SQLite Engine и WAL. push_subscriptions (включая результаты), transport_jobs (проекция очереди, состояние публикации, broker_seq, время публикации). Main DB не обновляется при каждом PubAck или проверке retained stream. При пустой очереди Main DB не читается; проекция обновляется по сигналу нового события и сверяется раз в 60 секунд. Диагностика Gateway по-прежнему использует периодическую выборку durable intent. RAM: heartbeat, счётчики, пробуждения, ограниченная очередь Push. NATS — транспорт. Connector — собственный durable spool. Новых контейнеров нет.
+Runtime DB: `data/runtime/runtime.db`, отдельный SQLite Engine и WAL. push_subscriptions (включая результаты), push_jobs (durable очередь Web Push, аренды, попытки и подтверждения), transport_jobs (проекция очереди, состояние публикации, broker_seq, время публикации). Main DB не обновляется при каждом PubAck или проверке retained stream. При пустой очереди Main DB не читается; проекция обновляется по сигналу нового события и сверяется раз в 60 секунд. Диагностика Gateway по-прежнему использует периодическую выборку durable intent. RAM: heartbeat, счётчики, пробуждения, ограниченный пул сетевой отправки Push. NATS — транспорт. Connector — собственный durable spool. Новых контейнеров нет.
 
 ## Web Push
 

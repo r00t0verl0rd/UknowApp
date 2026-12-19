@@ -24,6 +24,8 @@ def test_physical_split_and_legacy_copy(tmp_path):
     runtime_database.RuntimeBase.metadata.create_all(runtime)
     assert not inspect(main).has_table("push_subscriptions")
     assert not inspect(main).has_table("transport_jobs")
+    assert not inspect(main).has_table("push_jobs")
+    assert inspect(runtime).has_table("push_jobs")
     assert not inspect(runtime).has_table("users")
     with main.begin() as c:
         PushSubscription.__table__.create(c)
@@ -101,7 +103,6 @@ def test_web_send_and_logout_survive_runtime_failure(api, monkeypatch):
     make_client, users, sessions = api
     from app.modules.communication.accounts import sync_messenger_account
     monkeypatch.setattr(vapid,"VAPID_PRIVATE_KEY","fake-key")
-    monkeypatch.setattr(push,"_DISPATCH_POOL",SimpleNamespace(submit=lambda fn,*args:fn(*args)))
     def unavailable():
         raise OperationalError("runtime unavailable",None,Exception("offline"))
     monkeypatch.setattr(runtime_database,"RuntimeSessionLocal",unavailable)

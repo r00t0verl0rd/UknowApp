@@ -5,10 +5,11 @@ import { runInNewContext } from "node:vm";
 
 const workerSource = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
-function createWorker({ navigateFails = false } = {}) {
+function createWorker({ navigateFails = false, accessStatus = 200, receiptFails = false, displayFails = false } = {}) {
   const listeners = {};
   const actions = [];
   const notifications = [];
+  const receipts = [];
   const client = {
     url: "https://uknowschool.ru/",
     focused: true,
@@ -21,7 +22,7 @@ function createWorker({ navigateFails = false } = {}) {
   const self = {
     location: { origin: "https://uknowschool.ru" },
     registration: {
-      async showNotification(title, options) { notifications.push({ title, options }); },
+      async showNotification(title, options) { if (displayFails) throw new Error("display failed"); notifications.push({ title, options }); },
     },
     addEventListener(name, callback) { listeners[name] = callback; },
     clients: {
@@ -30,10 +31,19 @@ function createWorker({ navigateFails = false } = {}) {
     },
   };
   runInNewContext(workerSource, {
-    self, URL, setTimeout, clearTimeout,
-    fetch: async () => ({ ok: true, headers: { get: () => "application/json" } }),
+    self, URL, setTimeout, clearTimeout, AbortController, console,
+    fetch: async (url, options) => {
+      if (url === "/api/push/receipt") {
+        receipts.push(JSON.parse(options.body));
+        assert.equal(options.credentials, "omit");
+        if (receiptFails) throw new Error("offline");
+        return {ok: true, status: 204};
+      }
+      return {ok: accessStatus === 200, status: accessStatus, headers: { get: () => "application/json" }};
+    },
   });
   return {
+    receipts,
     async push(payload) {
       let pending;
       listeners.push({
@@ -287,4 +297,43 @@ test("logout detaches only the current endpoint even after a network failure", a
   await d.module.detachPushSubscription();
   assert.equal(d.current,null);
   assert.equal((await d.module.getPushNotificationState()).enabled,false);
+});
+
+
+const receiptPayload = {
+  title: "Test", body: "private message", conversation_id: 17,
+  conversation_type: "conversation", receipt_token: "a".repeat(64),
+};
+
+test("push reports receipt and successful show separately", async () => {
+  const w = createWorker();
+  const result = await w.push(receiptPayload);
+  assert.equal(result.title, "Test");
+  assert.deepEqual(w.receipts.map(r => r.status), ["received", "displayed"]);
+  assert.ok(w.receipts.every(r => r.token === receiptPayload.receipt_token));
+});
+
+test("receipt network failure never blocks showing the notification", async () => {
+  const w = createWorker({ receiptFails: true });
+  assert.equal((await w.push(receiptPayload)).title, "Test");
+});
+
+test("denied access never reveals private push and reports why", async () => {
+  const w = createWorker({ accessStatus: 403 });
+  assert.equal(await w.push(receiptPayload), undefined);
+  assert.deepEqual(w.receipts.map(r => r.status), ["received", "access_denied"]);
+});
+
+test("temporary authorization outage shows only neutral push and reports generic", async () => {
+  const w = createWorker({ accessStatus: 503 });
+  const result = await w.push(receiptPayload);
+  assert.equal(result.title, "UknowSchool");
+  assert.doesNotMatch(result.options.body, /private message/);
+  assert.deepEqual(w.receipts.map(r => r.status), ["received", "generic"]);
+});
+
+test("worker reports display failure rather than successful display", async () => {
+  const w = createWorker({ displayFails: true });
+  await w.push(receiptPayload);
+  assert.deepEqual(w.receipts.map(r => r.status), ["received", "display_failed"]);
 });

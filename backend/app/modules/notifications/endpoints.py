@@ -12,7 +12,7 @@ _ALLOWED_HOSTS = {
 _ALLOWED_SUFFIXES = (".push.services.mozilla.com", ".notify.windows.com")
 
 
-def is_safe_push_endpoint(endpoint: str) -> bool:
+def is_safe_push_endpoint(endpoint: str, *, raise_dns_errors=False) -> bool:
     """Разрешать известные Web Push-сервисы с публичными IP."""
     try:
         parsed = urlsplit(endpoint)
@@ -33,5 +33,10 @@ def is_safe_push_endpoint(endpoint: str) -> bool:
             for result in socket.getaddrinfo(hostname, parsed.port or 443, type=socket.SOCK_STREAM)
         }
         return bool(addresses) and all(address.is_global for address in addresses)
-    except (OSError, ValueError):
+    except OSError:
+        if raise_dns_errors:
+            raise
         return False
+    except ValueError:
+        return False
+

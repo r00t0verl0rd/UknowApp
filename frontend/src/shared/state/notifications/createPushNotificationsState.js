@@ -26,8 +26,18 @@ export function createPushNotificationsState(options) {
       }
       let active = true;
       let lastAttempt = 0;
+      let pending = false;
+      let retryTimer;
       const synchronize = async (force = false) => {
-        if (!active || !options.auth || pushBusy() || (!force && Date.now() - lastAttempt < 30000)) return;
+        if (!active || !options.auth || (!force && Date.now() - lastAttempt < 30000)) return;
+        if (pushBusy()) {
+          if (force && !pending) {
+            pending = true;
+            retryTimer = setTimeout(() => { pending = false; void synchronize(true); }, 2000);
+          }
+          return;
+        }
+        pending = false;
         lastAttempt = Date.now();
         setPushBusy(true);
         try {
@@ -51,6 +61,14 @@ export function createPushNotificationsState(options) {
       document.addEventListener("visibilitychange", onVisible);
       window.addEventListener("pageshow", onVisible);
       window.addEventListener("online", onOnline);
+      window.addEventListener("focus", onVisible);
+      const onSubscriptionChanged = event => {
+        if (event.data?.type === "UKNOW_PUSH_SUBSCRIPTION_CHANGED") void synchronize(true);
+      };
+      navigator.serviceWorker?.addEventListener("message", onSubscriptionChanged);
+      // Also repair silent rotations/registry outages in browsers that do not
+      // implement pushsubscriptionchange. Never prompt; only while visible.
+      const interval = setInterval(onVisible, 120000);
       let permissionStatus;
       const onPermissionChange = () => { void synchronize(true); };
       navigator.permissions?.query({ name: "notifications" }).then(status => {
@@ -62,9 +80,14 @@ export function createPushNotificationsState(options) {
       void synchronize(true);
       return () => {
         active = false;
+        setPushBusy(false);
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("pageshow", onVisible);
         window.removeEventListener("online", onOnline);
+        window.removeEventListener("focus", onVisible);
+        navigator.serviceWorker?.removeEventListener("message", onSubscriptionChanged);
+        clearInterval(interval);
+        clearTimeout(retryTimer);
         permissionStatus?.removeEventListener("change", onPermissionChange);
       };
     },

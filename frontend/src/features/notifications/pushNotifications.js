@@ -44,10 +44,27 @@ function exclusive(work) {
   return result;
 }
 
+function withTimeout(promise, message, milliseconds = 12000) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), milliseconds);
+  })]).finally(() => clearTimeout(timer));
+}
+
+async function pushFetch(path, options = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    return await fetchApi(path, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function getRegistration() {
   const existing = await navigator.serviceWorker.getRegistration("/");
   const registration = existing || await navigator.serviceWorker.register("/sw.js");
-  return registration.active ? registration : navigator.serviceWorker.ready || registration;
+  return registration.active ? registration : withTimeout(navigator.serviceWorker.ready, "Service Worker пока не готов");
 }
 
 function matchesKey(subscription, key) {
@@ -58,7 +75,7 @@ function matchesKey(subscription, key) {
 }
 
 async function removeServerSubscription(endpoint) {
-  const response = await fetchApi("/api/push/subscribe", {
+  const response = await pushFetch("/api/push/subscribe", {
     method: "DELETE",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ endpoint }),
@@ -67,20 +84,20 @@ async function removeServerSubscription(endpoint) {
 }
 
 async function saveSubscription(subscription) {
-  const response = await fetchApi("/api/push/subscribe", {
+  const response = await pushFetch("/api/push/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(subscription.toJSON()),
   });
   if (response.status === 410) return false;
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.detail || "Пока не получилось включить уведомления. Попробуйте ещё раз.");
+  if (!response.ok || result.ok !== true) throw new Error(result.detail || "Пока не получилось включить уведомления. Попробуйте ещё раз.");
   return true;
 }
 
 async function subscribeToPush(registration) {
   synchronizedEndpoint = null;
-  const keyResponse = await fetchApi("/api/push/public-key");
+  const keyResponse = await pushFetch("/api/push/public-key");
   const keyData = await keyResponse.json().catch(() => ({}));
   if (!keyResponse.ok || !keyData.enabled || !keyData.public_key) {
     throw new Error(keyData.detail || "Уведомления пока не настроены в UknowSchool. Попробуйте чуть позже.");
