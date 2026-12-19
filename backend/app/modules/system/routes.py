@@ -29,7 +29,8 @@ from app.modules.auth.service import (
     revoke_panel_session,
 )
 from app.modules.dependencies import Admin, Db, PanelUser
-from app.modules.notifications import service as push_service, vapid
+from app.modules.notifications import service as push_service
+from app.modules.notifications import vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
 from app.request_validation import login_payload
 

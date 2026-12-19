@@ -93,6 +93,7 @@ def schedule_push(
             logger.error("Push enqueue failed (%s); message remains in Main DB", type(exc).__name__)
             return
 
+
 def _claim(now):
     """SQLite serializes claims across workers; a crashed lease is reclaimable."""
     with runtime_database.RuntimeSessionLocal() as db:
@@ -251,7 +252,7 @@ async def run_push_queue(stop):
     while not stop.is_set():
         try:
             count = await asyncio.to_thread(process_queue)
-        except Exception as exc:  # DB/data/network errors must not stop future polling
+        except (SQLAlchemyError, OSError, RuntimeError) as exc:  # recover after temporary infrastructure failures
             logger.warning("Push queue will retry (%s)", type(exc).__name__)
             count = 0
         try:
