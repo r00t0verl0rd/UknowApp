@@ -31,10 +31,32 @@ self.addEventListener("push", event => {
   event.waitUntil((async () => {
     const collection = { personal: "personal-conversations", conversation: "conversations" }[payload.conversation_type];
     if (!collection || !Number.isSafeInteger(payload.conversation_id)) return;
-    const access = await fetch(`/api/panel/${collection}/${payload.conversation_id}/summary`, {
-      credentials: "same-origin", cache: "no-store",
-    }).catch(() => null);
-    if (!access?.ok || !access.headers.get("content-type")?.includes("application/json")) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    let access;
+    try {
+      access = await fetch(`/api/panel/${collection}/${payload.conversation_id}/summary`, {
+        credentials: "same-origin", cache: "no-store", signal: controller.signal,
+      });
+    } catch {
+      console.warn("UknowSchool push: access check unavailable");
+    } finally {
+      clearTimeout(timeout);
+    }
+    const verified = access?.ok && access.headers.get("content-type")?.includes("application/json");
+    if (!verified) {
+      // Never disclose sender, chat ID or message content without verified access.
+      if (access && access.status < 500 && access.status !== 429) {
+        console.warn("UknowSchool push: access not verified", access.status);
+        return;
+      }
+      await self.registration.showNotification("UknowSchool", {
+        body: "Откройте приложение, чтобы проверить новые сообщения.",
+        icon: "/logo-big.png", badge: "/logo-192.png",
+        tag: "uknowapp-generic", data: { url: "/" },
+      });
+      return;
+    }
     if (await isConversationVisible(payload)) return;
     // iOS самостоятельно добавляет «from UknowSchool». Пустой заголовок или
     // название приложения создают лишнее повторение, поэтому используем
