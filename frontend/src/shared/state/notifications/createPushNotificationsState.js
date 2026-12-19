@@ -51,12 +51,21 @@ export function createPushNotificationsState(options) {
       document.addEventListener("visibilitychange", onVisible);
       window.addEventListener("pageshow", onVisible);
       window.addEventListener("online", onOnline);
+      let permissionStatus;
+      const onPermissionChange = () => { void synchronize(true); };
+      navigator.permissions?.query({ name: "notifications" }).then(status => {
+        if (!active) return;
+        permissionStatus = status;
+        status.addEventListener("change", onPermissionChange);
+        if (status.state === "granted") void synchronize(true);
+      }).catch(() => {});
       void synchronize(true);
       return () => {
         active = false;
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("pageshow", onVisible);
         window.removeEventListener("online", onOnline);
+        permissionStatus?.removeEventListener("change", onPermissionChange);
       };
     },
   );
