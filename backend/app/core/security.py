@@ -6,7 +6,7 @@ import secrets
 
 from fastapi import HTTPException, Request
 
-from .config import ADMIN_PASSWORD, ADMIN_USERNAME, ALLOWED_ORIGINS, TRUSTED_PROXY_IPS
+from .config import ALLOWED_ORIGINS, TRUSTED_PROXY_IPS
 
 
 # Храним только PBKDF2-хеш с уникальной солью, а не исходный код доступа.

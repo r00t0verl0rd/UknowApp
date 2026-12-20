@@ -123,6 +123,8 @@ async def _start_services(app: FastAPI, restoring: bool):
         logger.exception("Runtime DB unavailable; school data remains available")
     gateway = BotsGateway()
     app.state.bots_gateway = gateway
+    from .modules.scheduling.worker import run
+    calendar_task = asyncio.create_task(run())
     cleanup_task = asyncio.create_task(_retry_media_cleanup())
     runtime_task = asyncio.create_task(_monitor_runtime(app))
     push_stop = asyncio.Event()
@@ -133,9 +135,10 @@ async def _start_services(app: FastAPI, restoring: bool):
     finally:
         await gateway.close()
         cleanup_task.cancel()
+        calendar_task.cancel()
         runtime_task.cancel()
         push_stop.set()
-        await asyncio.gather(cleanup_task, runtime_task, push_task, return_exceptions=True)
+        await asyncio.gather(calendar_task, cleanup_task, runtime_task, push_task, return_exceptions=True)
 
 
 app = FastAPI(

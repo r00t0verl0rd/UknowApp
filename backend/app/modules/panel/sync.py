@@ -57,7 +57,7 @@ def _known_status_rows(db, model, conversation_id, known_ids, *fields):
         return []
     query = (
         select(model)
-        .options(load_only(model.id, model.sender_role, *fields))
+        .options(load_only(model.id, model.sender_role, model.sender_id, model.conversation_id, *fields))
         .where(model.conversation_id == conversation_id)
         .order_by(model.created_at, model.id)
     )
@@ -91,7 +91,7 @@ def sync_conversation_state(
     is_admin = principal["role"] == "admin"
     summary = conversation_dicts(
         db, [conversation], include_messenger_accounts=is_admin,
-        viewer_role=principal["role"],
+        viewer_role=principal["role"], principal=principal,
     )[0]
     return {
         "messages": [
@@ -129,8 +129,8 @@ def sync_personal_conversation_state(
         "messages": [personal_message_dict(row, principal) for row in new_rows],
         "has_more": has_more,
         "deleted_message_ids": sorted(set(known_ids).difference(row.id for row in updated_rows)),
-        "updated_messages": [personal_message_status_dict(row) for row in updated_rows],
-        "summary": personal_summaries(db, [item], principal["role"])[0],
+        "updated_messages": [personal_message_status_dict(row,principal) for row in updated_rows],
+        "summary": personal_summaries(db, [item], principal["role"],principal)[0],
     }
 
 
@@ -144,7 +144,7 @@ def read_conversation(conversation_id: int, payload: ReadReceipt, principal: Pan
     mark_conversation_read(db, conversation, principal, 0, payload.message_ids)
     return conversation_dicts(
         db, [conversation], include_messenger_accounts=(principal["role"] == "admin"),
-        viewer_role=principal["role"],
+        viewer_role=principal["role"], principal=principal,
     )[0]
 
 
@@ -152,4 +152,4 @@ def read_conversation(conversation_id: int, payload: ReadReceipt, principal: Pan
 def read_personal_conversation(conversation_id: int, payload: ReadReceipt, principal: PanelUser, db: Db):
     item = personal_conversation(db, principal, conversation_id)
     mark_personal_read(db, item, principal, 0, payload.message_ids)
-    return personal_summaries(db, [item], principal["role"])[0]
+    return personal_summaries(db, [item], principal["role"],principal)[0]

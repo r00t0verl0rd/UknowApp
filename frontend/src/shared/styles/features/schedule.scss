@@ -1,0 +1,64 @@
+:root dialog.native-dialog.schedule[open] {
+  width: min(940px, 96vw);
+  max-height: 92dvh;
+  overflow: auto;
+  padding: clamp(12px, 3vw, 26px);
+}
+.schedule {
+  fieldset {
+    border: 0;
+    padding: 0;
+    min-width: 0;
+  }
+  header,
+  section,
+  form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 10px 0;
+  }
+  header {
+    justify-content: space-between;
+  }
+  section {
+    border-bottom: 1px solid #8884;
+  }
+  button,
+  select,
+  input {
+    padding: 8px;
+    border-radius: 9px;
+    color: inherit;
+    background: transparent;
+    border: 1px solid #8886;
+    max-width: 100%;
+  }
+  button:hover {
+    color: var(--purple);
+    border-color: currentColor;
+  }
+  input[type="number"] {
+    width: 6em;
+  }
+  h3,
+  details {
+    margin: 16px 0 6px;
+  }
+  summary,
+  button {
+    cursor: pointer;
+  }
+  .slots {
+    max-height: 210px;
+    overflow: auto;
+  }
+  [role="alert"] {
+    color: #cf4141;
+    position: sticky;
+    top: 0;
+    background: var(--surface, white);
+    padding: 10px;
+  }
+}

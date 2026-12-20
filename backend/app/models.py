@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     BigInteger,
-    CheckConstraint,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -175,14 +175,20 @@ class PersonalConversation(Base):
     __tablename__ = "personal_conversations"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    participant_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    participant_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    peer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    __table_args__ = (
+        Index("uq_school_participant","participant_id", unique=True, sqlite_where=text("peer_id IS NULL"), postgresql_where=text("peer_id IS NULL")),
+        Index("uq_admin_pair","participant_id","peer_id",unique=True),
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     admin_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
     participant_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    participant: Mapped[User] = relationship()
+    participant: Mapped[User] = relationship(foreign_keys=[participant_id])
+    peer: Mapped[User | None] = relationship(foreign_keys=[peer_id])
 
 
 class PersonalChatCounter(Base):
@@ -468,3 +474,99 @@ class Administrator(Base):
     admin_number: Mapped[int] = mapped_column(Integer, unique=True)
     active: Mapped[bool] = mapped_column(default=True)
     __table_args__ = (CheckConstraint("admin_number > 0"),)
+
+
+class LessonPack(Base):
+    __tablename__ = "lesson_packs"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    minutes: Mapped[int]
+    available: Mapped[int]
+    reserved: Mapped[int] = mapped_column(default=0)
+    used: Mapped[int] = mapped_column(default=0)
+    moves: Mapped[int]
+    __table_args__ = (
+        CheckConstraint("minutes>0 AND available>=0 AND reserved>=0 AND used>=0 AND moves>=-1"),
+    )
+
+
+class SchoolPolicy(Base):
+    __tablename__ = "school_policy"
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=False)
+    settings: Mapped[str] = mapped_column(Text)
+
+
+class CalendarRule(Base):
+    __tablename__ = "calendar_rules"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    student: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str]
+    start: Mapped[int] = mapped_column(BigInteger)
+    minutes: Mapped[int]
+    zone: Mapped[str]
+    weekly: Mapped[bool]
+    active: Mapped[bool] = mapped_column(default=True, index=True)
+    exceptions: Mapped[str] = mapped_column(Text, default="[]")
+
+
+class Lesson(Base):
+    __tablename__ = "lessons"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    teacher: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    student: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    pack: Mapped[int] = mapped_column(ForeignKey("lesson_packs.id"))
+    series: Mapped[int | None] = mapped_column(ForeignKey("calendar_rules.id"))
+    occurrence: Mapped[int | None] = mapped_column(BigInteger)
+    start: Mapped[int] = mapped_column(BigInteger)
+    finish: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(default="scheduled")
+    version: Mapped[int] = mapped_column(default=1)
+    reminder: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    pending: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    __table_args__ = (
+        Index("ix_teacher_calendar", "teacher", "start"),
+        Index("ix_student_calendar", "student", "start"),
+        UniqueConstraint("series", "occurrence"),
+        CheckConstraint(
+            "finish>start AND status IN ('scheduled','completed','cancelled_without_charge','cancelled_with_charge')"
+        ),
+    )
+
+
+class LessonEvent(Base):
+    __tablename__ = "lesson_events"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    actor: Mapped[int]
+    student: Mapped[int] = mapped_column(index=True)
+    lesson: Mapped[int | None] = mapped_column(ForeignKey("lessons.id"))
+    pack: Mapped[int | None] = mapped_column(ForeignKey("lesson_packs.id"))
+    created: Mapped[int] = mapped_column(BigInteger)
+    request: Mapped[str] = mapped_column(String(120), unique=True)
+    reason: Mapped[str] = mapped_column(Text)
+    recipients: Mapped[str] = mapped_column(Text)
+    due: Mapped[int | None] = mapped_column(BigInteger, index=True)
+    version: Mapped[int | None]
+
+
+class AdminInbox(Base):
+    __tablename__="admin_inbox"
+    owner: Mapped[int]=mapped_column(ForeignKey("users.id"),primary_key=True)
+    personal: Mapped[bool]=mapped_column(primary_key=True)
+    chat: Mapped[int]=mapped_column(primary_key=True)
+    ranges: Mapped[str]=mapped_column(Text)
+    unread: Mapped[int]=mapped_column(BigInteger)
+
+
+@event.listens_for(Message,"after_insert")
+@event.listens_for(PersonalMessage,"after_insert")
+def _inbox_add(mapper,connection,row):
+    from app.modules.messaging.inbox import distribute
+    distribute(connection,row,True)
+
+
+@event.listens_for(Message,"after_delete")
+@event.listens_for(PersonalMessage,"after_delete")
+def _inbox_delete(mapper,connection,row):
+    from app.modules.messaging.inbox import distribute
+    distribute(connection,row,False)

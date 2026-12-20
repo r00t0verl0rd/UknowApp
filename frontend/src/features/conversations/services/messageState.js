@@ -162,7 +162,7 @@ export function mergeConversationMessages(previous, incoming, conversationKey = 
 }
 
 export function isUnreadIncoming(message, chat, role) {
-  if (!role || message.sender_role === role) return false;
+  if (!role || (message.own ?? message.sender_role === role)) return false;
   if (role === "admin" && chat.type !== "personal") {
     return ["teacher", "student"].includes(message.sender_role) && Object.hasOwn(message, "admin_read_at") && !message.admin_read_at;
   }

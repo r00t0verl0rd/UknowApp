@@ -24,6 +24,7 @@ const entries = new Map([
   ["admin.scss", ["src/workspaces/AdminWorkspace.jsx"]],
   ["teacher.scss", ["src/workspaces/TeacherWorkspace.jsx"]],
   ["workspace/boards.scss", ["src/workspaces/AdminWorkspace.jsx", "src/workspaces/TeacherWorkspace.jsx", "src/workspaces/StudentWorkspace.jsx"]],
+  ["features/schedule.scss", ["src/features/scheduling/Schedule.jsx"]],
   ["features/restore-flow.scss", ["src/features/administration/RestoreFlowDialog.jsx"]],
 ]);
 const entrypoints = new Set([...entries.keys(), "core/_primitives.scss"]);

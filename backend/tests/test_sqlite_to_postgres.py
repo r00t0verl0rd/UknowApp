@@ -5,13 +5,12 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
-
 from app import models
 from app.migrations import upgrade_schema
 from app.migrations.runtime_split import migrate_transport_state
 from app.migrations.sqlite_to_postgres import migrate, snapshot
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import make_url
 
 STAMP = datetime(2026, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
 HIGH = 1_000_000_500
@@ -32,6 +31,14 @@ def source(tmp_path):
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
             {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
         ])
+        conn.execute(models.User.__table__.insert().values(id=13,full_name="Admin",role="admin",created_at=STAMP))
+        conn.execute(models.Administrator.__table__.insert().values(user_id=13,admin_number=1))
+        conn.execute(models.AdminInbox.__table__.insert().values(owner=13,personal=True,chat=1,ranges="[]",unread=0))
+        conn.execute(models.SchoolPolicy.__table__.insert().values(id=0,settings="{}"))
+        conn.execute(models.CalendarRule.__table__.insert().values(id=1,teacher=11,kind="work",start=1800000000,minutes=60,zone="UTC",weekly=True))
+        conn.execute(models.LessonPack.__table__.insert().values(id=1,student=12,minutes=50,available=1,reserved=1,moves=2))
+        conn.execute(models.Lesson.__table__.insert().values(id=1,teacher=11,student=12,pack=1,start=1800000000,finish=1800003000))
+        conn.execute(models.LessonEvent.__table__.insert().values(actor=13,student=12,lesson=1,pack=1,created=1700000000,request="sample",reason="Резерв",recipients="[12]"))
         conn.execute(models.Assignment.__table__.insert().values(id=21, teacher_id=11, student_id=12))
         conn.execute(models.Conversation.__table__.insert().values(
             id=31, assignment_id=21, teacher_id=11, student_id=12))
@@ -93,7 +100,8 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     backup = tmp_path / "backup.db"
     snapshot(source, backup)
     report = migrate(backup, target)
-    assert report["users"] == 2 and report["messages"] == 1
+    assert report["users"] == 3 and report["messages"] == 1
+    assert report["administrators"] == report["lessons"] == report["lesson_events"] == 1
     assert report["alembic_version"] == 1
     assert migrate(source, target, verify_only=True) == report
     assert hashlib.sha256(source.read_bytes()).digest() == before

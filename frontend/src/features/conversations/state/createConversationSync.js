@@ -256,6 +256,7 @@ export function createConversationSync(options) {
           if (!payload.resync && eventId <= lastEventId) return;
           lastEventId = eventId;
         }
+        if (["schedule","other_admin_read"].includes(payload.action)) return;
         if (payload.resync) {
           const selectedChat = options.selectedChat;
           options.cache.clearInactiveHistories(selectedChat ? conversationKey(selectedChat.id, selectedChat.type) : "");

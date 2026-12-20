@@ -6,7 +6,6 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import ADMIN_USERNAME
 from app.core.security import normalize_login
 from app.models import User
 
@@ -36,10 +35,7 @@ def validate_panel_username(db: Session, username: str, exclude_user_id: int | N
     cleaned = (username or "").strip()
     if len(cleaned) < 2 or len(cleaned) > 160:
         raise HTTPException(status_code=400, detail="Логин должен содержать от 2 до 160 символов")
-    if cleaned.casefold() == ADMIN_USERNAME.casefold():
-        raise HTTPException(status_code=409, detail="Этот логин зарезервирован для администратора")
     statement = select(User.id).where(
-        
         User.web_login_key == normalize_login(cleaned),
     )
     if exclude_user_id is not None:

@@ -4,7 +4,7 @@ import asyncio
 from functools import lru_cache
 
 import pytest
-from app.core import runtime_database, security
+from app.core import runtime_database
 from app.core.database import Base
 from app.core.security import hash_web_password
 from app.main import app
@@ -45,8 +45,6 @@ def api(monkeypatch, tmp_path):
     monkeypatch.setattr(auth_service, "SessionLocal", test_sessions)
     from app.core import database
     monkeypatch.setattr(database, "SessionLocal", test_sessions)
-    monkeypatch.setattr(security, "ADMIN_USERNAME", "test-admin")
-    monkeypatch.setattr(security, "ADMIN_PASSWORD", "a-long-test-password-123")
 
     with test_sessions() as db:
         db.add_all([
@@ -62,7 +60,8 @@ def api(monkeypatch, tmp_path):
         db.commit()
         users = {user.web_username: user.id for user in db.query(User).all()}
         from app.modules.auth.admins import sync
-        sync(db, {"ADMIN_USERNAME":security.ADMIN_USERNAME,"ADMIN_PASSWORD":security.ADMIN_PASSWORD})
+        sync(db, {"ADMIN_USERNAME":"test-admin","ADMIN_PASSWORD":"a-long-test-password-123"})
+        users["test-admin"]=db.query(User).filter_by(role="admin").one().id
         db.commit()
 
     clients = []

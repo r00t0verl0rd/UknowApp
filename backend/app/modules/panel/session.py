@@ -40,7 +40,8 @@ def panel_me(principal: PanelUser):
     max_attachment_bytes = panel_attachment_limit()
     # Роль, пароль и имя уже проверены при входе.
     return {"permissions": permissions, "role": principal["role"],
-            "id": principal["user_id"], "full_name": principal["full_name"],
+            **({"admin_number": principal["admin_number"]} if principal.get("admin_number") else {}),
+            "id": principal.get("user_id"), "full_name": principal.get("full_name","Администратор"),
             "max_attachment_bytes": max_attachment_bytes}
 
 
@@ -48,10 +49,21 @@ def visible_payload(db, principal, payload):
     event = json.loads(payload)
     if event.get("resync"):
         return json.dumps({"resync": True})
+    if event.get("conversation_type") == "schedule":
+        return json.dumps({"action":"schedule"})
     lookup = {"conversation": panel_visible_conversation, "personal": personal_conversation}.get(event.get("conversation_type"))
     if lookup:
         try:
-            lookup(db, principal, event["conversation_id"])
+            item=lookup(db, principal, event["conversation_id"])
+            from app.modules.messaging.inbox import counts, independent
+            if independent(principal,item):
+                personal=event["conversation_type"]=="personal"
+                if event.get("action")=="read" and event.get("actor_role")=="admin" and event.get("summary"):
+                    return json.dumps({"action":"other_admin_read"})
+                if event.get("summary"):
+                    key="unread_count" if personal else "admin_unread_count"
+                    event["summary"][key]=counts(db,principal,[item],personal)[item.id]
+                    payload=json.dumps(event,ensure_ascii=False)
             # Проверяем доступ перед отправкой снимка; в RAM хранятся только подсказки.
             if event.get("action") == "upsert" and event.get("message_id"):
                 model = PersonalMessage if event["conversation_type"] == "personal" else Message

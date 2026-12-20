@@ -13,6 +13,8 @@ from app.modules.conversations.service import (
 )
 from app.modules.personal_chat.service import publish_personal_update
 
+from . import inbox
+
 
 def mark_conversation_read(db, conversation, principal, after_id: int, visible_ids=None) -> None:
     """Store independent visible-message receipts for each role."""
@@ -21,6 +23,8 @@ def mark_conversation_read(db, conversation, principal, after_id: int, visible_i
         return
     if role == "admin" and visible_ids is None:
         return
+    if inbox.independent(principal):
+        return inbox.read(db,conversation,principal,after_id,visible_ids)
     read_column = {"teacher": Message.teacher_read_at, "student": Message.student_read_at,
                    "admin": Message.admin_read_at}[role]
     filters = (
@@ -52,6 +56,8 @@ def mark_personal_read(db, item, principal, after_id: int, visible_ids=None) -> 
     role = principal["role"]
     if visible_ids is not None and not visible_ids:
         return
+    if inbox.independent(principal,item):
+        return inbox.read(db,item,principal,after_id,visible_ids)
     read_column = PersonalMessage.admin_read_at if role == "admin" else PersonalMessage.participant_read_at
     filters = (
         PersonalMessage.conversation_id == item.id,

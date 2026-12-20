@@ -4,7 +4,7 @@ on:
   workflow_call:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, test]
     paths:
       - 'backend/**'
       - 'infrastructure/database_cutover.py'
@@ -43,7 +43,7 @@ jobs:
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
           python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
-          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_board_removal.py backend/tests/test_retire_provider_schema.py backend/tests/test_sqlite_to_postgres.py
+          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_board_removal.py backend/tests/test_retire_provider_schema.py backend/tests/test_sqlite_to_postgres.py backend/tests/test_scheduling.py
 
   postgres:
     runs-on: ubuntu-latest
@@ -75,8 +75,9 @@ jobs:
           PYTHONPATH: backend
           DATABASE_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
           UKNOWAPP_TRANSFER_TEST_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
+          UKNOWAPP_SCHEDULE_TEST_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
           UKNOWAPP_MIGRATION_TEST_DATABASE_URL: postgresql+psycopg://uknowapp_ci:ci-only-db-password@127.0.0.1:5432/uknowapp_ci # pragma: allowlist secret
           ADMIN_PASSWORD: ci-only-admin-password-123 # pragma: allowlist secret
         run: |
           python -c 'from app.migrations import initialize_database; initialize_database(); initialize_database()'
-          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_sqlite_to_postgres.py
+          pytest -q backend/tests/test_database_dialects.py backend/tests/test_legacy_database_upgrade.py backend/tests/test_sqlite_to_postgres.py backend/tests/test_scheduling.py

@@ -38,7 +38,7 @@ def accounts(env):
             or len(name) > 160
             or len(password.strip()) < 16
             or len(set(password)) < 6
-            or password == "replace-with-a-long-random-password"
+            or password in {"replace-with-a-long-random-password","change-this-to-a-long-unique-password","example-password-1","example-password-2"}
         ):
             raise RuntimeError("Duplicate or invalid admin login, name or unsafe password")
         result[key] = (login.strip(), name.strip(), password)

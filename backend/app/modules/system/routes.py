@@ -124,7 +124,7 @@ def save_push_subscription(payload: dict, request: Request, principal: PanelUser
             any(not isinstance(value, str) or len(value) != 64 for value in generations)):
         raise HTTPException(400, "Некорректное подтверждение подписки")
     role = principal["role"]
-    user_id = principal.get("user_id") if role in {"teacher", "student"} else None
+    user_id = principal.get("user_id")
     session_hash = _token_digest(_request_token(request))
     # Повторно проверяем сессию перед записью устройства.
     session = db.scalar(select(PanelSession).where(PanelSession.token_hash == session_hash))
@@ -194,8 +194,7 @@ def remove_push_subscription(payload: dict, request: Request, principal: PanelUs
             subscription = runtime.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
             session_hash = _token_digest(_request_token(request))
             if subscription and subscription.delivery_state != "reset" and (subscription.session_hash is None or subscription.session_hash == session_hash) and (
-                (principal["role"] == "admin" and subscription.role == "admin")
-                or (principal["role"] in {"teacher", "student"} and subscription.user_id == principal["user_id"])
+                subscription.role == principal["role"] and subscription.user_id == principal["user_id"]
             ):
                 forget_subscriptions(runtime, [subscription])
                 runtime.commit()

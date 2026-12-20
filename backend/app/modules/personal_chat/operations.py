@@ -33,6 +33,7 @@ from app.models import (
     PersonalMessage,
     User,
 )
+from app.modules.messaging import inbox
 from app.modules.messaging.history import history_page
 from app.modules.messaging.read_state import mark_personal_read
 from app.modules.notifications.content import PUSH_TITLE, push_body
@@ -48,32 +49,39 @@ from app.request_validation import message_payload, personal_conversation_payloa
 logger = logging.getLogger(__name__)
 
 
+
 def personal_conversations(principal: dict, db: Session):
     statement = select(PersonalConversation).options(
-        joinedload(PersonalConversation.participant),
+        joinedload(PersonalConversation.participant), joinedload(PersonalConversation.peer),
     ).order_by(PersonalConversation.created_at.desc(), PersonalConversation.id.desc())
     if principal["role"] != "admin":
         statement = statement.where(PersonalConversation.participant_id == principal["user_id"])
+    else:
+        uid=principal.get("user_id")
+        statement=statement.where((PersonalConversation.peer_id.is_(None)) | (PersonalConversation.peer_id==uid) | (PersonalConversation.participant_id==uid))
     # Список уже содержит счётчики и участника.
     items = db.scalars(statement.execution_options(populate_existing=True)).all()
     role = principal["role"]
+    counts=inbox.counts(db,principal,items,True)
     return [
         personal_conversation_dict(
             item, role,
-            item.admin_unread_count if role == "admin" else item.participant_unread_count,
-            item.last_message_at,
+            counts.get(item.id,item.admin_unread_count) if role == "admin" else item.participant_unread_count,
+            item.last_message_at, principal.get("user_id"),
         )
         for item in items
     ]
 
 
-def personal_summaries(db: Session, items: list[PersonalConversation], role: str) -> list[dict]:
+def personal_summaries(db: Session, items: list[PersonalConversation], role: str, principal=None) -> list[dict]:
     if not items:
         return []
+    counts=inbox.counts(db,principal,items,True)
+    viewer_id=principal.get("user_id") if principal else None
     stats = personal_stats(db, [item.id for item in items])
     return [personal_conversation_dict(item, role,
-                stats[item.id].admin_unread_count if role == "admin" else stats[item.id].participant_unread_count,
-                stats[item.id].last_message_at) for item in items]
+                counts.get(item.id,stats[item.id].admin_unread_count) if role == "admin" else stats[item.id].participant_unread_count,
+                stats[item.id].last_message_at, viewer_id) for item in items]
 
 
 def create_personal_conversation(payload: dict, principal: dict, db: Session):
@@ -81,23 +89,30 @@ def create_personal_conversation(payload: dict, principal: dict, db: Session):
     if principal["role"] != "admin":
         raise HTTPException(status_code=403, detail="Создавать личные диалоги может только администратор")
     participant = db.get(User, payload["user_id"])
-    if not participant or participant.role not in {"teacher", "student"}:
+    peer=None
+    if participant and participant.role=="admin":
+        if not participant.web_password_hash or participant.id==principal["user_id"]:
+            raise HTTPException(409,"Выберите другого активного администратора")
+        first,peer=sorted([participant.id,principal["user_id"]])
+    elif participant and participant.role in {"teacher","student"}:
+        first=participant.id
+    else:
         raise HTTPException(status_code=404, detail="Участник не найден")
-    item = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == participant.id))
+    item = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == first, PersonalConversation.peer_id==peer))
     if not item:
-        item = PersonalConversation(participant_id=participant.id)
+        item = PersonalConversation(participant_id=first,peer_id=peer)
         db.add(item)
         try:
             db.commit()
         except IntegrityError:
             db.rollback()
-            item = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == participant.id))
+            item = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == first, PersonalConversation.peer_id==peer))
             if item is None:
                 raise
         else:
             publish_personal_update(db, item)
-            return personal_conversation_dict(item, principal["role"])
-    return personal_summaries(db, [item], principal["role"])[0]
+            return personal_conversation_dict(item, principal["role"],viewer_id=principal["user_id"])
+    return personal_summaries(db, [item], principal["role"],principal)[0]
 
 
 def delete_personal_conversation(conversation_id: int, principal: dict, db: Session):
@@ -114,7 +129,7 @@ def delete_personal_conversation(conversation_id: int, principal: dict, db: Sess
     db.commit()
     publish_chat_update(
         conversation_id, conversation_type="personal", action="delete_conversation",
-        audience={"participant_id": participant_id}, db=db,
+        audience={"admin_ids":[item.peer_id,participant_id]} if item.peer_id else {"participant_id": participant_id}, db=db,
     )
     cleaned = clean_personal_media(db, conversation_id)
     return {"ok": True, "deleted_conversation_id": conversation_id,
@@ -150,7 +165,7 @@ def retry_personal_media_cleanup():
 
 def personal_conversation_summary(conversation_id: int, principal: dict, db: Session):
     item = personal_conversation(db, principal, conversation_id)
-    return personal_summaries(db, [item], principal["role"])[0]
+    return personal_summaries(db, [item], principal["role"],principal)[0]
 
 
 def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
@@ -166,28 +181,28 @@ def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
         "sender": row.sender.full_name if row.sender else "Администратор",
         "sender_role": row.sender_role,
         "can_delete": row.sender_role == principal["role"] and (
-            principal["role"] == "admin" or row.sender_id == principal.get("user_id")
+            row.sender_id == principal.get("user_id")
         ),
         "content_type": metadata.get("media", {}).get("kind", "text"),
         "text": row.text,
         "metadata": metadata,
         "delivery_status": "delivered",
-        "panel_read_at": (
+        "panel_read_at": inbox.receipt(row,principal,(
             row.admin_read_at.isoformat() if row.sender_role != "admin"
             and row.admin_read_at else
             row.participant_read_at.isoformat() if row.sender_role == "admin"
             and row.participant_read_at else None
-        ),
+        ),True),
         "created_at": row.created_at.isoformat(),
     }
 
 
-def personal_message_status_dict(row: PersonalMessage) -> dict:
+def personal_message_status_dict(row: PersonalMessage,principal=None) -> dict:
     read_at = (
         row.admin_read_at if row.sender_role != "admin"
         else row.participant_read_at
     )
-    return {"id": row.id, "panel_read_at": read_at.isoformat() if read_at else None}
+    return {"id": row.id, "panel_read_at": inbox.receipt(row,principal,read_at.isoformat() if read_at else None,True)}
 
 
 def personal_messages(conversation_id: int, principal: dict, db: Session, after_id: int = 0,
@@ -199,10 +214,15 @@ def personal_messages(conversation_id: int, principal: dict, db: Session, after_
         PersonalMessage.conversation_id == item.id, PersonalMessage.id > after_id,
     )
     if first_unread and around_id is None:
-        around_id = db.scalar(select(PersonalMessage.id).where(
-            PersonalMessage.conversation_id == item.id,
-            personal_unread_condition(principal["role"]),
-        ).order_by(PersonalMessage.id).limit(1))
+        from app.modules.messaging.inbox import independent, runs_for
+        if independent(principal,item):
+            runs=runs_for(db,principal,True,item.id)
+            around_id=runs[0][0] if runs else None
+        else:
+            around_id = db.scalar(select(PersonalMessage.id).where(
+                PersonalMessage.conversation_id == item.id,
+                personal_unread_condition(principal["role"]),
+            ).order_by(PersonalMessage.id).limit(1))
     if around_id is not None:
     # Ответ сразу содержит соседние страницы и якорное сообщение.
         size = limit or 50
@@ -283,7 +303,7 @@ def _notify_personal(db, item, principal, row, preview, *, kind="text"):
     sender_name = principal["full_name"] if is_admin else item.participant.full_name
     schedule_push(
         db,
-        [item.participant_id] if is_admin else [],
+        [item.peer_id if item.peer_id and item.participant_id==principal.get("user_id") else item.participant_id] if is_admin else [],
         PUSH_TITLE,
         push_body(sender_name, preview, kind=kind),
         f"/?openConversation={item.id}&type=personal",
@@ -403,7 +423,7 @@ def delete_personal_message(message_id: int, principal: dict, db: Session):
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     item = personal_conversation(db, principal, row.conversation_id)
     if row.sender_role != principal["role"] or (
-        principal["role"] != "admin" and row.sender_id != principal.get("user_id")
+        row.sender_id != principal.get("user_id")
     ):
         raise HTTPException(status_code=403, detail="Можно удалить только собственное сообщение")
     media_metadata = row.metadata_json

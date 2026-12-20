@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database, security
 from app.core.database import SessionLocal
-from app.models import PanelSession, PushSubscription, User
+from app.models import Administrator, PanelSession, PushSubscription, User
 from app.modules.auth.permissions import permits
 from app.rate_limit import SlidingWindowLimiter
 
@@ -198,13 +198,14 @@ def load_panel_identity(request: Request) -> dict | None:
         return None
     with SessionLocal() as db:
         result = db.execute(
-            select(PanelSession, User.role, User.full_name, User.web_password_hash)
+            select(PanelSession, User.role, User.full_name, User.web_password_hash, Administrator.admin_number)
             .outerjoin(User, User.id == PanelSession.user_id)
+            .outerjoin(Administrator, Administrator.user_id == User.id)
             .where(PanelSession.token_hash == token_hash)
         ).one_or_none()
         if result is None:
             return None
-        session, user_role, full_name, password_hash = result
+        session, user_role, full_name, password_hash, number = result
 
         expires_at = session.expires_at
         if expires_at.tzinfo is None:
@@ -220,7 +221,7 @@ def load_panel_identity(request: Request) -> dict | None:
                 and secrets.compare_digest(session.credential_fingerprint, expected_fingerprint)
             )
             identity = (
-                {"role": user_role, "user_id": session.user_id, "full_name": full_name}
+                {"role": user_role, "user_id": session.user_id, "full_name": full_name, **({"admin_number":number} if number else {})}
                 if valid else None
             )
         else:

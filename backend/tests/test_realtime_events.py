@@ -154,7 +154,7 @@ def test_live_sse_stream_delivers_bot_and_web_messages_to_all_roles(api, monkeyp
         db.commit()
 
     credentials = [
-        ("admin", None, "test-admin", "a-long-test-password-123"),
+        ("admin", users["test-admin"], "test-admin", "a-long-test-password-123"),
         ("teacher", users["teacher-one"], "teacher-one", "teacher-password-1"),
         ("student", users["student-one"], "student-one", "student-password-1"),
     ]

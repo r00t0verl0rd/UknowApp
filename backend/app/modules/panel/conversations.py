@@ -77,7 +77,7 @@ def panel_conversations(principal: PanelUser, db: Db):
         db,
         conversations,
         include_messenger_accounts=(principal["role"] == "admin"),
-        viewer_role=principal["role"],
+        viewer_role=principal["role"], principal=principal,
     )
 
 
@@ -86,7 +86,7 @@ def panel_conversation_summary(conversation_id: int, principal: PanelUser, db: D
     conversation = panel_visible_conversation(db, principal, conversation_id)
     return conversation_dicts(
         db, [conversation], include_messenger_accounts=(principal["role"] == "admin"),
-        viewer_role=principal["role"],
+        viewer_role=principal["role"], principal=principal,
     )[0]
 
 
@@ -102,11 +102,16 @@ def panel_messages(conversation_id: int, principal: PanelUser, db: Db, after_id:
         Message.conversation_id == conversation.id, Message.id > after_id,
     )
     if first_unread and around_id is None:
-        around_id = db.scalar(select(Message.id).where(
-            Message.conversation_id == conversation.id,
-            *([Message.id > read_cursor(conversation.id, principal["role"])] if principal["role"] != "admin" else []),
-            unread_condition(db, principal["role"]),
-        ).order_by(Message.id).limit(1))
+        from app.modules.messaging.inbox import independent, runs_for
+        if independent(principal,conversation):
+            runs=runs_for(db,principal,False,conversation.id)
+            around_id=runs[0][0] if runs else None
+        else:
+            around_id = db.scalar(select(Message.id).where(
+                Message.conversation_id == conversation.id,
+                *([Message.id > read_cursor(conversation.id, principal["role"])] if principal["role"] != "admin" else []),
+                unread_condition(db, principal["role"]),
+            ).order_by(Message.id).limit(1))
     if around_id is not None:
         # Ответ сразу содержит соседние страницы и якорное сообщение.
         size = limit or 50
@@ -191,8 +196,7 @@ def delete_panel_message(
     owns_message = (
         item.sender_role == principal["role"]
         and (
-            principal["role"] == "admin"
-            or item.sender_id == principal.get("user_id")
+            item.sender_id == principal.get("user_id")
         )
     )
     if not owns_message:

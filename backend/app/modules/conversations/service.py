@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.event_hub import publish_chat_update
 from app.infrastructure.storage.media import decode_attachment_metadata
 from app.models import Conversation, Message
+from app.modules.messaging import inbox
 from app.modules.users.service import user_dict
 
 
@@ -14,12 +15,14 @@ def conversation_dicts(
     conversations: list[Conversation],
     include_messenger_accounts: bool = True,
     viewer_role: str = "teacher",
+    principal=None,
 ) -> list[dict]:
     if not conversations:
         return []
 
     conversation_ids = [item.id for item in conversations]
     summaries = _summary_rows(db, conversation_ids)
+    counts = inbox.counts(db,principal,conversations,False)
 
     result = []
     for conversation in conversations:
@@ -35,7 +38,7 @@ def conversation_dicts(
             "last_message_at": last_message.created_at.isoformat() if last_message else None,
             "message_count": message_count,
             "unread_count": unread_count,
-            **({"admin_unread_count": observer_unread} if viewer_role == "admin" else {}),
+            **({"admin_unread_count": counts.get(conversation.id,observer_unread)} if viewer_role == "admin" else {}),
         })
     return result
 

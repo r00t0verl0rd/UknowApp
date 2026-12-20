@@ -8,6 +8,8 @@ from app.infrastructure.storage.media import annotate_media_availability, decode
 from app.models import Assignment, Conversation, Message
 from app.modules.auth.permissions import permits
 
+from .inbox import receipt
+
 
 def panel_visible_conversation(db: Session, principal: dict, conversation_id: int) -> Conversation:
     # Проверяем доступ к диалогу на сервере, даже если клиент подменит его ID.
@@ -43,6 +45,7 @@ def panel_visible_conversation(db: Session, principal: dict, conversation_id: in
             if current_conversation_id != conversation.id:
                 raise HTTPException(status_code=404, detail="Переписка не найдена")
     return conversation
+
 
 
 def panel_message_dict(
@@ -89,13 +92,12 @@ def panel_message_dict(
         "own": bool(principal and item.sender_id == principal.get("user_id")),
         "sender": item.sender.full_name if item.sender else "Администратор",
         "sender_role": item.sender_role,
-        **({"admin_read_at": item.admin_read_at} if principal and principal.get("role") == "admin" else {}),
+        **({"admin_read_at": receipt(item,principal,item.admin_read_at)} if principal and principal.get("role") == "admin" else {}),
         "can_delete": bool(
             principal
             and item.sender_role == principal["role"]
             and (
-                principal["role"] == "admin"
-                or item.sender_id == principal.get("user_id")
+                item.sender_id == principal.get("user_id")
             ),
         ),
         "content_type": item.content_type,
@@ -145,7 +147,7 @@ def panel_message_status_dict(item: Message, principal: dict) -> dict:
             if key in media
         }
     if principal.get("role") == "admin":
-        result["admin_read_at"] = item.admin_read_at
+        result["admin_read_at"] = receipt(item,principal,item.admin_read_at)
         changed_metadata.update({
             key: metadata[key]
             for key in (

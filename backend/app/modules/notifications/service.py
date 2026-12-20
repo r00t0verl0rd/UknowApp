@@ -1,6 +1,7 @@
 """Durable, leased, per-device Web Push queue in the technical Runtime DB."""
 
 import asyncio
+import hashlib
 import json
 import logging
 import random
@@ -50,6 +51,8 @@ def schedule_push(
     url: str = "/",
     include_admin: bool = False,
     admin_body: str | None = None,
+    strict: bool = False,
+    schedule_event: int | None = None,
 ) -> None:
     """Commit the delivery intent before returning. Main message data is separate."""
     if not vapid.VAPID_PRIVATE_KEY:
@@ -81,7 +84,14 @@ def schedule_push(
                     or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state.not_in(("expired", "reset"))))).all()
                 for item in targets:
                     token = token_hex(32)
+                    if schedule_event:
+                        token=hashlib.sha256(f"schedule:{schedule_event}:{item.id}:{item.revision}:{item.session_hash}".encode()).hexdigest()
+                        if runtime.get(PushJob,token):
+                            continue
                     payload = {**data, "receipt_token": token}
+                    if schedule_event:
+                        payload["schedule_event"] = schedule_event
+                        payload["tag"] = f"schedule:{schedule_event}"
                     if item.role == "admin" and admin_body is not None:
                         payload["body"] = admin_body[:160]
                     runtime.add(PushJob(token=token, subscription_id=item.id, revision=item.revision,
@@ -94,10 +104,12 @@ def schedule_push(
             # A short lock conflict is recoverable; other Runtime errors are not.
             if "locked" not in str(exc.orig).lower() or retry == 2:
                 logger.error("Push enqueue failed (%s); message remains in Main DB", type(exc).__name__)
+                if strict: raise
                 return
             time.sleep(.05*(retry+1))
         except (SQLAlchemyError, OSError) as exc:
             logger.error("Push enqueue failed (%s); message remains in Main DB", type(exc).__name__)
+            if strict: raise
             return
 
 
@@ -137,6 +149,13 @@ def _target(job):
                   "session_hash": sub.session_hash, "endpoint": sub.endpoint,
                   "keys": {"p256dh": sub.p256dh, "auth": sub.auth}}
     with database.SessionLocal() as main:
+        if job.payload and (event_id := json.loads(job.payload).get("schedule_event")):
+            from app.models import LessonEvent
+            from app.modules.scheduling.calendar import policy
+            from app.modules.scheduling.delivery import current as valid_notice
+            event = main.get(LessonEvent, event_id)
+            if not valid_notice(main,event,time.time()) or not policy(main,event.student)["push"]:
+                return None
         active = main.scalar(select(PanelSession).where(PanelSession.token_hash == target["session_hash"],
             PanelSession.expires_at > datetime.now(UTC)))
         if not active or (active.role, active.user_id) != (target["role"], target["user_id"]):

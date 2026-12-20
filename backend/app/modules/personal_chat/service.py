@@ -13,7 +13,7 @@ from ...models import PersonalConversation
 
 def personal_conversation(db: Session, principal: dict, conversation_id: int) -> PersonalConversation:
     conversation = db.get(PersonalConversation, conversation_id)
-    if not conversation:
+    if not conversation or (conversation.peer_id and principal.get("user_id") not in (conversation.peer_id,conversation.participant_id)):
         raise HTTPException(status_code=404, detail="Личный диалог не найден")
     if principal["role"] != "admin" and conversation.participant_id != principal.get("user_id"):
         raise HTTPException(status_code=404, detail="Личный диалог не найден")
@@ -22,9 +22,9 @@ def personal_conversation(db: Session, principal: dict, conversation_id: int) ->
 
 def personal_conversation_dict(
     item: PersonalConversation, viewer_role: str, unread_count: int = 0,
-    last_message_at: datetime | None = None,
+    last_message_at: datetime | None = None, viewer_id=None,
 ) -> dict:
-    participant = item.participant
+    participant = item.peer if item.peer_id and viewer_id == item.participant_id else item.participant
     return {
         "id": item.id,
         "type": "personal",
@@ -77,7 +77,7 @@ def publish_personal_update(
         message_ids=message_ids,
         sender_role=sender_role,
         read_at=read_at,
-        audience={"participant_id": item.participant_id},
-        summary_by_role=personal_event_summaries(db, item),
+        audience={"admin_ids":[item.peer_id,item.participant_id]} if item.peer_id else {"participant_id": item.participant_id},
+        summary_by_role={} if item.peer_id else personal_event_summaries(db, item),
         db=db,
     )

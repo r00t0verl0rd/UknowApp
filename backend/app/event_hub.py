@@ -38,7 +38,7 @@ def _can_receive(principal: dict | None, audience: dict | None) -> bool:
     if principal is None:
         return False
     if principal.get("role") == "admin":
-        return True
+        return not audience or "admin_ids" not in audience or principal.get("user_id") in audience["admin_ids"]
     if audience is None:
         return False
 

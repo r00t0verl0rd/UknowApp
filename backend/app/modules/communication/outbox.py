@@ -164,6 +164,9 @@ def authorized_job(db, job):
 
 
 def job_payload(db, job):
+    if isinstance(job, ConnectorDelivery) and job.id.startswith("schedule:"):
+        from app.modules.scheduling.delivery import payload
+        return payload(db,job)
     if isinstance(job, ConnectorDeletion):
         return {"id": job.id, "operation": "delete", "chat_id": job.chat_id,
                 "external_message_id": job.external_message_id}
@@ -182,7 +185,7 @@ def job_payload(db, job):
         endpoint_type = "group" if endpoint and (
             endpoint.chat_id, endpoint.thread_id or ""
         ) == (job.chat_id, job.thread_id or "") else "private"
-    sender = row.sender.full_name if row.sender_role != "admin" else "Администратор"
+    sender = row.sender.full_name
     media_key = hashlib.sha256(str(media.get("local_path", "")).encode()).hexdigest()
     return {"id": job.id, "operation": "send", "chat_id": job.chat_id, "thread_id": job.thread_id or None,
             "recipient": job.external_user_id, "kind": row.content_type,
@@ -249,6 +252,9 @@ def record_result(db, job, status, external_id=None, *, external_ids=None):
         return
     ids = external_ids or ([external_id] if external_id else [])
     job.external_message_id = ids[0] if ids else None
+    if job.id.startswith("schedule:"):
+        db.commit()
+        return
     db.flush()
     # Serialize receipt metadata updates for the same message across connectors.
     row = db.scalar(select(Message).where(Message.id == job.message_id)

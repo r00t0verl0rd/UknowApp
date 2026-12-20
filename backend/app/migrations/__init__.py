@@ -16,6 +16,7 @@ from app.infrastructure.storage.personal_counters import (
     upgrade_personal_unread_indexes,
 )
 
+from .admin_pairs import upgrade as upgrade_pairs
 from .delivery_recovery import upgrade_delivery_recovery
 from .delivery_routes import upgrade_delivery_routes
 from .login_keys import migrate_login_keys
@@ -48,6 +49,9 @@ MIGRATIONS = (
     ("2026-11-27-sqlite-read-cursor-indexes", upgrade_sqlite_read_cursor_indexes),
     ("2026-11-30-messenger-binding-source", upgrade_messenger_binding_source),
     ("2026-12-01-administrators", lambda conn: Base.metadata.tables["administrators"].create(conn, checkfirst=True)),
+    ("2026-12-02-scheduling", lambda conn: Base.metadata.create_all(conn, checkfirst=True)),
+    ("2026-12-03-admin-pairs", upgrade_pairs),
+    ("2026-12-04-admin-inbox", lambda conn: Base.metadata.tables["admin_inbox"].create(conn,checkfirst=True)),
 )
 
 

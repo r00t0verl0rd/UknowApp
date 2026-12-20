@@ -80,7 +80,7 @@ def data_stats(_: Admin):
             "database_engine": database_engine,
             "database_backups_supported": database_engine == "sqlite",
             "media_bytes": common.folder_size(common.MEDIA_DIR),
-            "users": sum(users_by_role.values()),
+            "users": sum(users_by_role.get(role, 0) for role in ("teacher", "student")),
             "teachers": users_by_role.get("teacher", 0),
             "students": users_by_role.get("student", 0),
             "assignments": sum(assignments_by_state.values()),

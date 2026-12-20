@@ -30,7 +30,7 @@ export function applyReadReceipt(rows, payload, conversationType) {
   const ids = new Set((payload.message_ids || []).map(Number));
   let changed = false;
   const next = rows.map(row => {
-    if (!ids.has(Number(row.id)) || row.sender_role === role) return row;
+    if (!ids.has(Number(row.id)) || (row.own ?? row.sender_role === role)) return row;
     if (conversationType === "personal") {
       if (row.panel_read_at) return row;
       changed = true;
