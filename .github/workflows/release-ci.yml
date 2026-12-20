@@ -150,6 +150,7 @@ jobs:
                   trap - EXIT
                   docker run --rm --entrypoint pdftoppm "$image" -v
                   docker run --rm --entrypoint pdfinfo "$image" -v
+                  docker run --rm --entrypoint ffprobe "$image" -version
                   ;;
                 max_bot) docker run --rm --entrypoint python "$image" -c 'import connectors.max.__main__' ;;
                 tg_bot) docker run --rm --entrypoint python "$image" -c 'import connectors.telegram.__main__' ;;

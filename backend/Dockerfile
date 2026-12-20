@@ -1,9 +1,7 @@
+# Same pinned media source for Core and MAX (linux/amd64, linux/arm64).
+FROM mwader/static-ffmpeg:8.1.2@sha256:33f770f812cbfc3de96c547157fc9faf8bd95a36481753439ffa761045167585 AS media
+
 FROM python:3.11-slim
-
-# Keep this base layer identical in backend/Dockerfile and connectors/max/Dockerfile.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
-    && rm -rf /var/lib/apt/lists/*
-
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/backend \
@@ -11,7 +9,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# PDF preview tools are Core-only; FFmpeg is in the shared base above.
+# PDF previews only.
 RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils \
     && rm -rf /var/lib/apt/lists/*
 
@@ -22,6 +20,10 @@ RUN groupadd --system app \
     && useradd --system --gid app --home-dir /app app \
     && mkdir -p /app/data \
     && chown app:app /app /app/data
+
+# Independent layers let BuildKit fetch media in parallel with package installation.
+COPY --link --from=media /ffmpeg /usr/local/bin/ffmpeg
+COPY --link --from=media /ffprobe /usr/local/bin/ffprobe
 
 COPY --chown=app:app backend/app /app/backend/app
 
