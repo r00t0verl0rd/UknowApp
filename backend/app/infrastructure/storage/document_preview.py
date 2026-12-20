@@ -145,65 +145,43 @@ def _excerpt(path, extension):
     return lines, truncated
 
 
-def _run_pdf(command):
-    # Bound native renderer memory on Linux, output dimensions and wall time.
-    limit = shutil.which("prlimit")
-    if limit:
-        command = [limit, "--as=402653184", "--cpu=6", "--fsize=6291456", "--", *command]
-    # A file, not a pipe: RLIMIT_FSIZE also bounds renderer stdout.
-    with tempfile.TemporaryFile() as output:
-        result = subprocess.run(  # nosec B603 -- fixed arguments, authorized local path
-            command, stdout=output, stderr=subprocess.DEVNULL, timeout=7, check=False,
-        )
-        output.seek(0)
-        result.stdout = output.read(6 * 1024**2 + 1)
-        return result
-
-
 def _pdf(path, page):
-    render = shutil.which("pdftoppm")
-    info = shutil.which("pdfinfo")
-    if not render or not info:
+    if not 1 <= page <= 500:
         return Response(status_code=404, headers=_HEADERS)
     with path.open("rb") as stream:
         if b"%PDF-" not in stream.read(1024):
             return Response(status_code=404, headers=_HEADERS)
-    metadata = _run_pdf([info, str(path)])
-    match = re.search(rb"(?m)^Pages:\s+(\d+)", metadata.stdout)
-    if metadata.returncode or not match:
-        return Response(status_code=404, headers=_HEADERS)
-    pages = min(500, int(match.group(1)))
-    if not 1 <= page <= pages:
-        return Response(status_code=404, headers=_HEADERS)
-    result = _run_pdf([render, "-f", str(page), "-l", str(page), "-singlefile",
-                       "-scale-to", "1200", "-png", str(path)])
-    if result.returncode or not result.stdout.startswith(b"\x89PNG\r\n\x1a\n") or len(result.stdout) > 6 * 1024**2:
-        return Response(status_code=404, headers=_HEADERS)
-    return Response(result.stdout, media_type="image/png",
-                    headers={**_HEADERS, "X-Preview-Pages": str(pages)})
+    return _render_preview(path, "pdf", str(page))
 
 
 def _image_preview(path, extension, page):
     if page != 1:
         return Response(status_code=404, headers=_HEADERS)
-    command = [sys.executable, str(Path(__file__).with_name("image_preview_worker.py")),
-               str(path), extension]
+    return _render_preview(path, "image", extension)
+
+
+def _render_preview(path, kind, argument):
+    pdf = kind == "pdf"
+    worker = Path(__file__).with_name(f"{kind}_preview_worker.py")
+    command = [sys.executable, str(worker), str(path), argument]
     limit = shutil.which("prlimit")
     if limit:
-        command = [limit, "--as=1610612736", "--cpu=12", "--fsize=6291456", "--", *command]
+        memory, cpu = (402653184, 6) if pdf else (1610612736, 12)
+        command = [limit, f"--as={memory}", f"--cpu={cpu}", "--fsize=6291456", "--", *command]
     env = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
            "MKL_NUM_THREADS": "1"}
     with tempfile.TemporaryFile() as output:
         result = subprocess.run(
             command, stdout=output, stderr=subprocess.DEVNULL, env=env,
-            timeout=15, check=False,
+            timeout=7 if pdf else 15, check=False,
         )
         output.seek(0)
+        pages = int.from_bytes(output.read(2), "big") if pdf else 1
         data = output.read(6 * 1024**2 + 1)
-    if result.returncode or not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > 6 * 1024**2:
+    if result.returncode or not 1 <= pages <= 500 or not data.startswith(b"\x89PNG\r\n\x1a\n") or len(data) > 6 * 1024**2:
         return Response(status_code=404, headers=_HEADERS)
     return Response(data, media_type="image/png",
-                    headers={**_HEADERS, "X-Preview-Pages": "1"})
+                    headers={**_HEADERS, "X-Preview-Pages": str(pages)})
 
 
 def _source_version(path):

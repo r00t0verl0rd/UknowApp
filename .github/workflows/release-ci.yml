@@ -148,8 +148,7 @@ jobs:
                     python3 -c 'import json,sys; result = json.load(sys.stdin); assert result["status"] == "ok" and result["components"]["runtime_database"] == "ok"'
                   docker rm -f "$container"
                   trap - EXIT
-                  docker run --rm --entrypoint pdftoppm "$image" -v
-                  docker run --rm --entrypoint pdfinfo "$image" -v
+                  docker run --rm --entrypoint python "$image" -c 'import pypdfium2'
                   docker run --rm --entrypoint ffprobe "$image" -version
                   ;;
                 max_bot) docker run --rm --entrypoint python "$image" -c 'import connectors.max.__main__' ;;

@@ -109,7 +109,7 @@ jobs:
         id: backend_dependencies
       - name: Install FFmpeg for video preview tests
         if: inputs.backend
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg poppler-utils
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - run: ruff check app --extend-select BLE001,SIM115,B008
         if: inputs.backend
       - run: vulture app --min-confidence 80

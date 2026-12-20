@@ -81,7 +81,7 @@ UknowApp хранит историю общения, пользователей,
 The gallery uses available conversation width with responsive wrapping rows on desktop and mobile, without horizontal scrolling.
 Sender names use the existing role palette; individual filenames are neutral.
 The original file remains available independently of preview and native sharing support.
-PDF previews render requested pages on demand with Poppler (bounded input, dimensions, time and one worker).
+PDF previews render requested pages on demand with PDFium (bounded input, dimensions, time and one worker).
 OOXML / OpenDocument files provide a bounded plain-text excerpt, not an exact Office layout.
 Code and other unsupported formats have generated SVG file covers; original uploaded SVG/HTML is never rendered.
 Previews reuse the existing authorized media routes for both conversation types. No third-party preview service.

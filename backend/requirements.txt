@@ -21,3 +21,4 @@ Pillow>=11.3,<13.0
 # Decode camera RAW and HEIF in the isolated preview worker.
 rawpy>=0.24,<1.0
 pillow-heif>=0.22,<2.0
+pypdfium2==5.15.2

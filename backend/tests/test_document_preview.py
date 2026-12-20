@@ -1,16 +1,14 @@
 import io
 import json
-import shutil
 from zipfile import ZipFile
 
 import pytest
-from PIL import Image
-
 from app.infrastructure.storage import media, uploads
 from app.infrastructure.storage.document_preview import document_preview_response
 from app.modules.panel import conversations
 from app.modules.personal_chat import operations
 from helpers import create_conversation
+from PIL import Image
 from test_message_delivery import login
 
 
@@ -32,7 +30,6 @@ def test_rejects_entities_and_unsupported_types(tmp_path):
     assert document_preview_response(path, {"file_name": "file.html"}, 1).status_code == 404
 
 
-@pytest.mark.skipif(not shutil.which("pdftoppm") or not shutil.which("pdfinfo"), reason="Poppler unavailable")
 def test_pdf_preview_first_and_second_page(tmp_path):
     path = tmp_path / "stored"
     first = Image.new("RGB", (120, 80), "red")
@@ -43,7 +40,17 @@ def test_pdf_preview_first_and_second_page(tmp_path):
         assert result.status_code == 200
         assert result.headers["x-preview-pages"] == "2"
         assert result.body.startswith(b"\x89PNG")
+        with Image.open(io.BytesIO(result.body)) as image:
+            assert max(image.size) == 1200
+            red, _, blue = image.convert("RGB").getpixel((100, 100))
+            assert (red > blue) == (page == 1)
     assert document_preview_response(path, {"file_name": "lesson.pdf"}, 3).status_code == 404
+
+
+def test_invalid_pdf_returns_no_preview(tmp_path):
+    path = tmp_path / "stored"
+    path.write_bytes(b"%PDF-1.7\nbroken")
+    assert document_preview_response(path, {"file_name": "broken.pdf"}, 1).status_code == 404
 
 
 @pytest.mark.parametrize("personal", [False, True])
