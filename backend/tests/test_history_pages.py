@@ -1,8 +1,7 @@
 import pytest
 from app.models import Message, PersonalConversation, PersonalMessage
-from helpers import create_conversation
+from helpers import create_conversation, login
 from sqlalchemy import insert
-from test_message_delivery import login
 
 
 @pytest.mark.parametrize("personal", [False, True])
@@ -23,7 +22,7 @@ def test_large_history_pages_and_sync(api, personal):
                                        "sender_id": teacher, "text": str(i)} for i in range(10000)])
         db.commit()
     client = make_client()
-    login(client, "test-admin", "a-long-test-password-123")
+    login(client)
     default_page = client.get(base + "/messages?mark_read=false").json()
     assert len(default_page) == 100
     assert [int(row["text"]) for row in default_page] == list(range(9900, 10000))

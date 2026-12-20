@@ -7,23 +7,14 @@ from app.bots_gateway.operations import receive_message
 from app.models import ConnectorDelivery, Message
 from app.modules.communication.accounts import sync_messenger_account
 from app.modules.communication.outbox import enqueue_web_delivery, job_payload, record_result
-from helpers import create_conversation
-
-
-def login(client, username, password):
-    response = client.post(
-        "/api/auth/login",
-        json={"username": username, "password": password},
-    )
-    assert response.status_code == 200
-    return response.json()
+from helpers import create_conversation, login
 
 
 @pytest.mark.parametrize("body", ["Ответ доступен в UknowApp", "student@example.test", "@sample_user", "https://t.me/sample_user", "+1 202 555 0100"])
 def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api, body):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     created = admin.post(
         "/api/admin/assignments",
         json={
@@ -101,7 +92,7 @@ def test_chat_delivery_ticks_follow_uknowapp_persistence_and_read_state(api, bod
 def test_personal_chat_exposes_admin_read_receipt_to_sender(api):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     created = admin.post(
         "/api/panel/personal-conversations",
         json={"user_id": users["teacher-one"]},
@@ -159,7 +150,7 @@ def test_personal_chat_exposes_admin_read_receipt_to_sender(api):
 def test_background_fetch_preserves_unread_until_explicit_receipt(api, personal):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     teacher = make_client()
     login(teacher, "teacher-one", "teacher-password-1")
     if personal:
@@ -209,7 +200,7 @@ def test_background_fetch_preserves_unread_until_explicit_receipt(api, personal)
         assert receipt["admin_unread_count"] == 1
         assert "admin_read_at" not in teacher.get(f"{path}/messages", params={"mark_read": "false"}).json()[0]
         other_admin_session = make_client()
-        login(other_admin_session, "test-admin", "a-long-test-password-123")
+        login(other_admin_session)
         assert other_admin_session.get(collection).json()[0]["admin_unread_count"] == 1
         assert other_admin_session.post(f"{path}/read", json={"message_ids": [second_id]}).json()["admin_unread_count"] == 1
     assert reader.post(f"{path}/read", json={"message_ids": [second_id]}).json()["unread_count"] == 0
@@ -224,7 +215,7 @@ def test_background_fetch_preserves_unread_until_explicit_receipt(api, personal)
 def test_personal_attachments_are_private_downloadable_and_idempotent(api):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     teacher = make_client()
     login(teacher, "teacher-one", "teacher-password-1")
     student = make_client()
@@ -294,7 +285,7 @@ def test_missing_personal_attachment_keeps_history_available(api, monkeypatch, t
         monkeypatch.setattr(module, "MEDIA_DIR", media_root)
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     teacher = make_client()
     login(teacher, "teacher-one", "teacher-password-1")
     chat_id = admin.post("/api/panel/personal-conversations", json={
@@ -329,7 +320,7 @@ def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeyp
         monkeypatch.setattr(module, "MEDIA_DIR", root)
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     created = admin.post("/api/admin/assignments", json={
         "teacher_id": users["teacher-one"], "student_id": users["student-one"],
     })
@@ -377,7 +368,7 @@ def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeyp
 def test_panel_message_client_id_prevents_duplicate_persistence(api):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     assignment = admin.post(
         "/api/admin/assignments",
         json={"teacher_id": users["teacher-one"], "student_id": users["student-one"]},
@@ -447,7 +438,7 @@ def test_reply_without_linked_student_is_still_saved(api):
 def test_deleted_last_message_id_cannot_be_reused(api, personal):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     student = make_client()
     login(student, "student-one", "student-password-1")
     if personal:
@@ -748,7 +739,7 @@ def test_personal_group_zip_uses_private_chat_access(api, monkeypatch, tmp_path)
         monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
     make_client, users, _ = api
     admin, teacher, student = make_client(), make_client(), make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(teacher, "teacher-one", "teacher-password-1")
     login(student, "student-one", "student-password-1")
     chat_id = admin.post("/api/panel/personal-conversations", json={"user_id": users["teacher-one"]}).json()["id"]

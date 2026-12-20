@@ -61,7 +61,7 @@ def sync(db, env=None):
     existing = db.execute(select(Administrator, User).join(User)).all()
     if db.scalar(select(User.id).where(User.role != "admin", User.web_login_key.in_(rows.keys()))):
         raise RuntimeError("Admin login conflicts with a participant")
-    number = max((a.admin_number for a, u in existing), default=0)
+    number = max((a.admin_number for a, _ in existing), default=0)
     old = db.scalars(
         select(User).where(User.role == "admin", ~User.id.in_(select(Administrator.user_id)))
     ).all()
@@ -77,13 +77,19 @@ def sync(db, env=None):
         raise RuntimeError(
             "First start with legacy ADMIN_USERNAME and ADMIN_PASSWORD to identify author"
         )
-    for a, u in existing:
-        if u.web_login_key not in rows:
-            a.active = False
-            u.web_password_hash = None
-            db.execute(delete(PanelSession).where(PanelSession.user_id == u.id))
+    by_login = {}
+    disabled = []
+    for admin, user in existing:
+        if user.web_login_key in rows:
+            by_login.setdefault(user.web_login_key, (admin, user))
+        else:
+            admin.active = False
+            user.web_password_hash = None
+            disabled.append(user.id)
+    if disabled:
+        db.execute(delete(PanelSession).where(PanelSession.user_id.in_(disabled)))
     for key, (login, name, password) in rows.items():
-        pair = next(((a, u) for a, u in existing if u.web_login_key == key), None)
+        pair = by_login.get(key)
         if pair:
             a, u = pair
             a.active = True

@@ -7,9 +7,8 @@ from app.infrastructure.storage import media, uploads
 from app.infrastructure.storage.document_preview import document_preview_response
 from app.modules.panel import conversations
 from app.modules.personal_chat import operations
-from helpers import create_conversation
+from helpers import create_conversation, login
 from PIL import Image
-from test_message_delivery import login
 
 
 def test_office_preview_is_bounded_plain_text(tmp_path):
@@ -59,7 +58,7 @@ def test_document_preview_obeys_chat_permissions_and_keeps_original(api, monkeyp
         monkeypatch.setattr(module, "MEDIA_DIR", tmp_path)
     make_client, users, sessions = api
     admin, teacher, unrelated = [make_client() for _ in range(3)]
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(teacher, "teacher-one", "teacher-password-1")
     login(unrelated, "teacher-two", "teacher-password-2")
     if personal:

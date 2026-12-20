@@ -61,10 +61,12 @@ test("login opens workspace immediately even if push permission is slow", async 
     setPushState: () => {},
     notify: () => {},
   });
+  let timeout;
+  t.after(() => clearTimeout(timeout));
   const signIn = controller.signIn({ preventDefault() {} });
   const settled = await Promise.race([
     signIn.then(() => "ready"),
-    new Promise(resolve => setTimeout(() => resolve("still waiting"), 250)),
+    new Promise(resolve => { timeout = setTimeout(() => resolve("still waiting"), 250); }),
   ]);
   assert.equal(settled, "ready", "Login must not wait for push registration");
   assert.equal(auth, "1");

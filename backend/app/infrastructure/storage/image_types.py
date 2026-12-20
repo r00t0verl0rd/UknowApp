@@ -5,14 +5,14 @@ from pathlib import Path
 
 from PIL import Image
 
-_IMAGE_EXTENSIONS = {
+CONVERTED_IMAGE_EXTENSIONS = {
     "dng", "cr2", "cr3", "nef", "nrw", "arw", "srf", "sr2", "raf",
     "orf", "rw2", "rwl", "pef", "srw", "raw", "kdc", "dcr", "mos",
     "mrw", "erf", "3fr", "fff", "iiq", "heic", "heif", "hif", "tif",
     "tiff", "psd", "jp2", "j2k", "jpf", "jpx", "ico", "tga", "dds",
     "avif",
 }
-_IMAGE_MIME_EXTENSIONS = {
+CONVERTED_IMAGE_MIMES = {
     "image/x-adobe-dng": "dng",
     "image/dng": "dng",
     "image/x-canon-cr2": "cr2",
@@ -42,9 +42,10 @@ _IMAGE_MIME_EXTENSIONS = {
 }
 
 NATIVE_IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/gif", "image/webp", "image/bmp"})
-CONVERTED_IMAGE_EXTENSIONS = _IMAGE_EXTENSIONS
-CONVERTED_IMAGE_MIMES = _IMAGE_MIME_EXTENSIONS
-_RAW_EXTENSIONS = _IMAGE_EXTENSIONS - {"heic", "heif", "hif", "tif", "tiff", "psd", "jp2", "j2k", "jpf", "jpx", "ico", "tga", "dds", "avif"}
+# Keep the first MIME registered for aliases such as HEIC and ICO.
+_MIME_BY_EXTENSION = {ext: mime for mime, ext in reversed(CONVERTED_IMAGE_MIMES.items())}
+_EXTENSION_ALIASES = {"hif": "heic", "tif": "tiff", "j2k": "jp2", "jpf": "jp2", "jpx": "jp2"}
+_RAW_EXTENSIONS = CONVERTED_IMAGE_EXTENSIONS - {"heic", "heif", "hif", "tif", "tiff", "psd", "jp2", "j2k", "jpf", "jpx", "ico", "tga", "dds", "avif"}
 _FORMAT_MIMES = {
     "JPEG": "image/jpeg", "PNG": "image/png", "GIF": "image/gif",
     "WEBP": "image/webp", "BMP": "image/bmp", "TIFF": "image/tiff",
@@ -116,9 +117,6 @@ def image_mime_for_attachment(path, filename, reported):
     # A conversion hint is metadata only; the worker validates the file.
     if mime in CONVERTED_IMAGE_MIMES:
         return mime
-    if extension in CONVERTED_IMAGE_EXTENSIONS:
-        if extension in _RAW_EXTENSIONS:
-            return "image/x-raw"
-        canonical = {"hif": "heic", "tif": "tiff", "j2k": "jp2", "jpf": "jp2", "jpx": "jp2"}.get(extension, extension)
-        return next((key for key, value in CONVERTED_IMAGE_MIMES.items() if value == canonical), None)
-    return None
+    if extension in _RAW_EXTENSIONS:
+        return "image/x-raw"
+    return _MIME_BY_EXTENSION.get(_EXTENSION_ALIASES.get(extension, extension))

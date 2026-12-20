@@ -5,8 +5,7 @@ import socket
 import pytest
 from app.infrastructure.storage import link_preview as previews
 from app.modules.panel import link_previews
-from helpers import create_conversation
-from test_message_delivery import login
+from helpers import create_conversation, login
 
 
 @pytest.mark.parametrize("url", [
@@ -45,7 +44,7 @@ def test_open_graph_and_first_url():
 def test_preview_uses_stored_message_and_chat_permissions(api, monkeypatch, personal):
     make_client, users, sessions = api
     admin, teacher, unrelated = [make_client() for _ in range(3)]
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(teacher, "teacher-one", "teacher-password-1")
     login(unrelated, "teacher-two", "teacher-password-2")
     if personal:

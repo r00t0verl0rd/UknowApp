@@ -2,7 +2,7 @@
 
 import threading
 import time
-from collections import deque
+from collections import defaultdict, deque
 from collections.abc import Hashable
 
 
@@ -10,7 +10,7 @@ class SlidingWindowLimiter:
     """Считать запросы по ключу в скользящем окне."""
 
     def __init__(self, max_keys: int = 10_000):
-        self._attempts: dict[Hashable, deque[float]] = {}
+        self._attempts: defaultdict[Hashable, deque[float]] = defaultdict(deque)
         self._lock = threading.Lock()
         self._max_keys = max_keys
 
@@ -19,17 +19,10 @@ class SlidingWindowLimiter:
         while bucket and now - bucket[0] >= window_seconds:
             bucket.popleft()
 
-    def is_allowed(self, key: Hashable, limit: int, window_seconds: int) -> bool:
-        now = time.monotonic()
-        with self._lock:
-            bucket = self._attempts.setdefault(key, deque())
-            self._prune(bucket, now, window_seconds)
-            return len(bucket) < limit
-
     def record(self, key: Hashable, window_seconds: int) -> None:
         now = time.monotonic()
         with self._lock:
-            bucket = self._attempts.setdefault(key, deque())
+            bucket = self._attempts[key]
             self._prune(bucket, now, window_seconds)
             bucket.append(now)
             self._cleanup(now, window_seconds)
@@ -37,7 +30,7 @@ class SlidingWindowLimiter:
     def allow_and_record(self, key: Hashable, limit: int, window_seconds: int) -> bool:
         now = time.monotonic()
         with self._lock:
-            bucket = self._attempts.setdefault(key, deque())
+            bucket = self._attempts[key]
             self._prune(bucket, now, window_seconds)
             if len(bucket) >= limit:
                 return False
@@ -48,8 +41,13 @@ class SlidingWindowLimiter:
     def retry_after(self, key: Hashable, limit: int, window_seconds: int) -> int:
         now = time.monotonic()
         with self._lock:
-            bucket = self._attempts.setdefault(key, deque())
+            bucket = self._attempts.get(key)
+            if bucket is None:
+                return 0
             self._prune(bucket, now, window_seconds)
+            if not bucket:
+                del self._attempts[key]
+                return 0
             if len(bucket) < limit:
                 return 0
             return max(1, int(window_seconds - (now - bucket[0])) + 1)

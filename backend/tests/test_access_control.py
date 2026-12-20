@@ -1,13 +1,8 @@
 from app.core import security
 from app.models import Assignment, Conversation, Message
 from fastapi import status
+from helpers import login
 from starlette.requests import Request
-
-
-def login(client, username, password):
-    response = client.post("/api/auth/login", json={"username": username, "password": password})
-    assert response.status_code == status.HTTP_200_OK
-    return response.json()
 
 
 def test_authentication_rejects_invalid_credentials(api):
@@ -24,7 +19,7 @@ def test_authentication_rejects_invalid_credentials(api):
 def test_admin_only_assignment_and_conversation_isolation(api):
     make_client, users, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
 
     created = admin.post(
         "/api/admin/assignments",
@@ -111,7 +106,7 @@ def test_health_checks_database_connection(api):
 def test_admin_can_unassign_student_without_deleting_conversation_history(api):
     make_client, users, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     created = admin.post(
         "/api/admin/assignments",
         json={"teacher_id": users["teacher-one"], "student_id": users["student-one"]},
@@ -157,7 +152,7 @@ def test_admin_dialogue_cleanup_accepts_all_retention_options(api, monkeypatch, 
     monkeypatch.setattr(admin_data, "MEDIA_DIR", tmp_path)
 
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
 
     for days in (30, 60, 180, 360):
         response = admin.delete(
@@ -179,7 +174,7 @@ def test_admin_dialogue_cleanup_accepts_all_retention_options(api, monkeypatch, 
 def test_reassigning_student_to_same_teacher_restores_conversation_history(api):
     make_client, users, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
 
     created = admin.post(
         "/api/admin/assignments",
@@ -233,7 +228,7 @@ def test_reassigning_student_to_same_teacher_restores_conversation_history(api):
 def test_reassigning_student_to_different_teacher_creates_separate_conversation(api):
     make_client, users, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
 
     first = admin.post(
         "/api/admin/assignments",
@@ -309,7 +304,7 @@ def test_expired_session_loses_profile_and_admin_access(api):
 
     make_client, _, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     with sessions() as db:
         db.query(PanelSession).one().expires_at = datetime.now(UTC) - timedelta(seconds=1)
         db.commit()
@@ -320,7 +315,7 @@ def test_expired_session_loses_profile_and_admin_access(api):
 def test_admin_posts_as_admin_in_observed_dialog(api):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     chat = admin.post("/api/admin/assignments", json={
         "teacher_id": users["teacher-one"], "student_id": users["student-one"],
     }).json()
@@ -335,7 +330,7 @@ def test_messenger_ids_unique_across_roles_on_create_and_edit(api):
 
     make_client, users, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     teacher = users["teacher-one"]
     student = users["student-one"]
     for platform, label in (("telegram", "Telegram"), ("max", "MAX")):
@@ -390,7 +385,7 @@ def test_legacy_padded_identity_blocks_new_binding_and_ambiguous_lookup(api):
 def test_messenger_ids_remove_whitespace_on_create_and_edit(api):
     make_client, _, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     for platform in ("telegram", "max"):
         response = admin.post("/api/admin/users", json={
             "full_name": "Whitespace " + platform, "role": "student",
@@ -409,7 +404,7 @@ def test_messenger_ids_remove_whitespace_on_create_and_edit(api):
 def test_messenger_conflict_names_student_and_respects_management_permission(api):
     make_client, users, _ = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     teacher = users["teacher-one"]
     student = users["student-one"]
     accounts = [
@@ -426,3 +421,25 @@ def test_messenger_conflict_names_student_and_respects_management_permission(api
     response = unauthorized.patch(f"/api/admin/users/{teacher}", json={"messenger_accounts": accounts})
     assert response.status_code == 401
     assert "Student One" not in response.text
+
+
+def test_login_limit_ignores_checks_without_failures_and_expires(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import rate_limit
+
+    now = 100
+    monkeypatch.setattr(rate_limit, "time", SimpleNamespace(monotonic=lambda: now))
+    limiter = rate_limit.SlidingWindowLimiter()
+    assert limiter.retry_after("user", 2, 60) == 0
+    assert not limiter._attempts
+    limiter.record("user", 60)
+    now += 1
+    assert limiter.allow_and_record("user", 2, 60)
+    assert not limiter.allow_and_record("user", 2, 60)
+    assert limiter.retry_after("user", 2, 60) > 0
+    now += 59
+    assert limiter.retry_after("user", 2, 60) == 0
+    now += 1
+    assert limiter.retry_after("user", 2, 60) == 0
+    assert not limiter._attempts

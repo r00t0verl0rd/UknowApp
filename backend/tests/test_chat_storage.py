@@ -9,9 +9,8 @@ from app.bots_gateway.operations import receive_message
 from app.event_hub import current_event_id
 from app.models import ConnectorDelivery, Message, PersonalMessage
 from app.modules.communication.accounts import sync_messenger_account
-from helpers import create_conversation
+from helpers import create_conversation, login
 from sqlalchemy import inspect, text
-from test_message_delivery import login
 
 
 @pytest.mark.parametrize("source", ["admin", "student", "teacher", "telegram_student", "telegram_teacher",
@@ -19,7 +18,7 @@ from test_message_delivery import login
 def test_repeated_one_character_sends(api, monkeypatch, source):
     make_client, users, sessions = api
     client = make_client()
-    login(client, "test-admin", "a-long-test-password-123")
+    login(client)
     telegram = "telegram"
     with sessions() as db:
         chat = create_conversation(db, users["teacher-one"], users["student-one"])
@@ -68,7 +67,7 @@ def test_reopening_read_messages_does_not_grow_database(api, collection):
     make_client, users, sessions = api
     admin = make_client()
     teacher = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(teacher, "teacher-one", "teacher-password-1")
     if collection == "personal-conversations":
         response = admin.post("/api/panel/personal-conversations", json={"user_id": users["teacher-one"]})

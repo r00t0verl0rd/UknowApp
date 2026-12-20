@@ -9,14 +9,7 @@ import zipfile
 from app.modules.administration import common as admin_data
 from app.modules.administration import restore
 from fastapi import status
-
-
-def login_admin(client):
-    response = client.post(
-        "/api/auth/login",
-        json={"username": "test-admin", "password": "a-long-test-password-123"},  # pragma: allowlist secret
-    )
-    assert response.status_code == status.HTTP_200_OK
+from helpers import login
 
 
 def create_database(path, media_path=None):
@@ -84,7 +77,7 @@ def test_full_backup_contains_complete_data_directory_and_checksums(api, monkeyp
     future_file.write_text('{"ready":true}', encoding="utf-8")
 
     admin = make_client()
-    login_admin(admin)
+    login(admin)
     response = admin.get("/api/admin/data/full")
 
     assert response.status_code == status.HTTP_200_OK
@@ -124,7 +117,7 @@ def test_full_backup_and_restore_allow_missing_media_references(api, monkeypatch
         }),))
 
     admin = make_client()
-    login_admin(admin)
+    login(admin)
     response = admin.get("/api/admin/data/full")
 
     assert response.status_code == status.HTTP_200_OK
@@ -167,7 +160,7 @@ def test_backup_accepts_legacy_metadata(api, monkeypatch, tmp_path):
         connection.execute("ALTER TABLE messages ADD COLUMN content_type TEXT DEFAULT 'text'")
 
     client = api[0]()
-    login_admin(client)
+    login(client)
     for legacy_json in ("null", "[]", '"old-value"', "not valid JSON"):
         with sqlite3.connect(database) as connection:
             connection.execute(
@@ -187,7 +180,7 @@ def test_full_restore_refuses_zip_path_traversal_without_touching_current_data(a
     database = root / "uknowapp.db"
     create_database(database)
     client = api[0]()
-    login_admin(client)
+    login(client)
     backup = client.get("/api/admin/data/full")
     assert backup.status_code == 200
 
@@ -232,7 +225,7 @@ def test_full_restore_is_staged_then_applied_before_app_start(api, monkeypatch, 
     (data_root / "future-state.json").write_text("original-state", encoding="utf-8")
 
     admin = make_client()
-    login_admin(admin)
+    login(admin)
     downloaded = admin.get("/api/admin/data/full")
     assert downloaded.status_code == status.HTTP_200_OK
 
@@ -298,7 +291,7 @@ def test_personal_media_optional_but_archive_integrity_required(api, monkeypatch
             "media": {"local_path": "private.txt", "archive_status": "stored", "file_size": 3},
         }),))
     admin = api[0]()
-    login_admin(admin)
+    login(admin)
     backup = admin.get("/api/admin/data/full")
     assert backup.status_code == 200
     media.write_bytes(b"truncated")
@@ -343,7 +336,7 @@ def test_interrupted_full_restore_returns_original_directory(api, monkeypatch, t
     setup_data_root(monkeypatch, root)
     create_database(root / "uknowapp.db")
     admin = api[0]()
-    login_admin(admin)
+    login(admin)
     # Максимальное число файлов вместе с манифестом.
     monkeypatch.setattr(admin_data, "MAX_ARCHIVE_ENTRIES", 1)
     backup = admin.get("/api/admin/data/full")
@@ -364,7 +357,7 @@ def test_transfer_to_new_sqlite_path_and_checksum_failure(api, monkeypatch, tmp_
     setup_data_root(monkeypatch, root)
     create_database(root / "uknowapp.db")
     admin = api[0]()
-    login_admin(admin)
+    login(admin)
     archive = admin.get("/api/admin/data/full")
     assert archive.status_code == 200
     damaged = io.BytesIO()
@@ -425,7 +418,7 @@ def test_backup_reports_attachment_failures_and_wal_snapshot(api, monkeypatch, t
     monkeypatch.setattr(backup_module.shutil, "copy2", failing_copy)
     monkeypatch.setattr(backup_module, "_iter_data_files", concurrent_write)
     client = api[0]()
-    login_admin(client)
+    login(client)
     # Keep the WAL connection open so committed data remains in WAL.
     with sqlite3.connect(database) as writer:
         writer.execute("UPDATE messages SET content_type='text' WHERE id=1")
@@ -456,7 +449,7 @@ def test_corrupt_database_and_zip_are_rejected(api, monkeypatch, tmp_path):
     database = root / "uknowapp.db"
     create_database(database)
     client = api[0]()
-    login_admin(client)
+    login(client)
     assert client.post("/api/admin/data/full", files={"file": ("bad.zip", b"not a zip")}).status_code == 400
     database.write_bytes(b"not sqlite")
     assert client.get("/api/admin/data/full").status_code >= 400
@@ -468,7 +461,7 @@ def test_old_v2_backup_without_media_fields_restores(api, monkeypatch, tmp_path)
     setup_data_root(monkeypatch, root)
     create_database(root / "uknowapp.db", media_path="missing.jpg")
     client = api[0]()
-    login_admin(client)
+    login(client)
     response = client.get("/api/admin/data/full")
     output = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(response.content)) as source, zipfile.ZipFile(output, "w") as archive:
@@ -508,7 +501,7 @@ def test_backup_skips_same_size_checksum_mismatch_and_zip_read_error(api, monkey
 
     monkeypatch.setattr(zipfile.ZipFile, "write", failing_write)
     client = api[0]()
-    login_admin(client)
+    login(client)
     response = client.get("/api/admin/data/full")
     assert response.status_code == 200
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
@@ -526,7 +519,7 @@ def test_prepared_backup_native_download_requires_admin_and_is_single_use(api, m
     setup_data_root(monkeypatch, root)
     create_database(root / "uknowapp.db", media_path="missing.jpg")
     admin = make_client()
-    login_admin(admin)
+    login(admin)
     guest = make_client()
     assert guest.post("/api/admin/data/prepare/full").status_code == 401
     prepared = admin.post("/api/admin/data/prepare/full")
@@ -550,6 +543,7 @@ def test_prepared_backup_native_download_requires_admin_and_is_single_use(api, m
 
 def test_prepared_backup_expiry_and_other_backup_kinds(api, monkeypatch, tmp_path):
     import os
+
     from app.modules.administration import backup
 
     make_client, _, _ = api
@@ -557,7 +551,7 @@ def test_prepared_backup_expiry_and_other_backup_kinds(api, monkeypatch, tmp_pat
     setup_data_root(monkeypatch, root)
     create_database(root / "uknowapp.db")
     admin = make_client()
-    login_admin(admin)
+    login(admin)
     expired = admin.post("/api/admin/data/prepare/full").json()["download_id"]
     old = next(root.glob(backup.PREPARED_PREFIX + "*"))
     os.utime(old, (1, 1))

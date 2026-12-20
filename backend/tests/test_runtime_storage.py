@@ -9,7 +9,6 @@ from app.migrations.delivery_recovery import upgrade_delivery_recovery
 from app.migrations.runtime_split import migrate_push_subscriptions, migrate_transport_state
 from app.models import ConnectorDelivery, Message, PushSubscription, TransportJob
 from app.modules.communication.outbox import enqueue_web_delivery, record_result
-from app.modules.notifications import service as push
 from app.modules.notifications import vapid
 from helpers import create_conversation
 from sqlalchemy import create_engine, event, inspect, text

@@ -40,7 +40,6 @@ BACKEND_LEAVES = {
     "backend/app/modules/panel/link_previews.py",
     "backend/app/modules/notifications/content.py",
     "backend/app/modules/notifications/endpoints.py",
-    "backend/app/observability/telemetry.py",
 }
 
 

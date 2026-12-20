@@ -11,11 +11,8 @@ from app.models import PushJob, PushSubscription
 from app.modules.notifications import service as push
 from app.modules.notifications import vapid
 from app.modules.system import routes
+from helpers import login
 from sqlalchemy import create_engine, inspect, text
-
-
-def login(client, username="test-admin", password="a-long-test-password-123"):  # pragma: allowlist secret
-    assert client.post("/api/auth/login", json={"username": username, "password": password}).status_code == 200
 
 
 def subscription(index):
@@ -28,10 +25,7 @@ def register(client, index):
 
 
 @pytest.fixture
-def provider(api, monkeypatch):
-    _, _, sessions = api
-    from app.core import database
-    monkeypatch.setattr(database, "SessionLocal", sessions)
+def provider(monkeypatch):
     monkeypatch.setattr(routes, "is_safe_push_endpoint", lambda _: True)
     monkeypatch.setattr(push, "is_safe_push_endpoint", lambda _, **kw: True)
     monkeypatch.setattr(vapid, "VAPID_PRIVATE_KEY", "fake-private-key")

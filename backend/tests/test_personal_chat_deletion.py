@@ -7,7 +7,7 @@ from app.infrastructure.storage import media
 from app.models import PersonalConversation, PersonalMessage
 from app.modules.panel.session import visible_payload
 from app.modules.personal_chat import operations as personal
-from test_access_control import login
+from helpers import login
 
 
 def test_admin_removes_personal_chat_messages_media_and_orphans(api, monkeypatch, tmp_path):
@@ -15,7 +15,7 @@ def test_admin_removes_personal_chat_messages_media_and_orphans(api, monkeypatch
     admin = make_client()
     teacher = make_client()
     other = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(teacher, "teacher-one", "teacher-password-1")
     login(other, "teacher-two", "teacher-password-2")
 
@@ -113,7 +113,7 @@ def test_delete_personal_chat_requires_admin_and_existing_chat(api):
     admin = make_client()
     student = make_client()
     anonymous = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(student, "student-one", "student-password-1")
     created = admin.post("/api/panel/personal-conversations", json={"user_id": users["student-one"]})
     assert created.status_code == 201
@@ -130,7 +130,7 @@ def test_delete_personal_chat_requires_admin_and_existing_chat(api):
 def test_cleanup_retries_without_reusing_deleted_chat_id(api, monkeypatch, tmp_path):
     make_client, users, sessions = api
     admin = make_client()
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     base = "/api/panel/personal-conversations"
     old = admin.post(base, json={"user_id": users["teacher-one"]}).json()["id"]
     folder = tmp_path / "personal" / str(old)

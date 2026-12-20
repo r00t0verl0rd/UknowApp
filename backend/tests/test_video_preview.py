@@ -6,8 +6,7 @@ import pytest
 from app.infrastructure.storage import media, uploads, video_preview
 from app.modules.panel import conversations
 from app.modules.personal_chat import operations
-from helpers import create_conversation
-from test_message_delivery import login
+from helpers import create_conversation, login
 
 
 @pytest.fixture
@@ -33,7 +32,7 @@ def sample_video(tmp_path):
 def test_video_preview_is_lazy_private_cached_and_deleted(api, local_media, sample_video, monkeypatch, personal):
     make_client, users, sessions = api
     admin, teacher, unrelated, student = [make_client() for _ in range(4)]
-    login(admin, "test-admin", "a-long-test-password-123")
+    login(admin)
     login(teacher, "teacher-one", "teacher-password-1")
     login(unrelated, "teacher-two", "teacher-password-2")
     login(student, "student-one", "student-password-1")

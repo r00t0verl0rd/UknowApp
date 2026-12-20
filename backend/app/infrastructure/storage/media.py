@@ -26,15 +26,11 @@ logger = logging.getLogger(__name__)
 MEDIA_DIR = ROOT_DIR / "data" / "media"
 
 MAX_ATTACHMENT_BYTES = 888 * 1024 ** 2
-ATTACHMENT_SIZE_ERROR = "Максимальный размер вложения — 888 МиБ"
 
-TELEGRAM_ATTACHMENT_LIMITS = {"cloud": 20 * 1024 ** 2, "local": 888 * 1024 ** 2}
-MAX_MESSENGER_ATTACHMENT_BYTES = MAX_ATTACHMENT_BYTES
+TELEGRAM_ATTACHMENT_LIMITS = {"cloud": 20 * 1024 ** 2, "local": MAX_ATTACHMENT_BYTES}
 
 
 def provider_attachment_limit(platform: str) -> int:
-    if platform == "max":
-        return MAX_MESSENGER_ATTACHMENT_BYTES
     if platform != "telegram":
         return MAX_ATTACHMENT_BYTES
     mode = os.getenv("TELEGRAM_API_MODE", "cloud")

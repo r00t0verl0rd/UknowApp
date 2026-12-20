@@ -34,7 +34,6 @@ UknowApp — самостоятельная образовательная пл�
 | `modules/administration/` | Управление школой, `backup.py`, `restore.py`, `stats.py` |
 | `modules/notifications/` | Web Push |
 | `infrastructure/storage/` | Хранение вложений |
-| `observability/` | Неактивный фундамент мониторинга и внутренней статистики |
 | `event_hub.py` | События для обновления интерфейса |
 
 Telegram-коннектор работает отдельным процессом в `connectors/telegram/`. Core не запускает polling и не обращается к Bot API.

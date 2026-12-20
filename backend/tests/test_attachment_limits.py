@@ -218,3 +218,13 @@ def test_unknown_bytes_named_jpg_are_not_promoted_to_image(tmp_path):
     path.write_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'/>")
     assert media.attachment_mime_type(path, path.name, "application/octet-stream") == "application/octet-stream"
     assert media.attachment_mime_type(path, path.name, "image/svg+xml") == "application/octet-stream"
+
+
+@pytest.mark.parametrize("extension,expected", [
+    ("ico", "image/x-icon"), ("hif", "image/heic"), ("jpx", "image/jp2"),
+    ("tif", "image/tiff"), ("nef", "image/x-raw"), ("txt", None),
+])
+def test_image_mime_fallback_preserves_canonical_aliases(tmp_path, extension, expected):
+    from app.infrastructure.storage.image_types import image_mime_for_attachment
+
+    assert image_mime_for_attachment(tmp_path / "missing", f"file.{extension}", "") == expected
