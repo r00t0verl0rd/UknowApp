@@ -232,6 +232,14 @@ test("admin manages student balance and schedule rules beside the selected perso
     await page.waitForURL("**/schedule");
     await page.getByLabel("Ученик", { exact: true }).selectOption("3");
     await page.getByText("Абонемент №7").waitFor();
+    assert.equal(await page.locator(".calendar-grid").count(), 0);
+    const tabs = page.getByRole("navigation", { name: "Разделы расписания" });
+    await tabs.getByText("Занятия", { exact: true }).click();
+    await page.locator(".schedule-lesson-panel").waitFor();
+    await tabs.getByText("Календарь").click();
+    await page.locator(".calendar-grid").waitFor();
+    assert.equal(await page.locator(".schedule-lesson-panel").count(), 0);
+    await tabs.getByText("Баланс и абонементы").click();
     assert.equal(await page.getByRole("button", { name: "Баланс и абонементы" }).getAttribute("aria-pressed"), "true");
     await page.getByRole("button", { name: "Изменить остаток" }).click();
     await page.getByLabel(/Добавить или списать уроки/).fill("2");
