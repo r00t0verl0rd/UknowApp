@@ -190,3 +190,63 @@ test("admin opens standalone schedule between dialogs and users and drags a less
     await server.close();
   }
 });
+
+
+test("admin manages student balance and schedule rules beside the selected person", async () => {
+  const server = await preview({
+    preview: { host: "127.0.0.1", port: 22485, strictPort: true }, logLevel: "error",
+  });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
+    const errors = [], commands = [];
+    page.on("pageerror", error => errors.push(String(error)));
+    await page.route("**/api/**", route => {
+      const req = route.request(), url = new URL(req.url());
+      let json = [];
+      if (url.pathname === "/api/panel/me") json = {
+        id: 1, role: "admin", full_name: "Анна",
+        permissions: ["dialogs.own", "users.manage", "structure.view"],
+      };
+      if (url.pathname === "/api/admin/overview") json = { teachers: [] };
+      if (url.pathname === "/api/scheduling/people") json = {
+        users: [{ id: 2, name: "Ирина", role: "teacher" }, { id: 3, name: "Иван", role: "student" }],
+        pairs: [[2, 3]], admins: [],
+      };
+      if (url.pathname === "/api/scheduling") {
+        if (req.method() === "POST") { commands.push(req.postDataJSON()); json = { ok: true }; }
+        else json = {
+          lessons: [], slots: [], rules: [], history: [],
+          packs: url.searchParams.get("student") === "3" ? [{
+            id: 7, minutes: 50, available: 8, reserved: 1, used: 2, moves: 3,
+          }] : [],
+          settings: { moves: 3, deadline: 180, free: 360, notice: 20,
+            cancel: true, push: true, telegram: false, max: false },
+        };
+      }
+      return route.fulfill({ json });
+    });
+    await page.goto("http://127.0.0.1:22485/dialogs");
+    await page.getByRole("button", { name: "Расписание", exact: true }).click();
+    await page.waitForURL("**/schedule");
+    await page.getByLabel("Ученик", { exact: true }).selectOption("3");
+    await page.getByText("Абонемент №7").waitFor();
+    assert.equal(await page.getByRole("button", { name: "Баланс и абонементы" }).getAttribute("aria-pressed"), "true");
+    await page.getByRole("button", { name: "Изменить остаток" }).click();
+    await page.getByLabel(/Добавить или списать уроки/).fill("2");
+    await page.getByLabel("Причина изменения").fill("Дополнительная оплата");
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await page.getByRole("button", { name: "Правила ученика" }).click();
+    await page.getByLabel(/Перенос занятия/).selectOption("360");
+    await page.getByRole("button", { name: "Сохранить правила" }).click();
+    await page.waitForTimeout(100);
+    assert.equal(commands.find(c => c.action === "adjust")?.count, 2);
+    assert.equal(commands.find(c => c.action === "adjust")?.reason, "Дополнительная оплата");
+    assert.equal(commands.find(c => c.action === "policy")?.settings.deadline, "360");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});
