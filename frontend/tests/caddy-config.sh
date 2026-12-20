@@ -53,3 +53,17 @@ if ! curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 10 \
   exit 1
 fi
 cmp frontend/dist/index.html "$tmp/index.html"
+
+# Even when the backend is absent, the proxy must emit exactly one CSP
+# for each documentation page, without relaxing the SPA policy.
+for path in / /docs /redoc; do
+  curl -sS -H 'Host: localhost' -D "$tmp/headers" -o /dev/null "http://$address$path"
+  test "$(grep -ic '^content-security-policy:' "$tmp/headers")" = 1
+  policy=$(grep -i '^content-security-policy:' "$tmp/headers")
+  if [ "$path" = / ]; then
+    [[ "$policy" != *cdn.jsdelivr.net* ]]
+  else
+    [[ "$policy" == *cdn.jsdelivr.net* ]]
+    [[ "$policy" == *"script-src 'self' 'unsafe-inline'"* ]]
+  fi
+done

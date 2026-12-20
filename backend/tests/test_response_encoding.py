@@ -3,17 +3,17 @@ from fastapi.responses import Response, StreamingResponse
 from fastapi.testclient import TestClient
 
 from app.core.encoding import JSONUTF8Middleware
-from app.main import app
 
 
-def test_openapi_declares_utf8():
-    client = TestClient(app)
-    try:
-        response = client.get("/openapi.json")
-        assert response.headers["content-type"] == "application/json; charset=utf-8"
-        assert "Школьная система" in response.content.decode("utf-8")
-    finally:
-        client.close()
+def test_openapi_declares_utf8(api):
+    make_client, _, _ = api
+    client = make_client()
+    assert client.post("/api/auth/login", json={
+        "username": "test-admin", "password": "a-long-test-password-123",
+    }).status_code == 200
+    response = client.get("/openapi.json")
+    assert response.headers["content-type"] == "application/json; charset=utf-8"
+    assert "Школьная система" in response.content.decode("utf-8")
 
 
 def test_json_errors_and_streaming_preserve_bytes():

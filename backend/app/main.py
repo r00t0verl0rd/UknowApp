@@ -3,6 +3,8 @@ import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -23,6 +25,7 @@ from .modules.administration.restore import (
     apply_pending_data_restore,
     finish_startup_restore,
 )
+from .modules.dependencies import Admin
 from .modules.notifications.service import run_push_queue
 from .modules.notifications.vapid import reload_vapid_keys
 from .modules.personal_chat.operations import retry_personal_media_cleanup
@@ -136,6 +139,9 @@ app = FastAPI(
     description="Школьная система переписки: UknowSchool — источник истины, внешние мессенджеры — подключаемые каналы.",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url=None,
+    redoc_url=None,
+    openapi_url=None,
 )
 app.add_middleware(JSONUTF8Middleware)
 app.add_middleware(
@@ -149,3 +155,31 @@ app.add_middleware(
 app.include_router(router)
 
 app.include_router(bots_gateway_router)
+
+
+@app.get("/openapi.json", include_in_schema=False)
+def private_openapi(_admin: Admin):
+    return JSONResponse(app.openapi(), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/docs", include_in_schema=False)
+def private_swagger(_admin: Admin):
+    response = get_swagger_ui_html(
+        openapi_url="/openapi.json",
+        title=f"{app.title} - Swagger UI",
+        swagger_favicon_url="/logo-main.svg",
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/redoc", include_in_schema=False)
+def private_redoc(_admin: Admin):
+    response = get_redoc_html(
+        openapi_url="/openapi.json",
+        title=f"{app.title} - ReDoc",
+        redoc_favicon_url="/logo-main.svg",
+        with_google_fonts=False,
+    )
+    response.headers["Cache-Control"] = "no-store"
+    return response
