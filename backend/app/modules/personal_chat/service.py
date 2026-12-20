@@ -79,5 +79,4 @@ def publish_personal_update(
         read_at=read_at,
         audience={"admin_ids":[item.peer_id,item.participant_id]} if item.peer_id else {"participant_id": item.participant_id},
         summary_by_role={} if item.peer_id else personal_event_summaries(db, item),
-        db=db,
     )

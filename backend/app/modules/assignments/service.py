@@ -84,8 +84,8 @@ def assign_student(payload, db: Session) -> dict:
 
     for closed_id, old_teacher_id in closed_conversation_ids:
         if closed_id != conversation.id:
-            publish_chat_update(closed_id, audience={"teacher_id": old_teacher_id, "student_id": student.id}, db=db)
-    publish_chat_update(conversation.id, audience={"teacher_id": teacher.id, "student_id": student.id}, db=db)
+            publish_chat_update(closed_id, audience={"teacher_id": old_teacher_id, "student_id": student.id})
+    publish_chat_update(conversation.id, audience={"teacher_id": teacher.id, "student_id": student.id})
     return conversation_dict(db, conversation)
 
 
@@ -116,5 +116,5 @@ def unassign_student(student_id: int, db: Session) -> dict:
 
     db.commit()
     for conversation_id, teacher_id in conversation_ids:
-        publish_chat_update(conversation_id, audience={"teacher_id": teacher_id, "student_id": student.id}, db=db)
+        publish_chat_update(conversation_id, audience={"teacher_id": teacher_id, "student_id": student.id})
     return {"ok": True, "student_id": student.id}

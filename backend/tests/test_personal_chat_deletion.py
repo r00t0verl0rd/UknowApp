@@ -2,7 +2,7 @@
 
 import json
 
-from app.event_hub import current_event_id, replay_chat_updates
+from app.event_hub import current_event_id, replay_ram_updates
 from app.infrastructure.storage import media
 from app.models import PersonalConversation, PersonalMessage
 from app.modules.panel.session import visible_payload
@@ -87,9 +87,9 @@ def test_admin_removes_personal_chat_messages_media_and_orphans(api, monkeypatch
         assert db.query(PersonalMessage).filter_by(conversation_id=chat_id).count() == 0
         assert db.get(PersonalConversation, other_id) is not None
         assert db.query(PersonalMessage).filter_by(conversation_id=other_id).count() == 1
-        events = replay_chat_updates(db, {"role": "teacher", "user_id": users["teacher-one"]}, cursor)
+        events = replay_ram_updates({"role": "teacher", "user_id": users["teacher-one"]}, cursor)
         assert json.loads(events[0][1])["action"] == "delete_conversation"
-        assert not replay_chat_updates(db, {"role": "teacher", "user_id": users["teacher-two"]}, cursor)
+        assert not replay_ram_updates({"role": "teacher", "user_id": users["teacher-two"]}, cursor)
         assert json.loads(visible_payload(
             db, {"role": "teacher", "user_id": users["teacher-one"]},
             json.dumps({"conversation_id": chat_id, "conversation_type": "personal"}),

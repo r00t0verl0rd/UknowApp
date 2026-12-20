@@ -152,6 +152,5 @@ def publish_conversation_update(
         },
         # Статус доставки не меняет счётчики и превью диалога.
         summary_by_role=None if action == "delivery" else conversation_event_summaries(db, conversation),
-        db=db,
         admin_message_status=admin_message_status,
     )

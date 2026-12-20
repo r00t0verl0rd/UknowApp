@@ -169,12 +169,6 @@
 .message-content {
   min-width:0;
 }
-.message-actions {
-  display:flex;
-  flex-direction:row;
-  align-items:center;
-  gap:0;
-}
 .message.student {
   align-self:flex-start;
   border-color:var(--role-student-border);
@@ -1596,11 +1590,6 @@
   overflow-wrap:anywhere;
   font-size:11px;
   line-height:1.35;
-}
-.chat-document-pagination {
-  @include primitives.center(flex);
-  gap:10px;
-  font-size:12px;
 }
 @media (max-width:760px) {
   .chat-attachment-group-heading {

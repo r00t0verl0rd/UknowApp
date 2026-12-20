@@ -96,7 +96,7 @@ def test_upgrade_generated_receipts_preserves_metadata_and_counters(tmp_path):
 def test_admin_delivery_hint_does_not_reach_participants(api):
     import json
 
-    from app.event_hub import current_event_id, replay_chat_updates
+    from app.event_hub import current_event_id, replay_ram_updates
     from app.modules.conversations.service import publish_conversation_update
     _, users, sessions = api
     with sessions() as db:
@@ -104,11 +104,11 @@ def test_admin_delivery_hint_does_not_reach_participants(api):
         cursor = current_event_id()
         status = {"id":123,"metadata":{"messenger_deliveries":{"telegram":{"status":"delivered","external_chat_id":"internal"}}}}
         publish_conversation_update(db,chat,action="delivery",message_id=123,admin_message_status=status)
-        admin = json.loads(replay_chat_updates(db,{"role":"admin"},cursor)[0][1])
+        admin = json.loads(replay_ram_updates({"role":"admin"},cursor)[0][1])
         assert admin["message_status"] == status
         assert "summary" not in admin
-        assert not replay_chat_updates(db,{"role":"teacher","user_id":chat.teacher_id},cursor)
-        assert not replay_chat_updates(db,{"role":"student","user_id":chat.student_id},cursor)
+        assert not replay_ram_updates({"role":"teacher","user_id":chat.teacher_id},cursor)
+        assert not replay_ram_updates({"role":"student","user_id":chat.student_id},cursor)
 
 
 def test_summary_no_history_scan(api):
@@ -154,7 +154,7 @@ def test_sql_trigger_references_reject_arbitrary_expressions():
 def test_admin_observer_receipts_are_independent_and_private(api):
     import json
 
-    from app.event_hub import current_event_id, replay_chat_updates
+    from app.event_hub import current_event_id, replay_ram_updates
     from app.modules.messaging.service import panel_message_dict
 
     _, users, sessions = api
@@ -180,10 +180,10 @@ def test_admin_observer_receipts_are_independent_and_private(api):
         mark_conversation_read(db, chat, {"role": "admin"}, 0, [ids[1], ids[2]])
         assert summary("admin")["admin_unread_count"] == 1
         assert (summary("teacher")["unread_count"], summary("student")["unread_count"]) == before
-        assert not replay_chat_updates(db, {"role": "teacher", "user_id": chat.teacher_id}, cursor)
-        assert not replay_chat_updates(db, {"role": "student", "user_id": chat.student_id}, cursor)
-        event_a = replay_chat_updates(db, {"role": "admin"}, cursor)
-        event_b = replay_chat_updates(db, {"role": "admin"}, cursor)
+        assert not replay_ram_updates({"role": "teacher", "user_id": chat.teacher_id}, cursor)
+        assert not replay_ram_updates({"role": "student", "user_id": chat.student_id}, cursor)
+        event_a = replay_ram_updates({"role": "admin"}, cursor)
+        event_b = replay_ram_updates({"role": "admin"}, cursor)
         assert event_a == event_b
         assert json.loads(event_a[-1][1])["summary"]["admin_unread_count"] == 1
         row = db.get(Message, ids[1])

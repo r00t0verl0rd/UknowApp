@@ -51,13 +51,6 @@ if is_sqlite:
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
-# Модели и миграции загружаются при запуске приложения.
-# Создание таблиц не выполняет миграции существующей схемы.
-def create_tables() -> None:
-    """Создать таблицы зарегистрированных моделей."""
-    Base.metadata.create_all(bind=engine)
-
-
 def begin_serialized_write(db):
     """Acquire SQLite writer reservation before reading mutable delivery state."""
     if db.get_bind().dialect.name == "sqlite":

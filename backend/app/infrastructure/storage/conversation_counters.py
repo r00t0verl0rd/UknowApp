@@ -56,10 +56,6 @@ def install_read_function(connection):
             END; $$""")
 
 
-def install_read_function_on_create(_table, connection, **_kwargs):
-    install_read_function(connection)
-
-
 def unread_expressions(prefix, dialect, observer=False):
     role = prefix + "sender_role"
     teacher = f"({role} IN ('student','admin') AND {prefix}teacher_read_at IS NULL)"

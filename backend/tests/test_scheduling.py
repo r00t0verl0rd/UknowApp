@@ -314,3 +314,17 @@ def test_observers_have_independent_selective_receipts(api):
     snapshot = second.get(path + "/messages?first_unread=true").json()
     assert snapshot["anchor_id"] == early
     assert [r["id"] for r in snapshot["messages"] if not r["admin_read_at"]] == [early]
+
+
+def test_slot_index_preserves_half_open_windows():
+    from app.modules.scheduling.calendar import slot_checker
+
+    work = [(60, 90), (10, 60), (15, 20)]
+    busy = [(45, 50), (25, 35), (26, 28)]
+    free = slot_checker(work, busy)
+    for start in range(100):
+        for end in range(start + 1, 101):
+            expected = any(a <= start and end <= b for a, b in work) and not any(
+                start < b and end > a for a, b in busy
+            )
+            assert free(start, end) == expected

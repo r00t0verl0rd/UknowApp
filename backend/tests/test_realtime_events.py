@@ -1,6 +1,6 @@
 import json
 
-from app.event_hub import current_event_id, replay_chat_updates, reset_replay
+from app.event_hub import current_event_id, replay_ram_updates, reset_replay
 from app.models import Assignment, Conversation, User
 from app.modules.conversations.service import publish_conversation_update
 
@@ -35,14 +35,14 @@ def test_ram_events_replay_only_for_conversation_members(api):
         )
         second_id = current_event_id()
 
-        teacher_events = replay_chat_updates(
-            db, {"role": "teacher", "user_id": teacher.id}, first_id,
+        teacher_events = replay_ram_updates(
+            {"role": "teacher", "user_id": teacher.id}, first_id,
         )
-        student_events = replay_chat_updates(
-            db, {"role": "student", "user_id": student.id}, first_id,
+        student_events = replay_ram_updates(
+            {"role": "student", "user_id": student.id}, first_id,
         )
-        unrelated_events = replay_chat_updates(
-            db, {"role": "teacher", "user_id": other_teacher.id}, first_id,
+        unrelated_events = replay_ram_updates(
+            {"role": "teacher", "user_id": other_teacher.id}, first_id,
         )
 
         assert [event_id for event_id, _ in teacher_events] == [second_id]
@@ -55,9 +55,9 @@ def test_ram_events_replay_only_for_conversation_members(api):
         publish_conversation_update(db, conversation, action="delivery")
         latest = current_event_id()
         assert latest > second_id
-        delivery = json.loads(replay_chat_updates(db, {"role": "admin"}, second_id)[0][1])
+        delivery = json.loads(replay_ram_updates({"role": "admin"}, second_id)[0][1])
         assert delivery["action"] == "delivery" and "summary" not in delivery
-        missed = replay_chat_updates(db, {"role": "admin"}, first_id)
+        missed = replay_ram_updates({"role": "admin"}, first_id)
         assert json.loads(missed[0][1]) == {"event_id": latest, "resync": True}
 
 
@@ -80,18 +80,17 @@ def test_revoked_assignment_redacts_queued_event(api):
 def test_bulk_read_stores_only_a_scoped_recovery_signal(api):
     from app.event_hub import publish_chat_update
 
-    _, users, sessions = api
+    _, users, _ = api
     audience = {"teacher_id": users["teacher-one"]}
     teacher = {"role": "teacher", "user_id": users["teacher-one"]}
-    with sessions() as db:
-        publish_chat_update(1, audience=audience, db=db)
-        cursor = current_event_id()
-        publish_chat_update(1, audience=audience, db=db, action="read", message_ids=list(range(1, 10001)))
-        event = current_event_id()
-        payload = replay_chat_updates(db, teacher, cursor)[0][1]
-        assert len(payload.encode()) < 100
-        assert json.loads(payload) == {"event_id": event, "resync": True}
-        assert replay_chat_updates(db, {"role": "teacher", "user_id": users["teacher-two"]}, cursor) == []
+    publish_chat_update(1, audience=audience)
+    cursor = current_event_id()
+    publish_chat_update(1, audience=audience, action="read", message_ids=list(range(1, 10001)))
+    event = current_event_id()
+    payload = replay_ram_updates(teacher, cursor)[0][1]
+    assert len(payload.encode()) < 100
+    assert json.loads(payload) == {"event_id": event, "resync": True}
+    assert replay_ram_updates({"role": "teacher", "user_id": users["teacher-two"]}, cursor) == []
 
 
 def test_delivery_event_skips_summary_recount(api, monkeypatch):
@@ -106,7 +105,7 @@ def test_delivery_event_skips_summary_recount(api, monkeypatch):
         monkeypatch.setattr(service, "conversation_event_summaries", unexpected)
         cursor = current_event_id()
         publish_conversation_update(db, chat, message_id=1, action="delivery")
-        payload = json.loads(replay_chat_updates(db, {"role": "admin"}, cursor)[0][1])
+        payload = json.loads(replay_ram_updates({"role": "admin"}, cursor)[0][1])
         assert payload["action"] == "delivery"
         assert "summary" not in payload
 
@@ -123,12 +122,12 @@ def test_ram_replay_and_publish_do_not_touch_sql_and_restart_resyncs(api):
             statements.append(args[2])
         event.listen(db.get_bind(), "before_cursor_execute", count)
         try:
-            latest = publish_chat_update(1, audience={"teacher_id": 1}, db=db)
+            latest = publish_chat_update(1, audience={"teacher_id": 1})
             assert latest > cursor
-            assert replay_chat_updates(db, {"role": "teacher", "user_id": 1}, cursor)
+            assert replay_ram_updates({"role": "teacher", "user_id": 1}, cursor)
             reset_replay()
-            assert json.loads(replay_chat_updates(db, {"role": "admin"}, latest)[0][1])["resync"]
-            assert json.loads(replay_chat_updates(db, {"role": "admin"}, current_event_id()+100)[0][1])["resync"]
+            assert json.loads(replay_ram_updates({"role": "admin"}, latest)[0][1])["resync"]
+            assert json.loads(replay_ram_updates({"role": "admin"}, current_event_id()+100)[0][1])["resync"]
             assert not statements
         finally:
             event.remove(db.get_bind(), "before_cursor_execute", count)

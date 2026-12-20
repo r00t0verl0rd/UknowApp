@@ -82,7 +82,7 @@ for (const filePath of scssFiles) {
 }
 
 // Audit every emitted stylesheet, not only the initial entry.
-const styleEntries = ["index.scss", "admin.scss", "teacher.scss", "workspace/boards.scss", "features/restore-flow.scss"];
+const styleEntries = ["index.scss", "admin.scss", "teacher.scss", "workspace/boards.scss", "features/restore-flow.scss", "features/schedule.scss"];
 const compiled = postcss.parse(styleEntries.map(entry => compile(path.join(cssDir, entry)).css).join("\n"));
 const ruleKeys = new Set();
 let repeatedSelectorBlocks = 0;

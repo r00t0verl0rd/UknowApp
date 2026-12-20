@@ -1,4 +1,4 @@
-import { createSignal, createEffect, For, Show } from "solid-js";
+import { createMemo, createSignal, createEffect, For, Show } from "solid-js";
 import Modal from "../../shared/components/Modal.jsx";
 import { request } from "../../shared/services/api.js";
 import { subscribePanelEvents } from "../../shared/services/panelEventStream.js";
@@ -45,9 +45,11 @@ export default function Schedule(props) {
     [moving, setMoving] = createSignal(null),
     [busy, setBusy] = createSignal(false);
   const [search, setSearch] = createSignal("");
-  const name = (i) => school().users.find((u) => u.id === i)?.name;
+  const names = createMemo(() => new Map(school().users.map(u => [u.id, u.name])));
+  const admins = createMemo(() => new Map(school().admins.map(a => [a.id, a])));
+  const name = (i) => names().get(i);
   const adminName = (i) => {
-    const a = school().admins.find((u) => u.id === i);
+    const a = admins().get(i);
     return a ? a.name + " #A" + a.number : name(i) || "Система";
   };
   let version = 0;

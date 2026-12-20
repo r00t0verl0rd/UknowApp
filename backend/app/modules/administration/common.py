@@ -2,10 +2,8 @@
 
 import hashlib
 import json
-import os
 import shutil
 import sqlite3
-import tempfile
 from pathlib import Path, PurePosixPath
 from typing import Annotated
 
@@ -51,17 +49,6 @@ def database_relative_path(data_dir: Path | None = None) -> Path:
     if not relative.parts or any(part.startswith(INTERNAL_PREFIX) for part in relative.parts):
         raise HTTPException(status_code=400, detail="Недопустимый путь к базе данных")
     return relative
-
-
-def temporary_path(prefix: str, suffix: str, directory: Path) -> Path:
-    directory.mkdir(parents=True, exist_ok=True)
-    descriptor, name = tempfile.mkstemp(prefix=prefix, suffix=suffix, dir=directory)
-    os.close(descriptor)
-    return Path(name)
-
-
-def remove_temp(path: str) -> None:
-    Path(path).unlink(missing_ok=True)
 
 
 def remove_path(path: Path) -> None:
@@ -216,10 +203,6 @@ def media_reference_issues(database: Path, data_root: Path, failures: dict | Non
                         "reason": reason, "path": relative,
                     })
     return issues
-
-
-def count_missing_media_references(database: Path, data_root: Path) -> int:
-    return len(media_reference_issues(database, data_root))
 
 
 def validate_database(path: Path) -> None:

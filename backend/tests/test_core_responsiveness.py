@@ -39,8 +39,8 @@ def test_async_functions_do_not_call_sync_sql_directly():
             fn = node.func
             if self.async_body:
                 direct = isinstance(fn, ast.Name) and fn.id in {
-                    "SessionLocal", "initialize_database", "replay_chat_updates",
-                    "receive_message", "record_result", "schedule_push", "create_tables"}
+                    "SessionLocal", "initialize_database",
+                    "receive_message", "record_result", "schedule_push"}
                 direct |= (isinstance(fn, ast.Attribute) and isinstance(fn.value, ast.Name)
                            and fn.value.id in {"db", "session", "engine", "connection"}
                            and fn.attr in {"get", "execute", "exec_driver_sql", "query", "scalar", "scalars",

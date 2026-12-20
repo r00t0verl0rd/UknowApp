@@ -5,8 +5,7 @@ import pytest
 from app.bots_gateway.gateway import media_path
 from app.bots_gateway.operations import receive_message
 from app.models import ConnectorDelivery, Message
-from app.modules.communication.accounts import get_messenger_pair, sync_messenger_account
-from app.modules.communication.contracts import MessengerPlatform
+from app.modules.communication.accounts import sync_messenger_account
 from app.modules.communication.outbox import enqueue_web_delivery, job_payload, record_result
 from helpers import create_conversation
 
@@ -373,38 +372,6 @@ def test_participant_attachment_batch_retry_persists_each_file_once(api, monkeyp
         files={"file": ("overflow.txt", b"overflow", "text/plain")})
     assert bad.status_code == 400
     assert len(list(root.rglob("*.txt"))) == 3
-
-
-def test_messenger_pair_requires_both_participants_on_same_platform(api):
-    _, users, sessions = api
-    with sessions() as db:
-        teacher_id = users["teacher-one"]
-        student_id = users["student-one"]
-        sync_messenger_account(
-            db, teacher_id, MessengerPlatform.TELEGRAM,
-            external_user_id="teacher-telegram-user",
-        )
-        db.commit()
-
-        teacher_account, student_account = get_messenger_pair(
-            db, teacher_id, student_id, MessengerPlatform.TELEGRAM,
-        )
-        assert teacher_account is not None
-        assert student_account is None
-
-        sync_messenger_account(
-            db, student_id, MessengerPlatform.TELEGRAM,
-            external_user_id="student-telegram-user",
-        )
-        db.commit()
-        teacher_account, student_account = get_messenger_pair(
-            db, teacher_id, student_id, MessengerPlatform.TELEGRAM,
-        )
-        assert teacher_account is not None
-        assert student_account is not None
-        assert get_messenger_pair(
-            db, teacher_id, student_id, MessengerPlatform.MAX,
-        ) == (None, None)
 
 
 def test_panel_message_client_id_prevents_duplicate_persistence(api):

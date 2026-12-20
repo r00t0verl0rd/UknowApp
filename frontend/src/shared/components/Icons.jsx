@@ -201,12 +201,6 @@ export const IconCircleX = icon("circle-x", () => (
 export const IconPlay = icon("play", () => (
   <polygon points="6 3 20 12 6 21 6 3" />
 ));
-export const IconPause = icon("pause", () => (
-  <>
-    <rect x="14" y="4" width="4" height="16" rx="1" />
-    <rect x="6" y="4" width="4" height="16" rx="1" />
-  </>
-));
 export const IconArrowLeft = icon("arrow-left", () => (
   <>
     <path d="m12 19-7-7 7-7" />

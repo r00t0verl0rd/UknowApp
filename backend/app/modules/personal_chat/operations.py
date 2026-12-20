@@ -129,7 +129,7 @@ def delete_personal_conversation(conversation_id: int, principal: dict, db: Sess
     db.commit()
     publish_chat_update(
         conversation_id, conversation_type="personal", action="delete_conversation",
-        audience={"admin_ids":[item.peer_id,participant_id]} if item.peer_id else {"participant_id": participant_id}, db=db,
+        audience={"admin_ids":[item.peer_id,participant_id]} if item.peer_id else {"participant_id": participant_id},
     )
     cleaned = clean_personal_media(db, conversation_id)
     return {"ok": True, "deleted_conversation_id": conversation_id,

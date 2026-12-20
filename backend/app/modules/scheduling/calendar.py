@@ -1,5 +1,7 @@
 import json
+from bisect import bisect_left, bisect_right
 from datetime import datetime, timedelta
+from itertools import accumulate
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
@@ -105,10 +107,26 @@ def availability(db, t, s, a, b, ignore=None, series=None):
     ):
         if l.id != ignore:
             busy.append((l.start, l.finish))
-    return lambda x, y: (
-        any(lo <= x and y <= hi for lo, hi in work)
-        and not any(x < hi and y > lo for lo, hi in busy)
-    )
+    return slot_checker(work, busy)
+
+
+def slot_checker(work, busy):
+    """Index intervals once for all candidate starts in the requested window."""
+
+    def index(intervals):
+        ordered = sorted(intervals)
+        starts = [start for start, _ in ordered]
+        ends = list(accumulate((end for _, end in ordered), max, initial=0))
+        return starts, ends
+
+    starts, ends = index(work)
+    blocked, releases = index(busy)
+
+    def free(x, y):
+        # One work interval must contain the lesson. Adjacent breaks are allowed.
+        return ends[bisect_right(starts, x)] >= y and releases[bisect_left(blocked, y)] <= x
+
+    return free
 
 
 def event(db, key, actor, s, now, reason, l=None, p=None, targets=None, version=None):
@@ -137,13 +155,18 @@ def stamp(x):
 
 def reserve(db, t, s, x, m, now, key, actor, series=None):
     y = x + m * 60
-    check(x > now and availability(db, t, s, x, y, series=series)(x, y), "Время недоступно")
+    if x <= now or not availability(db, t, s, x, y, series=series)(x, y):
+        if series is not None:
+            return
+        raise HTTPException(409, "Время недоступно")
     p = db.scalar(
         select(LessonPack)
         .where(LessonPack.student == s, LessonPack.minutes == m, LessonPack.available > 0)
         .order_by(LessonPack.id)
         .limit(1)
     )
+    if not p and series is not None:
+        return
     check(p, "Нет доступных уроков этой длительности")
     p.available -= 1
     p.reserved += 1
@@ -172,18 +195,24 @@ def extend(db, s, now, actor):
     future = []
     for r in db.scalars(select(CalendarRule).where(CalendarRule.active, CalendarRule.student == s)):
         future.extend((x, r.id, r) for x, y in occurrences(r, now, now + 28 * DAY) if x > now)
-    for x, i, r in sorted(future):
-        if db.scalar(select(Lesson.id).where(Lesson.series == i, Lesson.occurrence == x)):
-            continue
-        if not assigned(db, r.teacher, s):
-            continue
-        if not db.scalar(
-            select(LessonPack.id)
-            .where(
-                LessonPack.student == s, LessonPack.minutes == r.minutes, LessonPack.available > 0
+    if not future:
+        return
+    existing = set(
+        db.execute(
+            select(Lesson.series, Lesson.occurrence).where(
+                Lesson.series.in_({i for _, i, _ in future}),
+                Lesson.occurrence > now,
+                Lesson.occurrence < now + 28 * DAY,
             )
-            .limit(1)
-        ):
-            continue
-        if availability(db, r.teacher, s, x, x + r.minutes * 60, series=i)(x, x + r.minutes * 60):
+        ).all()
+    )
+    teachers = set(
+        db.scalars(
+            select(Assignment.teacher_id)
+            .where(Assignment.student_id == s, Assignment.active)
+            .with_for_update()
+        )
+    )
+    for x, i, r in sorted(future):
+        if (i, x) not in existing and r.teacher in teachers:
             reserve(db, r.teacher, s, x, r.minutes, now, f"weekly:{i}:{x}", actor, i)

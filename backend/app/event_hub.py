@@ -7,8 +7,6 @@ from threading import Lock
 from time import time_ns
 from typing import Any
 
-from sqlalchemy.orm import Session
-
 logger = logging.getLogger(__name__)
 
 _subscribers: dict[asyncio.Queue[str], tuple[asyncio.AbstractEventLoop, dict | None]] = {}
@@ -129,7 +127,6 @@ def publish_chat_update(
     read_at: str | None = None,
     audience: dict | None = None,
     summary_by_role: dict[str, dict] | None = None,
-    db: Session | None = None,
     admin_message_status: dict | None = None,
 ) -> int:
     """Publish a hint after the caller commits its business transaction (no SQL)."""
@@ -176,8 +173,3 @@ def replay_ram_updates(
             return []
         payload = {**latest, "event_id": latest_id}
         return [(latest_id, _payload_for_subscriber(payload, principal))]
-
-
-def replay_chat_updates(db: Session | None, principal: dict, after_event_id: int):
-    """Compatibility entry point for callers of the old SQL-backed API."""
-    return replay_ram_updates(principal, after_event_id)

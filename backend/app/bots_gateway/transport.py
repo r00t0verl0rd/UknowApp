@@ -90,10 +90,6 @@ def mark_published_batch(acknowledgements):
         runtime.commit()
 
 
-def mark_published(job_id, seq=None):
-    mark_published_batch([(job_id, seq)])
-
-
 def forget(job_id):
     with runtime_database.RuntimeSessionLocal() as runtime:
         runtime.execute(delete(TransportJob).where(TransportJob.id == job_id))
