@@ -46,17 +46,6 @@ def accounts(env):
             raise RuntimeError(f"{source} — логин должен содержать от 2 до 160 символов")
         if len(name) > 160:
             raise RuntimeError(f"{source} — имя длиннее 160 символов")
-        if len(password.strip()) < 16:
-            raise RuntimeError(f"{source} — пароль короче 16 символов")
-        if len(set(password)) < 6:
-            raise RuntimeError(f"{source} — в пароле нужно хотя бы 6 разных символов")
-        if password in {
-            "replace-with-a-long-random-password",
-            "change-this-to-a-long-unique-password",
-            "example-password-1",
-            "example-password-2",
-        }:
-            raise RuntimeError(f"{source} — замените пароль из примера")
         sources[key] = source
         result[key] = (login.strip(), name.strip(), password)
     return result
