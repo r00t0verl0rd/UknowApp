@@ -72,6 +72,7 @@ class PushSubscription(RuntimeBase):
     auth: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
+    device_label: Mapped[str | None] = mapped_column(String(100), nullable=True)
     session_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     revision: Mapped[str | None] = mapped_column(String(64), nullable=True)
     synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -82,7 +83,7 @@ class PushSubscription(RuntimeBase):
 
 
 class PushControl(RuntimeBase):
-    """Persistent reset generations and browser installation bindings."""
+    """Reset generations, current installation bindings and short-lived expiry fingerprints."""
     __tablename__ = "push_control"
 
     key: Mapped[str] = mapped_column(String(200), primary_key=True)
@@ -101,6 +102,8 @@ class PushJob(RuntimeBase):
     token: Mapped[str] = mapped_column(String(64), primary_key=True)
     subscription_id: Mapped[int] = mapped_column(Integer, nullable=False)
     revision: Mapped[str] = mapped_column(String(64), nullable=False)
+    recipient_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    recipient_user_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     payload: Mapped[str | None] = mapped_column(Text)
     state: Mapped[str] = mapped_column(String(24), nullable=False, default="queued")
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

@@ -20,7 +20,12 @@ def test_admin_html_views(api, path):
     assert response.status_code == 200
     assert response.headers["content-type"] == "text/html; charset=utf-8"
     assert response.headers["cache-control"] == "no-store"
-    assert "Student One" in response.text
+    if path.endswith("diagnostics/view"):
+        assert "<option value='active' selected>" in response.text
+        assert "Student One" not in response.text
+        assert "Student One" in admin.get(path + "?status=").text
+    else:
+        assert "Student One" in response.text
     assert "<table>" in response.text
 
 

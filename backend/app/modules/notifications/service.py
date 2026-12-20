@@ -22,6 +22,8 @@ from app.core import config, database, runtime_database
 from app.models import PanelSession, PushJob, PushSubscription
 from app.modules.notifications import vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
+from app.modules.notifications.reset import (forget_subscriptions, prune_inactive_subscriptions,
+    remember_expired, statistics_since)
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 6
@@ -79,6 +81,7 @@ def schedule_push(
                     if item.role == "admin" and admin_body is not None:
                         payload["body"] = admin_body[:160]
                     runtime.add(PushJob(token=token, subscription_id=item.id, revision=item.revision,
+                        recipient_role=item.role, recipient_user_id=item.user_id,
                         payload=json.dumps(payload, ensure_ascii=False), state="queued", attempts=0,
                         created_at=now, expires_at=now+TTL, next_attempt_at=now))
                 runtime.commit()
@@ -225,6 +228,13 @@ def _finish(job, target, result):
             current.payload = None
         if target:
             _record_result(db, target, attempted, provider_state, status)
+            if provider_state == "expired":
+                sub = db.get(PushSubscription, target["id"])
+                if sub and sub.revision == target["revision"] and sub.delivery_state == "expired":
+                    # Preserve the final attempt before cancelling other queued jobs.
+                    db.flush()
+                    remember_expired(db, sub)
+                    forget_subscriptions(db, [sub])
         db.commit()
 
 
@@ -263,8 +273,15 @@ def process_queue():
 
 
 async def run_push_queue(stop):
+    next_cleanup = 0.0
     while not stop.is_set():
         try:
+            if time.monotonic() >= next_cleanup:
+                try:
+                    await asyncio.to_thread(prune_inactive_subscriptions)
+                except (SQLAlchemyError, OSError):
+                    logger.warning("Push subscription cleanup will retry")
+                next_cleanup = time.monotonic() + 60
             count = await asyncio.to_thread(process_queue)
         except (SQLAlchemyError, OSError, RuntimeError) as exc:  # recover after temporary infrastructure failures
             logger.warning("Push queue will retry (%s)", type(exc).__name__)
@@ -297,16 +314,22 @@ def acknowledge(token, status):
 
 
 def queue_diagnostics(db):
-    counts = dict(db.execute(select(PushJob.state, func.count()).group_by(PushJob.state)).all())
+    since = statistics_since(db)
+    historical = (PushJob.created_at >= since,) if since else ()
+    # Always report the real in-flight queue. Completed-delivery counters start
+    # at the reporting cutoff and do not resurrect old statistics on a late ACK.
+    states_filter = (or_(PushJob.created_at >= since, PushJob.state.in_(("queued", "retry", "sending"))),) if since else ()
+    counts = dict(db.execute(select(PushJob.state, func.count()).where(*states_filter).group_by(PushJob.state)).all())
     receipts = dict(db.execute(select(PushJob.receipt_status, func.count()).where(
-        PushJob.receipt_status.is_not(None)).group_by(PushJob.receipt_status)).all())
-    counts["received"] = db.scalar(select(func.count()).select_from(PushJob).where(PushJob.received_at.is_not(None)))
+        *historical, PushJob.receipt_status.is_not(None)).group_by(PushJob.receipt_status)).all())
+    counts["received"] = db.scalar(select(func.count()).select_from(PushJob).where(
+        *historical, PushJob.received_at.is_not(None)))
     counts["accepted_without_receipt"] = db.scalar(select(func.count()).select_from(PushJob).where(
-        PushJob.state == "accepted", PushJob.received_at.is_(None)))
+        *historical, PushJob.state == "accepted", PushJob.received_at.is_(None)))
     # Most recent receipt for each current device revision. No tokens or bodies.
     ranked = select(PushJob.subscription_id, PushJob.revision, PushJob.received_at,
         PushJob.receipt_status, PushJob.receipt_at,
         func.row_number().over(partition_by=(PushJob.subscription_id, PushJob.revision),
                               order_by=PushJob.received_at.desc()).label("rank")).where(PushJob.received_at.is_not(None)).subquery()
     latest = {(r.subscription_id, r.revision): r for r in db.execute(select(ranked).where(ranked.c.rank == 1))}
-    return {"states": counts, "receipts": receipts}, latest
+    return {"states": counts, "receipts": receipts, "statistics_since": since}, latest

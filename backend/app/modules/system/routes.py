@@ -31,8 +31,10 @@ from app.modules.auth.service import (
 from app.modules.dependencies import Admin, Db, PanelUser
 from app.modules.notifications import service as push_service
 from app.modules.notifications import vapid
-from app.modules.notifications.reset import bind_installation, bound_devices, required_generation
+from app.modules.notifications.reset import (bind_installation, bound_devices, expired_subscription,
+    forget_subscriptions, replace_installation, required_generation)
 from app.modules.notifications.endpoints import is_safe_push_endpoint
+from app.modules.notifications.device_info import describe_device
 from app.request_validation import login_payload
 
 logger = logging.getLogger(__name__)
@@ -129,10 +131,15 @@ def save_push_subscription(payload: dict, request: Request, principal: PanelUser
             subscription = runtime.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
             same_owner = subscription is not None and (subscription.role, subscription.user_id) == (role, user_id)
             was_reset = same_owner and subscription.delivery_state == "reset"
-            generation = required_generation(runtime, role, user_id, installation)
+            generation = required_generation(runtime, role, user_id, installation, endpoint)
             if not manual and (was_reset or (generation and generation not in generations)):
+                if type(payload.get("manual")) is not bool:
+                    raise HTTPException(423, "Приложение обновилось. Полностью закройте UknowSchool, "
+                                              "откройте снова и нажмите колокольчик.")
                 raise HTTPException(423, "Уведомления сброшены администратором. Включите их колокольчиком.")
-            if subscription and subscription.delivery_state == "expired" and subscription.p256dh == p256dh and subscription.auth == auth:
+            if expired_subscription(runtime, endpoint, p256dh, auth) or (
+                    subscription and subscription.delivery_state == "expired"
+                    and subscription.p256dh == p256dh and subscription.auth == auth):
                 raise HTTPException(410, "Подписка устарела. Необходимо обновить её.")
             if subscription is None:
                 subscription = PushSubscription(endpoint=endpoint, p256dh=p256dh, auth=auth, user_id=user_id, role=role)
@@ -156,7 +163,12 @@ def save_push_subscription(payload: dict, request: Request, principal: PanelUser
             subscription.role = role
             subscription.session_hash = session_hash
             subscription.synced_at = datetime.now(UTC)
+            device_label = describe_device(request.headers.get("user-agent", ""),
+                                           payload.get("device_hint"), payload.get("standalone"))
+            if device_label:
+                subscription.device_label = device_label
             runtime.flush()
+            replace_installation(runtime, subscription, installation)
             bind_installation(runtime, subscription.id, installation)
             runtime.commit()
             return {"ok": True, "reset_generation": generation}
@@ -179,7 +191,7 @@ def remove_push_subscription(payload: dict, request: Request, principal: PanelUs
                 (principal["role"] == "admin" and subscription.role == "admin")
                 or (principal["role"] in {"teacher", "student"} and subscription.user_id == principal["user_id"])
             ):
-                runtime.delete(subscription)
+                forget_subscriptions(runtime, [subscription])
                 runtime.commit()
             return {"ok": True}
 
@@ -219,7 +231,7 @@ def push_diagnostics(_: Admin, db: Db):
         session_active = active_sessions.get(row.session_hash) == (row.role, row.user_id) if row.session_hash else None
         receipt = latest.get((row.id, row.revision))
         return {"id": row.id, "role": row.role, "user_id": row.user_id,
-                "provider": urlsplit(row.endpoint).hostname,
+                "provider": urlsplit(row.endpoint).hostname, "device": row.device_label,
                 "created_at": row.created_at, "synced_at": row.synced_at,
                 "last_attempt_at": row.last_attempt_at, "last_success_at": row.last_success_at,
                 "state": row.delivery_state or "registered", "http_status": row.last_http_status,

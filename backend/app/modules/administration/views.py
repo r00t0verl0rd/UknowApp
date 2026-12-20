@@ -5,7 +5,7 @@ from html import escape
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Query
-from sqlalchemy import and_, select
+from sqlalchemy import and_, func, select
 
 from app.core import runtime_database
 from app.models import PushJob, PushSubscription, User
@@ -15,7 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.administration.routes import list_users
 from app.modules.dependencies import Admin, Db
 from app.modules.system.routes import push_diagnostics
-from app.modules.notifications.reset import bound_devices, reset_subscriptions
+from app.modules.notifications.reset import bound_devices, full_reset_push, reset_statistics, reset_subscriptions
 
 router = APIRouter(prefix="/api/admin", include_in_schema=False)
 
@@ -28,7 +28,7 @@ LABELS = {
     "active_chat": "Открытый чат", "access_denied": "Нет доступа",
     "invalid_payload": "Некорректные данные", "display_failed": "Ошибка показа",
     "accepted_without_receipt": "Принято без подтверждения",
-    "pending": "Ожидает", "retry": "Повтор", "failed": "Ошибка",
+    "queued": "В очереди", "pending": "Ожидает", "retry": "Повтор", "failed": "Ошибка",
     "sending": "Отправляется", "cancelled": "Отменено",
 }
 
@@ -274,14 +274,14 @@ def reset_link(scope, title, role=None, user_id=None, subscription_id=None):
 
 def reset_target(db, scope, role, user_id, subscription_id):
     if scope == "all" and role is None and user_id is None and subscription_id is None:
-        return "Все пользователи, включая администратора"
+        return "Все пользователи, включая администратора", None
     if scope == "account" and subscription_id is None:
         if role == "admin" and user_id is None:
-            return "Администратор — все устройства"
+            return "Администратор — все устройства", None
         if role in ("teacher", "student") and user_id is not None:
             user = db.get(User, user_id)
             if user and user.role == role:
-                return f"{user.full_name} — все устройства"
+                return f"{user.full_name} — все устройства", None
             raise HTTPException(404, "Пользователь не найден")
     if scope == "device" and subscription_id is not None and role is None and user_id is None:
         with runtime_database.RuntimeSessionLocal() as runtime:
@@ -289,7 +289,7 @@ def reset_target(db, scope, role, user_id, subscription_id):
             if sub and sub.id in bound_devices(runtime):
                 user = db.get(User, sub.user_id) if sub.user_id is not None else None
                 name = user.full_name if user else "Администратор" if sub.role == "admin" else "Неизвестный пользователь"
-                return f"{name} — подписка № {sub.id}"
+                return f"{name} — {sub.device_label or 'Устройство не определено'} (подписка № {sub.id})", sub.revision
         raise HTTPException(404, "Устройство ещё не синхронизировано для отдельного сброса. Используйте сброс пользователя.")
     raise HTTPException(400, "Некорректная область сброса")
 
@@ -297,7 +297,7 @@ def reset_target(db, scope, role, user_id, subscription_id):
 @router.get("/push/reset/confirm", response_class=HTMLResponse)
 def push_reset_confirm(admin: Admin, db: Db, scope: str, role: str | None = None,
                        user_id: int | None = None, subscription_id: int | None = None):
-    target = reset_target(db, scope, role, user_id, subscription_id)
+    target, revision = reset_target(db, scope, role, user_id, subscription_id)
     action = "/api/admin/push/reset?" + urlencode(reset_params(scope, role, user_id, subscription_id))
     return page("Подтверждение сброса push",
         f"<p><strong>{cell(target)}</strong></p>"
@@ -305,25 +305,85 @@ def push_reset_confirm(admin: Admin, db: Db, scope: str, role: str | None = None
         "Пользователю потребуется вручную включить колокольчик на каждом устройстве.</p>"
         f"<form method='post' action='{escape(action)}'>"
         "<input type='hidden' name='confirm' value='yes'>"
-        "<button type='submit' class='danger'>Подтвердить сброс</button>"
+        + (f"<input type='hidden' name='device_revision' value='{escape(revision)}'>" if revision else "")
+        + "<button type='submit' class='danger'>Подтвердить сброс</button>"
         "<a href='/api/admin/push/diagnostics/view'>Отмена</a></form>")
 
 
 @router.post("/push/reset")
 def push_reset(admin: Admin, db: Db, scope: str, confirm: str = Form(...),
-               role: str | None = None, user_id: int | None = None, subscription_id: int | None = None):
+               device_revision: str | None = Form(None), role: str | None = None, user_id: int | None = None, subscription_id: int | None = None):
     if confirm != "yes":
         raise HTTPException(400, "Требуется подтверждение сброса")
-    reset_target(db, scope, role, user_id, subscription_id)
+    _, revision = reset_target(db, scope, role, user_id, subscription_id)
+    if scope == "device" and (not device_revision or revision != device_revision):
+        raise HTTPException(409, "Подписка изменилась. Откройте подтверждение сброса заново.")
     try:
-        result = reset_subscriptions(scope, role, user_id, subscription_id)
+        result = reset_subscriptions(scope, role, user_id, subscription_id, device_revision)
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Хранилище push недоступно. Сброс не выполнен.") from exc
     if result is None:
-        raise HTTPException(404, "Подписка не найдена")
+        raise HTTPException(409, "Подписка изменилась. Откройте подтверждение сброса заново.")
     return page("Сброс push выполнен",
-        f"<p>Сброшено подписок: <strong>{result[0]}</strong>. Отменено заданий: <strong>{result[1]}</strong>.</p>"
+        f"<p>Удалено подписок: <strong>{result[0]}</strong>. Отменено заданий: <strong>{result[1]}</strong>.</p>"
         "<p>Повторное включение — вручную в приложении.</p>"
+        "<p><a href='/api/admin/push/diagnostics/view'>Вернуться к диагностике</a></p>")
+
+
+def full_reset_link():
+    return "<a class='reset-link reset-global' href='/api/admin/push/full-reset/confirm'>Полный сброс push и истории</a>"
+
+
+@router.get("/push/full-reset/confirm", response_class=HTMLResponse)
+def push_full_reset_confirm(admin: Admin):
+    return page("Полный сброс push",
+        "<p><strong>Будут безвозвратно удалены все push-подписки, очередь и история уведомлений.</strong></p>"
+        "<p>Статистика и нумерация подписок начнутся заново (первая подписка №1). Все пользователи, включая администратора, "
+        "должны будут вручную включить уведомления на каждом устройстве. "
+        "Пуши, уже переданные внешнему провайдеру, отозвать нельзя. "
+        "Переписка, пользователи и другие данные школы сохранены.</p>"
+        "<form method='post' action='/api/admin/push/full-reset'>"
+        "<label>Введите СБРОС<input name='confirm' required autocomplete='off' pattern='СБРОС'></label>"
+        "<button type='submit' class='danger'>Удалить всё и начать заново</button>"
+        "<a href='/api/admin/push/diagnostics/view'>Отмена</a></form>")
+
+
+@router.post("/push/full-reset", response_class=HTMLResponse)
+def push_full_reset(admin: Admin, confirm: str = Form(...)):
+    if confirm != "СБРОС":
+        raise HTTPException(400, "Введите СБРОС для подтверждения")
+    try:
+        subscriptions, jobs = full_reset_push()
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Хранилище push недоступно. Сброс не выполнен.") from exc
+    return page("Полный сброс push выполнен",
+        f"<p>Удалено подписок: <strong>{subscriptions}</strong>. "
+        f"Удалено заданий и записей истории: <strong>{jobs}</strong>.</p>"
+        "<p>Статистика обнулена, нумерация подписок сброшена. Повторное включение — вручную в приложении.</p>"
+        "<p><a href='/api/admin/push/diagnostics/view'>Вернуться к диагностике</a></p>")
+
+
+@router.get("/push/statistics/reset/confirm", response_class=HTMLResponse)
+def push_statistics_reset_confirm(admin: Admin):
+    return page("Сброс статистики push",
+        "<p>Счётчики завершённых отправок и подтверждений начнутся заново. "
+        "История уведомлений, подписки и ожидающие задания сохранятся.</p>"
+        "<form method='post' action='/api/admin/push/statistics/reset'>"
+        "<input type='hidden' name='confirm' value='yes'>"
+        "<button type='submit' class='danger'>Сбросить статистику</button>"
+        "<a href='/api/admin/push/diagnostics/view'>Отмена</a></form>")
+
+
+@router.post("/push/statistics/reset", response_class=HTMLResponse)
+def push_statistics_reset(admin: Admin, confirm: str = Form(...)):
+    if confirm != "yes":
+        raise HTTPException(400, "Требуется подтверждение сброса")
+    try:
+        since = reset_statistics()
+    except SQLAlchemyError as exc:
+        raise HTTPException(503, "Хранилище push недоступно. Сброс не выполнен.") from exc
+    return page("Статистика сброшена",
+        f"<p>Новый период: {cell(date(since))} (МСК).</p>"
         "<p><a href='/api/admin/push/diagnostics/view'>Вернуться к диагностике</a></p>")
 
 
@@ -332,7 +392,6 @@ def device_row(name, role, uid, d):
         values = [cell(name), cell(label(role)), cell(uid), "—", "—",
                   pill("Нет подписки", "bad"), "—", "—", reset_link("account", "Сбросить push", role, uid)]
     else:
-        provider = {"web.push.apple.com": "Apple", "fcm.googleapis.com": "Google FCM"}.get(d["provider"], d["provider"])
         active = pill("Активна", "good") if d["eligible"] else pill("Неактивна", "bad")
         receipt = d["last_receipt_status"]
         if d["state"] == "reset":
@@ -346,13 +405,13 @@ def device_row(name, role, uid, d):
         if receipt:
             delivery += "<br><span class='muted'>Последний отчёт: </span>" + pill(label(receipt), "good" if receipt == "displayed" else "")
         technical = details([
-            ("Провайдер", d["provider"]), ("HTTP", d["http_status"]),
+            ("Устройство", d["device"] or "Не определено"), ("Провайдер", d["provider"]), ("HTTP", d["http_status"]),
             ("Сессия активна", "Да" if d["session_active"] is True else "Нет" if d["session_active"] is False else "Не привязана"),
             ("Создана", date(d["created_at"])), ("Синхронизация", date(d["synced_at"])),
             ("Принято провайдером", date(d["last_success_at"])),
             ("Получено устройством", date(d["last_received_at"])),
             ("Дата подтверждения", date(d["last_receipt_at"]))])
-        values = [cell(name), cell(label(role)), cell(uid), cell(d["id"]), cell(provider),
+        values = [cell(name), cell(label(role)), cell(uid), cell(d["id"]), cell(d["device"] or "Не определено"),
                   active, delivery, cell(date(d["last_attempt_at"])), technical +
                   "<div class='reset-actions'>" +
                   (reset_link("device", "Сброс устройства", subscription_id=d["id"]) if d["device_reset_supported"] else "") +
@@ -361,7 +420,7 @@ def device_row(name, role, uid, d):
 
 
 @router.get("/push/diagnostics/view", response_class=HTMLResponse)
-def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", status: str = "", sort: str = "", direction: str = "asc"):
+def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", status: str = "active", sort: str = "", direction: str = "asc"):
     q, role, status = normalize_filters(q, role, status)
     data = push_diagnostics(admin, db)
     users = list_users(admin, db)
@@ -379,15 +438,15 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
                 rows.append((name, r, uid, None))
             continue
         for d in devices:
-            if not matches(q, name, uid, d["id"]):
+            if not matches(q, name, uid, d["id"], d["device"]):
                 continue
             if status == "missing" or (status == "active" and not d["eligible"]) or (status == "inactive" and d["eligible"]):
                 continue
             rows.append((name, r, uid, d))
-    headers = ["Пользователь", "Роль", "ID", "Подписка №", "Сервис", "Активность", "Доставка", "Последняя попытка (МСК)", "Детали"]
+    headers = ["Пользователь", "Роль", "ID", "Подписка №", "Устройство", "Активность", "Доставка", "Последняя попытка (МСК)", "Детали"]
     keys = {"name": lambda r: r[0].casefold(), "role": lambda r: label(r[1]), "id": lambda r: r[2],
             "subscription": lambda r: r[3]["id"] if r[3] else None,
-            "provider": lambda r: r[3]["provider"] if r[3] else None,
+            "device": lambda r: r[3]["device"] if r[3] else None,
             "active": lambda r: r[3]["eligible"] if r[3] else None,
             "delivery": lambda r: label(r[3]["state"]) if r[3] else None,
             "attempt": lambda r: time_key(r[3]["last_attempt_at"]) if r[3] else None}
@@ -402,9 +461,12 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
         ("Всего", data["registered"]), ("Активные", data["eligible"]),
         ("Неактивные", data["registered"] - data["eligible"]),
         ("Без подтверждения (отправки)", queue["states"].get("accepted_without_receipt", 0))])
-        + "<div class='reset-actions'>" + reset_link("all", "Сбросить push у всех") + "</div>"
+        + "<div class='reset-actions'>" + reset_link("all", "Сбросить push у всех") + full_reset_link() + "</div>"
         + filters(q, role, status, sort, direction) + "<div class='scroll'>" + grid + "</div>"
-        + "<details class='queue'><summary>Статистика очереди и подтверждений</summary><div class='scroll'>"
+        + "<details class='queue'><summary>Статистика очереди и подтверждений</summary>"
+        + "<div class='reset-actions'><a class='reset-link' href='/api/admin/push/statistics/reset/confirm'>Сбросить статистику</a></div>"
+        + (f"<p class='muted'>Статистика с {cell(date(queue['statistics_since']))} (МСК); ожидающие задания учитываются всегда.</p>" if queue.get("statistics_since") else "")
+        + "<div class='scroll'>"
         + table(["Состояние", "Количество"], [(label(k), v) for k, v in queue["states"].items()])
         + table(["Подтверждение", "Количество"], [(label(k), v) for k, v in queue["receipts"].items()])
         + "</div></details><p class='muted'>Последний отчёт устройства может относиться к более ранней отправке. "
@@ -432,8 +494,9 @@ def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
         records = runtime.execute(
             select(PushJob.created_at, PushJob.subscription_id, PushJob.state,
                    PushJob.attempts, PushJob.received_at, PushJob.receipt_status,
-                   PushJob.http_status, PushJob.receipt_at, PushSubscription.role,
-                   PushSubscription.user_id)
+                   PushJob.http_status, PushJob.receipt_at,
+                   func.coalesce(PushJob.recipient_role, PushSubscription.role).label("role"),
+                   func.coalesce(PushJob.recipient_user_id, PushSubscription.user_id).label("user_id"))
             .outerjoin(PushSubscription, and_(
                 PushSubscription.id == PushJob.subscription_id,
                 PushSubscription.revision == PushJob.revision))
@@ -485,9 +548,9 @@ def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
         grid += "<tr><td colspan='7'>Ничего не найдено</td></tr>"
     grid += "</tbody></table>"
     return page("История уведомлений", "<div class='reset-actions'>" +
-                reset_link("all", "Сбросить push у всех") + "</div>" + form + f"<p class='muted'>Найдено: {len(rows)} · Время московское</p>"
+                reset_link("all", "Сбросить push у всех") + full_reset_link() + "</div>" + form + f"<p class='muted'>Найдено: {len(rows)} · Время московское</p>"
                 + "<div class='scroll'>" + grid + "</div>"
                 + "<p class='muted'>Одна строка — одно задание доставки на устройство. "
                 "Дата создания задания не равна времени сетевой отправки. "
-                "Если подписка удалена или изменена, получатель неизвестен. "
+                "Получатель сохраняется при удалении подписки (для старых записей без сохранённого получателя он может быть неизвестен). "
                 "Подтверждение показа не означает прочтение.</p>")

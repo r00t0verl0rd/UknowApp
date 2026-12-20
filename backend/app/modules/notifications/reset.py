@@ -1,11 +1,12 @@
-"""Administrative push revocation. Runtime DB only; never delete delivery history."""
+"""Administrative revocation and cleanup without retaining old subscriptions."""
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from uuid import uuid4
 
 from sqlalchemy import String, cast, delete, select, text, update
 
-from app.core import runtime_database
-from app.models import PushControl, PushJob, PushSubscription
+from app.core import database, runtime_database
+from app.models import PanelSession, PushControl, PushJob, PushSubscription
 
 
 def account_key(role, user_id):
@@ -29,16 +30,43 @@ def _set(db, key, value):
         db.add(PushControl(key=key, value=value))
 
 
-def required_generation(db, role, user_id, installation):
-    """An old acknowledgement is invalid after any applicable reset."""
+def _digest(*values):
+    return sha256(repr(values).encode()).hexdigest()
+
+
+def required_generation(db, role, user_id, installation, endpoint=None):
+    """Invalidate the previous acknowledgement after any applicable reset."""
     keys = ["global", account_key(role, user_id)]
     if installation:
         keys.append(installation_key(role, user_id, installation))
+    elif endpoint:
+        # Legacy client has no installation identifier. Never retain the address itself.
+        legacy = "legacy-reset:" + _digest(account_key(role, user_id), endpoint)
+        if _value(db, legacy):
+            keys.append(legacy)
     values = [_value(db, key) for key in keys]
     if not any(values):
         return None
-    # Bind the acknowledgement to the account AND installation.
     return sha256(repr((keys, values, installation)).encode()).hexdigest()
+
+
+def _legacy_reset(db, sub):
+    _set(db, "legacy-reset:" + _digest(account_key(sub.role, sub.user_id), sub.endpoint), uuid4().hex)
+
+
+def _expired_key(endpoint, p256dh, auth):
+    return "expired:" + _digest(endpoint, p256dh, auth)
+
+
+def expired_subscription(db, endpoint, p256dh, auth):
+    expiry = _value(db, _expired_key(endpoint, p256dh, auth))
+    return bool(expiry and expiry > datetime.now(UTC).isoformat())
+
+
+def remember_expired(db, sub):
+    # No address or credentials retained. Thirty days covers the panel session lifetime.
+    _set(db, _expired_key(sub.endpoint, sub.p256dh, sub.auth),
+         (datetime.now(UTC) + timedelta(days=30)).isoformat())
 
 
 def bound_devices(db):
@@ -51,14 +79,43 @@ def bind_installation(db, subscription_id, installation):
         _set(db, f"binding:{subscription_id}", installation)
 
 
-def reset_subscriptions(scope, role=None, user_id=None, subscription_id=None):
+def forget_subscriptions(db, rows, all_jobs=False):
+    """Remove endpoints/keys, cancel leases, keep only delivery history."""
+    ids = [row.id for row in rows]
+    if ids:
+        # Backfill any older jobs that can still be attributed safely.
+        for sub in rows:
+            db.execute(update(PushJob).where(
+                PushJob.subscription_id == sub.id, PushJob.revision == sub.revision,
+                PushJob.recipient_role.is_(None)
+            ).values(recipient_role=sub.role, recipient_user_id=sub.user_id))
+        db.execute(delete(PushControl).where(PushControl.key.in_([f"binding:{id}" for id in ids])))
+        for sub in rows:
+            db.delete(sub)
+    jobs = update(PushJob).where(PushJob.state.in_(("queued", "retry", "sending")))
+    if not all_jobs:
+        jobs = jobs.where(PushJob.subscription_id.in_(ids))
+    return db.execute(jobs.values(state="cancelled", payload=None, lease=None,
+                                  lease_until=None)).rowcount if ids or all_jobs else 0
+
+
+def replace_installation(db, sub, installation):
+    """One current endpoint per account and browser installation."""
+    if not installation:
+        return
+    bindings = db.scalars(select(PushControl.key).where(
+        PushControl.key.like("binding:%"), PushControl.value == installation)).all()
+    ids = [int(key.removeprefix("binding:")) for key in bindings]
+    owner = PushSubscription.role == "admin" if sub.role == "admin" else PushSubscription.user_id == sub.user_id
+    old = db.scalars(select(PushSubscription).where(owner, PushSubscription.id.in_(ids),
+                                                   PushSubscription.id != sub.id)).all()
+    forget_subscriptions(db, old)
+
+
+def reset_subscriptions(scope, role=None, user_id=None, subscription_id=None, expected_revision=None):
     """Serialize reset with registration and enqueue, invalidate pending leases."""
     with runtime_database.RuntimeSessionLocal() as db:
         db.execute(text("BEGIN IMMEDIATE"))
-        # Drop orphan bindings left by normal logout/endpoint replacement;
-        # reset generations themselves must remain durable.
-        db.execute(delete(PushControl).where(PushControl.key.like("binding:%"),
-            PushControl.key.not_in(select("binding:" + cast(PushSubscription.id, String)))))
         query = select(PushSubscription)
         if scope == "all":
             _set(db, "global", uuid4().hex)
@@ -67,14 +124,12 @@ def reset_subscriptions(scope, role=None, user_id=None, subscription_id=None):
             query = query.where(PushSubscription.role == "admin" if role == "admin" else PushSubscription.user_id == user_id)
         elif scope == "device":
             sub = db.get(PushSubscription, subscription_id)
-            if not sub:
+            if not sub or sub.revision != expected_revision:
                 return None
             installation = _value(db, f"binding:{sub.id}")
             if not installation:
-                # A legacy endpoint alone cannot reliably identify a rotated device.
                 return None
             _set(db, installation_key(sub.role, sub.user_id, installation), uuid4().hex)
-            # Retired endpoints on the same installation must not deliver either.
             bindings = db.scalars(select(PushControl.key).where(
                 PushControl.key.like("binding:%"), PushControl.value == installation)).all()
             ids = [int(key.removeprefix("binding:")) for key in bindings]
@@ -83,18 +138,79 @@ def reset_subscriptions(scope, role=None, user_id=None, subscription_id=None):
         else:
             raise ValueError("Invalid reset scope")
         rows = db.scalars(query).all()
-        reset_count = sum(row.delivery_state != "reset" for row in rows)
-        ids = [row.id for row in rows]
-        for row in rows:
-            row.delivery_state = "reset"
-            # Logout must not remove the reset marker or historical device identity.
-            row.session_hash = None
-        cancelled = 0
-        jobs = update(PushJob).where(PushJob.state.in_(("queued", "retry", "sending")))
-        if scope != "all":
-            jobs = jobs.where(PushJob.subscription_id.in_(ids))
-        if ids or scope == "all":
-            cancelled = db.execute(jobs.values(
-                state="cancelled", payload=None, lease=None, lease_until=None)).rowcount
+        if scope == "device":
+            for row in rows:
+                _legacy_reset(db, row)
+        cancelled = forget_subscriptions(db, rows, all_jobs=scope == "all")
         db.commit()
-        return reset_count, cancelled
+        return len(rows), cancelled
+
+
+def prune_inactive_subscriptions():
+    """Remove invalid sessions and pre-upgrade inactive rows without racing a new sync."""
+    with runtime_database.RuntimeSessionLocal() as runtime:
+        candidates = runtime.scalars(select(PushSubscription)).all()
+    now = datetime.now(UTC)
+    with database.SessionLocal() as main:
+        active = {r.token_hash: (r.role, r.user_id) for r in main.execute(
+            select(PanelSession.token_hash, PanelSession.role, PanelSession.user_id)
+            .where(PanelSession.expires_at > now))}
+    def inactive(row):
+        return (not row.revision or row.delivery_state in {"expired", "reset"} or
+                active.get(row.session_hash) != (row.role, row.user_id))
+    candidates = [row for row in candidates if inactive(row)]
+    with runtime_database.RuntimeSessionLocal() as runtime:
+        runtime.execute(text("BEGIN IMMEDIATE"))
+        retired = []
+        for previous in candidates:
+            row = runtime.get(PushSubscription, previous.id)
+            if not row or (row.revision, row.session_hash, row.synced_at, row.delivery_state) != (
+                    previous.revision, previous.session_hash, previous.synced_at, previous.delivery_state):
+                continue  # Registration or send result changed since the read.
+            if row.delivery_state == "expired":
+                remember_expired(runtime, row)
+            elif row.delivery_state == "reset":
+                _legacy_reset(runtime, row)
+            retired.append(row)
+        forget_subscriptions(runtime, retired)
+        runtime.execute(delete(PushControl).where(PushControl.key.like("expired:%"),
+                                                  PushControl.value <= now.isoformat()))
+        # Normal logout can remove a subscription independently.
+        runtime.flush()
+        runtime.execute(delete(PushControl).where(PushControl.key.like("binding:%"),
+            PushControl.key.not_in(select("binding:" + cast(PushSubscription.id, String)))))
+        runtime.commit()
+        return len(retired)
+
+
+def statistics_since(db):
+    value = _value(db, "statistics:since")
+    return datetime.fromisoformat(value) if value else None
+
+
+def reset_statistics():
+    """Set a reporting cutoff, without touching actual queue jobs or history."""
+    with runtime_database.RuntimeSessionLocal() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        now = datetime.now(UTC)
+        _set(db, "statistics:since", now.isoformat())
+        db.commit()
+        return now
+
+
+def full_reset_push():
+    """Erase the complete push registry/history and require explicit opt-in again."""
+    with runtime_database.RuntimeSessionLocal() as db:
+        db.execute(text("BEGIN IMMEDIATE"))
+        subscriptions = db.execute(delete(PushSubscription)).rowcount
+        jobs = db.execute(delete(PushJob)).rowcount
+        db.execute(delete(PushControl))
+        # History and all device references are gone; only here may IDs restart.
+        if db.scalar(text("SELECT 1 FROM sqlite_master WHERE name='sqlite_sequence' AND type='table'")):
+            db.execute(text("DELETE FROM sqlite_sequence WHERE name='push_subscriptions'"))
+        # Never erase the reset gate itself: old browser clients could otherwise
+        # auto-register immediately with the previous, still valid permission.
+        _set(db, "global", uuid4().hex)
+        _set(db, "statistics:since", datetime.now(UTC).isoformat())
+        db.commit()
+        return subscriptions, jobs

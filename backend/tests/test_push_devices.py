@@ -96,7 +96,7 @@ def test_one_expired_and_one_failed_device_do_not_block_others(api, provider, mo
     push.process_queue()
     assert len(attempted) == 5
     diag = clients[2].get("/api/admin/push/diagnostics").json()
-    assert [d["state"] for d in diag["devices"]] == ["expired", "failed", "accepted", "accepted", "accepted"]
+    assert [d["state"] for d in diag["devices"]] == ["failed", "accepted", "accepted", "accepted"]
     assert diag["admin_eligible"] == 4
     assert clients[0].post("/api/push/subscribe", json=subscription(0)).status_code == 410
     # Новый вход не должен скрывать отказ старой подписки.
@@ -241,8 +241,13 @@ def test_retry_limit_and_permanent_provider_failure(api, provider, monkeypatch):
 
 
 def _reset(client, scope, **params):
-    return client.post("/api/admin/push/reset", params={"scope": scope, **params},
-                       data={"confirm": "yes"})
+    data = {"confirm": "yes"}
+    if scope == "device":
+        with runtime_database.RuntimeSessionLocal() as db:
+            row = db.get(PushSubscription, params["subscription_id"])
+            if row:
+                data["device_revision"] = row.revision
+    return client.post("/api/admin/push/reset", params={"scope": scope, **params}, data=data)
 
 
 def _sync(client, index, **params):
@@ -277,12 +282,13 @@ def test_account_reset_blocks_auto_recovery_and_preserves_history(api, provider,
     assert _reset(admin, "account", role="teacher", user_id=uid).status_code == 200
     data = admin.get("/api/admin/push/diagnostics").json()
     assert data["eligible"] == 2
-    assert [d["state"] for d in data["devices"][:2]] == ["reset", "reset"]
+    assert data["registered"] == 2
+    assert all(d["user_id"] != uid for d in data["devices"])
     assert admin.get("/api/admin/push/diagnostics/view").status_code == 200
-    assert "Сброшена администратором" in admin.get("/api/admin/push/diagnostics/view").text
+    assert "Нет подписки" in admin.get("/api/admin/push/diagnostics/view?status=").text
     history = admin.get("/api/admin/push/history/view")
     assert history.status_code == 200 and "Teacher One" in history.text and "Отменено" in history.text
-    reset_ids = {d["id"] for d in data["devices"] if d["state"] == "reset"}
+    reset_ids = {target["id"] for target in previous_targets.values() if target and target["user_id"] == uid}
     def forbidden(**kwargs):
         pytest.fail("must not send a leased job after reset")
     monkeypatch.setattr(push, "webpush", forbidden)
@@ -324,9 +330,11 @@ def test_global_reset_blocks_new_endpoints_and_cancels_queue(api, provider):
     with sessions() as db:
         push.schedule_push(db, [users["student-one"]], "Message", "body", include_admin=True)
     assert _reset(admin, "all").status_code == 200
-    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 0
+    assert admin.get("/api/admin/push/diagnostics").json()["registered"] == 0
     assert push.process_queue() == 0
-    assert _sync(admin, 1).status_code == 423
+    legacy = _sync(admin, 1)
+    assert legacy.status_code == 423 and "Полностью закройте" in legacy.json()["detail"]
+    assert _sync(admin, 1, manual=False, installation_id="a"*32).status_code == 423
     assert _sync(student, 99).status_code == 423
     assert _sync(other, 3).status_code == 423
     result = _sync(student, 2, manual=True, installation_id="a"*32)
@@ -362,3 +370,142 @@ def test_device_reset_follows_installation_even_after_endpoint_rotation(api, pro
     assert result.status_code == 200
     assert _sync(admin, 99, reset_generations=[result.json()["reset_generation"]],
                  installation_id=first_id).status_code == 200
+
+
+def test_cleanup_removes_inactive_rows_and_preserves_delivery_recipient(api, provider):
+    from app.models import PanelSession, PushControl
+    from app.modules.notifications.reset import prune_inactive_subscriptions
+    make_client, users, sessions = api
+    admin, teacher, student = [make_client() for _ in range(3)]
+    login(admin)
+    login(teacher, "teacher-one", "teacher-password-1")
+    login(student, "student-one", "student-password-1")
+    register(admin, 100)
+    assert _sync(teacher, 101, installation_id="a"*32).status_code == 200
+    assert _sync(student, 102, installation_id="b"*32).status_code == 200
+    with sessions() as db:
+        push.schedule_push(db, [users["teacher-one"], users["student-one"]], "Message", "body")
+        db.query(PanelSession).filter_by(user_id=users["teacher-one"]).delete()
+        db.commit()
+    assert prune_inactive_subscriptions() == 1
+    with runtime_database.RuntimeSessionLocal() as db:
+        assert db.query(PushSubscription).count() == 2
+        job = db.query(PushJob).filter_by(recipient_user_id=users["teacher-one"]).one()
+        assert job.state == "cancelled" and job.payload is None
+        assert db.get(PushControl, f"binding:{job.subscription_id}") is None
+    history = admin.get("/api/admin/push/history/view?q=Teacher%20One")
+    assert history.status_code == 200 and "Teacher One" in history.text
+    # Replacing a browser endpoint eliminates the old subscription, not another browser.
+    assert _sync(student, 103, installation_id="b"*32).status_code == 200
+    with runtime_database.RuntimeSessionLocal() as db:
+        assert db.query(PushSubscription).count() == 2
+        assert db.query(PushSubscription).filter_by(endpoint=subscription(102)["endpoint"]).count() == 0
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 2
+
+
+def test_reset_queue_statistics_keeps_history_and_pending_jobs(api, provider, monkeypatch):
+    make_client, _, sessions = api
+    admin, teacher = make_client(), make_client()
+    login(admin)
+    login(teacher, "teacher-one", "teacher-password-1")
+    register(admin, 120)
+    monkeypatch.setattr(push, "webpush", lambda **kw: SimpleNamespace(status_code=201))
+    with sessions() as db:
+        push.schedule_push(db, [], "Message", "first", include_admin=True)
+    assert push.process_queue() == 1
+    with sessions() as db:
+        push.schedule_push(db, [], "Message", "pending", include_admin=True)
+    url = "/api/admin/push/statistics/reset"
+    assert teacher.get(url + "/confirm").status_code == 401
+    assert teacher.post(url, data={"confirm":"yes"}).status_code == 401
+    assert admin.post(url, data={"confirm":"no"}).status_code == 400
+    assert admin.get(url + "/confirm").status_code == 200
+    before = admin.get("/api/admin/push/diagnostics").json()["queue"]["states"]
+    assert before["accepted_without_receipt"] == 1 and before["queued"] == 1
+    assert admin.post(url, data={"confirm":"yes"}).status_code == 200
+    diag = admin.get("/api/admin/push/diagnostics").json()
+    assert diag["eligible"] == 1
+    assert diag["queue"]["statistics_since"]
+    assert diag["queue"]["states"]["accepted_without_receipt"] == 0
+    assert diag["queue"]["states"]["queued"] == 1
+    assert admin.get("/api/admin/push/history/view").status_code == 200
+    with runtime_database.RuntimeSessionLocal() as db:
+        assert db.query(PushJob).count() == 2
+    assert push.process_queue() == 1
+    with sessions() as db:
+        push.schedule_push(db, [], "Message", "new", include_admin=True)
+    assert push.process_queue() == 1
+    after = admin.get("/api/admin/push/diagnostics").json()["queue"]["states"]
+    assert after["accepted_without_receipt"] == 1  # only new jobs after reset
+
+
+def test_device_label_visible_without_storing_full_user_agent(api, provider):
+    from app.modules.notifications.device_info import describe_device
+    make_client, _, _ = api
+    admin = make_client()
+    login(admin)
+    iphone = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
+    android = "Mozilla/5.0 (Linux; Android 13; SM-A536B Build/TP1A) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
+    reduced = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36"
+    assert describe_device(android) == "Android (SM-A536B) · Chrome"
+    assert describe_device(reduced) == "Android · Chrome"
+    assert describe_device("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) AppleWebKit/605.1.15 Safari/605.1", "ipad") == "iPad · Safari"
+    response = admin.post("/api/push/subscribe", json={**subscription(130), "installation_id":"a"*32,
+                          "standalone":True}, headers={"User-Agent":iphone})
+    assert response.status_code == 200
+    info = admin.get("/api/admin/push/diagnostics").json()["devices"][0]
+    assert info["device"] == "iPhone · WebKit PWA"
+    html = admin.get("/api/admin/push/diagnostics/view")
+    assert "iPhone · WebKit PWA" in html.text and "Устройство" in html.text
+    assert iphone not in html.text
+    confirm = admin.get("/api/admin/push/reset/confirm", params={"scope":"device", "subscription_id":info["id"]})
+    assert "iPhone · WebKit PWA" in confirm.text
+
+
+def test_full_reset_deletes_history_and_queue_but_requires_manual_enable(api, provider, monkeypatch):
+    make_client, users, sessions = api
+    admin, teacher = make_client(), make_client()
+    login(admin)
+    login(teacher, "teacher-one", "teacher-password-1")
+    assert _reset(admin, "all").status_code == 200
+    grant = _sync(admin, 140, manual=True, installation_id="a"*32).json()["reset_generation"]
+    assert _sync(teacher, 141, manual=True, installation_id="b"*32).status_code == 200
+    with sessions() as db:
+        push.schedule_push(db, [users["teacher-one"]], "Message", "old", include_admin=True)
+    monkeypatch.setattr(push, "webpush", lambda **kw: SimpleNamespace(status_code=201))
+    assert push.process_queue() == 2
+    with sessions() as db:
+        push.schedule_push(db, [], "Message", "queued", include_admin=True)
+    jobs = push._claim(datetime.now(UTC))
+    before = admin.get("/api/admin/push/diagnostics").json()
+    assert before["eligible"] == 2
+    old_id = before["devices"][0]["id"]
+    with runtime_database.RuntimeSessionLocal() as db:
+        old_revision = db.get(PushSubscription, old_id).revision
+    url = "/api/admin/push/full-reset"
+    assert teacher.get(url + "/confirm").status_code == 401
+    assert teacher.post(url, data={"confirm":"СБРОС"}).status_code == 401
+    assert admin.get(url + "/confirm").status_code == 200
+    assert admin.post(url, data={"confirm":"yes"}).status_code == 400
+    assert admin.post(url, data={"confirm":"СБРОС"}, headers={"Origin":"https://evil.example"}).status_code == 403
+    with runtime_database.RuntimeSessionLocal() as db:
+        assert db.query(PushJob).count() == 3
+    assert admin.post(url, data={"confirm":"СБРОС"}).status_code == 200
+    with runtime_database.RuntimeSessionLocal() as db:
+        assert db.query(PushJob).count() == db.query(PushSubscription).count() == 0
+    assert push._target(jobs[0]) is None
+    push.acknowledge(jobs[0].token, "displayed")  # late ACK cannot resurrect history
+    after = admin.get("/api/admin/push/diagnostics").json()
+    assert after["registered"] == after["eligible"] == 0
+    assert after["queue"]["states"]["received"] == 0
+    assert after["queue"]["states"]["accepted_without_receipt"] == 0
+    assert "Найдено: 0" in admin.get("/api/admin/push/history/view").text
+    assert _sync(admin, 140, installation_id="a"*32, reset_generations=[grant]).status_code == 423
+    assert _sync(teacher, 141, installation_id="b"*32).status_code == 423
+    assert _sync(admin, 140, manual=True, installation_id="a"*32).status_code == 200
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 1
+    assert admin.get("/api/admin/push/diagnostics").json()["devices"][0]["id"] == 1
+    # A confirmation opened before the reset must not affect a reused ID.
+    assert admin.post("/api/admin/push/reset", params={"scope":"device","subscription_id":old_id},
+                      data={"confirm":"yes","device_revision":old_revision}).status_code == 409
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 1

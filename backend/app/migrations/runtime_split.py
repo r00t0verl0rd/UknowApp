@@ -10,7 +10,9 @@ def migrate_push_subscriptions(main_connection, runtime_engine):
     if not inspect(main_connection).has_table("push_subscriptions"):
         return
     # Нужные столбцы добавлены предыдущими миграциями.
-    source = main_connection.execute(select(PushSubscription.__table__)).mappings()
+    # device_label is Runtime-only and did not exist in historical Main DBs.
+    legacy_columns = [c for c in PushSubscription.__table__.columns if c.name != "device_label"]
+    source = main_connection.execute(select(*legacy_columns)).mappings()
     with runtime_engine.begin() as destination:
         for rows in source.partitions(200):
             for row in rows:

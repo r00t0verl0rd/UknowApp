@@ -113,6 +113,9 @@ async function saveSubscription(subscription, manual) {
       installation_id: installationId(),
       reset_generations: resetGenerations(),
       manual,
+      device_hint: navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1 ? "ipad" : null,
+      standalone: window.matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches ||
+        navigator.standalone === true,
     }),
   });
   if (response.status === 410) return false;

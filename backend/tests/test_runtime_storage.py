@@ -147,3 +147,33 @@ def test_projection_oldest_first_and_skips_stale_pages(api, monkeypatch):
                                      created_at=stamp - timedelta(seconds=1)))
             runtime.commit()
         assert transport.candidates(db, ("telegram",), limit=1)[0][0] == "z-oldest"
+
+
+def test_push_history_upgrade_backfills_before_subscription_cleanup(tmp_path):
+    from app.core.runtime_database import upgrade_push_history
+    from sqlalchemy import create_engine, text
+    engine = create_engine("sqlite:///" + str(tmp_path / "old-runtime.db"))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE push_subscriptions (id INTEGER PRIMARY KEY, revision TEXT, role TEXT, user_id INTEGER)"))
+        conn.execute(text("CREATE TABLE push_jobs (token TEXT PRIMARY KEY, subscription_id INTEGER, revision TEXT)"))
+        conn.execute(text("INSERT INTO push_subscriptions VALUES (1,'r1','teacher',5), (2,'r2','admin',NULL)"))
+        conn.execute(text("INSERT INTO push_jobs VALUES ('a',1,'r1'), ('b',2,'r2'), ('c',1,'old')"))
+        upgrade_push_history(conn)
+        upgrade_push_history(conn)
+        conn.execute(text("DELETE FROM push_subscriptions"))
+        assert conn.execute(text("SELECT recipient_role,recipient_user_id FROM push_jobs ORDER BY token")).all() == [
+            ("teacher",5), ("admin",None), (None,None)]
+    engine.dispose()
+
+
+def test_device_label_upgrade_is_additive(tmp_path):
+    from app.core.runtime_database import upgrade_push_device_label
+    from sqlalchemy import create_engine, text
+    engine = create_engine("sqlite:///" + str(tmp_path / "device-label.db"))
+    with engine.begin() as conn:
+        conn.execute(text("CREATE TABLE push_subscriptions (id INTEGER PRIMARY KEY, endpoint TEXT)"))
+        conn.execute(text("INSERT INTO push_subscriptions VALUES (1,'legacy')"))
+        upgrade_push_device_label(conn)
+        upgrade_push_device_label(conn)
+        assert conn.execute(text("SELECT endpoint,device_label FROM push_subscriptions")).one() == ("legacy",None)
+    engine.dispose()
