@@ -54,7 +54,7 @@ jobs:
         run: python -c "import importlib.util; assert importlib.util.find_spec('aiogram') is None; from app.main import app"
       - run: uv pip install --system -r connectors/telegram/requirements.txt -r connectors/max/requirements.txt
       - name: Install MAX media conversion tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
       - name: Connector and transport tests
         env:
           INCLUDE_ATTACHMENT_LIMITS: ${{ inputs.include_attachment_limits }}

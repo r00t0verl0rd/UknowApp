@@ -10,7 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 
 COPY backend/requirements.txt /app/backend/requirements.txt
-RUN --mount=type=cache,target=/root/.cache/pip pip install -r /app/backend/requirements.txt
+RUN --mount=type=cache,target=/root/.cache/pip pip install --disable-pip-version-check -r /app/backend/requirements.txt
 
 RUN groupadd --system app \
     && useradd --system --gid app --home-dir /app app \

@@ -5,7 +5,7 @@ import json
 import logging
 import time
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 
 from app.core.database import SessionLocal
 from app.event_hub import publish_chat_update
@@ -35,11 +35,22 @@ def tick(now, renew=False):
             with SessionLocal.begin() as db:
                 lock(db)
                 extend(db, student, now, 0)
-    for field in ("reminder", "pending"):
+    # Poll the three indexed queues in one round trip. Recheck under the lock
+    # before claiming lessons and fetch events after any new ones were created.
+    with SessionLocal() as db:
+        reminders, pending, events = db.execute(
+            select(
+                exists().where(Lesson.reminder <= now),
+                exists().where(Lesson.pending <= now),
+                exists().where(LessonEvent.due <= now),
+            )
+        ).one()
+    if not (reminders or pending or events):
+        return
+    for field, due in (("reminder", reminders), ("pending", pending)):
+        if not due:
+            continue
         stmt = select(Lesson).where(getattr(Lesson, field) <= now).limit(40)
-        with SessionLocal() as db:
-            if not db.scalar(stmt.with_only_columns(Lesson.id)):
-                continue
         with SessionLocal.begin() as db:
             lock(db)
             for l in db.scalars(stmt):

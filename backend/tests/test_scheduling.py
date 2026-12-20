@@ -328,3 +328,22 @@ def test_slot_index_preserves_half_open_windows():
                 start < b and end > a for a, b in busy
             )
             assert free(start, end) == expected
+
+
+def test_idle_schedule_poll_uses_one_query(sessions, monkeypatch):
+    from app.modules.scheduling import worker
+    from sqlalchemy import event
+
+    monkeypatch.setattr(worker, "SessionLocal", sessions)
+    queries = []
+    engine = sessions.kw["bind"]
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        worker.tick(100)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert len(queries) == 1

@@ -29,7 +29,7 @@ def test_empty_password_rejected():
 def test_duplicate_login_error_does_not_expose_credentials():
     env = {
         "ADMIN_USERNAME": "private-login",
-        "ADMIN_PASSWORD": "private-password",
+        "ADMIN_PASSWORD": "private-password",  # pragma: allowlist secret - synthetic login fixture
         "ADMIN_2": json.dumps(["PRIVATE-LOGIN", "private-name", "private-password"]),
     }
     with pytest.raises(RuntimeError) as caught:

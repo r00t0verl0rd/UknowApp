@@ -2,7 +2,7 @@ FROM node:22-alpine AS build
 
 WORKDIR /app
 COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
+RUN --mount=type=cache,target=/root/.npm npm ci --prefer-offline --no-fund --no-audit
 
 COPY index.html vite.config.js ./
 COPY public ./public
