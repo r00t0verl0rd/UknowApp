@@ -81,6 +81,7 @@ export default function Calendar(props) {
           {day => <button type="button" class={["calendar-day-heading", { "is-today": day.key === dateKey(new Date()) }]}
             onClick={() => props.onDay(day.key)} title="Открыть день">
             <span>{weekday.format(day.day)}</span><strong>{day.day.getDate()}</strong>
+            <small title="Занятий за день" aria-label={"Занятий за день: " + day.lessons.length}>{day.lessons.length || "–"}</small>
           </button>}
         </For>
         <div class="calendar-times">
@@ -91,7 +92,7 @@ export default function Calendar(props) {
         <For each={columns()}>
           {day => {
             const range = () => visibleRange(day, hours());
-            return <div class={["calendar-day", { "can-create": props.canCreate }]} data-calendar-day={day.key} onPointerDown={e => begin(e)} {...pointerEvents}>
+            return <div class={["calendar-day", { "is-today": day.key === dateKey(new Date()), "can-create": props.canCreate }]} data-calendar-day={day.key} onPointerDown={e => begin(e)} {...pointerEvents}>
               <For each={day.rules.filter(r => r.kind === "work" || r.kind === "break")}>
                 {r => <div class={"calendar-rule is-" + r.kind} style={position(r.start, r.finish, range())}
                   title={props.labels[r.kind] + " " + clock(r.start) + "–" + clock(r.finish)}>
