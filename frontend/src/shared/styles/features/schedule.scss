@@ -118,7 +118,7 @@
     overscroll-behavior-x: contain;
   }
   .calendar-grid {
-    --hour-height: 54px;
+    --hour-height: 64px;
     display: grid;
     grid-template-columns: 52px repeat(var(--calendar-days), minmax(108px, 1fr));
     min-width: calc(52px + var(--calendar-days) * 108px);
@@ -170,7 +170,7 @@
     height: calc(var(--calendar-hours) * var(--hour-height));
     min-width: 0;
     border-left: 1px solid var(--ui-border);
-    background-image: linear-gradient(to bottom, var(--ui-border) 1px, transparent 1px);
+    background-image: linear-gradient(to bottom, var(--ui-border) 1px, transparent 1px 50%, color-mix(in srgb, var(--ui-border) 55%, transparent) 50% calc(50% + 1px), transparent calc(50% + 1px));
     background-size: 100% var(--hour-height);
     &.can-create { cursor: crosshair; }
   }
@@ -345,11 +345,59 @@
 
 /* Role-aware management area: actions remain next to the selected person. */
 .schedule {
-  --schedule-student: #b99ae8;
+  --schedule-student: var(--role-student, #e0ad39);
   --schedule-student-soft: color-mix(in srgb, var(--schedule-student) 12%, var(--surface-input));
-  --schedule-teacher: #e69aae;
-  --schedule-admin: #8ba9da;
+  --schedule-teacher: var(--role-teacher, #9665df);
+  --schedule-admin: var(--role-admin, #339c79);
 
+  .schedule-people {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+    gap: 10px;
+    .teacher-picker { --accent: var(--schedule-teacher); }
+    .student-picker { --accent: var(--schedule-student); }
+    label {
+      display: grid;
+      min-width: 0;
+      gap: 5px;
+      padding: 12px 16px;
+      background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+      border-radius: 16px;
+      border-top: 4px solid var(--accent);
+    }
+    span { color: var(--ink); font-size: 13px; font-weight: 650; }
+    select {
+      width: 100%;
+      min-width: 0;
+      min-height: 42px;
+      font-size: 16px;
+      font-weight: 600;
+      border-color: transparent;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+  }
+  .schedule-toolbar { justify-content: space-between; }
+  .calendar-day-heading, .calendar-corner {
+    background: var(--surface-soft);
+    font-weight: 650;
+    min-height: 58px;
+  }
+  .calendar-day-heading small {
+    display: grid;
+    place-items: center;
+    min-width: 21px;
+    height: 21px;
+    border-radius: 12px;
+    background: var(--surface);
+    font-variant-numeric: tabular-nums;
+  }
+  .calendar-day.is-today, .calendar-day-heading.is-today {
+    background-color: color-mix(in srgb, var(--purple) 9%, var(--surface));
+  }
+  .calendar-day.can-create:hover {
+    background-color: color-mix(in srgb, var(--schedule-teacher) 12%, var(--surface));
+  }
   .schedule-person-card {
     --person-accent: var(--schedule-admin);
     display: flex;
@@ -386,12 +434,14 @@
   .schedule-person-text {
     min-width: 0;
     h2 { font-size: 18px; overflow-wrap: anywhere; }
-    small { color: var(--person-accent); font-weight: 700; }
+    small { color: var(--ink); font-weight: 700; }
     p { margin-top: 3px; font-size: 12px; color: var(--muted); }
     p b { color: var(--ink); }
   }
   .schedule-management-tabs {
+    width: 100%;
     display: flex;
+    button { flex: 1 1 auto; }
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
@@ -402,9 +452,10 @@
       font-weight: 600;
     }
     button[aria-pressed="true"] {
-      background: color-mix(in srgb, var(--person-accent) 25%, var(--surface-input));
-      border-color: var(--person-accent);
-      color: var(--ink);
+      background: var(--button-primary);
+      color: white;
+      border-color: var(--button-primary);
+      &:hover:not(:disabled) { background: var(--button-primary-hover); }
     }
   }
   .schedule-balance, .schedule-policy-panel {
@@ -453,7 +504,7 @@
     strong {
       font-size: 32px;
       line-height: 1;
-      color: var(--schedule-student);
+      color: var(--ink);
       font-variant-numeric: tabular-nums;
     }
     span { color: var(--muted); font-size: 13px; }
