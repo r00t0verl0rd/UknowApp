@@ -22,6 +22,7 @@ import { workspaceFor, workspaceIcons } from "../workspaces/workspaceRegistry.js
 import WorkspaceLayout from "../workspaces/WorkspaceLayout.jsx";
 
 import { createRestoreFlow } from "../shared/state/administration/createRestoreFlow.js";
+const Schedule = lazy(() => import("../features/scheduling/Schedule.jsx"));
 const RestoreFlowDialog = lazy(() => import("../features/administration/RestoreFlowDialog.jsx"));
 
 export default function App() {
@@ -288,7 +289,9 @@ function Application(options) {
           pushToggle={pushToggle()}
           signOut={session.signOut}
         >
-          <Workspace context={context} />
+          <Show when={workspacePage() === "schedule"} fallback={<Workspace context={context} />}>
+            <Schedule profile={authState.profile} />
+          </Show>
         </WorkspaceLayout>
       </Show>
     </Show>

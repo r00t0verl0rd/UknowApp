@@ -347,3 +347,45 @@ def test_idle_schedule_poll_uses_one_query(sessions, monkeypatch):
     finally:
         event.remove(engine, "before_cursor_execute", record)
     assert len(queries) == 1
+
+
+def test_edit_one_off_window_is_atomic(sessions, monkeypatch):
+    from app.models import CalendarRule
+
+    now = 1800000000
+    monkeypatch.setattr(routes, "time", type("Clock", (), {"time": lambda: now}))
+    with sessions.begin() as db:
+        db.add_all([User(id=i, role=r, full_name=r)
+                    for i, r in enumerate(["admin", "teacher", "student"], 1)])
+        db.flush()
+        db.add(Assignment(teacher_id=2, student_id=3))
+
+    def run(action, role="teacher", **kw):
+        with sessions() as db:
+            return change(
+                Command(token=uuid4(), action=action, teacher=2, student=3, **kw),
+                db, {"role": role, "user_id": {"admin": 1, "teacher": 2, "student": 3}[role]},
+            )
+
+    x = now + 3600
+    run("grant", "admin")
+    run("work", start=x, minutes=180)
+    run("break", start=x + 7200, minutes=15)
+    run("book", "student", start=x)
+    with pytest.raises(HTTPException):
+        run("edit_window", id=1, start=x + 3600, minutes=120)
+    with pytest.raises(HTTPException):
+        run("edit_window", id=2, start=x + 600, minutes=15)
+    with pytest.raises(HTTPException):
+        run("edit_window", "student", id=1, start=x, minutes=180)
+    with sessions() as db:
+        assert (db.get(CalendarRule, 1).start, db.get(CalendarRule, 1).minutes) == (x, 180)
+        assert db.get(CalendarRule, 2).start == x + 7200
+    run("edit_window", id=1, start=x, minutes=120)
+    run("edit_window", id=2, start=x + 3600, minutes=10)
+    run("work", start=x, minutes=60, weekly=True)
+    with pytest.raises(HTTPException):
+        run("edit_window", id=3, start=x + 3600, minutes=60)
+    with sessions() as db:
+        assert db.get(CalendarRule, 1).minutes == 120
+        assert (db.get(CalendarRule, 2).start, db.get(CalendarRule, 2).minutes) == (x + 3600, 10)

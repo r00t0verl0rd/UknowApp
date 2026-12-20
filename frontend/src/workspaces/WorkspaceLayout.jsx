@@ -1,4 +1,4 @@
-import { For, lazy } from "solid-js";
+import { For } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import { createSignal, createEffect } from "solid-js";
 import {
@@ -28,9 +28,7 @@ function SidebarControl(options) {
     </button>
   );
 }
-const Schedule = lazy(() => import("../features/scheduling/Schedule.jsx"));
 export default function WorkspaceLayout(options) {
-  const [calendar, setCalendar] = createSignal(false);
   const additionalItem = () =>
     options.role === "admin" ? options.navigation.find((item) => item.page === "additional") : null;
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
@@ -133,7 +131,6 @@ export default function WorkspaceLayout(options) {
           </span>
         </div>
         <nav aria-label="Основная навигация">
-          <SidebarControl icon={Info} onClick={() => setCalendar(true)}>Расписание</SidebarControl>
           <For each={options.navigation.filter((item) => item.page !== "additional")}>
             {(item) => (
               <SidebarControl
@@ -193,7 +190,6 @@ export default function WorkspaceLayout(options) {
           {options.children}
         </div>
       </main>
-      {calendar() && <Schedule profile={options.profile} close={() => setCalendar(false)} />}
       {showSignOutConfirm() && (
         <ConfirmDialog
           eyebrow="ЗАВЕРШЕНИЕ СЕАНСА"

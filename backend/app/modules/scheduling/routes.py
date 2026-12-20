@@ -276,7 +276,9 @@ def execute(db, user, c, key, now):
         event(db, key, actor, s, now, reason + " " + c.reason, p=p)
         extend(db, s, now, actor)
         return
-    if a in ("work", "break", "series", "stop", "pause", "resume", "exclude", "book"):
+    if a in (
+        "work", "break", "series", "stop", "pause", "resume", "exclude", "book", "edit_window"
+    ):
         access(user, t, s)
         if a in ("series", "book"):
             check(s and t and assigned(db, t, s), "Нет назначения")
@@ -288,10 +290,18 @@ def execute(db, user, c, key, now):
             and db.scalar(select(User.id).where(User.id == t, User.role == "teacher")),
             "Выберите преподавателя",
         )
-        if a in ("stop", "pause", "resume", "exclude"):
+        if a in ("stop", "pause", "resume", "exclude", "edit_window"):
             r = db.get(CalendarRule, c.id)
             check(r and r.teacher == t, "Нет правила")
-            if a in ("pause", "resume"):
+            if a == "edit_window":
+                check(
+                    r.active and not r.weekly and r.kind in ("work", "break")
+                    and r.start > now and x > now,
+                    "Можно изменить только будущее разовое рабочее окно или перерыв",
+                )
+                old_window = f"{stamp(r.start)} · {r.minutes} мин"
+                r.start, r.minutes = x, m
+            elif a in ("pause", "resume"):
                 check(
                     r.kind == ("series" if a == "pause" else "paused")
                     and assigned(db, t, r.student),
@@ -334,7 +344,7 @@ def execute(db, user, c, key, now):
         db.flush()
         if a == "series":
             check(availability(db, t, s, x, x + m * 60, series=r.id)(x, x + m * 60), "Время занято")
-        if a == "break" or (a in ("stop", "pause", "resume", "exclude") and r.kind == "work"):
+        if a in ("break", "edit_window") or (a in ("stop", "pause", "resume", "exclude") and r.kind == "work"):
             # Check only working hours and breaks. Existing bookings already exclude each other.
             windows = db.scalars(
                 select(CalendarRule).where(
@@ -362,7 +372,10 @@ def execute(db, user, c, key, now):
             check(
                 not conflicts, "Сначала перенесите или отмените с возвратом " + ", ".join(conflicts)
             )
-        event(db, key, actor, r.student or 0, now, f"{a} #{r.id} {stamp(r.start)}", targets=[])
+        reason = f"{a} #{r.id} {stamp(r.start)}"
+        if a == "edit_window":
+            reason = f"Изменение окна #{r.id}: {old_window} → {stamp(r.start)} · {r.minutes} мин"
+        event(db, key, actor, r.student or 0, now, reason, targets=[])
         if a in ("series", "resume"):
             extend(db, r.student, now, actor)
         return

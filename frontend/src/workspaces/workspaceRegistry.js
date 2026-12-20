@@ -1,4 +1,4 @@
-import { IconActivity as Activity, IconLayers as Layers, IconMessageCircle as MessageCircle, IconUsers as Users, IconInfo as Info, IconBell as Bell, IconBellOff as BellOff } from "../shared/components/Icons.jsx";
+import { IconCalendar as Calendar, IconActivity as Activity, IconLayers as Layers, IconMessageCircle as MessageCircle, IconUsers as Users, IconInfo as Info, IconBell as Bell, IconBellOff as BellOff } from "../shared/components/Icons.jsx";
 import { lazy } from "solid-js";
 
 // Загружаем кабинет только для роли пользователя.
@@ -10,7 +10,7 @@ const StudentWorkspace = lazy(() => import("./StudentWorkspace.jsx"));
 export const workspaceRegistry = Object.freeze({
   admin: {
     Component: AdminWorkspace,
-    pages: ["graph", "chats", "users", "boards", "additional"],
+    pages: ["graph", "chats", "schedule", "users", "boards", "additional"],
     navigation: [{
       page: "graph",
       label: "Структура",
@@ -19,7 +19,7 @@ export const workspaceRegistry = Object.freeze({
       page: "chats",
       label: "Диалоги",
       icon: MessageCircle
-    }, {
+    }, { page: "schedule", label: "Расписание", icon: Calendar }, {
       page: "users",
       label: "Пользователи",
       icon: Users
@@ -35,7 +35,7 @@ export const workspaceRegistry = Object.freeze({
   },
   teacher: {
     Component: TeacherWorkspace,
-    pages: ["graph", "chats", "boards"],
+    pages: ["graph", "chats", "schedule", "boards"],
     navigation: [{
       page: "graph",
       label: "Структура",
@@ -44,16 +44,16 @@ export const workspaceRegistry = Object.freeze({
       page: "chats",
       label: "Диалоги",
       icon: MessageCircle
-    }, { page: "boards", label: "Доски", icon: Layers }]
+    }, { page: "schedule", label: "Расписание", icon: Calendar }, { page: "boards", label: "Доски", icon: Layers }]
   },
   student: {
     Component: StudentWorkspace,
-    pages: ["chats", "boards"],
+    pages: ["chats", "schedule", "boards"],
     navigation: [{
       page: "chats",
       label: "Диалоги",
       icon: MessageCircle
-    }, { page: "boards", label: "Доски", icon: Layers }]
+    }, { page: "schedule", label: "Расписание", icon: Calendar }, { page: "boards", label: "Доски", icon: Layers }]
   }
 });
 export const workspaceIcons = Object.freeze({
@@ -63,7 +63,7 @@ export const workspaceIcons = Object.freeze({
 
 const pagePermission = Object.freeze({
   graph: "structure.view", chats: "dialogs.own", users: "users.manage",
-  boards: "boards.view", additional: "school.manage",
+  schedule: "dialogs.own", boards: "boards.view", additional: "school.manage",
 });
 
 export function workspaceFor(profile) {

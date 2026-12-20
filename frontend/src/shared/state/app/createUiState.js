@@ -2,6 +2,7 @@ import { createSignal, createEffect } from "solid-js";
 const PAGE_PATHS = Object.freeze({
   graph: "/structure",
   chats: "/dialogs",
+  schedule: "/schedule",
   users: "/users",
   boards: "/boards",
   additional: "/additional",
