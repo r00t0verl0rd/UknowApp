@@ -80,3 +80,37 @@ test("student opens schedule and books a displayed slot", async () => {
     await server.close();
   }
 });
+
+test("admin can select active colleagues in the personal chat dialog", async () => {
+  const server = await preview({
+    preview: { host: "127.0.0.1", port: 22483, strictPort: true },
+    logLevel: "error",
+  });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
+    await page.route("**/api/**", route => {
+      const path = new URL(route.request().url()).pathname;
+      let json = [];
+      if (path === "/api/panel/me") json = { id: 8, role: "admin", full_name: "Анна",
+        permissions: ["dialogs.observe", "dialogs.own", "structure.view", "users.manage"] };
+      if (path === "/api/admin/overview") json = { teachers: [] };
+      if (path === "/api/scheduling/people") json = { admins: [
+        { id: 8, name: "Анна", number: 1, active: true },
+        { id: 12, name: "Ольга", number: 2, active: true },
+        { id: 15, name: "Иван", number: 3, active: false },
+      ] };
+      return route.fulfill({ json });
+    });
+    await page.goto("http://127.0.0.1:22483/dialogs");
+    await page.getByRole("button", { name: "Личные", exact: true }).click({timeout:8000});
+    await page.getByRole("button", { name: "Новый диалог" }).click();
+    const select = page.locator("select[name=participant]");
+    await select.selectOption("12", { timeout:5000 });
+    assert.deepEqual(await select.locator("option").allTextContents(), ["Выберите участника", "Ольга #A2"]);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+});

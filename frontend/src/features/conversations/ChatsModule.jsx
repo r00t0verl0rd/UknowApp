@@ -75,6 +75,7 @@ export default function ChatsModule(options) {
         setModal={options.setModal}
         users={options.users}
         createPersonalChat={state.createPersonalChat}
+        colleagues={state.colleagues}
         creating={state.creating}
         deleteMessageCandidate={state.deleteMessageCandidate}
         selectedChat={options.chatState.selectedChat}

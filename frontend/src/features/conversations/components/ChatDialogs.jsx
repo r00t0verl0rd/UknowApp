@@ -40,6 +40,9 @@ export default function ChatDialogs(options) {
                 <option value="" disabled selected>
                   Выберите участника
                 </option>
+                <For each={options.colleagues}>
+                  {(user) => <option value={user.id}>{user.name} #A{user.number}</option>}
+                </For>
                 <For
                   each={options.users
                     .filter((user) => user.role === "teacher" || user.role === "student")

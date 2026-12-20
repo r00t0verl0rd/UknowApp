@@ -257,3 +257,60 @@ def test_dst_local_weeks():
     rule = CalendarRule(start=x, minutes=50, zone=zone, weekly=True, exceptions="[]")
     slots = list(occurrences(rule, x, x + 10 * DAY))
     assert slots[1][0] - slots[0][0] == 7 * DAY - 3600
+
+
+def test_observers_have_independent_selective_receipts(api):
+    from app.models import Message
+
+    make, users, sessions = api
+    first = make()
+    credentials = {
+        "username": "test-admin",
+        "password": "a-long-test-password-123",  # pragma: allowlist secret - fixture
+    }
+    assert first.post("/api/auth/login", json=credentials).status_code == 200
+    pair = {"teacher_id": users["teacher-one"], "student_id": users["student-one"]}
+    cid = first.post("/api/admin/assignments", json=pair).json()["id"]
+    collection = "/api/panel/conversations"
+    path = f"{collection}/{cid}"
+
+    def incoming(text):
+        with sessions.begin() as db:
+            row = Message(
+                conversation_id=cid, sender_id=pair["teacher_id"], sender_role="teacher", text=text
+            )
+            db.add(row)
+            db.flush()
+            return row.id
+
+    old = incoming("History")
+    with sessions.begin() as db:
+        sync(
+            db,
+            {
+                "ADMIN_USERNAME": credentials["username"],
+                "ADMIN_PASSWORD": credentials["password"],
+                "ADMIN_7": '["second","Second","Second-long-credential"]',
+            },
+        )
+    second = make()
+    assert (
+        second.post(
+            "/api/auth/login", json={"username": "second", "password": "Second-long-credential"}  # pragma: allowlist secret - fixture
+        ).status_code
+        == 200
+    )
+    assert second.get(collection).json()[0]["admin_unread_count"] == 0
+    early = incoming("Early")
+    late = incoming("Late")
+    for _ in range(2):
+        receipt = second.post(path + "/read", json={"message_ids": [late]}).json()
+        assert receipt["admin_unread_count"] == 1
+    assert first.get(collection).json()[0]["admin_unread_count"] == 3
+    assert (
+        first.post(path + "/read", json={"message_ids": [old, early]}).json()["admin_unread_count"]
+        == 1
+    )
+    snapshot = second.get(path + "/messages?first_unread=true").json()
+    assert snapshot["anchor_id"] == early
+    assert [r["id"] for r in snapshot["messages"] if not r["admin_read_at"]] == [early]

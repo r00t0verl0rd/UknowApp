@@ -333,10 +333,20 @@ export function createChatsController(options) {
       if (controller === olderRequest) setLoadingOlder(false);
     }
   };
-  const openCreatePersonalChat = () => {
-    options.setModal({
-      mode: "create-personal",
-    });
+  const [colleagues, setColleagues] = createSignal([]);
+  const openCreatePersonalChat = async () => {
+    const owner = options.profile?.id;
+    setColleagues([]);
+    options.setModal({ mode: "create-personal" });
+    if (!owner || options.profile.role !== "admin") return;
+    try {
+      const directory = await options.request("/api/scheduling/people");
+      if (options.profile?.id === owner) {
+        setColleagues((directory.admins || []).filter(user => user.active && user.id !== owner));
+      }
+    } catch (error) {
+      options.setError(error.message);
+    }
   };
   const createPersonalChat = async (userId) => {
     if (creating()) return;
@@ -564,6 +574,7 @@ export function createChatsController(options) {
     get loadingOlder() { return loadingOlder(); },
     loadOlder,
     openChat,
+    get colleagues() { return colleagues(); },
     openCreatePersonalChat,
     createPersonalChat,
     confirmDeleteMessage,
