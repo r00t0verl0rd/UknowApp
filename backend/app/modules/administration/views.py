@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta, timezone
 from html import escape
+from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query
 from fastapi.responses import HTMLResponse
@@ -46,8 +47,8 @@ def date(value):
     return value.astimezone(timezone(timedelta(hours=3))).strftime("%d.%m.%Y %H:%M:%S")
 
 
-def table(headers, rows):
-    head = "".join(f"<th scope='col'>{cell(v)}</th>" for v in headers)
+def table(headers, rows, sort_context=None):
+    head = headings(headers, sort_context)
     body = "".join("<tr>" + "".join(f"<td>{cell(v)}</td>" for v in row) + "</tr>" for row in rows)
     if not body:
         body = f"<tr><td colspan='{len(headers)}'>Нет записей</td></tr>"
@@ -102,7 +103,7 @@ def options(items, selected):
                    for k, v in items)
 
 
-def filters(q, role, status=None):
+def filters(q, role, status=None, sort="", direction="asc"):
     roles = [("", "Все роли"), ("admin", "Администраторы"), ("teacher", "Преподаватели"), ("student", "Ученики")]
     if status is None:
         roles = [r for r in roles if r[0] != "admin"]
@@ -110,14 +111,58 @@ def filters(q, role, status=None):
         "<label>Подписка<select name='status'>" + options(
             [("", "Все"), ("active", "Активные"), ("inactive", "Неактивные"), ("missing", "Без подписки")], status)
         + "</select></label>")
-    return (f"<form method='get'><label>Поиск<input name='q' value='{cell(q) if q else ''}' "
+    return (f"<form method='get' action='/api/admin/{'users/view' if status is None else 'push/diagnostics/view'}'>"
+            f"<input type='hidden' name='sort' value='{escape(sort)}'>"
+            f"<input type='hidden' name='direction' value='{escape(direction)}'>"
+            f"<label>Поиск<input name='q' value='{cell(q) if q else ''}' "
             "placeholder='Имя или ID'></label><label>Роль<select name='role'>"
             + options(roles, role) + "</select></label>" + extra
-            + "<button>Найти</button><a href='?'>Сбросить</a></form>")
+            + "<button type='submit'>Найти</button><a href='?q='>Сбросить</a></form>")
 
 
 def matches(q, *values):
-    return not q or any(q.casefold() in str(v).casefold() for v in values if v is not None)
+    query = " ".join(q.casefold().replace("ё", "е").split())
+    return not query or any(query in " ".join(str(v).casefold().replace("ё", "е").split())
+                            for v in values if v is not None)
+
+
+def headings(headers, context):
+    if context is None:
+        return "".join(f"<th scope='col'>{cell(h)}</th>" for h in headers)
+    keys, params = context
+    result = []
+    for h, key in zip(headers, keys, strict=True):
+        if not key:
+            result.append(f"<th scope='col'>{cell(h)}</th>")
+            continue
+        selected = params["sort"] == key
+        descending = params["direction"] == "desc"
+        next_direction = "asc" if selected and descending else "desc" if selected else "asc"
+        url = "?" + urlencode({**params, "sort": key, "direction": next_direction})
+        arrow = " ↓" if selected and descending else " ↑" if selected else " ↕"
+        aria = "descending" if descending else "ascending"
+        attr = f" aria-sort='{aria}'" if selected else ""
+        result.append(f"<th scope='col'{attr}><a href='{escape(url)}'>{cell(h + arrow)}</a></th>")
+    return "".join(result)
+
+
+def sort_rows(rows, key, direction, keys):
+    if key not in keys:
+        return rows
+    present = [r for r in rows if keys[key](r) is not None]
+    missing = [r for r in rows if keys[key](r) is None]
+    return sorted(present, key=keys[key], reverse=direction == "desc") + missing
+
+
+def time_key(value):
+    if not value:
+        return None
+    if isinstance(value, str):
+        try:
+            value = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    return (value if value.tzinfo else value.replace(tzinfo=UTC)).timestamp()
 
 
 def pill(text, tone=""):
@@ -131,19 +176,25 @@ def details(items):
 
 
 @router.get("/users/view", response_class=HTMLResponse)
-def users_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = ""):
+def users_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", sort: str = "", direction: str = "asc"):
     users = list_users(admin, db)
+    selected = [u for u in users if (not role or u["role"] == role)
+                and matches(q, u["id"], u["full_name"], u["web_username"])]
+    keys = {"id": lambda u: u["id"], "name": lambda u: u["full_name"].casefold(),
+            "role": lambda u: label(u["role"]), "login": lambda u: (u["web_username"] or "").casefold(),
+            "messengers": lambda u: ", ".join(a["platform"] for a in u["messenger_accounts"]),
+            "access": lambda u: u["has_access_code"], "created": lambda u: time_key(u["created_at"])}
+    selected = sort_rows(selected, sort, direction, keys)
     rows = [(u["id"], u["full_name"], label(u["role"]), u["web_username"],
              ", ".join(a["platform"] for a in u["messenger_accounts"]),
              "Да" if u["has_access_code"] else "Нет", date(u["created_at"]))
-            for u in users if (not role or u["role"] == role)
-            and matches(q, u["id"], u["full_name"], u["web_username"])]
+            for u in selected]
     return page("Пользователи", stats([
         ("Всего", len(users)), ("Преподаватели", sum(u["role"] == "teacher" for u in users)),
         ("Ученики", sum(u["role"] == "student" for u in users))])
-        + filters(q, role) + f"<p class='muted'>Найдено: {len(rows)} · Время московское</p>"
+        + filters(q, role, sort=sort, direction=direction) + f"<p class='muted'>Найдено: {len(rows)} · Время московское</p>"
         + "<div class='scroll'>" + table(["ID", "Имя", "Роль", "Логин", "Мессенджеры",
-                                         "Есть код доступа", "Создан"], rows) + "</div>"
+                                         "Есть код доступа", "Создан"], rows, (list(keys), {"q": q, "role": role, "sort": sort, "direction": direction})) + "</div>"
         + "<p><a href='/api/admin/users'>Исходный JSON</a></p>")
 
 
@@ -176,7 +227,7 @@ def device_row(name, role, uid, d):
 
 
 @router.get("/push/diagnostics/view", response_class=HTMLResponse)
-def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", status: str = ""):
+def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", status: str = "", sort: str = "", direction: str = "asc"):
     data = push_diagnostics(admin, db)
     users = list_users(admin, db)
     groups = {(u["role"], u["id"]): (u["full_name"], []) for u in users}
@@ -190,17 +241,25 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
             continue
         if not devices:
             if status in ("", "missing") and matches(q, name, uid):
-                rows.append(device_row(name, r, uid, None))
+                rows.append((name, r, uid, None))
             continue
         for d in devices:
             if not matches(q, name, uid, d["id"]):
                 continue
             if status == "missing" or (status == "active" and not d["eligible"]) or (status == "inactive" and d["eligible"]):
                 continue
-            rows.append(device_row(name, r, uid, d))
+            rows.append((name, r, uid, d))
     headers = ["Пользователь", "Роль", "ID", "Подписка №", "Сервис", "Активность", "Доставка", "Последняя попытка (МСК)", "Детали"]
-    grid = "<table><thead><tr>" + "".join(f"<th scope='col'>{cell(h)}</th>" for h in headers) + "</tr></thead><tbody>"
-    grid += "".join(rows) or "<tr><td colspan='9'>Ничего не найдено</td></tr>"
+    keys = {"name": lambda r: r[0].casefold(), "role": lambda r: label(r[1]), "id": lambda r: r[2],
+            "subscription": lambda r: r[3]["id"] if r[3] else None,
+            "provider": lambda r: r[3]["provider"] if r[3] else None,
+            "active": lambda r: r[3]["eligible"] if r[3] else None,
+            "delivery": lambda r: label(r[3]["state"]) if r[3] else None,
+            "attempt": lambda r: time_key(r[3]["last_attempt_at"]) if r[3] else None}
+    rows = sort_rows(rows, sort, direction, keys)
+    context = ([*keys, None], {"q": q, "role": role, "status": status, "sort": sort, "direction": direction})
+    grid = "<table><thead><tr>" + headings(headers, context) + "</tr></thead><tbody>"
+    grid += "".join(device_row(*r) for r in rows) or "<tr><td colspan='9'>Ничего не найдено</td></tr>"
     grid += "</tbody></table>"
     queue = data["queue"]
     return page("Push-диагностика", stats([
@@ -208,7 +267,7 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
         ("Всего", data["registered"]), ("Активные", data["eligible"]),
         ("Неактивные", data["registered"] - data["eligible"]),
         ("Без подтверждения (отправки)", queue["states"].get("accepted_without_receipt", 0))])
-        + filters(q, role, status) + "<div class='scroll'>" + grid + "</div>"
+        + filters(q, role, status, sort, direction) + "<div class='scroll'>" + grid + "</div>"
         + "<details class='queue'><summary>Статистика очереди и подтверждений</summary><div class='scroll'>"
         + table(["Состояние", "Количество"], [(label(k), v) for k, v in queue["states"].items()])
         + table(["Подтверждение", "Количество"], [(label(k), v) for k, v in queue["receipts"].items()])
