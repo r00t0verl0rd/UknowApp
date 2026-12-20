@@ -86,6 +86,9 @@ def _initialize_core(restoring):
                 connection.execute(table.select().limit(0)).close()
     if SEED_DEMO_DATA:
         seed_demo_data()
+    from .modules.auth.admins import sync
+    with SessionLocal.begin() as db:
+        sync(db)
 
 async def _monitor_runtime(app):
     while True:

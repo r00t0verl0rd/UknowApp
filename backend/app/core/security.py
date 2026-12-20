@@ -9,16 +9,6 @@ from fastapi import HTTPException, Request
 from .config import ADMIN_PASSWORD, ADMIN_USERNAME, ALLOWED_ORIGINS, TRUSTED_PROXY_IPS
 
 
-def verify_admin(username: str, password: str) -> bool:
-    # Не разрешаем вход с паролем из шаблона.
-    if ADMIN_PASSWORD in {"change-me-now", "replace-with-a-long-random-password"}:
-        return False
-    return (
-        secrets.compare_digest(username.encode("utf-8"), ADMIN_USERNAME.encode("utf-8"))
-        and secrets.compare_digest(password.encode("utf-8"), ADMIN_PASSWORD.encode("utf-8"))
-    )
-
-
 # Храним только PBKDF2-хеш с уникальной солью, а не исходный код доступа.
 def hash_web_password(password: str) -> str:
     salt = secrets.token_bytes(16)

@@ -189,7 +189,7 @@ export function MessageReadReceipt(options) {
   // The pending flag only changes at the batch boundary, never on a partial confirmation.
   const pending = createMemo(() => status() === "pending" && local());
   const visible = () => options.messages?.length > 0 &&
-    options.messages[0].sender_role === options.viewerRole &&
+    (options.messages[0].own ?? options.messages[0].sender_role === options.viewerRole) &&
     (local() || options.viewerRole !== "admin" || options.personalChat);
   const title = () => status() === "read" ? "Прочитано в UknowSchool"
     : status() === "failed" ? "Сообщение не доставлено"

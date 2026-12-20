@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import (
     BigInteger,
+    CheckConstraint,
     Boolean,
     DateTime,
     ForeignKey,
@@ -459,3 +460,11 @@ class TransportJob(RuntimeBase):
 event.listen(Message.__table__, "after_create", install_on_create)
 
 event.listen(PersonalMessage.__table__, "after_create", install_personal_on_create)
+
+
+class Administrator(Base):
+    __tablename__ = "administrators"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    admin_number: Mapped[int] = mapped_column(Integer, unique=True)
+    active: Mapped[bool] = mapped_column(default=True)
+    __table_args__ = (CheckConstraint("admin_number > 0"),)

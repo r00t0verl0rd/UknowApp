@@ -11,9 +11,8 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    env_file: .env
     environment:
-      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-now}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       DOMAIN: ${DOMAIN:-localhost}

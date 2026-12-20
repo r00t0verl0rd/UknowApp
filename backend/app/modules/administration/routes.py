@@ -46,7 +46,7 @@ router = APIRouter(prefix="/api")
 
 @router.get("/admin/overview")
 def overview(_: SchoolStructure, db: Db):
-    users = db.scalars(select(User).options(selectinload(User.messenger_accounts)).order_by(User.full_name)).all()
+    users = db.scalars(select(User).where(User.role!="admin").options(selectinload(User.messenger_accounts)).order_by(User.full_name)).all()
     assignments = db.execute(
         select(Assignment.teacher_id, Assignment.student_id)
         .where(Assignment.active.is_(True))
@@ -158,6 +158,8 @@ def create_user(payload: dict, _: UserManagement, db: Db):
 def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
     payload = user_update_payload(payload)
     user = db.get(User, user_id)
+    if user and user.role == "admin":
+        raise HTTPException(403, "Управление через .env")
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     changes = payload
@@ -234,6 +236,8 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
 @router.post("/admin/users/{user_id}/access-code")
 def regenerate_panel_access_code(user_id: int, _: UserManagement, db: Db):
     user = db.get(User, user_id)
+    if user and user.role == "admin":
+        raise HTTPException(403, "Управление через .env")
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Участник не найден")
     issued_access_code = generate_panel_access_code()
@@ -261,6 +265,8 @@ def regenerate_panel_access_code(user_id: int, _: UserManagement, db: Db):
 @router.post("/admin/users/{user_id}/messengers/{platform}/disconnect")
 def disconnect_messenger(user_id: int, platform: str, _: UserManagement, db: Db):
     user = db.get(User, user_id)
+    if user and user.role == "admin":
+        raise HTTPException(403, "Управление через .env")
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
     account = get_messenger_account(db, user_id, platform)
@@ -276,6 +282,8 @@ def disconnect_messenger(user_id: int, platform: str, _: UserManagement, db: Db)
 @router.post("/admin/users/{user_id}/messengers/telegram/reset-topic")
 def reset_telegram_topic(user_id: int, _: UserManagement, db: Db):
     user = db.get(User, user_id)
+    if user and user.role == "admin":
+        raise HTTPException(403, "Управление через .env")
     if not user or user.role != "student":
         raise HTTPException(status_code=404, detail="Ученик не найден")
     db.execute(delete(ExternalEndpoint).where(
@@ -287,6 +295,8 @@ def reset_telegram_topic(user_id: int, _: UserManagement, db: Db):
 @router.delete("/admin/users/{user_id}")
 def delete_user(user_id: int, _: UserManagement, db: Db):
     user = db.get(User, user_id)
+    if user and user.role == "admin":
+        raise HTTPException(403, "Управление через .env")
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 
@@ -335,6 +345,8 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
 @router.post("/admin/users/{user_id}/connection-code")
 def generate_connection_code(user_id: int, _: UserManagement, db: Db):
     user = db.get(User, user_id)
+    if user and user.role == "admin":
+        raise HTTPException(403, "Управление через .env")
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 

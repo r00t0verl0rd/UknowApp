@@ -47,6 +47,7 @@ MIGRATIONS = (
     ("2026-11-26-personal-unread-indexes", upgrade_personal_unread_indexes),
     ("2026-11-27-sqlite-read-cursor-indexes", upgrade_sqlite_read_cursor_indexes),
     ("2026-11-30-messenger-binding-source", upgrade_messenger_binding_source),
+    ("2026-12-01-administrators", lambda conn: Base.metadata.tables["administrators"].create(conn, checkfirst=True)),
 )
 
 

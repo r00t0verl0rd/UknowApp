@@ -38,9 +38,6 @@ router = APIRouter()
 def panel_me(principal: PanelUser):
     permissions = sorted(ROLE_PERMISSIONS[principal["role"]])
     max_attachment_bytes = panel_attachment_limit()
-    if principal["role"] == "admin":
-        return {"permissions": permissions, "role": "admin", "full_name": "Администратор",
-                "max_attachment_bytes": max_attachment_bytes}
     # Роль, пароль и имя уже проверены при входе.
     return {"permissions": permissions, "role": principal["role"],
             "id": principal["user_id"], "full_name": principal["full_name"],

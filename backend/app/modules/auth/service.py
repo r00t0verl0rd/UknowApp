@@ -25,15 +25,13 @@ _login_rate_limiter = SlidingWindowLimiter()
 
 
 def authenticate_panel_user(username: str, password: str) -> dict | None:
-    if security.verify_admin(username, password):
-        return {"role": "admin", "user_id": None, "full_name": "Администратор"}
     normalized_username = security.normalize_login(username)
     if not normalized_username:
         return None
     with SessionLocal() as db:
         matches = db.scalars(
             select(User).where(
-                User.role.in_(["teacher", "student"]),
+                User.role.in_(["admin","teacher", "student"]),
                 User.web_login_key == normalized_username,
             ),
         ).all()
@@ -78,9 +76,7 @@ def clear_username_failures(request: Request, username: str) -> None:
 
 
 def _credential_fingerprint(db, role: str, user_id: int | None) -> str | None:
-    if role == "admin":
-        value = security.ADMIN_USERNAME + "\0" + security.ADMIN_PASSWORD
-    elif role in {"teacher", "student"} and user_id is not None:
+    if role in {"admin","teacher", "student"} and user_id is not None:
         user = db.get(User, user_id)
         if not user or user.role != role or not user.web_password_hash:
             return None
@@ -214,14 +210,7 @@ def load_panel_identity(request: Request) -> dict | None:
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
         valid = expires_at > datetime.now(UTC)
-        if session.role == "admin":
-            valid = valid and session.user_id is None
-            expected_fingerprint = _credential_fingerprint(db, "admin", None)
-            valid = valid and secrets.compare_digest(
-                session.credential_fingerprint, expected_fingerprint or "",
-            )
-            identity = {"role": "admin", "user_id": None, "full_name": "Администратор"}
-        elif session.role in {"teacher", "student"} and session.user_id is not None:
+        if session.role in {"admin","teacher", "student"} and session.user_id is not None:
             expected_fingerprint = (
                 hashlib.sha256(password_hash.encode("utf-8")).hexdigest()
                 if user_role == session.role and password_hash else None
@@ -264,4 +253,4 @@ def require_admin(request: Request) -> str:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Требуются права администратора",
         )
-    return security.ADMIN_USERNAME
+    return identity["full_name"]

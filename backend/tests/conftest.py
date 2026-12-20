@@ -61,6 +61,9 @@ def api(monkeypatch, tmp_path):
         ])
         db.commit()
         users = {user.web_username: user.id for user in db.query(User).all()}
+        from app.modules.auth.admins import sync
+        sync(db, {"ADMIN_USERNAME":security.ADMIN_USERNAME,"ADMIN_PASSWORD":security.ADMIN_PASSWORD})
+        db.commit()
 
     clients = []
 

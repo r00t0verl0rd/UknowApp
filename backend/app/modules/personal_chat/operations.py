@@ -161,6 +161,8 @@ def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
         metadata["media"] = {key: value for key, value in metadata["media"].items() if key != "local_path"}
     return {
         "id": row.id,
+        "own": row.sender_id == principal.get("user_id"),
+        "sender_id": row.sender_id,
         "sender": row.sender.full_name if row.sender else "Администратор",
         "sender_role": row.sender_role,
         "can_delete": row.sender_role == principal["role"] and (
@@ -234,9 +236,8 @@ def personal_message(message_id: int, principal: dict, db: Session):
 
 
 def _personal_sender_id(db, principal, item):
-    """Автор сообщения: администратор — без пользователя, остальные — только владелец диалога."""
     if principal["role"] == "admin":
-        return None
+        return principal["user_id"]
     sender = db.get(User, principal["user_id"])
     if not sender or sender.id != item.participant_id:
         raise HTTPException(status_code=403, detail="Нет доступа к личному диалогу")
@@ -279,7 +280,7 @@ def _commit_personal_message(db, row, principal, item, client_message_id, on_fai
 def _notify_personal(db, item, principal, row, preview, *, kind="text"):
     """Личные сообщения: только имя отправителя и короткий текст."""
     is_admin = principal["role"] == "admin"
-    sender_name = "Администратор" if is_admin else item.participant.full_name
+    sender_name = principal["full_name"] if is_admin else item.participant.full_name
     schedule_push(
         db,
         [item.participant_id] if is_admin else [],

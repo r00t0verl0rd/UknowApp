@@ -85,6 +85,8 @@ def panel_message_dict(
             }
     return {
         "id": item.id,
+        "sender_id": item.sender_id,
+        "own": bool(principal and item.sender_id == principal.get("user_id")),
         "sender": item.sender.full_name if item.sender else "Администратор",
         "sender_role": item.sender_role,
         **({"admin_read_at": item.admin_read_at} if principal and principal.get("role") == "admin" else {}),

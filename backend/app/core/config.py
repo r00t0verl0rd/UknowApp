@@ -13,7 +13,7 @@ PUSH_MESSAGE_PREVIEW_ENABLED = os.getenv("PUSH_MESSAGE_PREVIEW_ENABLED", "false"
 }
 
 ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
-ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "change-me-now")
+ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "")
 SEED_DEMO_DATA = os.getenv("SEED_DEMO_DATA", "false").lower() in {"1", "true", "yes"}
 
 _database_url = os.getenv("DATABASE_URL", "").strip()
@@ -22,20 +22,6 @@ if _database_url:
 else:
     (ROOT_DIR / "data").mkdir(parents=True, exist_ok=True)
     DATABASE_URL = "sqlite:///" + str(ROOT_DIR / "data" / "uknowapp.db")
-
-import warnings
-
-if ADMIN_PASSWORD in {"change-me-now", "replace-with-a-long-random-password"}:
-    warnings.warn(
-        "Using a placeholder admin password. Set a unique ADMIN_PASSWORD in .env before exposing UknowApp.",
-        stacklevel=1,
-    )
-elif len(ADMIN_PASSWORD) < 16:
-    warnings.warn(
-        "ADMIN_PASSWORD is shorter than 16 characters. Use a long, unique random password.",
-        stacklevel=1,
-    )
-
 
 TRUSTED_PROXY_IPS = {
     item.strip() for item in os.getenv("TRUSTED_PROXY_IPS", "127.0.0.1,::1,172.31.255.2").split(",") if item.strip()
