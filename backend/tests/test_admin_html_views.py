@@ -27,3 +27,22 @@ def test_admin_html_views(api, path):
 def test_table_escapes_user_content():
     assert "&lt;script&gt;" in table(["Имя"], [("<script>",)])
     assert "<script>" not in table(["Имя"], [("<script>",)])
+
+
+def test_empty_filter_values_are_empty_html_attributes():
+    from app.modules.administration.views import filters, normalize_filters
+
+    html = filters("", "", "active")
+    assert "<option value='' selected>Все роли</option>" in html
+    assert "<option value=''>Все</option>" in html
+    assert "<option value='active' selected>Активные</option>" in html
+    assert normalize_filters("", "—", "active") == ("", "", "active")
+    assert normalize_filters("", "—", "—") == ("", "", "")
+
+
+def test_sort_links_preserve_empty_filters():
+    from app.modules.administration.views import headings
+
+    html = headings(["ID"], (["id"], {"q": "", "role": "", "status": "active", "sort": "", "direction": "asc"}))
+    assert "role=&amp;status=active" in html
+    assert "sort=id&amp;direction=asc" in html

@@ -99,7 +99,7 @@ def stats(items):
 
 
 def options(items, selected):
-    return "".join(f"<option value='{cell(k)}'{' selected' if k == selected else ''}>{cell(v)}</option>"
+    return "".join(f"<option value='{escape(k, quote=True)}'{' selected' if k == selected else ''}>{cell(v)}</option>"
                    for k, v in items)
 
 
@@ -118,6 +118,12 @@ def filters(q, role, status=None, sort="", direction="asc"):
             "placeholder='Имя или ID'></label><label>Роль<select name='role'>"
             + options(roles, role) + "</select></label>" + extra
             + "<button type='submit'>Найти</button><a href='?q='>Сбросить</a></form>")
+
+
+def normalize_filters(q, role, status=""):
+    # Older HTML forms submitted an em dash instead of an empty option.
+    return ("" if q == "—" else q, role if role in ("admin", "teacher", "student") else "",
+            status if status in ("active", "inactive", "missing") else "")
 
 
 def matches(q, *values):
@@ -177,6 +183,7 @@ def details(items):
 
 @router.get("/users/view", response_class=HTMLResponse)
 def users_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", sort: str = "", direction: str = "asc"):
+    q, role, _ = normalize_filters(q, role)
     users = list_users(admin, db)
     selected = [u for u in users if (not role or u["role"] == role)
                 and matches(q, u["id"], u["full_name"], u["web_username"])]
@@ -228,6 +235,7 @@ def device_row(name, role, uid, d):
 
 @router.get("/push/diagnostics/view", response_class=HTMLResponse)
 def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", status: str = "", sort: str = "", direction: str = "asc"):
+    q, role, status = normalize_filters(q, role, status)
     data = push_diagnostics(admin, db)
     users = list_users(admin, db)
     groups = {(u["role"], u["id"]): (u["full_name"], []) for u in users}
