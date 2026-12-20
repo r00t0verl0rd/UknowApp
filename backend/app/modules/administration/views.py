@@ -5,7 +5,7 @@ from html import escape
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 
 from app.modules.administration.routes import list_users
 from app.modules.dependencies import Admin, Db
@@ -73,8 +73,54 @@ td.date{white-space:nowrap}td:last-child details[open]{min-width:250px} .queue{m
 
 @router.get("/views.css", include_in_schema=False)
 def views_css():
-    from fastapi.responses import Response
     return Response(CSS, media_type="text/css", headers={"Cache-Control": "no-cache"})
+
+
+FILTER_JS = """
+const form = document.querySelector('form[data-live-filter]');
+if (form) {
+  let timer;
+  let controller;
+  const refresh = async () => {
+    clearTimeout(timer);
+    controller?.abort();
+    controller = new AbortController();
+    const current = controller;
+    const url = new URL(form.action);
+    url.search = new URLSearchParams(new FormData(form)).toString();
+    try {
+      const response = await fetch(url, {signal: current.signal, credentials: 'same-origin', cache: 'no-store'});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const next = doc.querySelector('main');
+      if (!next || !next.querySelector('form[data-live-filter]')) throw new Error('Invalid response');
+      if (current.signal.aborted) return;
+      const main = document.querySelector('main');
+      const old = main.querySelector('form[data-live-filter]');
+      next.querySelector('form[data-live-filter]').replaceWith(old);
+      main.replaceChildren(...next.childNodes);
+      history.replaceState(null, '', url);
+    } catch (error) {
+      if (error.name !== 'AbortError') location.assign(url);
+    }
+  };
+  form.addEventListener('input', event => {
+    if (event.target.name !== 'q') return;
+    controller?.abort();
+    clearTimeout(timer);
+    timer = setTimeout(refresh, 300);
+  });
+  form.addEventListener('change', event => {
+    if (event.target.tagName === 'SELECT') refresh();
+  });
+  form.addEventListener('submit', event => { event.preventDefault(); refresh(); });
+}
+"""
+
+
+@router.get("/views.js", include_in_schema=False)
+def views_js():
+    return Response(FILTER_JS, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
 def page(title, content):
@@ -82,6 +128,7 @@ def page(title, content):
         "<!doctype html><html lang='ru'><head><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width, initial-scale=1'>"
         "<link rel='stylesheet' href='/api/admin/views.css'>"
+        "<script defer src='/api/admin/views.js'></script>"
         f"<title>{cell(title)} — UknowSchool</title></head><body>"
         "<header><h1>UknowSchool · Администрирование</h1><nav>"
         "<a href='/api/admin/users/view'>Пользователи</a>"
@@ -111,13 +158,13 @@ def filters(q, role, status=None, sort="", direction="asc"):
         "<label>Подписка<select name='status'>" + options(
             [("", "Все"), ("active", "Активные"), ("inactive", "Неактивные"), ("missing", "Без подписки")], status)
         + "</select></label>")
-    return (f"<form method='get' action='/api/admin/{'users/view' if status is None else 'push/diagnostics/view'}'>"
+    return (f"<form data-live-filter method='get' action='/api/admin/{'users/view' if status is None else 'push/diagnostics/view'}'>"
             f"<input type='hidden' name='sort' value='{escape(sort)}'>"
             f"<input type='hidden' name='direction' value='{escape(direction)}'>"
             f"<label>Поиск<input name='q' value='{cell(q) if q else ''}' "
             "placeholder='Имя или ID'></label><label>Роль<select name='role'>"
             + options(roles, role) + "</select></label>" + extra
-            + "<button type='submit'>Найти</button><a href='?q='>Сбросить</a></form>")
+            + "<a href='?q='>Сбросить</a><noscript><button type='submit'>Применить</button></noscript></form>")
 
 
 def normalize_filters(q, role, status=""):
