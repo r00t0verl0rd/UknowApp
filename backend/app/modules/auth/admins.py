@@ -13,34 +13,51 @@ def accounts(env):
     rows = []
     if "ADMIN_PASSWORD" in env or "ADMIN_USERNAME" in env:
         rows.append(
-            [env.get("ADMIN_USERNAME", "admin"), "Администратор", env.get("ADMIN_PASSWORD", "")]
+            (
+                "ADMIN_USERNAME/ADMIN_PASSWORD",
+                [
+                    env.get("ADMIN_USERNAME", "admin"),
+                    "Администратор",
+                    env.get("ADMIN_PASSWORD", ""),
+                ],
+            )
         )
     for key in keys:
         try:
-            rows.append(json.loads(env[key]))
+            rows.append((key, json.loads(env[key])))
         except ValueError:
             raise RuntimeError(f"Invalid JSON in {key}") from None
     if not rows:
         raise RuntimeError("Configure ADMIN_N in .env")
     result = {}
-    for row in rows:
+    sources = {}
+    for source, row in rows:
         if (
             not isinstance(row, list)
             or len(row) != 3
             or not all(isinstance(x, str) and x.strip() for x in row)
         ):
-            raise RuntimeError("Expected admin login, name and password")
+            raise RuntimeError(f"{source} — нужны непустые логин, имя и пароль")
         login, name, password = row
         key = normalize_login(login)
-        if (
-            key in result
-            or not 2 <= len(login) <= 160
-            or len(name) > 160
-            or len(password.strip()) < 16
-            or len(set(password)) < 6
-            or password in {"replace-with-a-long-random-password","change-this-to-a-long-unique-password","example-password-1","example-password-2"}
-        ):
-            raise RuntimeError("Duplicate or invalid admin login, name or unsafe password")
+        if key in sources:
+            raise RuntimeError(f"{source} — логин уже задан в {sources[key]}")
+        if not 2 <= len(login) <= 160:
+            raise RuntimeError(f"{source} — логин должен содержать от 2 до 160 символов")
+        if len(name) > 160:
+            raise RuntimeError(f"{source} — имя длиннее 160 символов")
+        if len(password.strip()) < 16:
+            raise RuntimeError(f"{source} — пароль короче 16 символов")
+        if len(set(password)) < 6:
+            raise RuntimeError(f"{source} — в пароле нужно хотя бы 6 разных символов")
+        if password in {
+            "replace-with-a-long-random-password",
+            "change-this-to-a-long-unique-password",
+            "example-password-1",
+            "example-password-2",
+        }:
+            raise RuntimeError(f"{source} — замените пароль из примера")
+        sources[key] = source
         result[key] = (login.strip(), name.strip(), password)
     return result
 
@@ -105,3 +122,11 @@ def sync(db, env=None):
             u.web_password_hash = hash_web_password(password)
             db.execute(delete(PanelSession).where(PanelSession.user_id == u.id))
     db.flush()
+
+
+if __name__ == "__main__":
+    try:
+        accounts(os.environ)
+    except RuntimeError as error:
+        raise SystemExit(str(error)) from None
+    print("Настройки администраторов прошли проверку")
