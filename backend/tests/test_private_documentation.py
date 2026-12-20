@@ -17,7 +17,7 @@ def test_documentation_requires_admin(api, path):
 
     admin = make_client()
     assert admin.post("/api/auth/login", json={
-        "username": "test-admin", "password": "a-long-test-password-123",
+        "username": "test-admin", "password": "a-long-test-password-123",  # pragma: allowlist secret
     }).status_code == 200
     response = admin.get(path)
     assert response.status_code == 200

@@ -9,12 +9,12 @@ def test_admin_html_views(api, path):
     assert make_client().get(path).status_code == 401
     teacher = make_client()
     assert teacher.post("/api/auth/login", json={
-        "username": "teacher-one", "password": "teacher-password-1",
+        "username": "teacher-one", "password": "teacher-password-1",  # pragma: allowlist secret
     }).status_code == 200
     assert teacher.get(path).status_code == 401
     admin = make_client()
     assert admin.post("/api/auth/login", json={
-        "username": "test-admin", "password": "a-long-test-password-123",
+        "username": "test-admin", "password": "a-long-test-password-123",  # pragma: allowlist secret
     }).status_code == 200
     response = admin.get(path)
     assert response.status_code == 200

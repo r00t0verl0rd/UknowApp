@@ -9,7 +9,7 @@ def test_openapi_declares_utf8(api):
     make_client, _, _ = api
     client = make_client()
     assert client.post("/api/auth/login", json={
-        "username": "test-admin", "password": "a-long-test-password-123",
+        "username": "test-admin", "password": "a-long-test-password-123",  # pragma: allowlist secret
     }).status_code == 200
     response = client.get("/openapi.json")
     assert response.headers["content-type"] == "application/json; charset=utf-8"

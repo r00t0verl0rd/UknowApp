@@ -27,8 +27,16 @@ test("critical CSS stays external and compatible with production CSP", () => {
   assert.ok(existsSync(path.join(frontend, "public", "theme-init.js")));
   assert.ok(existsSync(path.join(frontend, "dist", "theme-init.js")));
 
-  const sitePolicy = caddy.split("\n").find(line => line.trimStart().startsWith("Content-Security-Policy "));
+  const sitePolicy = caddy.split("\n").find(line => line.trimStart().startsWith("header @notDocs Content-Security-Policy "));
   assert.ok(sitePolicy, "Site CSP must be present");
+  assert.match(caddy, /@notDocs\s*\{\s*not path \/docs \/redoc\s*\}/);
+  assert.match(caddy, /^\s*@docs path \/docs \/redoc\s*$/m);
+  const docsPolicy = caddy.split("\n").find(line => line.trimStart().startsWith("header @docs Content-Security-Policy "));
+  assert.ok(docsPolicy, "Documentation CSP must be present");
+  assert.match(docsPolicy, /script-src 'self' 'unsafe-inline' https:\/\/cdn\.jsdelivr\.net;/);
+  assert.match(docsPolicy, /style-src 'self' 'unsafe-inline' https:\/\/cdn\.jsdelivr\.net;/);
+  assert.doesNotMatch(sitePolicy, /cdn\.jsdelivr\.net/);
+  assert.doesNotMatch(sitePolicy, /script-src[^;]*'unsafe-inline'/);
   assert.match(caddy, /\{\$CADDY_SITE_ADDRESS:uknowschool\.ru, www\.uknowschool\.ru\}/);
   assert.match(caddy, /Permissions-Policy "camera=\(\), microphone=\(self\), geolocation=\(\)"/);
   assert.match(sitePolicy, /style-src 'self' https:\/\/fonts\.googleapis\.com/);

@@ -3,9 +3,9 @@ import logging
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import JSONResponse
-from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from .api import router
@@ -21,11 +21,11 @@ from .event_hub import reset_replay
 from .migrations import initialize_database
 from .migrations.runtime_split import initialize_runtime_storage
 from .models import Assignment, Conversation, User
-from .modules.administration.views import router as admin_views_router
 from .modules.administration.restore import (
     apply_pending_data_restore,
     finish_startup_restore,
 )
+from .modules.administration.views import router as admin_views_router
 from .modules.dependencies import Admin
 from .modules.notifications.service import run_push_queue
 from .modules.notifications.vapid import reload_vapid_keys

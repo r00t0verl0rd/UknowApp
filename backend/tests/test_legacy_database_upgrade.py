@@ -136,8 +136,10 @@ def assert_preserved(connection, name):
                 22: ("-10099", "17"),
                 **{i: (str(-1000000-i), "17") for i in range(100, 132)},
             }
-        assert {s.id for s in db.scalars(select(PushSubscription))} == {81,82}
-        assert all(s.synced_at is None for s in db.scalars(select(PushSubscription)))
+        # The legacy main database does not have runtime-only columns.
+        subscriptions = db.execute(select(PushSubscription.id, PushSubscription.synced_at)).all()
+        assert {row.id for row in subscriptions} == {81, 82}
+        assert all(row.synced_at is None for row in subscriptions)
         if name in ("websocket","single_route"):
             assert {j.chat_id for j in db.scalars(select(ConnectorDelivery).where(
                 ConnectorDelivery.message_id==52))} == {"1002","-10099"}
@@ -162,6 +164,7 @@ def assert_preserved(connection, name):
     assert {"ix_connector_delivery_queue", "ix_connector_delivery_route_order"} <= {i["name"] for i in inspector.get_indexes("connector_deliveries")}
     assert {"ix_push_role_state", "ix_push_session_hash"} <= {i["name"] for i in inspector.get_indexes("push_subscriptions")}
     assert not {"teacher_panels","teacher_sessions","student_telegram_groups","bot_delivery_jobs","realtime_events"} & set(inspector.get_table_names())
+    assert "device_label" not in {c["name"] for c in inspector.get_columns("push_subscriptions")}
     assert "telegram_id" not in {c["name"] for c in inspector.get_columns("users")}
     assert "source_message_id" not in {c["name"] for c in inspector.get_columns("messages")}
     assert set(connection.scalars(text("SELECT version FROM schema_migrations"))) >= {v for v,_ in migrations.MIGRATIONS}
@@ -175,8 +178,10 @@ def assert_preserved(connection, name):
         migrate_transport_state(connection, runtime)
         assert not inspect(connection).has_table("push_subscriptions")
         with Session(runtime) as db:
-            assert {row.endpoint for row in db.scalars(select(PushSubscription))} == {
+            subscriptions = db.scalars(select(PushSubscription)).all()
+            assert {row.endpoint for row in subscriptions} == {
                 "https://web.push.apple.com/legacy-81", "https://web.push.apple.com/legacy-82"}
+            assert all(row.device_label is None and row.synced_at is None for row in subscriptions)
         migrations.validate_schema(connection)
     finally:
         runtime.dispose()

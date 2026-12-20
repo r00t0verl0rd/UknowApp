@@ -5,17 +5,21 @@ from html import escape
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Query
+from fastapi.responses import HTMLResponse, Response
 from sqlalchemy import and_, func, select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database
 from app.models import PushJob, PushSubscription, User
-from fastapi.responses import HTMLResponse, Response
-from sqlalchemy.exc import SQLAlchemyError
-
 from app.modules.administration.routes import list_users
 from app.modules.dependencies import Admin, Db
+from app.modules.notifications.reset import (
+    bound_devices,
+    full_reset_push,
+    reset_statistics,
+    reset_subscriptions,
+)
 from app.modules.system.routes import push_diagnostics
-from app.modules.notifications.reset import bound_devices, full_reset_push, reset_statistics, reset_subscriptions
 
 router = APIRouter(prefix="/api/admin", include_in_schema=False)
 

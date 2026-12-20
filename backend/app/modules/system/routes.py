@@ -31,10 +31,16 @@ from app.modules.auth.service import (
 from app.modules.dependencies import Admin, Db, PanelUser
 from app.modules.notifications import service as push_service
 from app.modules.notifications import vapid
-from app.modules.notifications.reset import (bind_installation, bound_devices, expired_subscription,
-    forget_subscriptions, replace_installation, required_generation)
-from app.modules.notifications.endpoints import is_safe_push_endpoint
 from app.modules.notifications.device_info import describe_device
+from app.modules.notifications.endpoints import is_safe_push_endpoint
+from app.modules.notifications.reset import (
+    bind_installation,
+    bound_devices,
+    expired_subscription,
+    forget_subscriptions,
+    replace_installation,
+    required_generation,
+)
 from app.request_validation import login_payload
 
 logger = logging.getLogger(__name__)

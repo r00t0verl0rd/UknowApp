@@ -22,8 +22,12 @@ from app.core import config, database, runtime_database
 from app.models import PanelSession, PushJob, PushSubscription
 from app.modules.notifications import vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
-from app.modules.notifications.reset import (forget_subscriptions, prune_inactive_subscriptions,
-    remember_expired, statistics_since)
+from app.modules.notifications.reset import (
+    forget_subscriptions,
+    prune_inactive_subscriptions,
+    remember_expired,
+    statistics_since,
+)
 
 logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 6
