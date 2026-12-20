@@ -300,6 +300,13 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 
+    from app.models import CalendarRule, LessonPack, SchoolPolicy
+    if (db.scalar(select(LessonPack.id).where(LessonPack.student==user_id).limit(1))
+            or db.scalar(select(CalendarRule.id).where(
+                (CalendarRule.teacher==user_id) | (CalendarRule.student==user_id)).limit(1))
+            or db.get(SchoolPolicy,user_id)):
+        raise HTTPException(409, "Нельзя удалить участника с историей расписания или настройками уроков")
+
     assignments = db.scalars(
         select(Assignment).options(selectinload(Assignment.conversation)).where(
             (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id),

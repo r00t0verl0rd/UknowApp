@@ -10,7 +10,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database
-from app.models import PushJob, PushSubscription, User
+from app.models import Administrator, PushJob, PushSubscription, User
 from app.modules.administration.routes import list_users
 from app.modules.dependencies import Admin, Db
 from app.modules.notifications.reset import (
@@ -164,8 +164,6 @@ def options(items, selected):
 
 def filters(q, role, status=None, sort="", direction="asc"):
     roles = [("", "Все роли"), ("admin", "Администраторы"), ("teacher", "Преподаватели"), ("student", "Ученики")]
-    if status is None:
-        roles = [r for r in roles if r[0] != "admin"]
     extra = "" if status is None else (
         "<label>Подписка<select name='status'>" + options(
             [("", "Все"), ("active", "Активные"), ("inactive", "Неактивные"), ("missing", "Без подписки")], status)
@@ -185,7 +183,17 @@ def normalize_filters(q, role, status=""):
             status if status in ("active", "inactive", "missing") else "")
 
 
+def admin_rows(db):
+    return [{"id": u.id, "full_name": f"{u.full_name} #A{n}", "role": "admin",
+             "web_username":u.web_username, "messenger_accounts": [],
+             "has_access_code":bool(u.web_password_hash),"created_at":u.created_at,"admin_number":n}
+            for u,n in db.execute(select(User,Administrator.admin_number).join(Administrator))]
+
+
 def matches(q, *values):
+    if q.strip().upper().startswith("#A"):
+        return any(str(value).upper().endswith(" "+q.strip().upper()) for value in values)
+
     query = " ".join(q.casefold().replace("ё", "е").split())
     return not query or any(query in " ".join(str(v).casefold().replace("ё", "е").split())
                             for v in values if v is not None)
@@ -243,7 +251,7 @@ def details(items):
 @router.get("/users/view", response_class=HTMLResponse)
 def users_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", sort: str = "", direction: str = "asc"):
     q, role, _ = normalize_filters(q, role)
-    users = list_users(admin, db)
+    users = list_users(admin, db)+admin_rows(db)
     selected = [u for u in users if (not role or u["role"] == role)
                 and matches(q, u["id"], u["full_name"], u["web_username"])]
     keys = {"id": lambda u: u["id"], "name": lambda u: u["full_name"].casefold(),
@@ -251,7 +259,7 @@ def users_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: s
             "messengers": lambda u: ", ".join(a["platform"] for a in u["messenger_accounts"]),
             "access": lambda u: u["has_access_code"], "created": lambda u: time_key(u["created_at"])}
     selected = sort_rows(selected, sort, direction, keys)
-    rows = [(u["id"], u["full_name"], label(u["role"]), u["web_username"],
+    rows = [(("#A"+str(u["admin_number"])) if u["role"]=="admin" else u["id"], u["full_name"], label(u["role"]), u["web_username"],
              ", ".join(a["platform"] for a in u["messenger_accounts"]),
              "Да" if u["has_access_code"] else "Нет", date(u["created_at"]))
             for u in selected]
@@ -282,7 +290,7 @@ def reset_target(db, scope, role, user_id, subscription_id):
     if scope == "account" and subscription_id is None:
         if role == "admin" and user_id is None:
             return "Администратор — все устройства", None
-        if role in ("teacher", "student") and user_id is not None:
+        if role in ("teacher", "student","admin") and user_id is not None:
             user = db.get(User, user_id)
             if user and user.role == role:
                 return f"{user.full_name} — все устройства", None
@@ -427,9 +435,8 @@ def device_row(name, role, uid, d):
 def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: str = "", status: str = "active", sort: str = "", direction: str = "asc"):
     q, role, status = normalize_filters(q, role, status)
     data = push_diagnostics(admin, db)
-    users = list_users(admin, db)
+    users = list_users(admin, db)+admin_rows(db)
     groups = {(u["role"], u["id"]): (u["full_name"], []) for u in users}
-    groups[("admin", None)] = ("Администратор", [])
     for d in data["devices"]:
         groups.setdefault((d["role"], d["user_id"]), ("Неизвестный пользователь", []))[1].append(d)
     rows = []
@@ -492,7 +499,7 @@ def history_status(state, received, receipt):
 def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
                       period: int = Query(10, ge=1, le=10), status: str = "",
                       sort: str = "created", direction: str = "desc"):
-    names = {u["id"]: u["full_name"] for u in list_users(admin, db)}
+    names = {u["id"]: u["full_name"] for u in list_users(admin, db)+admin_rows(db)}
     cutoff = datetime.now(UTC) - timedelta(days=period)
     with runtime_database.RuntimeSessionLocal() as runtime:
         records = runtime.execute(
@@ -511,7 +518,7 @@ def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
     statuses = {"queued": "В очереди", "accepted_without_receipt": "Нет подтверждения",
                 **LABELS}
     for r in records:
-        name = ("Администратор" if r.role == "admin" else
+        name = ("Администратор" if r.role == "admin" and r.user_id is None else
                 names.get(r.user_id, "Получатель неизвестен"))
         state = history_status(r.state, r.received_at, r.receipt_status)
         if status and status != state:

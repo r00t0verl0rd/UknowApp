@@ -131,7 +131,7 @@ def test_private_admin_pair_and_receipts(api):
             db,
             {
                 "ADMIN_USERNAME": "test-admin",
-                "ADMIN_PASSWORD": "a-long-test-password-123",
+                "ADMIN_PASSWORD": "a-long-test-password-123",  # pragma: allowlist secret - isolated API fixture
                 "ADMIN_7": '["second","Second","Second-long-credential"]',
                 "ADMIN_32": '["third","Third","Third-long-credential"]',
             },
@@ -161,6 +161,22 @@ def test_private_admin_pair_and_receipts(api):
     )
     assert b.get(path).json()[0]["title"] == "Администратор"
     assert a.get(path).json()[0]["unread_count"] == 0
+    assert b.get("/api/scheduling/people?q=%23A2").json()["admins"] == [
+        {"id": j, "name": "Second", "number": 2, "active": True}
+    ]
+    assert "Second #A2" in b.get("/api/admin/users/view?q=%23A2").text
+    with sessions.begin() as db:
+        sync(
+            db,
+            {
+                "ADMIN_USERNAME": "test-admin",
+                "ADMIN_PASSWORD": "a-long-test-password-123",  # pragma: allowlist secret - isolated API fixture
+                "ADMIN_1": '["second","Second","New-long-credential"]',
+            },
+        )
+    assert a.get("/api/panel/me").status_code == 200
+    assert b.get("/api/panel/me").status_code == 401
+    assert c.get("/api/panel/me").status_code == 401
 
 
 def test_series_refill_cancel_and_notifications(sessions, monkeypatch):
@@ -172,7 +188,8 @@ def test_series_refill_cancel_and_notifications(sessions, monkeypatch):
     now = 1800000000
     monkeypatch.setattr(routes, "time", type("Clock", (), {"time": lambda: now}))
     from app.modules.scheduling import delivery
-    monkeypatch.setattr(delivery,"time",routes.time)
+
+    monkeypatch.setattr(delivery, "time", routes.time)
     monkeypatch.setattr(worker, "SessionLocal", sessions)
     sent = []
     monkeypatch.setattr(

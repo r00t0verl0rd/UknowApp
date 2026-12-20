@@ -46,6 +46,29 @@ def distribute(conn, row, add):
             .order_by(Administrator.user_id)
         ).all()
     table = AdminInbox.__table__
+    if not owners:
+        return
+    if conn.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    # Ensure a row exists before locking. Concurrent first messages may arrive out of ID order.
+    conn.execute(
+        insert(table)
+        .values(
+            [
+                {
+                    "owner": owner,
+                    "personal": personal,
+                    "chat": row.conversation_id,
+                    "unread": 0,
+                    "ranges": "[]",
+                }
+                for owner in owners
+            ]
+        )
+        .on_conflict_do_nothing()
+    )
     for owner in owners:
         key = {"owner": owner, "personal": personal, "chat": row.conversation_id}
         stmt = select(table.c.ranges).filter_by(**key).with_for_update()
@@ -56,12 +79,11 @@ def distribute(conn, row, add):
                 runs[-1][1] = row.id
             else:
                 runs.append([row.id, row.id])
+                if len(runs) > 1 and runs[-2][1] > row.id:
+                    runs.sort()
         else:
             runs = subtract(runs, [row.id])
-        if raw is None:
-            conn.execute(table.insert().values(**key, **values(runs)))
-        else:
-            conn.execute(table.update().filter_by(**key).values(**values(runs)))
+        conn.execute(table.update().filter_by(**key).values(**values(runs)))
 
 
 def independent(principal, item=None):

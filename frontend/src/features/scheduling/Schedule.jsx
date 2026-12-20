@@ -283,7 +283,9 @@ export default function Schedule(props) {
           </Show>
           <Show when={moving()}>
             <section>
-              Перенос с {local(moving().start)} · остаток {limit(data().packs.find(p=>p.id===moving().pack)?.moves)} · выберите время ниже
+              Перенос с {local(moving().start)} · остаток{" "}
+              {limit(data().packs.find((p) => p.id === moving().pack)?.moves)} ·
+              выберите время ниже
               <button onClick={() => setMoving(null)}>Выйти из переноса</button>
             </section>
           </Show>
@@ -392,8 +394,16 @@ export default function Schedule(props) {
                       Пропустить дату
                     </button>
                   )}
-                  {r.kind==="series" && <button onClick={()=>act("pause",{id:r.id})}>Приостановить</button>}
-                  {r.kind==="paused" && <button onClick={()=>act("resume",{id:r.id})}>Возобновить</button>}
+                  {r.kind === "series" && (
+                    <button onClick={() => act("pause", { id: r.id })}>
+                      Приостановить
+                    </button>
+                  )}
+                  {r.kind === "paused" && (
+                    <button onClick={() => act("resume", { id: r.id })}>
+                      Возобновить
+                    </button>
+                  )}
                   <button onClick={() => act("stop", { id: r.id })}>
                     Завершить правило
                   </button>

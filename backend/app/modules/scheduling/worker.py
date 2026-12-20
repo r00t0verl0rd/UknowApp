@@ -13,7 +13,7 @@ from app.models import CalendarRule, Lesson, LessonEvent, LessonPack
 from app.modules.notifications.service import schedule_push
 
 from .calendar import event, extend, lock, policy, stamp
-from .delivery import enqueue
+from .delivery import current, enqueue
 
 logger = logging.getLogger(__name__)
 
@@ -70,11 +70,7 @@ def tick(now, renew=False):
                 continue
             e.due = None
             l = db.get(Lesson, e.lesson) if e.lesson else None
-            if e.version and (
-                l.status != "scheduled"
-                or l.version != e.version
-                or (e.request.startswith("reminder:") and l.start <= now)
-            ):
+            if not current(db, e, now):
                 continue
             publish_chat_update(
                 i,

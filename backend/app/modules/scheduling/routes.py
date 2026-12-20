@@ -172,6 +172,16 @@ def calendar(
         ]
     slots = []
     if t and s and assigned(db, t, s):
+        if ignore:
+            moving = db.get(Lesson, ignore)
+            check(
+                moving
+                and moving.teacher == t
+                and moving.student == s
+                and moving.status == "scheduled",
+                "Недоступное занятие",
+            )
+            check(moving.finish - moving.start == minutes * 60, "Длительность переноса фиксирована")
         free = availability(db, t, s, begin, end, ignore)
         slots = [
             x
@@ -325,16 +335,30 @@ def execute(db, user, c, key, now):
         if a == "series":
             check(availability(db, t, s, x, x + m * 60, series=r.id)(x, x + m * 60), "Время занято")
         if a == "break" or (a in ("stop", "pause", "resume", "exclude") and r.kind == "work"):
+            # Check only working hours and breaks. Existing bookings already exclude each other.
+            windows = db.scalars(
+                select(CalendarRule).where(
+                    CalendarRule.teacher == t,
+                    CalendarRule.active,
+                    CalendarRule.kind.in_(["work", "break"]),
+                )
+            ).all()
             conflicts = []
-            for l in db.scalars(
+            for lesson in db.scalars(
                 select(Lesson).where(
                     Lesson.teacher == t, Lesson.status == "scheduled", Lesson.finish > now
                 )
             ):
-                if not availability(db, t, l.student, l.start, l.finish, l.id, l.series)(
-                    l.start, l.finish
-                ):
-                    conflicts.append(stamp(l.start))
+                covered = False
+                blocked = False
+                for window in windows:
+                    for low, high in occurrences(window, lesson.start, lesson.finish):
+                        if window.kind == "break":
+                            blocked = True
+                        elif low <= lesson.start and high >= lesson.finish:
+                            covered = True
+                if blocked or not covered:
+                    conflicts.append(stamp(lesson.start))
             check(
                 not conflicts, "Сначала перенесите или отмените с возвратом " + ", ".join(conflicts)
             )
@@ -353,6 +377,7 @@ def execute(db, user, c, key, now):
     cfg = policy(db, s)
     if a == "move":
         if x == l.start:
+            event(db, key, actor, s, now, "Время не изменено", l, targets=[])
             return
         check(
             min(l.start, x) > now and assigned(db, t, s),

@@ -43,6 +43,19 @@ def enqueue(db, e, config):
     ]
     if not allowed:
         return
+    existing = set(
+        db.scalars(
+            select(ConnectorDelivery.id).where(
+                ConnectorDelivery.id.in_(
+                    [
+                        f"schedule:{e.id}:{platform}:{uid}"
+                        for platform in allowed
+                        for uid in json.loads(e.recipients)
+                    ]
+                )
+            )
+        )
+    )
     for a in db.scalars(
         select(MessengerAccount).where(
             MessengerAccount.status == "linked",
@@ -51,7 +64,7 @@ def enqueue(db, e, config):
         )
     ):
         key = f"schedule:{e.id}:{a.platform}:{a.user_id}"
-        if not db.get(ConnectorDelivery, key):
+        if key not in existing:
             db.add(
                 ConnectorDelivery(
                     id=key,

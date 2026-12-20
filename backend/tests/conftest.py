@@ -60,7 +60,7 @@ def api(monkeypatch, tmp_path):
         db.commit()
         users = {user.web_username: user.id for user in db.query(User).all()}
         from app.modules.auth.admins import sync
-        sync(db, {"ADMIN_USERNAME":"test-admin","ADMIN_PASSWORD":"a-long-test-password-123"})
+        sync(db, {"ADMIN_USERNAME":"test-admin","ADMIN_PASSWORD":"a-long-test-password-123"})  # pragma: allowlist secret - isolated API fixture
         users["test-admin"]=db.query(User).filter_by(role="admin").one().id
         db.commit()
 
