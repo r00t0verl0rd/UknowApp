@@ -14,6 +14,7 @@ from .core.config import (
     SEED_DEMO_DATA,
 )
 from .core.database import Base, SessionLocal, engine
+from .core.encoding import JSONUTF8Middleware
 from .event_hub import reset_replay
 from .migrations import initialize_database
 from .migrations.runtime_split import initialize_runtime_storage
@@ -136,6 +137,7 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+app.add_middleware(JSONUTF8Middleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
