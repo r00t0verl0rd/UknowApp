@@ -153,6 +153,8 @@ export default function Schedule(props) {
           set(id);
           if (admin) {
             setManagementTab(kind === "student" && id ? "balance" : "calendar");
+            setDraftStart("");
+            setDraftLength(50);
             setGrantOpen(false);
             setEditingPack(null);
           }
@@ -196,6 +198,7 @@ export default function Schedule(props) {
     setS(l.student);
     setMinutes((l.finish - l.start) / 60);
     setMoving(l);
+    if (admin) setManagementTab("calendar");
   }
   function canMove(l) {
     return l.status === "scheduled" && l.start > Date.now() / 1000 &&
@@ -219,12 +222,14 @@ export default function Schedule(props) {
   }
   function openLesson(l) {
     setSelected(l.id);
-    lessonPanel?.scrollIntoView({ block: "nearest" });
+    if (admin) setManagementTab("lessons");
+    requestAnimationFrame(() => lessonPanel?.scrollIntoView({ block: "nearest" }));
   }
   function createWindow(start, length) {
     setDraftStart(inputTime(start));
     setDraftLength(length);
-    workForm?.scrollIntoView({ block: "center" });
+    if (admin) setManagementTab("work");
+    requestAnimationFrame(() => workForm?.scrollIntoView({ block: "center" }));
   }
   function changeDay(key, count = days()) {
     if (!key) return;
@@ -271,38 +276,13 @@ export default function Schedule(props) {
         <p role="alert">{error()}</p>
       </Show>
       <fieldset disabled={busy()}>
-        <section class="schedule-toolbar">
-          {role !== "teacher" && picker("teacher", t, setT)}
-          {!student && picker("student", s, setS)}
-          <div class="schedule-date-controls">
-          <button type="button" aria-label="Предыдущий период" onClick={() => changeDay(date(range(-days())))}><IconChevronLeft size={18} /></button>
-          <input
-            type="date"
-            value={day()}
-            aria-label="Дата календаря"
-            onChange={(e) => changeDay(e.currentTarget.value)}
-          />
-          <button type="button" aria-label="Следующий период" onClick={() => changeDay(date(range(days())))}><IconChevronRight size={18} /></button>
-          <button type="button" onClick={() => changeDay(date(new Date()))}>Сегодня</button>
-          </div>
-          <div class="schedule-view-switch" aria-label="Вид календаря">
-            <button type="button" aria-pressed={days() === 1} onClick={() => changeDay(days() === 7 && day() === monday(new Date()) ? date(new Date()) : day(), 1)}>День</button>
-            <button type="button" aria-pressed={days() === 7} onClick={() => changeDay(day(), 7)}>Неделя</button>
-          </div>
-          <label>
-            Минут{" "}
-            <input
-              type="number"
-              min="1"
-              max="1440"
-              value={minutes()}
-              onChange={(e) => { if (e.currentTarget.validity.valid && +e.currentTarget.value >= 1) setMinutes(+e.currentTarget.value); }}
-            />
-          </label>
-        </section>
+        <div class="schedule-people">
+          {role !== "teacher" && <label class="teacher-picker"><span>Преподаватель</span>{picker("teacher", t, setT)}</label>}
+          {!student && <label class="student-picker"><span>Ученик</span>{picker("student", s, setS)}</label>}
+        </div>
         <Show when={data()} fallback={<p class="schedule-loading" role="status">{error() ? "Не удалось загрузить расписание" : "Загрузка расписания…"}</p>}>
           <Show when={admin}>
-            <section class="schedule-person-card" classList={{ "role-student": !!s(), "role-teacher": !s() && !!t(), "role-admin": !s() && !t() }}>
+            <section class={["schedule-person-card", { "role-student": !!s(), "role-teacher": !s() && !!t(), "role-admin": !s() && !t() }]}>
               <div class="schedule-person-details">
                 <span class="schedule-person-avatar" aria-hidden="true">{initials(s() ? name(s()) : t() ? name(t()) : "Школа")}</span>
                 <div class="schedule-person-text">
@@ -311,13 +291,18 @@ export default function Schedule(props) {
                   <Show when={s()}>
                     <p>Доступно уроков: <b>{data().packs.reduce((total, pack) => total + pack.available, 0)}</b> · в резерве: {data().packs.reduce((total, pack) => total + pack.reserved, 0)}</p>
                   </Show>
-                  <Show when={!s() && !t()}><p>Выберите пользователя выше, чтобы управлять его занятиями и балансом.</p></Show>
+                  <Show when={!s() && !t()}><p>Выберите преподавателя для настройки рабочих часов или ученика для управления абонементом.</p></Show>
                 </div>
               </div>
               <nav class="schedule-management-tabs" aria-label="Разделы расписания">
                 <button type="button" aria-pressed={managementTab() === "calendar"} onClick={() => setManagementTab("calendar")}>Календарь</button>
+                <button type="button" aria-pressed={managementTab() === "lessons"} onClick={() => setManagementTab("lessons")}>Занятия</button>
+                <Show when={t()}>
+                <button type="button" aria-pressed={managementTab() === "work"} onClick={() => setManagementTab("work")}>Рабочее время</button>
+                </Show>
                 <Show when={s()}><button type="button" aria-pressed={managementTab() === "balance"} onClick={() => setManagementTab("balance")}>Баланс и абонементы</button></Show>
                 <button type="button" aria-pressed={managementTab() === "policy"} onClick={() => setManagementTab("policy")}>{s() ? "Правила ученика" : "Правила школы"}</button>
+                <button type="button" aria-pressed={managementTab() === "history"} onClick={() => setManagementTab("history")}>История</button>
               </nav>
             </section>
           </Show>
@@ -379,7 +364,7 @@ export default function Schedule(props) {
           </Show>
           <Show when={admin && managementTab() === "policy"}>
             <section class="schedule-panel schedule-policy-panel">
-              <div class="schedule-panel-heading"><div><h2>{s() ? "Правила ученика" : "Правила школы"}</h2><small>Понятные настройки вместо технических значений в минутах</small></div></div>
+              <div class="schedule-panel-heading"><div><h2>{s() ? "Правила ученика" : "Правила школы"}</h2></div></div>
               <form onSubmit={(event) => {
                 event.preventDefault();
                 const fields = new FormData(event.currentTarget);
@@ -412,12 +397,55 @@ export default function Schedule(props) {
               </form>
             </section>
           </Show>
+          <Show when={!admin || ["calendar", "lessons", "work", "history"].includes(managementTab())}>
+        <section class="schedule-toolbar">
+          <div class="schedule-date-controls">
+          <button type="button" aria-label="Предыдущий период" onClick={() => changeDay(date(range(-days())))}><IconChevronLeft size={18} /></button>
+          <input
+            type="date"
+            value={day()}
+            aria-label="Дата календаря"
+            onChange={(e) => changeDay(e.currentTarget.value)}
+          />
+          <button type="button" aria-label="Следующий период" onClick={() => changeDay(date(range(days())))}><IconChevronRight size={18} /></button>
+          <button type="button" onClick={() => changeDay(date(new Date()))}>Сегодня</button>
+          </div>
+          <div class="schedule-view-switch" aria-label="Вид календаря">
+            <button type="button" aria-pressed={days() === 1} onClick={() => changeDay(days() === 7 && day() === monday(new Date()) ? date(new Date()) : day(), 1)}>День</button>
+            <button type="button" aria-pressed={days() === 7} onClick={() => changeDay(day(), 7)}>Неделя</button>
+          </div>
+          <Show when={!admin || (managementTab() === "calendar" && s() && t())}>
+          <label>
+            Длительность, мин{" "}
+            <input
+              type="number"
+              min="1"
+              max="1440"
+              value={minutes()}
+              onChange={(e) => { if (e.currentTarget.validity.valid && +e.currentTarget.value >= 1) setMinutes(+e.currentTarget.value); }}
+            />
+          </label>
+          </Show>
+        </section>
+          </Show>
           <Show when={!admin || managementTab() === "calendar"}>
           <Show when={moving()}>
             <section class="schedule-moving">
               Перенос с {local(moving().start)} · выберите свободное время
               <button onClick={() => setMoving(null)}>Выйти из переноса</button>
             </section>
+          </Show>
+          <Show when={s() && t()}>
+            <details class="schedule-panel" onToggle={e => setSlotListOpen(e.currentTarget.open)}>
+            <summary>Свободное время · список</summary>
+            <Show when={slotListOpen()}>
+              <section class="slots">
+                <For each={data().slots} fallback="Нет свободного времени">
+                  {(x) => <button onClick={() => slot(x)}>{local(x)}</button>}
+                </For>
+              </section>
+            </Show>
+            </details>
           </Show>
           <div class="schedule-legend">
             <span class="legend-lesson">Урок</span><span class="legend-work">Рабочее время</span>
@@ -432,6 +460,8 @@ export default function Schedule(props) {
           <Show when={!student && t()}>
             <p class="schedule-hint">Выделите мышью интервал в календаре, чтобы добавить рабочее время или перерыв. Перемещайте уроки и разовые окна за ручку ⠿, меняйте длительность окон за ↕.</p>
           </Show>
+          </Show>
+          <Show when={!admin || managementTab() === "lessons"}>
           <section class="schedule-panel schedule-lesson-panel" ref={lessonPanel}>
             <div class="schedule-panel-heading"><h2>Занятия</h2>
               <Show when={selected() !== null}><button onClick={() => setSelected(null)}>Все занятия</button></Show>
@@ -533,18 +563,8 @@ export default function Schedule(props) {
             )}
             </section>
           </Show>
-          <Show when={s() && t()}>
-            <details class="schedule-panel" onToggle={e => setSlotListOpen(e.currentTarget.open)}>
-            <summary>Свободное время · список</summary>
-            <Show when={slotListOpen()}>
-              <section class="slots">
-                <For each={data().slots} fallback="Нет свободного времени">
-                  {(x) => <button onClick={() => slot(x)}>{local(x)}</button>}
-                </For>
-              </section>
-            </Show>
-            </details>
           </Show>
+          <Show when={!admin || managementTab() === "work"}>
           <Show when={!student && t()}>
             <section class="schedule-panel">
             <h2>Рабочее время</h2>
@@ -624,9 +644,9 @@ export default function Schedule(props) {
             </section>
           </Show>
           </Show>
-          {admin && managementTab() === "calendar" && (
+          {admin && managementTab() === "history" && (
             <>
-              <details class="schedule-panel">
+              <details open class="schedule-panel">
                 <summary>История</summary>
                 <For each={data().history}>
                   {(e) => (
