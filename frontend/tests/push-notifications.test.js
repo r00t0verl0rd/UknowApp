@@ -190,6 +190,7 @@ async function mockDevice(t, {existing = true, expired = false, oldKey = false, 
   let dead = expired;
   let fail = false;
   let prompts = 0;
+  let resetGeneration = null;
   function makeSubscription(endpoint, applicationServerKey = key) {
     return {
       endpoint, options: { applicationServerKey: applicationServerKey.buffer }, expirationTime:null,
@@ -212,16 +213,18 @@ async function mockDevice(t, {existing = true, expired = false, oldKey = false, 
   define("fetch", async (url, options) => {
     if (url === "/api/push/public-key") return json({enabled:true,public_key:"AQID"});
     assert.equal(url, "/api/push/subscribe");
-    const endpoint = JSON.parse(options.body).endpoint;
+    const payload = JSON.parse(options.body);
+    const endpoint = payload.endpoint;
     calls.push([options.method, endpoint]);
     if (fail) return json({detail:"unavailable"},503);
     if (options.method === "DELETE") { server.delete(endpoint); return json({ok:true}); }
+    if (resetGeneration && !payload.manual && !payload.reset_generations.includes(resetGeneration)) return json({},423);
     if (dead && endpoint === "old") return json({},410);
     server.add(endpoint);
-    return json({ok:true});
+    return json({ok:true, reset_generation:resetGeneration});
   });
   const module = await import("../src/features/notifications/pushNotifications.js?device=" + (++deviceModule));
-  return { module,calls,server,storage,get prompts(){return prompts;}, setFailure(value){fail=value;}, get current(){return current;} };
+  return { module,calls,server,storage,get prompts(){return prompts;}, setFailure(value){fail=value;}, reset(value){resetGeneration=value;server.clear();}, get current(){return current;} };
 }
 
 test("opening app registers an existing local subscription even if Core lost it", async t => {
@@ -336,4 +339,40 @@ test("worker reports display failure rather than successful display", async () =
   const w = createWorker({ displayFails: true });
   await w.push(receiptPayload);
   assert.deepEqual(w.receipts.map(r => r.status), ["received", "display_failed"]);
+});
+
+test("administrator reset wins over automatic repair and login; manual enable restores it", async t => {
+  const d = await mockDevice(t);
+  await d.module.syncPushNotifications();
+  assert.equal((await d.module.getPushNotificationState()).enabled, true);
+  d.reset("a".repeat(64));
+  await d.module.syncPushNotifications();
+  const reset = await d.module.getPushNotificationState();
+  assert.equal(reset.enabled, false);
+  assert.match(reset.reason, /сброшены администратором/);
+  assert.equal(d.current.endpoint, "old"); // 423 is not an expired provider endpoint.
+  await d.module.syncPushNotifications({login:true, requestPermission:true});
+  assert.equal(d.server.size, 0);
+  assert.equal((await d.module.getPushNotificationState()).enabled, false);
+  await d.module.enablePushNotifications();
+  assert.equal((await d.module.getPushNotificationState()).enabled, true);
+  await d.current.unsubscribe(); // After manual re-enable silent endpoint rotation works again.
+  await d.module.syncPushNotifications();
+  assert.equal((await d.module.getPushNotificationState()).enabled, true);
+  d.reset("b".repeat(64));
+  await d.module.syncPushNotifications();
+  assert.equal((await d.module.getPushNotificationState()).enabled, false);
+  assert.equal(d.server.size, 0);
+});
+
+test("a shared browser retains separate acknowledgements after manual enable", async t => {
+  const d = await mockDevice(t);
+  const first = "a".repeat(64), second = "b".repeat(64);
+  d.reset(first);
+  await d.module.enablePushNotifications();
+  d.reset(second);
+  await d.module.enablePushNotifications();
+  d.reset(first); // Mock the server for the previous account rather than a new reset.
+  await d.module.syncPushNotifications();
+  assert.equal((await d.module.getPushNotificationState()).enabled, true);
 });

@@ -147,7 +147,9 @@ export function createPushNotificationsState(options) {
         ? "Уведомления отключены в настройках браузера"
         : pushState().enabled
           ? "Отключить push-уведомления"
-          : "Включить push-уведомления";
+          : pushState().reason.startsWith("Уведомления сброшены")
+            ? pushState().reason
+            : "Включить push-уведомления";
   return {
     get pushState() {
       return pushState();

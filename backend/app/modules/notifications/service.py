@@ -72,7 +72,7 @@ def schedule_push(
                 runtime.execute(text("BEGIN IMMEDIATE"))
                 targets = runtime.scalars(select(PushSubscription).where(or_(*conditions),
                     PushSubscription.session_hash.is_not(None), PushSubscription.revision.is_not(None),
-                    or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state != "expired"))).all()
+                    or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state.not_in(("expired", "reset"))))).all()
                 for item in targets:
                     token = token_hex(32)
                     payload = {**data, "receipt_token": token}
@@ -124,7 +124,7 @@ def _target(job):
         if not current or current.lease != job.lease or current.received_at is not None:
             return None
         sub = db.get(PushSubscription, job.subscription_id)
-        if not sub or sub.revision != job.revision or sub.delivery_state == "expired" or not sub.session_hash:
+        if not sub or sub.revision != job.revision or sub.delivery_state in {"expired", "reset"} or not sub.session_hash:
             return None
         target = {"id": sub.id, "role": sub.role, "user_id": sub.user_id, "revision": sub.revision,
                   "session_hash": sub.session_hash, "endpoint": sub.endpoint,
@@ -191,11 +191,12 @@ def _record_result(db, target, attempted, state, status):
     conditions = (PushSubscription.id == target["id"], PushSubscription.revision == target["revision"])
     db.execute(update(PushSubscription).where(*conditions,
         or_(PushSubscription.last_attempt_at.is_(None), PushSubscription.last_attempt_at <= attempted),
-        or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state != "expired")
+        or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state.not_in(("expired", "reset")))
     ).values(last_attempt_at=attempted, delivery_state=state, last_http_status=status))
     if state == "accepted":
         db.execute(update(PushSubscription).where(*conditions,
-            or_(PushSubscription.last_success_at.is_(None), PushSubscription.last_success_at <= attempted)
+            or_(PushSubscription.last_success_at.is_(None), PushSubscription.last_success_at <= attempted),
+            or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state != "reset")
         ).values(last_success_at=attempted))
 
 
@@ -227,8 +228,20 @@ def _finish(job, target, result):
         db.commit()
 
 
+def _send_claimed(job, target):
+    """Check that the job is still leased immediately before starting network work."""
+    try:
+        with runtime_database.RuntimeSessionLocal() as db:
+            current = db.get(PushJob, job.token)
+            if not current or current.lease != job.lease or current.received_at is not None:
+                return None, (datetime.now(UTC), "cancelled", None, 0)
+    except (SQLAlchemyError, OSError):
+        return None, (datetime.now(UTC), "retry", None, 0)
+    return target, _send_one(target, job.payload, job.expires_at)
+
+
 def process_queue():
-    """Only network requests use the pool. The queue survives process termination."""
+    """Only network requests and the final Runtime lease check use the pool."""
     if not vapid.VAPID_PRIVATE_KEY:
         return 0
     jobs = _claim(datetime.now(UTC))
@@ -242,9 +255,10 @@ def process_queue():
         if target is None:
             _finish(job, None, (datetime.now(UTC), "cancelled", None, 0))
         else:
-            pending.append((job, target, _PUSH_POOL.submit(_send_one, target, job.payload, job.expires_at)))
-    for job, target, future in pending:
-        _finish(job, target, future.result())
+            pending.append((job, _PUSH_POOL.submit(_send_claimed, job, target)))
+    for job, future in pending:
+        target, result = future.result()
+        _finish(job, target, result)
     return len(jobs)
 
 

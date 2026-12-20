@@ -30,6 +30,27 @@ function decodeApplicationServerKey(value) {
 
 // Отключение push действует только на этом устройстве.
 const OPT_OUT = "uknowapp-push-disabled";
+const INSTALLATION = "uknowapp-push-installation";
+const RESET_GENERATIONS = "uknowapp-push-reset-generations";
+let resetByAdmin = false;
+
+function resetGenerations() {
+  try {
+    const values = JSON.parse(localStorage.getItem(RESET_GENERATIONS) || "[]");
+    return Array.isArray(values) ? values.filter(value => typeof value === "string" && value.length === 64).slice(0, 32) : [];
+  } catch {
+    return [];
+  }
+}
+
+function installationId() {
+  let id = localStorage.getItem(INSTALLATION);
+  if (!id) {
+    id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem(INSTALLATION, id);
+  }
+  return id;
+}
 let synchronizedEndpoint = null;
 let operation = Promise.resolve();
 let detached = false;
@@ -83,19 +104,36 @@ async function removeServerSubscription(endpoint) {
   if (!response.ok) throw new Error("Пока не получилось отключить уведомления. Попробуйте ещё раз.");
 }
 
-async function saveSubscription(subscription) {
+async function saveSubscription(subscription, manual) {
   const response = await pushFetch("/api/push/subscribe", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(subscription.toJSON()),
+    body: JSON.stringify({
+      ...subscription.toJSON(),
+      installation_id: installationId(),
+      reset_generations: resetGenerations(),
+      manual,
+    }),
   });
   if (response.status === 410) return false;
+  if (response.status === 423) {
+    resetByAdmin = true;
+    synchronizedEndpoint = null;
+    if (manual) throw new Error("Уведомления сброшены администратором. Попробуйте включить их ещё раз.");
+    return null;
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok || result.ok !== true) throw new Error(result.detail || "Пока не получилось включить уведомления. Попробуйте ещё раз.");
+  if (result.reset_generation) {
+    // One browser can be used by multiple accounts. Keep their separate acknowledgements.
+    const values = [result.reset_generation, ...resetGenerations().filter(value => value !== result.reset_generation)];
+    localStorage.setItem(RESET_GENERATIONS, JSON.stringify(values.slice(0, 32)));
+  }
+  resetByAdmin = false;
   return true;
 }
 
-async function subscribeToPush(registration) {
+async function subscribeToPush(registration, manual) {
   synchronizedEndpoint = null;
   const keyResponse = await pushFetch("/api/push/public-key");
   const keyData = await keyResponse.json().catch(() => ({}));
@@ -122,7 +160,9 @@ async function subscribeToPush(registration) {
       });
     }
     if (detached || optedOut()) return;
-    if (await saveSubscription(subscription)) {
+    const saved = await saveSubscription(subscription, manual);
+    if (saved === null) return; // Administrative reset: never rotate/re-register to bypass it.
+    if (saved) {
       synchronizedEndpoint = subscription.endpoint;
       for (const endpoint of obsolete) {
         if (endpoint !== subscription.endpoint) await removeServerSubscription(endpoint).catch(() => {});
@@ -147,12 +187,12 @@ export async function getPushNotificationState() {
     supported: true,
     enabled: Boolean(!detached && !optedOut() && subscription && subscription.endpoint === synchronizedEndpoint && permission === "granted"),
     permission,
-    reason: subscription && subscription.endpoint !== synchronizedEndpoint && !optedOut()
+    reason: resetByAdmin ? "Уведомления сброшены администратором. Включите их колокольчиком." : subscription && subscription.endpoint !== synchronizedEndpoint && !optedOut()
       ? "Подписка ещё не подтверждена сервером" : "",
   };
 }
 
-export function syncPushNotifications({ requestPermission = false, login = false } = {}) {
+export function syncPushNotifications({ requestPermission = false, login = false, manual = false } = {}) {
   if (login) detached = false;
   return exclusive(async () => {
     if (detached || optedOut()) return;
@@ -170,13 +210,13 @@ export function syncPushNotifications({ requestPermission = false, login = false
         ? "Уведомления отключены в настройках устройства. Разрешите их для UknowSchool и попробуйте снова."
         : "Уведомления пока не включены. Попробуйте ещё раз, когда будет удобно.");
     }
-    if (!detached && !optedOut()) await subscribeToPush(await getRegistration());
+    if (!detached && !optedOut()) await subscribeToPush(await getRegistration(), manual);
   });
 }
 
 export function enablePushNotifications() {
   localStorage.removeItem(OPT_OUT);
-  return syncPushNotifications({ requestPermission: true });
+  return syncPushNotifications({ requestPermission: true, manual: true });
 }
 
 async function removeCurrentSubscription() {

@@ -238,3 +238,127 @@ def test_retry_limit_and_permanent_provider_failure(api, provider, monkeypatch):
         jobs = db.query(PushJob).all()
         assert sorted(job.attempts for job in jobs) == [1, push.MAX_ATTEMPTS]
         assert all(job.state == "failed" and job.payload is None for job in jobs)
+
+
+def _reset(client, scope, **params):
+    return client.post("/api/admin/push/reset", params={"scope": scope, **params},
+                       data={"confirm": "yes"})
+
+
+def _sync(client, index, **params):
+    return client.post("/api/push/subscribe", json={**subscription(index), **params})
+
+
+def test_account_reset_blocks_auto_recovery_and_preserves_history(api, provider, monkeypatch):
+    make_client, users, sessions = api
+    admin, teacher, second_device, student = [make_client() for _ in range(4)]
+    login(admin)
+    login(teacher, "teacher-one", "teacher-password-1")
+    login(second_device, "teacher-one", "teacher-password-1")
+    login(student, "student-one", "student-password-1")
+    uid = users["teacher-one"]
+    register(teacher, 1)
+    register(second_device, 2)
+    register(student, 3)
+    register(admin, 4)
+    with sessions() as db:
+        push.schedule_push(db, [uid, users["student-one"]], "Message", "body", include_admin=True)
+    jobs = push._claim(datetime.now(UTC))
+    assert len(jobs) == 4
+    previous_targets = {job.token: push._target(job) for job in jobs}
+    params = {"scope": "account", "role": "teacher", "user_id": uid}
+    assert teacher.get("/api/admin/push/reset/confirm", params=params).status_code == 401
+    assert _reset(teacher, "account", role="teacher", user_id=uid).status_code == 401
+    assert admin.post("/api/admin/push/reset", params=params, data={"confirm": "no"}).status_code == 400
+    assert admin.post("/api/admin/push/reset", params=params, data={"confirm": "yes"},
+                      headers={"Origin": "https://evil.example"}).status_code == 403
+    assert admin.get("/api/admin/push/reset/confirm", params=params).status_code == 200
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 4  # GET is read-only.
+    assert _reset(admin, "account", role="teacher", user_id=uid).status_code == 200
+    data = admin.get("/api/admin/push/diagnostics").json()
+    assert data["eligible"] == 2
+    assert [d["state"] for d in data["devices"][:2]] == ["reset", "reset"]
+    assert admin.get("/api/admin/push/diagnostics/view").status_code == 200
+    assert "Сброшена администратором" in admin.get("/api/admin/push/diagnostics/view").text
+    history = admin.get("/api/admin/push/history/view")
+    assert history.status_code == 200 and "Teacher One" in history.text and "Отменено" in history.text
+    reset_ids = {d["id"] for d in data["devices"] if d["state"] == "reset"}
+    def forbidden(**kwargs):
+        pytest.fail("must not send a leased job after reset")
+    monkeypatch.setattr(push, "webpush", forbidden)
+    for job in (j for j in jobs if j.subscription_id in reset_ids):
+        assert push._target(job) is None
+        target, result = push._send_claimed(job, previous_targets[job.token])
+        assert target is None and result[1] == "cancelled"
+        push._finish(job, None, (datetime.now(UTC), "accepted", 201, 0))
+    with runtime_database.RuntimeSessionLocal() as db:
+        cancelled = db.query(PushJob).filter_by(state="cancelled").all()
+        assert len(cancelled) == 2
+        assert all(j.payload is None and j.lease is None for j in cancelled)
+    # Both the previous endpoint and a replacement are blocked, including after logout/login.
+    assert _sync(teacher, 1).status_code == 423
+    assert _sync(teacher, 99).status_code == 423
+    assert teacher.post("/api/auth/logout").status_code == 200
+    login(teacher, "teacher-one", "teacher-password-1")
+    assert _sync(teacher, 1).status_code == 423
+    installation = "a" * 32
+    result = _sync(teacher, 1, manual=True, installation_id=installation)
+    assert result.status_code == 200
+    generation = result.json()["reset_generation"]
+    assert generation
+    assert _sync(teacher, 98, installation_id=installation, reset_generations=[generation]).status_code == 200
+    assert _sync(second_device, 2, installation_id="b"*32, reset_generations=[generation]).status_code == 423
+    assert _sync(student, 3).status_code == 200
+    assert _reset(admin, "account", role="teacher", user_id=uid).status_code == 200
+    assert _sync(teacher, 1, installation_id=installation, reset_generations=[generation]).status_code == 423
+
+
+def test_global_reset_blocks_new_endpoints_and_cancels_queue(api, provider):
+    make_client, users, sessions = api
+    admin, student, other = [make_client() for _ in range(3)]
+    login(admin)
+    login(student, "student-one", "student-password-1")
+    login(other, "teacher-one", "teacher-password-1")
+    register(admin, 1)
+    register(student, 2)
+    with sessions() as db:
+        push.schedule_push(db, [users["student-one"]], "Message", "body", include_admin=True)
+    assert _reset(admin, "all").status_code == 200
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 0
+    assert push.process_queue() == 0
+    assert _sync(admin, 1).status_code == 423
+    assert _sync(student, 99).status_code == 423
+    assert _sync(other, 3).status_code == 423
+    result = _sync(student, 2, manual=True, installation_id="a"*32)
+    assert result.status_code == 200
+    generation = result.json()["reset_generation"]
+    assert _sync(student, 2, installation_id="a"*32, reset_generations=[generation]).status_code == 200
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 1
+    assert _sync(admin, 1, reset_generations=[generation], installation_id="a"*32).status_code == 423
+    admin_generation = _sync(admin, 1, manual=True, installation_id="a"*32).json()["reset_generation"]
+    assert admin_generation != generation
+    # A browser can remember separate grants for a student and administrator.
+    assert _sync(admin, 1, reset_generations=[generation, admin_generation], installation_id="a"*32).status_code == 200
+    assert _sync(student, 2, reset_generations=[generation, admin_generation], installation_id="a"*32).status_code == 200
+
+
+def test_device_reset_follows_installation_even_after_endpoint_rotation(api, provider):
+    make_client, _, _ = api
+    admin, second = [make_client() for _ in range(2)]
+    login(admin)
+    login(second)
+    first_id, second_id = "a"*32, "b"*32
+    assert _sync(admin, 1, installation_id=first_id).status_code == 200
+    assert _sync(second, 2, installation_id=second_id).status_code == 200
+    diag = admin.get("/api/admin/push/diagnostics").json()
+    device = diag["devices"][0]
+    assert device["device_reset_supported"]
+    assert _reset(admin, "device", subscription_id=device["id"]).status_code == 200
+    assert _sync(admin, 1, installation_id=first_id).status_code == 423
+    assert _sync(admin, 99, installation_id=first_id).status_code == 423
+    assert _sync(second, 2, installation_id=second_id).status_code == 200
+    assert admin.get("/api/admin/push/diagnostics").json()["eligible"] == 1
+    result = _sync(admin, 1, manual=True, installation_id=first_id)
+    assert result.status_code == 200
+    assert _sync(admin, 99, reset_generations=[result.json()["reset_generation"]],
+                 installation_id=first_id).status_code == 200

@@ -81,6 +81,14 @@ class PushSubscription(RuntimeBase):
     last_http_status: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 
+class PushControl(RuntimeBase):
+    """Persistent reset generations and browser installation bindings."""
+    __tablename__ = "push_control"
+
+    key: Mapped[str] = mapped_column(String(200), primary_key=True)
+    value: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
 class PushJob(RuntimeBase):
     """Durable per-device delivery; token is a secret receipt capability."""
     __tablename__ = "push_jobs"

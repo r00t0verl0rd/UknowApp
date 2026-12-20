@@ -12,7 +12,7 @@ from fastapi import (
     Response,
 )
 from sqlalchemy import select, text
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database
 from app.core.security import verify_request_origin
@@ -31,6 +31,7 @@ from app.modules.auth.service import (
 from app.modules.dependencies import Admin, Db, PanelUser
 from app.modules.notifications import service as push_service
 from app.modules.notifications import vapid
+from app.modules.notifications.reset import bind_installation, bound_devices, required_generation
 from app.modules.notifications.endpoints import is_safe_push_endpoint
 from app.request_validation import login_payload
 
@@ -105,6 +106,15 @@ def save_push_subscription(payload: dict, request: Request, principal: PanelUser
         or not isinstance(auth, str) or not 8 <= len(auth) <= 128
     ):
         raise HTTPException(status_code=400, detail="Некорректная подписка на уведомления")
+    installation = payload.get("installation_id")
+    if installation is not None and (not isinstance(installation, str) or
+            len(installation) != 32 or any(c not in "0123456789abcdef" for c in installation)):
+        raise HTTPException(400, "Некорректный ID устройства")
+    manual = payload.get("manual") is True
+    generations = payload.get("reset_generations", [])
+    if (not isinstance(generations, list) or len(generations) > 32 or
+            any(not isinstance(value, str) or len(value) != 64 for value in generations)):
+        raise HTTPException(400, "Некорректное подтверждение подписки")
     role = principal["role"]
     user_id = principal.get("user_id") if role in {"teacher", "student"} else None
     session_hash = _token_digest(_request_token(request))
@@ -114,37 +124,42 @@ def save_push_subscription(payload: dict, request: Request, principal: PanelUser
         raise HTTPException(401, "Сессия истекла или недействительна. Войдите снова.")
     try:
         with runtime_database.RuntimeSessionLocal() as runtime:
-            for attempt in range(2):
-                subscription = runtime.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
-                if subscription and subscription.delivery_state == "expired" and subscription.p256dh == p256dh and subscription.auth == auth:
-                    # При 404/410 браузер должен создать новую подписку.
-                    raise HTTPException(410, "Подписка устарела. Необходимо обновить её.")
-                if subscription is None:
-                    subscription = PushSubscription(endpoint=endpoint, p256dh=p256dh, auth=auth, user_id=user_id, role=role)
-                    runtime.add(subscription)
-                changed = (subscription.p256dh != p256dh or subscription.auth != auth or
-                           subscription.user_id != user_id or subscription.role != role or
-                           subscription.session_hash != session_hash or not subscription.revision)
-                if changed:
+            # The same write lock is used by reset and enqueue.
+            runtime.execute(text("BEGIN IMMEDIATE"))
+            subscription = runtime.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
+            same_owner = subscription is not None and (subscription.role, subscription.user_id) == (role, user_id)
+            was_reset = same_owner and subscription.delivery_state == "reset"
+            generation = required_generation(runtime, role, user_id, installation)
+            if not manual and (was_reset or (generation and generation not in generations)):
+                raise HTTPException(423, "Уведомления сброшены администратором. Включите их колокольчиком.")
+            if subscription and subscription.delivery_state == "expired" and subscription.p256dh == p256dh and subscription.auth == auth:
+                raise HTTPException(410, "Подписка устарела. Необходимо обновить её.")
+            if subscription is None:
+                subscription = PushSubscription(endpoint=endpoint, p256dh=p256dh, auth=auth, user_id=user_id, role=role)
+                runtime.add(subscription)
+            changed = (subscription.p256dh != p256dh or subscription.auth != auth or
+                       subscription.user_id != user_id or subscription.role != role or
+                       subscription.session_hash != session_hash or not subscription.revision)
+            if changed or was_reset:
+                # A reset cancelled all prior jobs and invalidated their leases;
+                # preserve history ownership when the same device is re-enabled.
+                if not (was_reset and subscription.revision and subscription.p256dh == p256dh
+                        and subscription.auth == auth):
                     subscription.revision = uuid4().hex
-                    subscription.delivery_state = None
-                    subscription.last_http_status = None
-                    subscription.last_attempt_at = None
-                    subscription.last_success_at = None
-                subscription.p256dh = p256dh
-                subscription.auth = auth
-                subscription.user_id = user_id
-                subscription.role = role
-                subscription.session_hash = session_hash
-                subscription.synced_at = datetime.now(UTC)
-                try:
-                    runtime.commit()
-                    break
-                except IntegrityError:
-                    runtime.rollback()
-                    if attempt:
-                        raise
-            return {"ok": True}
+                subscription.delivery_state = None
+                subscription.last_http_status = None
+                subscription.last_attempt_at = None
+                subscription.last_success_at = None
+            subscription.p256dh = p256dh
+            subscription.auth = auth
+            subscription.user_id = user_id
+            subscription.role = role
+            subscription.session_hash = session_hash
+            subscription.synced_at = datetime.now(UTC)
+            runtime.flush()
+            bind_installation(runtime, subscription.id, installation)
+            runtime.commit()
+            return {"ok": True, "reset_generation": generation}
 
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Push registry unavailable") from exc
@@ -157,9 +172,10 @@ def remove_push_subscription(payload: dict, request: Request, principal: PanelUs
         raise HTTPException(status_code=400, detail="Некорректная подписка")
     try:
         with runtime_database.RuntimeSessionLocal() as runtime:
+            runtime.execute(text("BEGIN IMMEDIATE"))
             subscription = runtime.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
             session_hash = _token_digest(_request_token(request))
-            if subscription and (subscription.session_hash is None or subscription.session_hash == session_hash) and (
+            if subscription and subscription.delivery_state != "reset" and (subscription.session_hash is None or subscription.session_hash == session_hash) and (
                 (principal["role"] == "admin" and subscription.role == "admin")
                 or (principal["role"] in {"teacher", "student"} and subscription.user_id == principal["user_id"])
             ):
@@ -193,6 +209,7 @@ def push_diagnostics(_: Admin, db: Db):
         with runtime_database.RuntimeSessionLocal() as runtime:
             rows = runtime.scalars(select(PushSubscription).order_by(PushSubscription.id)).all()
             queue, latest = push_service.queue_diagnostics(runtime)
+            installations = bound_devices(runtime)
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Push registry unavailable") from exc
     now = datetime.now(UTC)
@@ -209,8 +226,8 @@ def push_diagnostics(_: Admin, db: Db):
                 "last_received_at": receipt.received_at if receipt else None,
                 "last_receipt_status": receipt.receipt_status if receipt else None,
                 "last_receipt_at": receipt.receipt_at if receipt else None,
-                "session_active": session_active,
-                "eligible": row.delivery_state != "expired" and session_active is True}
+                "session_active": session_active, "device_reset_supported": row.id in installations,
+                "eligible": row.delivery_state not in {"expired", "reset"} and session_active is True}
     devices = [device(row) for row in rows]
     return {"enabled": bool(vapid.VAPID_PRIVATE_KEY and vapid.VAPID_PUBLIC_KEY),
             "registered": len(devices), "eligible": sum(d["eligible"] for d in devices),
