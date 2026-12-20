@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 MAX_ATTEMPTS = 6
 TTL = timedelta(hours=24)
 LEASE = timedelta(minutes=2)
-RETENTION = timedelta(days=7)
+RETENTION = timedelta(days=10)
 RECEIPTS = frozenset({"received", "displayed", "generic", "active_chat", "access_denied", "invalid_payload", "display_failed"})
 _PUSH_POOL = ThreadPoolExecutor(max_workers=10, thread_name_prefix="web-push")
 

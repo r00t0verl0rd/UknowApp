@@ -5,6 +5,10 @@ from html import escape
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Query
+from sqlalchemy import and_, select
+
+from app.core import runtime_database
+from app.models import PushJob, PushSubscription
 from fastapi.responses import HTMLResponse, Response
 
 from app.modules.administration.routes import list_users
@@ -111,7 +115,7 @@ if (form) {
     timer = setTimeout(refresh, 300);
   });
   form.addEventListener('change', event => {
-    if (event.target.tagName === 'SELECT') refresh();
+    if (event.target.tagName === 'SELECT' || event.target.type === 'date') refresh();
   });
   form.addEventListener('submit', event => { event.preventDefault(); refresh(); });
 }
@@ -133,6 +137,7 @@ def page(title, content):
         "<header><h1>UknowSchool · Администрирование</h1><nav>"
         "<a href='/api/admin/users/view'>Пользователи</a>"
         "<a href='/api/admin/push/diagnostics/view'>Push-диагностика</a>"
+        "<a href='/api/admin/push/history/view'>История уведомлений</a>"
         "<a href='/'>В приложение</a></nav></header>"
         f"<main><h2>{cell(title)}</h2>{content}</main></body></html>",
         headers={"Cache-Control": "no-store"},
@@ -329,3 +334,80 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
         + "</div></details><p class='muted'>Последний отчёт устройства может относиться к более ранней отправке. "
         "Подтверждение показа не означает прочтение.</p>"
         + "<p><a href='/api/admin/push/diagnostics'>Исходный JSON</a></p>")
+
+
+def history_status(state, received, receipt):
+    if receipt:
+        return receipt
+    if received:
+        return "received"
+    if state == "accepted":
+        return "accepted_without_receipt"
+    return state
+
+
+@router.get("/push/history/view", response_class=HTMLResponse)
+def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
+                      period: int = Query(10, ge=1, le=10), status: str = "",
+                      sort: str = "created", direction: str = "desc"):
+    names = {u["id"]: u["full_name"] for u in list_users(admin, db)}
+    cutoff = datetime.now(UTC) - timedelta(days=period)
+    with runtime_database.RuntimeSessionLocal() as runtime:
+        records = runtime.execute(
+            select(PushJob.created_at, PushJob.subscription_id, PushJob.state,
+                   PushJob.attempts, PushJob.received_at, PushJob.receipt_status,
+                   PushJob.http_status, PushJob.receipt_at, PushSubscription.role,
+                   PushSubscription.user_id)
+            .outerjoin(PushSubscription, and_(
+                PushSubscription.id == PushJob.subscription_id,
+                PushSubscription.revision == PushJob.revision))
+            .where(PushJob.created_at >= cutoff)
+            .order_by(PushJob.created_at.desc())
+        ).all()
+    rows = []
+    statuses = {"queued": "В очереди", "accepted_without_receipt": "Нет подтверждения",
+                **LABELS}
+    for r in records:
+        name = ("Администратор" if r.role == "admin" else
+                names.get(r.user_id, "Получатель неизвестен"))
+        state = history_status(r.state, r.received_at, r.receipt_status)
+        if status and status != state:
+            continue
+        if not matches(q, name, r.user_id, r.subscription_id):
+            continue
+        rows.append((r, name, state))
+    keys = {"created": lambda x: time_key(x[0].created_at),
+            "name": lambda x: x[1].casefold(),
+            "subscription": lambda x: x[0].subscription_id,
+            "status": lambda x: statuses.get(x[2], x[2]),
+            "attempts": lambda x: x[0].attempts}
+    rows = sort_rows(rows, sort, direction, keys)
+    params = {"q": q, "period": period, "status": status, "sort": sort, "direction": direction}
+    choices = sorted({history_status(r.state, r.received_at, r.receipt_status) for r in records} | ({status} if status else set()))
+    form = ("<form data-live-filter method='get' action='/api/admin/push/history/view'>"
+            f"<input type='hidden' name='sort' value='{escape(sort)}'>"
+            f"<input type='hidden' name='direction' value='{escape(direction)}'>"
+            f"<label>Получатель<input name='q' value='{escape(q)}' placeholder='Имя или ID'></label>"
+            "<label>Период<select name='period'>" + options(
+                [(str(n), f"{n} дн.") for n in (1, 3, 7, 10)], str(period))
+            + "</select></label><label>Статус<select name='status'>"
+            + options([("", "Все")] + [(k, statuses.get(k, k)) for k in choices], status)
+            + "</select></label><a href='/api/admin/push/history/view'>Сбросить</a>"
+            "<noscript><button type='submit'>Применить</button></noscript></form>")
+    headers = ["Создано (МСК)", "Получатель", "Подписка №", "Статус", "Попытки", "HTTP", "Подтверждение (МСК)"]
+    grid = "<table><thead><tr>" + headings(headers, ([*keys, None, None], params)) + "</tr></thead><tbody>"
+    for r, name, state in rows:
+        tone = "good" if state in ("received", "displayed") else "bad" if state in ("failed", "cancelled", "display_failed") else "warn" if state == "accepted_without_receipt" else ""
+        values = [cell(date(r.created_at)), cell(name), cell(r.subscription_id),
+                  pill(statuses.get(state, state), tone), cell(r.attempts),
+                  cell(r.http_status), cell(date(r.receipt_at))]
+        grid += "<tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr>"
+    if not rows:
+        grid += "<tr><td colspan='7'>Ничего не найдено</td></tr>"
+    grid += "</tbody></table>"
+    return page("История уведомлений", form + f"<p class='muted'>Найдено: {len(rows)} · Время московское</p>"
+                + "<div class='scroll'>" + grid + "</div>"
+                + "<p class='muted'>Одна строка — одно задание доставки на устройство. "
+                "Дата создания задания не равна времени сетевой отправки. "
+                "Если подписка удалена или изменена, получатель неизвестен. "
+                "Подтверждение показа не означает прочтение.</p>")
