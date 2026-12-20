@@ -21,6 +21,7 @@ from .event_hub import reset_replay
 from .migrations import initialize_database
 from .migrations.runtime_split import initialize_runtime_storage
 from .models import Assignment, Conversation, User
+from .modules.administration.views import router as admin_views_router
 from .modules.administration.restore import (
     apply_pending_data_restore,
     finish_startup_restore,
@@ -153,6 +154,7 @@ app.add_middleware(
     expose_headers=["X-Skipped-Media-Count"],
 )
 app.include_router(router)
+app.include_router(admin_views_router)
 
 app.include_router(bots_gateway_router)
 
