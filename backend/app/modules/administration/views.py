@@ -55,22 +55,18 @@ def table(headers, rows):
 
 
 CSS = """
-*{box-sizing:border-box}body{margin:0;background:#f6f4fa;color:#29243a;font:15px/1.5 system-ui,sans-serif}
-header{background:#392364;color:white;padding:22px max(20px,calc((100% - 1120px)/2))}
-header h1{font-size:21px;margin:0 0 12px}nav{display:flex;gap:18px;flex-wrap:wrap}nav a{color:white}
-main{max-width:1160px;margin:auto;padding:24px 20px}h2{font-size:27px;margin:0 0 16px}h3{margin:26px 0 12px}
-a{color:#6541a5}form,.panel,.person{background:white;border:1px solid #e4dcef;border-radius:12px;padding:16px;margin:12px 0}
-form{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{display:grid;gap:5px;font-weight:600;flex:1;min-width:130px}
-input,select,button{font:inherit;padding:9px 12px;border:1px solid #d5c9e6;border-radius:7px;background:white;color:inherit}
-button{background:#6541a5;color:white;cursor:pointer} .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
-.stat{background:white;border:1px solid #e4dcef;border-radius:12px;padding:15px}.stat strong{display:block;font-size:26px;color:#56358f}
-.muted{color:#655e73;font-size:13px}.device{border-top:1px solid #e9e3f0;padding:12px 0}.device:last-child{padding-bottom:0}
-.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between}
-.pill{display:inline-block;padding:3px 9px;border-radius:20px;font-size:13px;background:#eeeaf5;color:#51446c}
-.good{background:#e2f4e9;color:#21643c}.warn{background:#fff0d6;color:#80520a}.bad{background:#fce5e7;color:#9a2635}
-summary{cursor:pointer;color:#6541a5;margin-top:8px}dl{display:grid;grid-template-columns:minmax(110px,1fr) 2fr;gap:5px 12px;margin:12px 0}dt{color:#655e73}dd{margin:0;overflow-wrap:anywhere}
-.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:white}th,td{text-align:left;padding:11px 12px;border-bottom:1px solid #e9e3f0;vertical-align:top}th{background:#eee8f7}tbody tr:nth-child(even){background:#faf8fd}
-@media(max-width:600px){main{padding:16px 12px}header{padding:16px 12px}h2{font-size:23px}form label{flex-basis:100%}th,td{padding:8px} }
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#29243a;font:13px/1.35 system-ui,sans-serif}
+header{background:#392364;color:white;padding:9px 16px;display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+header h1{font-size:15px;margin:0}nav{display:flex;gap:14px;flex-wrap:wrap}nav a{color:white}
+main{max-width:1600px;margin:auto;padding:12px 16px}h2{font-size:20px;margin:0 0 8px}p{margin:6px 0}
+a{color:#6541a5}form{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:8px 0}label{display:grid;gap:2px}
+input,select,button{font:inherit;padding:5px 8px;border:1px solid #d5c9e6;border-radius:4px;background:white;color:inherit}
+button{background:#6541a5;color:white;cursor:pointer}.muted{color:#655e73;font-size:12px}
+.pill{font-weight:500}.good{color:#21643c}.warn{color:#80520a}.bad{color:#a12738}
+summary{cursor:pointer;color:#6541a5}dl{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;margin:6px 0}dt{color:#655e73}dd{margin:0;overflow-wrap:anywhere}
+.scroll{overflow-x:auto;border:1px solid #e4dcef}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #e4dcef;vertical-align:top}th{background:#eee8f7;white-space:nowrap}tbody tr:nth-child(even){background:#faf8fd}tbody tr:hover{background:#f0eafa}
+td.date{white-space:nowrap}td:last-child details[open]{min-width:250px} .queue{margin:8px 0}
+@media(max-width:600px){main{padding:8px}header{padding:8px}th,td{padding:4px 6px}}
 """
 
 
@@ -96,9 +92,9 @@ def page(title, content):
 
 
 def stats(items):
-    return "<div class='stats'>" + "".join(
-        f"<div class='stat'>{cell(k)}<strong>{cell(v)}</strong></div>" for k, v in items
-    ) + "</div>"
+    return "<p class='muted'>" + " · ".join(
+        f"{cell(k)}: <strong>{cell(v)}</strong>" for k, v in items
+    ) + "</p>"
 
 
 def options(items, selected):
@@ -129,7 +125,7 @@ def pill(text, tone=""):
 
 
 def details(items):
-    return "<details><summary>Технические подробности</summary><dl>" + "".join(
+    return "<details><summary>Подробнее</summary><dl>" + "".join(
         f"<dt>{cell(k)}</dt><dd>{cell(v)}</dd>" for k, v in items
     ) + "</dl></details>"
 
@@ -151,26 +147,32 @@ def users_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: s
         + "<p><a href='/api/admin/users'>Исходный JSON</a></p>")
 
 
-def device_card(d):
-    provider = {"web.push.apple.com": "Apple", "fcm.googleapis.com": "Google FCM"}.get(d["provider"], d["provider"])
-    active = pill("Активная подписка", "good") if d["eligible"] else pill("Неактивная подписка", "bad")
-    if d["state"] == "expired":
-        delivery = pill("Подписка недействительна", "bad")
-    elif d["state"] == "accepted" and not d["last_received_at"]:
-        delivery = pill("Нет подтверждения от устройства", "warn")
+def device_row(name, role, uid, d):
+    if d is None:
+        values = [cell(name), cell(label(role)), cell(uid), "—", "—",
+                  pill("Нет подписки", "bad"), "—", "—", "—"]
     else:
-        delivery = pill(label(d["state"]))
-    receipt = d["last_receipt_status"]
-    return (f"<div class='device'><div class='line'><strong>{cell(provider)} · №{cell(d['id'])}</strong>{active}</div>"
-            f"<p>{delivery} {pill(label(receipt), 'good' if receipt == 'displayed' else '') if receipt else ''}</p>"
-            f"<p class='muted'>Последняя попытка: {cell(date(d['last_attempt_at']))} · "
-            f"Последнее получение: {cell(date(d['last_received_at']))}</p>"
-            + details([("Провайдер", d["provider"]), ("HTTP", d["http_status"]),
-                       ("Сессия активна", "Да" if d["session_active"] is True else "Нет" if d["session_active"] is False else "Не привязана"),
-                       ("Создана", date(d["created_at"])), ("Синхронизация", date(d["synced_at"])),
-                       ("Принято провайдером", date(d["last_success_at"])),
-                       ("Последнее подтверждение", label(receipt)), ("Дата подтверждения", date(d["last_receipt_at"]))])
-            + "</div>")
+        provider = {"web.push.apple.com": "Apple", "fcm.googleapis.com": "Google FCM"}.get(d["provider"], d["provider"])
+        active = pill("Активна", "good") if d["eligible"] else pill("Неактивна", "bad")
+        receipt = d["last_receipt_status"]
+        if d["state"] == "expired":
+            delivery = pill("Недействительна", "bad")
+        elif d["state"] == "accepted" and not d["last_received_at"]:
+            delivery = pill("Нет подтверждения", "warn")
+        else:
+            delivery = pill(label(d["state"]))
+        if receipt:
+            delivery += "<br><span class='muted'>Последний отчёт: </span>" + pill(label(receipt), "good" if receipt == "displayed" else "")
+        technical = details([
+            ("Провайдер", d["provider"]), ("HTTP", d["http_status"]),
+            ("Сессия активна", "Да" if d["session_active"] is True else "Нет" if d["session_active"] is False else "Не привязана"),
+            ("Создана", date(d["created_at"])), ("Синхронизация", date(d["synced_at"])),
+            ("Принято провайдером", date(d["last_success_at"])),
+            ("Получено устройством", date(d["last_received_at"])),
+            ("Дата подтверждения", date(d["last_receipt_at"]))])
+        values = [cell(name), cell(label(role)), cell(uid), cell(d["id"]), cell(provider),
+                  active, delivery, cell(date(d["last_attempt_at"])), technical]
+    return "<tr>" + "".join(f"<td>{v}</td>" for v in values) + "</tr>"
 
 
 @router.get("/push/diagnostics/view", response_class=HTMLResponse)
@@ -178,43 +180,38 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
     data = push_diagnostics(admin, db)
     users = list_users(admin, db)
     groups = {(u["role"], u["id"]): (u["full_name"], []) for u in users}
-    groups[("admin", None)] = ("Администратор (общая учётная запись)", [])
+    groups[("admin", None)] = ("Администратор", [])
     for d in data["devices"]:
-        key = (d["role"], d["user_id"])
-        groups.setdefault(key, ("Неизвестный пользователь", []))[1].append(d)
-    sections = []
-    for group_role in ("admin", "teacher", "student"):
-        cards = []
-        for (r, uid), (name, devices) in sorted(groups.items(), key=lambda item: item[1][0].casefold()):
-            if r != group_role or (role and r != role):
+        groups.setdefault((d["role"], d["user_id"]), ("Неизвестный пользователь", []))[1].append(d)
+    rows = []
+    order = {"admin": 0, "teacher": 1, "student": 2}
+    for (r, uid), (name, devices) in sorted(groups.items(), key=lambda item: (order.get(item[0][0], 3), item[1][0].casefold())):
+        if role and r != role:
+            continue
+        if not devices:
+            if status in ("", "missing") and matches(q, name, uid):
+                rows.append(device_row(name, r, uid, None))
+            continue
+        for d in devices:
+            if not matches(q, name, uid, d["id"]):
                 continue
-            if not matches(q, name, uid, *(d["id"] for d in devices)):
+            if status == "missing" or (status == "active" and not d["eligible"]) or (status == "inactive" and d["eligible"]):
                 continue
-            visible = [d for d in devices if not status or
-                       (status == "active" and d["eligible"]) or (status == "inactive" and not d["eligible"])]
-            if status == "missing" and devices:
-                continue
-            if status in ("active", "inactive") and not visible:
-                continue
-            count = sum(d["eligible"] for d in devices)
-            cards.append(f"<article class='person'><div class='line'><strong>{cell(name)}</strong>"
-                         f"{pill(f'{count} из {len(devices)} активны', 'good' if count else 'bad')}</div>"
-                         f"<div class='muted'>{cell(label(r))} · ID {cell(uid)}</div>"
-                         + ("".join(device_card(d) for d in visible) if visible else "<p>Нет подписки</p>")
-                         + "</article>")
-        if cards:
-            sections.append(f"<h3>{cell(label(group_role))} · {len(cards)}</h3>" + "".join(cards))
+            rows.append(device_row(name, r, uid, d))
+    headers = ["Пользователь", "Роль", "ID", "Подписка №", "Сервис", "Активность", "Доставка", "Последняя попытка (МСК)", "Детали"]
+    grid = "<table><thead><tr>" + "".join(f"<th scope='col'>{cell(h)}</th>" for h in headers) + "</tr></thead><tbody>"
+    grid += "".join(rows) or "<tr><td colspan='9'>Ничего не найдено</td></tr>"
+    grid += "</tbody></table>"
     queue = data["queue"]
     return page("Push-диагностика", stats([
-        ("Всего подписок", data["registered"]), ("Активные", data["eligible"]),
+        ("Push", "включён" if data["enabled"] else "выключен"),
+        ("Всего", data["registered"]), ("Активные", data["eligible"]),
         ("Неактивные", data["registered"] - data["eligible"]),
-        ("Без подтверждения", queue["states"].get("accepted_without_receipt", 0))])
-        + "<p class='muted'>Push: " + ("включён" if data["enabled"] else "выключен")
-        + " · Время московское · Обновите страницу для актуальных данных.</p>"
-        + "<div class='panel'><details><summary>Статистика очереди и подтверждений</summary><div class='scroll'>"
+        ("Без подтверждения (отправки)", queue["states"].get("accepted_without_receipt", 0))])
+        + filters(q, role, status) + "<div class='scroll'>" + grid + "</div>"
+        + "<details class='queue'><summary>Статистика очереди и подтверждений</summary><div class='scroll'>"
         + table(["Состояние", "Количество"], [(label(k), v) for k, v in queue["states"].items()])
         + table(["Подтверждение", "Количество"], [(label(k), v) for k, v in queue["receipts"].items()])
-        + "</div></details><p class='muted'>Подтверждение показа относится к последнему полученному отчёту устройства, "
-        "не обязательно к последней попытке. Оно не означает, что человек прочитал уведомление.</p></div>"
-        + filters(q, role, status) + ("".join(sections) or "<p>Ничего не найдено</p>")
+        + "</div></details><p class='muted'>Последний отчёт устройства может относиться к более ранней отправке. "
+        "Подтверждение показа не означает прочтение.</p>"
         + "<p><a href='/api/admin/push/diagnostics'>Исходный JSON</a></p>")
