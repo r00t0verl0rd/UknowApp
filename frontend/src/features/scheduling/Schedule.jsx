@@ -25,6 +25,13 @@ const labels = {
   paused: "Серия на паузе",
 };
 const limit = (n) => (n === -1 ? "∞" : n);
+const policyFields = [
+  { key: "moves", title: "Переносы на абонемент", hint: "Сколько переносов разрешено", options: [[-1, "Без ограничений"], [0, "Без переносов"], [1, "1 перенос"], [2, "2 переноса"], [3, "3 переноса"], [4, "4 переноса"], [5, "5 переносов"], [10, "10 переносов"]] },
+  { key: "deadline", title: "Перенос занятия", hint: "Не позднее чем до начала урока", options: [[0, "Без ограничения"], [30, "За 30 минут"], [60, "За 1 час"], [120, "За 2 часа"], [180, "За 3 часа"], [360, "За 6 часов"], [720, "За 12 часов"], [1440, "За 24 часа"]] },
+  { key: "free", title: "Бесплатная отмена", hint: "Без списания урока", options: [[0, "До начала урока"], [60, "За 1 час"], [120, "За 2 часа"], [180, "За 3 часа"], [360, "За 6 часов"], [720, "За 12 часов"], [1440, "За 24 часа"]] },
+  { key: "notice", title: "Напоминание", hint: "За сколько времени отправлять", options: [[0, "Без напоминания"], [5, "За 5 минут"], [10, "За 10 минут"], [15, "За 15 минут"], [20, "За 20 минут"], [30, "За 30 минут"], [60, "За 1 час"], [120, "За 2 часа"]] },
+];
+const initials = (value) => (value || "U").trim().split(/\s+/).slice(0, 2).map(part => part[0]?.toUpperCase()).join("");
 
 export default function Schedule(props) {
   const role = props.profile.role,
@@ -45,6 +52,9 @@ export default function Schedule(props) {
     [moving, setMoving] = createSignal(null),
     [busy, setBusy] = createSignal(false);
   const [search, setSearch] = createSignal("");
+  const [managementTab, setManagementTab] = createSignal("calendar");
+  const [grantOpen, setGrantOpen] = createSignal(false);
+  const [editingPack, setEditingPack] = createSignal(null);
   const [selected, setSelected] = createSignal(null);
   const [slotListOpen, setSlotListOpen] = createSignal(false);
   const [draftStart, setDraftStart] = createSignal("");
@@ -141,6 +151,11 @@ export default function Schedule(props) {
           if (admin && id && kind === "teacher" && s() && !school().pairs.some(p => p[0] === id && p[1] === s())) setS(0);
           if (admin && id && kind === "student" && t() && !school().pairs.some(p => p[0] === t() && p[1] === id)) setT(0);
           set(id);
+          if (admin) {
+            setManagementTab(kind === "student" && id ? "balance" : "calendar");
+            setGrantOpen(false);
+            setEditingPack(null);
+          }
         }}
       >
         <option value="0">
@@ -229,19 +244,22 @@ export default function Schedule(props) {
       void act(l ? "move" : "book", { start: x, id: l?.id });
   }
   function correction(p, action) {
-    const n = prompt(
-      action === "moves"
-        ? "Новый остаток переносов (−1 без ограничений)"
-        : "Изменение доступных уроков (+/−)",
-    );
-    if (!n) return;
-    const reason = prompt("Причина");
-    if (reason)
-      void act(action, {
-        id: p.id,
-        reason,
-        [action === "moves" ? "moves" : "count"]: +n,
-      });
+    setEditingPack({ id: p.id, action, value: action === "moves" ? p.moves : 0 });
+  }
+  function saveCorrection(event) {
+    event.preventDefault();
+    const edit = editingPack();
+    if (!edit) return;
+    const values = new FormData(event.currentTarget);
+    const value = Number(values.get("value"));
+    const reason = String(values.get("reason") || "").trim();
+    if (!reason || !Number.isInteger(value) || (edit.action === "moves" && value < -1)) return;
+    setEditingPack(null);
+    void act(edit.action, {
+      id: edit.id,
+      reason,
+      [edit.action === "moves" ? "moves" : "count"]: value,
+    });
   }
   return (
     <section class="schedule" aria-label="Расписание">
@@ -283,6 +301,118 @@ export default function Schedule(props) {
           </label>
         </section>
         <Show when={data()} fallback={<p class="schedule-loading" role="status">{error() ? "Не удалось загрузить расписание" : "Загрузка расписания…"}</p>}>
+          <Show when={admin}>
+            <section class="schedule-person-card" classList={{ "role-student": !!s(), "role-teacher": !s() && !!t(), "role-admin": !s() && !t() }}>
+              <div class="schedule-person-details">
+                <span class="schedule-person-avatar" aria-hidden="true">{initials(s() ? name(s()) : t() ? name(t()) : "Школа")}</span>
+                <div class="schedule-person-text">
+                  <small>{s() ? "Ученик" : t() ? "Преподаватель" : "Администрирование"}</small>
+                  <h2>{s() ? name(s()) || "Ученик" : t() ? name(t()) || "Преподаватель" : "Вся школа"}</h2>
+                  <Show when={s()}>
+                    <p>Доступно уроков: <b>{data().packs.reduce((total, pack) => total + pack.available, 0)}</b> · в резерве: {data().packs.reduce((total, pack) => total + pack.reserved, 0)}</p>
+                  </Show>
+                  <Show when={!s() && !t()}><p>Выберите пользователя выше, чтобы управлять его занятиями и балансом.</p></Show>
+                </div>
+              </div>
+              <nav class="schedule-management-tabs" aria-label="Разделы расписания">
+                <button type="button" aria-pressed={managementTab() === "calendar"} onClick={() => setManagementTab("calendar")}>Календарь</button>
+                <Show when={s()}><button type="button" aria-pressed={managementTab() === "balance"} onClick={() => setManagementTab("balance")}>Баланс и абонементы</button></Show>
+                <button type="button" aria-pressed={managementTab() === "policy"} onClick={() => setManagementTab("policy")}>{s() ? "Правила ученика" : "Правила школы"}</button>
+              </nav>
+            </section>
+          </Show>
+          <Show when={admin && !!s() && managementTab() === "balance"}>
+            <section class="schedule-panel schedule-balance">
+              <div class="schedule-panel-heading">
+                <div><h2>Абонементы</h2><small>Управление балансом · {name(s())}</small></div>
+                <button type="button" class="schedule-primary" onClick={() => setGrantOpen(!grantOpen())}><IconPlus size={16}/> Начислить уроки</button>
+              </div>
+              <div class="schedule-pack-grid">
+                <For each={data().packs} fallback={<p>Абонементов пока нет. Начислите первые уроки.</p>}>
+                  {(p) => <article class="schedule-pack-card">
+                    <div class="schedule-pack-header"><b>Абонемент №{p.id}</b><small>{p.minutes} мин / урок</small></div>
+                    <div class="schedule-pack-value"><strong>{p.available}</strong><span>доступно уроков</span></div>
+                    <div class="schedule-pack-metrics"><span>В резерве: <b>{p.reserved}</b></span><span>Проведено: <b>{p.used}</b></span><span>Переносы: <b>{limit(p.moves)}</b></span></div>
+                    <div class="schedule-pack-actions">
+                      <button type="button" onClick={() => correction(p, "adjust")}>Изменить остаток</button>
+                      <button type="button" onClick={() => correction(p, "moves")}>Лимит переносов</button>
+                    </div>
+                    <Show when={editingPack()?.id === p.id}>
+                      <form class="schedule-inline-form" onSubmit={saveCorrection}>
+                        <label>{editingPack().action === "moves" ? "Новый лимит (−1 — без ограничений)" : "Добавить или списать уроки (+/−)"}
+                          <input name="value" type="number" step="1" min={editingPack().action === "moves" ? "-1" : undefined} value={editingPack().value} required/>
+                        </label>
+                        <label>Причина изменения<input name="reason" type="text" placeholder="Например, перерасчёт" required/></label>
+                        <div class="schedule-inline-actions"><button type="submit" class="schedule-primary">Сохранить</button><button type="button" onClick={() => setEditingPack(null)}>Отмена</button></div>
+                      </form>
+                    </Show>
+                  </article>}
+                </For>
+              </div>
+              <Show when={grantOpen()}>
+                <form class="schedule-grant-form" onSubmit={(event) => {
+                  event.preventDefault();
+                  const fields = new FormData(event.currentTarget);
+                  void act("grant", {
+                    count: +fields.get("count"),
+                    moves: fields.get("moves") === "" ? null : +fields.get("moves"),
+                  });
+                  setGrantOpen(false);
+                }}>
+                  <h3>Начисление уроков</h3>
+                  <label>Количество уроков <input name="count" type="number" min="1" step="1" required/></label>
+                  <label>Лимит переносов
+                    <select name="moves" defaultValue="">
+                      <option value="">По правилам ученика</option>
+                      <option value="-1">Без ограничений</option>
+                      <option value="0">Без переносов</option>
+                      <option value="1">1 перенос</option>
+                      <option value="2">2 переноса</option>
+                      <option value="3">3 переноса</option>
+                      <option value="4">4 переноса</option>
+                    </select>
+                  </label>
+                  <div class="schedule-inline-actions"><button type="submit" class="schedule-primary">Начислить · {minutes()} мин</button><button type="button" onClick={() => setGrantOpen(false)}>Отмена</button></div>
+                </form>
+              </Show>
+            </section>
+          </Show>
+          <Show when={admin && managementTab() === "policy"}>
+            <section class="schedule-panel schedule-policy-panel">
+              <div class="schedule-panel-heading"><div><h2>{s() ? "Правила ученика" : "Правила школы"}</h2><small>Понятные настройки вместо технических значений в минутах</small></div></div>
+              <form onSubmit={(event) => {
+                event.preventDefault();
+                const fields = new FormData(event.currentTarget);
+                void act("policy", { settings: {
+                  ...Object.fromEntries(fields),
+                  cancel: fields.has("cancel"), push: fields.has("push"),
+                  telegram: fields.has("telegram"), max: fields.has("max"),
+                } });
+              }}>
+                <div class="schedule-policy-grid">
+                  <For each={policyFields}>
+                    {(field) => <label class="schedule-policy-field">
+                      <span><b>{field.title}</b><small>{field.hint}</small></span>
+                      <select name={field.key} value={String(data().settings[field.key] ?? field.options[0][0])}>
+                        <For each={field.options}>{([value, text]) => <option value={value}>{text}</option>}</For>
+                        <Show when={!field.options.some(([value]) => value === Number(data().settings[field.key]))}>
+                          <option value={data().settings[field.key]}>Текущее значение: {data().settings[field.key]} мин</option>
+                        </Show>
+                      </select>
+                    </label>}
+                  </For>
+                </div>
+                <div class="schedule-policy-switches">
+                  <label><input name="cancel" type="checkbox" checked={data().settings.cancel}/> Самостоятельная отмена</label>
+                  <label><input name="push" type="checkbox" checked={data().settings.push}/> Web Push</label>
+                  <label><input name="telegram" type="checkbox" checked={data().settings.telegram}/> Telegram</label>
+                  <label><input name="max" type="checkbox" checked={data().settings.max}/> MAX</label>
+                </div>
+                <button type="submit" class="schedule-primary">Сохранить правила</button>
+              </form>
+            </section>
+          </Show>
+          <Show when={!admin || managementTab() === "calendar"}>
           <Show when={moving()}>
             <section class="schedule-moving">
               Перенос с {local(moving().start)} · выберите свободное время
@@ -351,7 +481,7 @@ export default function Schedule(props) {
             )}
           </For>
           </section>
-          <Show when={s()}>
+          <Show when={s() && !admin}>
             <section class="schedule-panel">
             <h2>Баланс · {name(s()) || props.profile.full_name}</h2>
             <For each={data().packs} fallback={<p>Уроков пока нет</p>}>
@@ -493,80 +623,9 @@ export default function Schedule(props) {
             </For>
             </section>
           </Show>
-          {admin && (
+          </Show>
+          {admin && managementTab() === "calendar" && (
             <>
-              <details class="schedule-panel">
-                <summary>Правила · {name(s()) || "Вся школа"}</summary>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const f = new FormData(e.currentTarget);
-                    void act("policy", {
-                      settings: {
-                        ...Object.fromEntries(f),
-                        cancel: f.has("cancel"),
-                        push: f.has("push"),
-                        telegram: f.has("telegram"),
-                        max: f.has("max"),
-                      },
-                    });
-                  }}
-                >
-                  <For
-                    each={Object.entries({
-                      moves: "Переносы (−1 без лимита)",
-                      deadline: "Срок переноса, мин",
-                      free: "Бесплатная отмена, мин",
-                      notice: "Напоминание, мин",
-                    })}
-                  >
-                    {([k, v]) => (
-                      <label>
-                        {v}{" "}
-                        <input
-                          required
-                          type="number"
-                          name={k}
-                          value={data().settings[k]}
-                        />
-                      </label>
-                    )}
-                  </For>
-                  <label>
-                    <input
-                      name="cancel"
-                      type="checkbox"
-                      checked={data().settings.cancel}
-                    />{" "}
-                    Самостоятельная отмена
-                  </label>
-                  <label>
-                    <input
-                      name="push"
-                      type="checkbox"
-                      checked={data().settings.push}
-                    />{" "}
-                    Web Push
-                  </label>
-                  <label>
-                    <input
-                      name="telegram"
-                      type="checkbox"
-                      checked={data().settings.telegram}
-                    />{" "}
-                    Telegram
-                  </label>
-                  <label>
-                    <input
-                      name="max"
-                      type="checkbox"
-                      checked={data().settings.max}
-                    />{" "}
-                    MAX
-                  </label>
-                  <button>Сохранить</button>
-                </form>
-              </details>
               <details class="schedule-panel">
                 <summary>История</summary>
                 <For each={data().history}>
