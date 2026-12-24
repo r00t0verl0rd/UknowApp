@@ -18,6 +18,14 @@ def sync_admin_accounts(bind=None):
         active_ids = []
         first_admin = None
         now = datetime.now(UTC)
+        # When switching from the legacy unnumbered .env to numbered entries,
+        # retain the original admin row and the chats linked to its stable ID.
+        if specs and specs[0].key != "legacy":
+            legacy = db.scalar(select(Admin).where(Admin.config_key == "legacy"))
+            successor = db.scalar(select(Admin).where(Admin.config_key == specs[0].key))
+            if legacy is not None and successor is None:
+                legacy.config_key = specs[0].key
+                db.flush()
         for spec in specs:
             collision = db.scalar(select(User.id).where(
                 User.web_login_key == normalize_login(spec.username),
