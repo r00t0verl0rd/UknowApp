@@ -1,24 +1,29 @@
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
-import { IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight } from "../shared/components/Icons.jsx";
+import { IconChevronLeft as ChevronLeft } from "../shared/components/Icons.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
-const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
+const weekDays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
-const calendarHourHeight = 54;
+const calendarHourHeight = 60;
 const freeTimeDuration = 50;
 const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
 const snapToCursorStep = (minute) => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));
 const formatCalendarTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 function WeekCalendar() {
-  const [weekOffset, setWeekOffset] = createSignal(0);
+  const [dayRangeStart, setDayRangeStart] = createSignal(-14);
+  const [dayRangeEnd, setDayRangeEnd] = createSignal(21);
+  const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
   const [freeTimeBlocks, setFreeTimeBlocks] = createSignal([]);
   const [activeDrag, setActiveDrag] = createSignal(null);
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
   const [cursorPosition, setCursorPosition] = createSignal(null);
+  let calendarScroll;
+  let prependingDays = false;
+  let appendingDays = false;
   let nextFreeTimeId = 1;
   let ignoreGridClick = false;
   let ignoreGridClickTimer;
@@ -26,25 +31,64 @@ function WeekCalendar() {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   });
-  const weekStart = () => {
+  createEffect(() => [activeDrag()?.id], ([dragId]) => {
+    if (dragId == null) return;
+    const root = document.documentElement;
+    const body = document.body;
+    const scrollY = window.scrollY;
+    const touchDrag = activeDrag()?.lockPageScroll;
+    const scrollbarWidth = window.innerWidth - root.clientWidth;
+    const previousBodyStyles = {
+      position: body.style.position,
+      top: body.style.top,
+      left: body.style.left,
+      right: body.style.right,
+      width: body.style.width,
+      paddingRight: body.style.paddingRight,
+    };
+    root.classList.add("schedule-pointer-lock");
+    body.classList.add("schedule-pointer-lock");
+    if (touchDrag) {
+      body.style.position = "fixed";
+      body.style.top = `-${scrollY}px`;
+      body.style.left = "0";
+      body.style.right = "0";
+      body.style.width = "100%";
+    } else if (scrollbarWidth > 0) {
+      body.style.paddingRight = `${scrollbarWidth}px`;
+    }
+    return () => {
+      root.classList.remove("schedule-pointer-lock");
+      body.classList.remove("schedule-pointer-lock");
+      body.style.position = previousBodyStyles.position;
+      body.style.top = previousBodyStyles.top;
+      body.style.left = previousBodyStyles.left;
+      body.style.right = previousBodyStyles.right;
+      body.style.width = previousBodyStyles.width;
+      body.style.paddingRight = previousBodyStyles.paddingRight;
+      if (touchDrag) window.scrollTo(0, scrollY);
+    };
+  });
+  const dayWidth = () => calendarScroll?.querySelector(".schedule-calendar-day-track")?.getBoundingClientRect().width
+    || (window.matchMedia("(max-width: 640px)").matches ? 96 : 120);
+  const dateAtOffset = (offset) => {
     const date = new Date();
     date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - (date.getDay() + 6) % 7 + weekOffset() * 7);
+    date.setDate(date.getDate() + offset);
     return date;
   };
-  const dates = () => weekDays.map((name, index) => {
-    const date = new Date(weekStart());
-    date.setDate(date.getDate() + index);
+  const dates = () => Array.from({ length: dayRangeEnd() - dayRangeStart() }, (_, index) => {
+    const date = dateAtOffset(dayRangeStart() + index);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     return {
       key,
-      label: `${name} ${date.getDate()}`,
+      label: `${weekDays[date.getDay()]} ${date.getDate()}`,
+      isWeekend: date.getDay() === 0 || date.getDay() === 6,
     };
   });
-  const weekRange = () => {
-    const start = weekStart();
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6);
+  const visibleRange = () => {
+    const start = dateAtOffset(visibleDayOffset());
+    const end = dateAtOffset(visibleDayOffset() + 6);
     const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
     const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
     if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
@@ -54,6 +98,28 @@ function WeekCalendar() {
       return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
     }
     return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
+  };
+  const goToToday = () => {
+    if (!calendarScroll) return;
+    calendarScroll.scrollTo({ left: -dayRangeStart() * dayWidth(), behavior: "smooth" });
+    setVisibleDayOffset(0);
+  };
+  const handleCalendarScroll = () => {
+    if (!calendarScroll) return;
+    const width = dayWidth();
+    setVisibleDayOffset(dayRangeStart() + Math.floor(calendarScroll.scrollLeft / width));
+    if (!prependingDays && calendarScroll.scrollLeft < width * 4) {
+      prependingDays = true;
+      setDayRangeStart((offset) => offset - 14);
+      requestAnimationFrame(() => {
+        if (calendarScroll) calendarScroll.scrollLeft += width * 14;
+        prependingDays = false;
+      });
+    } else if (!appendingDays && calendarScroll.scrollLeft + calendarScroll.clientWidth > calendarScroll.scrollWidth - width * 4) {
+      appendingDays = true;
+      setDayRangeEnd((offset) => offset + 14);
+      requestAnimationFrame(() => { appendingDays = false; });
+    }
   };
   const addFreeTime = (event, day) => {
     if (ignoreGridClick) {
@@ -135,38 +201,39 @@ function WeekCalendar() {
   };
   return (
     <div class="schedule-calendar-panel">
-      <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по неделям">
-        <button
-          class="schedule-calendar-nav-button"
-          type="button"
-          aria-label="Предыдущая неделя"
-          onClick={() => setWeekOffset((offset) => offset - 1)}
-        ><ChevronLeft /></button>
-        <span class="schedule-calendar-range" aria-live="polite">{weekRange()}</span>
+      <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по календарю">
+        <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
         <button
           class="schedule-calendar-nav-today"
           type="button"
-          disabled={weekOffset() === 0}
-          onClick={() => setWeekOffset(0)}
+          onClick={goToToday}
         >Сегодня</button>
-        <button
-          class="schedule-calendar-nav-button"
-          type="button"
-          aria-label="Следующая неделя"
-          onClick={() => setWeekOffset((offset) => offset + 1)}
-        ><ChevronRight /></button>
       </div>
-      <div class="schedule-calendar-scroll" role="region" aria-label="Календарь на неделю" tabindex="0">
-        <div class="schedule-calendar">
+      <div
+        class="schedule-calendar-scroll"
+        role="region"
+        aria-label="Календарь по датам"
+        tabindex="0"
+        ref={(element) => {
+          calendarScroll = element;
+          requestAnimationFrame(() => {
+            if (calendarScroll !== element) return;
+            element.scrollLeft = -dayRangeStart() * dayWidth();
+            handleCalendarScroll();
+          });
+        }}
+        onScroll={handleCalendarScroll}
+      >
+        <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
           <div class="schedule-calendar-corner" />
-          <For each={dates()}>{(date) => <div class="schedule-calendar-day">{date.label}</div>}</For>
+          <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
           <div class="schedule-calendar-time-track">
             <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
           </div>
           <For each={dates()}>
             {(day) => (
               <div
-                class="schedule-calendar-day-track"
+                class={`schedule-calendar-day-track${day.isWeekend ? " is-weekend" : ""}`}
                 data-calendar-date={day.key}
                 aria-label={day.label}
                 onClick={(event) => addFreeTime(event, day)}
@@ -180,7 +247,6 @@ function WeekCalendar() {
                 onPointerUp={finishFreeTimeDrag}
                 onPointerCancel={() => setActiveDrag(null)}
               >
-                <For each={hours}>{() => <div class="schedule-calendar-hour-line" />}</For>
                 {day.key === todayDateKey() && (
                   <div
                     class="schedule-current-time-indicator"
@@ -213,14 +279,22 @@ function WeekCalendar() {
                           const bounds = event.currentTarget.getBoundingClientRect();
                           setActiveDrag({
                             id: block.id,
-                            pointerOffsetY: event.clientY - bounds.top,
+                            pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
+                              ? 0
+                              : event.clientY - bounds.top,
                             originX: event.clientX,
                             originY: event.clientY,
                             hasMoved: false,
+                            lockPageScroll: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches,
                           });
                           event.currentTarget.parentElement.setPointerCapture(event.pointerId);
                         }}
-                        onClick={(event) => event.stopPropagation()}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (event.detail === 0) {
+                            setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block.id));
+                          }
+                        }}
                       >
                         <span>Свободное</span>
                         <span class="schedule-free-time-short">Своб.</span>
