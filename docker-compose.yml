@@ -1,7 +1,7 @@
 services:
   telegram-bot-api:
     extends:
-      file: compose.telegram.yml
+      file: deploy/compose/telegram.yml
       service: telegram-bot-api
     profiles: [telegram]
     networks: [app_net]

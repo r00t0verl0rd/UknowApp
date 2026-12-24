@@ -66,7 +66,9 @@ def deployment_services(paths, full=False):
             "frontend/scripts/generate_pwa_png.py",
         }:
             continue
-        if path.startswith("frontend/"):
+        if path == "frontend/.stylelintrc.json":
+            continue  # Lint-only configuration does not affect deployed assets.
+        elif path.startswith("frontend/"):
             services.add("web_panel")
         elif path.startswith("backend/"):
             services.add("core")
@@ -118,7 +120,7 @@ def classify(paths, full=False, extended=False):
                 "frontend/tests/support/", "frontend/tests/fixtures/",
             )):
                 checks.add("browser")
-        elif path == ".stylelintrc.json":
+        elif path in (".stylelintrc.json", "frontend/.stylelintrc.json"):
             checks.add("frontend")
         elif path.startswith("frontend/"):
             checks.update(("frontend", "browser"))

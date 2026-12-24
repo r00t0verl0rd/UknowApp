@@ -52,7 +52,7 @@ jobs:
         run: bash frontend/tests/caddy-config.sh
       - run: npm test
       - name: Lint shared styles
-        run: npx --yes stylelint@16 'src/shared/styles/*.scss' --config ../.stylelintrc.json
+        run: npx --yes stylelint@16 'src/shared/styles/*.scss' --config .stylelintrc.json
       - name: Audit CSS selectors against SolidJS sources
         run: node scripts/audit-css.mjs
       # Main release validation shares this exact production build and node_modules.

@@ -82,6 +82,11 @@ class ChangedComponentsTests(unittest.TestCase):
         self.assertEqual(browser_mode([], extended=True), "full")
         self.assertEqual(browser_mode([]), "none")
 
+    def test_stylelint_config_migration(self):
+        self.assert_plan(["frontend/.stylelintrc.json"], {"frontend"}, set(), set())
+        self.assert_plan([".stylelintrc.json"], {"frontend"}, set(), set())
+        self.assertEqual(deployment_services([".stylelintrc.json", "frontend/.stylelintrc.json"]), set())
+
     def test_docs_and_secrets_baseline(self):
         self.assert_plan(["docs/example.md", "README.md", "frontend/src/shared/styles/README.md",
                           ".secrets.baseline"], set(), set())
