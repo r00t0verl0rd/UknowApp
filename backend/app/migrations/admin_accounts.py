@@ -44,6 +44,10 @@ def upgrade_admin_accounts(connection):
                    participant_unread_count, last_message_at
             FROM personal_conversations
         """)
+        # Drop SQLite triggers before the old table disappears; otherwise
+        # ALTER TABLE RENAME fails while compiling trigger references.
+        for trigger in ("insert", "delete", "update", "move"):
+            connection.exec_driver_sql(f"DROP TRIGGER IF EXISTS uknow_personal_stats_{trigger}")
         connection.exec_driver_sql("DROP TABLE personal_conversations")
         connection.exec_driver_sql("ALTER TABLE personal_conversations_new RENAME TO personal_conversations")
         install_personal_triggers(connection)
