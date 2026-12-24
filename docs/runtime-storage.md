@@ -1,4 +1,4 @@
-# Main DB / Runtime DB (test)
+# Main DB / Runtime DB
 
 ## Main DB — данные школы
 
