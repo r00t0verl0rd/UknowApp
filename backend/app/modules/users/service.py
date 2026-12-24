@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import ADMIN_USERNAME
 from app.core.security import normalize_login
-from app.models import User
+from app.models import Admin, User
 
 
 def user_dict(user: User, include_messenger_accounts: bool = True, include_additional_info: bool = False) -> dict:
@@ -36,7 +36,9 @@ def validate_panel_username(db: Session, username: str, exclude_user_id: int | N
     cleaned = (username or "").strip()
     if len(cleaned) < 2 or len(cleaned) > 160:
         raise HTTPException(status_code=400, detail="Логин должен содержать от 2 до 160 символов")
-    if cleaned.casefold() == ADMIN_USERNAME.casefold():
+    if cleaned.casefold() == ADMIN_USERNAME.casefold() or db.scalar(
+        select(Admin.id).where(Admin.login_key == normalize_login(cleaned)).limit(1)
+    ) is not None:
         raise HTTPException(status_code=409, detail="Этот логин зарезервирован для администратора")
     statement = select(User.id).where(
         User.role.in_(["teacher", "student"]),

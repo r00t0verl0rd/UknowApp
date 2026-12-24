@@ -10,7 +10,7 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database
-from app.models import PushJob, PushSubscription, User
+from app.models import Admin, PushJob, PushSubscription, User
 from app.modules.administration.routes import list_users
 from app.modules.dependencies import Admin, Db
 from app.modules.notifications.reset import (
@@ -280,8 +280,11 @@ def reset_target(db, scope, role, user_id, subscription_id):
     if scope == "all" and role is None and user_id is None and subscription_id is None:
         return "Все пользователи, включая администратора", None
     if scope == "account" and subscription_id is None:
-        if role == "admin" and user_id is None:
-            return "Администратор — все устройства", None
+        if role == "admin" and user_id is not None:
+            account = db.get(Admin, user_id)
+            if account:
+                return f"{account.name} — все устройства", None
+            raise HTTPException(404, "Администратор не найден")
         if role in ("teacher", "student") and user_id is not None:
             user = db.get(User, user_id)
             if user and user.role == role:
@@ -291,8 +294,9 @@ def reset_target(db, scope, role, user_id, subscription_id):
         with runtime_database.RuntimeSessionLocal() as runtime:
             sub = runtime.get(PushSubscription, subscription_id)
             if sub and sub.id in bound_devices(runtime):
-                user = db.get(User, sub.user_id) if sub.user_id is not None else None
-                name = user.full_name if user else "Администратор" if sub.role == "admin" else "Неизвестный пользователь"
+                user = (db.get(Admin, sub.user_id) if sub.role == "admin" else
+                        db.get(User, sub.user_id)) if sub.user_id is not None else None
+                name = (user.name if sub.role == "admin" else user.full_name) if user else "Неизвестный пользователь"
                 return f"{name} — {sub.device_label or 'Устройство не определено'} (подписка № {sub.id})", sub.revision
         raise HTTPException(404, "Устройство ещё не синхронизировано для отдельного сброса. Используйте сброс пользователя.")
     raise HTTPException(400, "Некорректная область сброса")
@@ -429,7 +433,7 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
     data = push_diagnostics(admin, db)
     users = list_users(admin, db)
     groups = {(u["role"], u["id"]): (u["full_name"], []) for u in users}
-    groups[("admin", None)] = ("Администратор", [])
+    groups.update({("admin", a.id): (a.name, []) for a in db.scalars(select(Admin)).all()})
     for d in data["devices"]:
         groups.setdefault((d["role"], d["user_id"]), ("Неизвестный пользователь", []))[1].append(d)
     rows = []
@@ -493,6 +497,7 @@ def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
                       period: int = Query(10, ge=1, le=10), status: str = "",
                       sort: str = "created", direction: str = "desc"):
     names = {u["id"]: u["full_name"] for u in list_users(admin, db)}
+    admin_names = {a.id: a.name for a in db.scalars(select(Admin)).all()}
     cutoff = datetime.now(UTC) - timedelta(days=period)
     with runtime_database.RuntimeSessionLocal() as runtime:
         records = runtime.execute(
@@ -511,7 +516,7 @@ def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
     statuses = {"queued": "В очереди", "accepted_without_receipt": "Нет подтверждения",
                 **LABELS}
     for r in records:
-        name = ("Администратор" if r.role == "admin" else
+        name = (admin_names.get(r.user_id, "Администратор") if r.role == "admin" else
                 names.get(r.user_id, "Получатель неизвестен"))
         state = history_status(r.state, r.received_at, r.receipt_status)
         if status and status != state:

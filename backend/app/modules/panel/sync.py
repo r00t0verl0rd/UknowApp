@@ -78,7 +78,10 @@ def sync_conversation_state(
     """Обновить изменения сообщений без полной загрузки истории."""
     after_id, known_ids = _sync_request_fields(payload)
     conversation = panel_visible_conversation(db, principal, conversation_id)
-    query = select(Message).options(joinedload(Message.sender).load_only(User.id, User.full_name)).where(
+    query = select(Message).options(
+        joinedload(Message.sender).load_only(User.id, User.full_name),
+        joinedload(Message.sender_admin),
+    ).where(
         Message.conversation_id == conversation.id, Message.id > after_id,
     )
     new_rows, has_more = sync_page(db, query, Message, after_id)
@@ -115,7 +118,10 @@ def sync_personal_conversation_state(
     """Обновить личные сообщения и отметки прочтения."""
     after_id, known_ids = _sync_request_fields(payload)
     item = personal_conversation(db, principal, conversation_id)
-    query = select(PersonalMessage).options(joinedload(PersonalMessage.sender).load_only(User.id, User.full_name)).where(
+    query = select(PersonalMessage).options(
+        joinedload(PersonalMessage.sender).load_only(User.id, User.full_name),
+        joinedload(PersonalMessage.sender_admin),
+    ).where(
         PersonalMessage.conversation_id == item.id, PersonalMessage.id > after_id,
     )
     new_rows, has_more = sync_page(db, query, PersonalMessage, after_id)

@@ -16,6 +16,7 @@ from app.infrastructure.storage.personal_counters import (
     upgrade_personal_unread_indexes,
 )
 
+from .admin_accounts import upgrade_admin_accounts
 from .delivery_recovery import upgrade_delivery_recovery
 from .delivery_routes import upgrade_delivery_routes
 from .login_keys import migrate_login_keys
@@ -47,6 +48,7 @@ MIGRATIONS = (
     ("2026-11-26-personal-unread-indexes", upgrade_personal_unread_indexes),
     ("2026-11-27-sqlite-read-cursor-indexes", upgrade_sqlite_read_cursor_indexes),
     ("2026-11-30-messenger-binding-source", upgrade_messenger_binding_source),
+    ("2026-12-24-multi-admin-accounts", upgrade_admin_accounts),
 )
 
 
@@ -90,12 +92,26 @@ def upgrade_schema(connection):
 
 
 def initialize_database():
-    # Одна транзакция объединяет DDL и отметки миграций.
-    # Advisory lock не допускает одновременный запуск Core в PostgreSQL.
-    with engine.begin() as connection:
-        if connection.dialect.name == "sqlite":
-            connection.exec_driver_sql("BEGIN IMMEDIATE")
-        elif connection.dialect.name == "postgresql":
+    # SQLite requires foreign_keys=OFF outside any transaction when rebuilding a
+    # referenced table to remove its historical UNIQUE(participant_id).
+    if engine.dialect.name == "sqlite":
+        with engine.connect() as connection:
+            connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+            connection.commit()
+            try:
+                with connection.begin():
+                    connection.exec_driver_sql("BEGIN IMMEDIATE")
+                    upgrade_schema(connection)
+            finally:
+                connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+                connection.commit()
+            violations = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+            if violations:
+                raise RuntimeError(f"Foreign key violations after migration: {violations[:5]}")
+    else:
+        with engine.begin() as connection:
             connection.execute(text("SELECT pg_advisory_xact_lock(672612026)"))
-        upgrade_schema(connection)
+            upgrade_schema(connection)
+    from app.modules.auth.admin_accounts import sync_admin_accounts
+    sync_admin_accounts(engine)
     cleanup_expired_records()

@@ -8,7 +8,7 @@ from sqlalchemy import delete, insert, select, update
 def test_personal_counters_bulk_receipts_delete_and_rollback(api):
     _, users, sessions = api
     with sessions() as db:
-        item = PersonalConversation(participant_id=users["teacher-one"])
+        item = PersonalConversation(participant_id=users["teacher-one"], admin_id=1)
         db.add(item)
         db.flush()
         cid = item.id

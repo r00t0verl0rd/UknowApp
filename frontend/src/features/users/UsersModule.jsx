@@ -41,6 +41,7 @@ export default function UsersModule(options) {
       {options.page === "graph" && (
         <StructurePage
           userId={viewAccountKey(options.profile)}
+          profile={options.profile}
           overview={state.overview}
           loading={options.adminDataLoading}
           openCreate={state.openCreate}

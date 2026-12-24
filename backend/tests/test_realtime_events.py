@@ -227,16 +227,16 @@ def test_sse_personal_message_is_hydrated_only_for_participants(api):
     from app.modules.panel.session import visible_payload
     _, users, sessions = api
     with sessions() as db:
-        chat = PersonalConversation(participant_id=users["student-one"])
+        chat = PersonalConversation(participant_id=users["student-one"], admin_id=1)
         db.add(chat)
         db.flush()
         message = PersonalMessage(conversation_id=chat.id, sender_id=None,
-                                  sender_role="admin", text="Private SSE")
+                                  sender_role="admin", sender_admin_id=1, text="Private SSE")
         db.add(message)
         db.commit()
         hint = json.dumps({"conversation_id": chat.id, "conversation_type": "personal",
                            "action": "upsert", "message_id": message.id})
-        admin = json.loads(visible_payload(db, {"role": "admin", "user_id": None}, hint))
+        admin = json.loads(visible_payload(db, {"role": "admin", "user_id": None, "admin_id": 1}, hint))
         student = json.loads(visible_payload(db, {"role": "student", "user_id": users["student-one"]}, hint))
         outsider = json.loads(visible_payload(db, {"role": "teacher", "user_id": users["teacher-one"]}, hint))
         assert admin["message"]["can_delete"] is True

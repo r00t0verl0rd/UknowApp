@@ -15,7 +15,11 @@ def personal_conversation(db: Session, principal: dict, conversation_id: int) ->
     conversation = db.get(PersonalConversation, conversation_id)
     if not conversation:
         raise HTTPException(status_code=404, detail="Личный диалог не найден")
-    if principal["role"] != "admin" and conversation.participant_id != principal.get("user_id"):
+    if (principal["role"] == "admin" and (
+        principal.get("admin_id") is None or conversation.admin_id != principal["admin_id"]
+    )) or (
+        principal["role"] != "admin" and conversation.participant_id != principal.get("user_id")
+    ):
         raise HTTPException(status_code=404, detail="Личный диалог не найден")
     return conversation
 
@@ -29,7 +33,9 @@ def personal_conversation_dict(
         "id": item.id,
         "type": "personal",
         "participant": {"id": participant.id, "full_name": participant.full_name, "role": participant.role},
-        "title": participant.full_name if viewer_role == "admin" else "Администратор",
+        "admin_id": item.admin_id,
+        "title": participant.full_name if viewer_role == "admin" else (
+            item.admin.name if item.admin else "Администратор"),
         "created_at": item.created_at.isoformat(),
         "unread_count": unread_count,
         "last_message_at": last_message_at.isoformat() if last_message_at else None,
@@ -77,7 +83,7 @@ def publish_personal_update(
         message_ids=message_ids,
         sender_role=sender_role,
         read_at=read_at,
-        audience={"participant_id": item.participant_id},
+        audience={"participant_id": item.participant_id, "admin_id": item.admin_id},
         summary_by_role=personal_event_summaries(db, item),
         db=db,
     )

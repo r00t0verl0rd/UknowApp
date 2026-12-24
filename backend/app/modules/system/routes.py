@@ -124,11 +124,12 @@ def save_push_subscription(payload: dict, request: Request, principal: PanelUser
             any(not isinstance(value, str) or len(value) != 64 for value in generations)):
         raise HTTPException(400, "Некорректное подтверждение подписки")
     role = principal["role"]
-    user_id = principal.get("user_id") if role in {"teacher", "student"} else None
+    user_id = principal.get("admin_id") if role == "admin" else principal.get("user_id")
     session_hash = _token_digest(_request_token(request))
     # Повторно проверяем сессию перед записью устройства.
     session = db.scalar(select(PanelSession).where(PanelSession.token_hash == session_hash))
-    if not session or session.role != role or session.user_id != user_id:
+    session_owner = session.admin_id if session and role == "admin" else session.user_id if session else None
+    if not session or session.role != role or session_owner != user_id:
         raise HTTPException(401, "Сессия истекла или недействительна. Войдите снова.")
     try:
         with runtime_database.RuntimeSessionLocal() as runtime:
@@ -194,7 +195,8 @@ def remove_push_subscription(payload: dict, request: Request, principal: PanelUs
             subscription = runtime.scalar(select(PushSubscription).where(PushSubscription.endpoint == endpoint))
             session_hash = _token_digest(_request_token(request))
             if subscription and subscription.delivery_state != "reset" and (subscription.session_hash is None or subscription.session_hash == session_hash) and (
-                (principal["role"] == "admin" and subscription.role == "admin")
+                (principal["role"] == "admin" and subscription.role == "admin"
+                 and subscription.user_id == principal.get("admin_id"))
                 or (principal["role"] in {"teacher", "student"} and subscription.user_id == principal["user_id"])
             ):
                 forget_subscriptions(runtime, [subscription])
@@ -231,7 +233,7 @@ def push_diagnostics(_: Admin, db: Db):
     except SQLAlchemyError as exc:
         raise HTTPException(503, "Push registry unavailable") from exc
     now = datetime.now(UTC)
-    active_sessions = {item.token_hash: (item.role, item.user_id) for item in db.scalars(select(PanelSession).where(PanelSession.expires_at > now,
+    active_sessions = {item.token_hash: (item.role, item.admin_id if item.role == "admin" else item.user_id) for item in db.scalars(select(PanelSession).where(PanelSession.expires_at > now,
         PanelSession.token_hash.in_({row.session_hash for row in rows if row.session_hash})))}
     def device(row):
         session_active = active_sessions.get(row.session_hash) == (row.role, row.user_id) if row.session_hash else None

@@ -59,6 +59,21 @@ def _refresh_login_lookup(_mapper, _connection, user: User) -> None:
     user.web_login_key = normalize_login(user.web_username or user.full_name)
 
 
+class Admin(Base):
+    """Administrator identity independent of school participants."""
+    __tablename__ = "admins"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    config_key: Mapped[str] = mapped_column(String(32), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    username: Mapped[str] = mapped_column(String(160), nullable=False)
+    login_key: Mapped[str] = mapped_column(String(320), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(160), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
+
+
 class PushSubscription(RuntimeBase):
     __tablename__ = "push_subscriptions"
     __table_args__ = (Index("ix_push_role_state", "role", "delivery_state"),
@@ -125,6 +140,7 @@ class PanelSession(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id"), nullable=True, index=True)
     credential_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
@@ -172,9 +188,13 @@ class Conversation(Base):
 
 class PersonalConversation(Base):
     __tablename__ = "personal_conversations"
+    __table_args__ = (
+        UniqueConstraint("admin_id", "participant_id", name="uq_personal_conversation_admin_participant"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    participant_id: Mapped[int] = mapped_column(ForeignKey("users.id"), unique=True, nullable=False, index=True)
+    participant_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False, index=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     admin_unread_count: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default=text("0"))
@@ -182,6 +202,7 @@ class PersonalConversation(Base):
     last_message_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     participant: Mapped[User] = relationship()
+    admin: Mapped[Admin | None] = relationship()
 
 
 class PersonalChatCounter(Base):
@@ -231,6 +252,7 @@ class PersonalMessage(Base):
     conversation_id: Mapped[int] = mapped_column(ForeignKey("personal_conversations.id"), nullable=False)
     sender_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     sender_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    sender_admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id"), nullable=True, index=True)
     text: Mapped[str] = mapped_column(Text, nullable=False)
     metadata_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
     client_message_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -239,6 +261,7 @@ class PersonalMessage(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     sender: Mapped[User | None] = relationship()
+    sender_admin: Mapped[Admin | None] = relationship()
 
 
 class Message(Base):
@@ -270,6 +293,7 @@ class Message(Base):
     conversation_id: Mapped[int] = mapped_column(ForeignKey("conversations.id"), nullable=False)
     sender_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     sender_role: Mapped[str] = mapped_column(String(20), nullable=False)
+    sender_admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id"), nullable=True, index=True)
     content_type: Mapped[str] = mapped_column(String(40), default="text", nullable=False)
     text: Mapped[str] = mapped_column(Text, default="", nullable=False)
     metadata_json: Mapped[str] = mapped_column(Text, default="{}", nullable=False)
@@ -284,6 +308,7 @@ class Message(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
 
     sender: Mapped[User] = relationship()
+    sender_admin: Mapped[Admin | None] = relationship()
 
 
 class MessageIdCounter(Base):

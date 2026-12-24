@@ -17,6 +17,8 @@ def panel_sender_and_recipients(db: Session, principal: dict, conversation: Conv
         sender = student
         recipients = [(teacher, "teacher")]
     else:
+        # Legacy transport needs a User sender_id. This is a technical sender only;
+        # administrator identity and permissions are stored in admins.id.
         sender = db.scalar(select(User).where(User.role == "admin").order_by(User.id).limit(1))
         if not sender:
             sender = User(full_name="Администратор", role="admin")

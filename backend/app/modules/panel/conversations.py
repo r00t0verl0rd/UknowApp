@@ -98,7 +98,10 @@ def panel_messages(conversation_id: int, principal: PanelUser, db: Db, after_id:
     conversation = panel_visible_conversation(db, principal, conversation_id)
     if permits(principal, "dialogs.observe"):
         logger.info("Admin read conversation id=%s", conversation.id)
-    query = select(Message).options(joinedload(Message.sender).load_only(User.id, User.full_name)).where(
+    query = select(Message).options(
+        joinedload(Message.sender).load_only(User.id, User.full_name),
+        joinedload(Message.sender_admin),
+    ).where(
         Message.conversation_id == conversation.id, Message.id > after_id,
     )
     if first_unread and around_id is None:
@@ -191,8 +194,9 @@ def delete_panel_message(
     owns_message = (
         item.sender_role == principal["role"]
         and (
-            principal["role"] == "admin"
-            or item.sender_id == principal.get("user_id")
+            (item.sender_admin_id == principal.get("admin_id")
+             if principal["role"] == "admin" else
+             item.sender_id == principal.get("user_id"))
         )
     )
     if not owns_message:

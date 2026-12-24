@@ -39,8 +39,8 @@ def panel_me(principal: PanelUser):
     permissions = sorted(ROLE_PERMISSIONS[principal["role"]])
     max_attachment_bytes = panel_attachment_limit()
     if principal["role"] == "admin":
-        return {"permissions": permissions, "role": "admin", "full_name": "Администратор",
-                "max_attachment_bytes": max_attachment_bytes}
+        return {"permissions": permissions, "role": "admin", "id": principal["admin_id"],
+                "full_name": principal["full_name"], "max_attachment_bytes": max_attachment_bytes}
     # Роль, пароль и имя уже проверены при входе.
     return {"permissions": permissions, "role": principal["role"],
             "id": principal["user_id"], "full_name": principal["full_name"],
@@ -63,7 +63,10 @@ def visible_payload(db, principal, payload):
                     model.conversation_id == chat_id, model.id < message_id,
                 ).correlate(None).scalar_subquery()
                 result = db.execute(
-                    select(model, previous).options(joinedload(model.sender).load_only(User.id, User.full_name))
+                    select(model, previous).options(
+                        joinedload(model.sender).load_only(User.id, User.full_name),
+                        joinedload(model.sender_admin),
+                    )
                     .where(model.conversation_id == chat_id, model.id == message_id)
                 ).one_or_none()
                 if result:
@@ -95,7 +98,9 @@ async def panel_events(request: Request, principal: PanelUser):
 
     def authorized_payload(payload=None):
         current = load_panel_identity(request)
-        if not current or (current["role"], current["user_id"]) != (principal["role"], principal["user_id"]):
+        if not current or (
+            current["role"], current["user_id"], current.get("admin_id")
+        ) != (principal["role"], principal["user_id"], principal.get("admin_id")):
             return None
         if payload is None:
             return True

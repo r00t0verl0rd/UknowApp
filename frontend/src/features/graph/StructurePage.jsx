@@ -83,7 +83,7 @@ export default function StructurePage(options) {
         <div class="admin-card">
           <img src="/logo-main.svg" alt="" />
           <div>
-            <b>Администратор</b>
+            <b>{options.profile?.full_name || "Администратор"}</b>
             <small>Полное управление</small>
           </div>
         </div>

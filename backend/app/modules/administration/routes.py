@@ -11,6 +11,7 @@ from sqlalchemy.orm import selectinload
 from app.core.security import hash_web_password
 from app.infrastructure.storage.media import delete_message_media
 from app.models import (
+    Admin,
     Assignment,
     ConnectionCode,
     Conversation,
@@ -69,6 +70,8 @@ def overview(_: SchoolStructure, db: Db):
         teachers.append({**user_dict(user), "students": students_by_teacher.get(user.id, [])})
     return {
         "admin": {"label": "Администратор", "role": "admin"},
+        "admins": [{"id": a.id, "full_name": a.name, "active": a.is_active}
+                   for a in db.scalars(select(Admin).order_by(Admin.id)).all()],
         "counts": {
             "teachers": len(teachers),
             "students": sum(1 for user in users if user.role == "student"),

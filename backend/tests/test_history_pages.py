@@ -11,7 +11,7 @@ def test_large_history_pages_and_sync(api, personal):
     with sessions() as db:
         teacher = users["teacher-one"]
         if personal:
-            chat = PersonalConversation(participant_id=teacher)
+            chat = PersonalConversation(participant_id=teacher, admin_id=1)
             db.add(chat)
             db.flush()
             model, collection = PersonalMessage, "personal-conversations"

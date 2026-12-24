@@ -10,7 +10,7 @@ from app.models import PanelSession, PushControl, PushJob, PushSubscription
 
 
 def account_key(role, user_id):
-    return "account:admin" if role == "admin" else f"account:user:{user_id}"
+    return f"account:admin:{user_id}" if role == "admin" else f"account:user:{user_id}"
 
 
 def installation_key(role, user_id, installation):
@@ -106,7 +106,7 @@ def replace_installation(db, sub, installation):
     bindings = db.scalars(select(PushControl.key).where(
         PushControl.key.like("binding:%"), PushControl.value == installation)).all()
     ids = [int(key.removeprefix("binding:")) for key in bindings]
-    owner = PushSubscription.role == "admin" if sub.role == "admin" else PushSubscription.user_id == sub.user_id
+    owner = (PushSubscription.role == sub.role) & (PushSubscription.user_id == sub.user_id)
     old = db.scalars(select(PushSubscription).where(owner, PushSubscription.id.in_(ids),
                                                    PushSubscription.id != sub.id)).all()
     forget_subscriptions(db, old)
@@ -121,7 +121,7 @@ def reset_subscriptions(scope, role=None, user_id=None, subscription_id=None, ex
             _set(db, "global", uuid4().hex)
         elif scope == "account":
             _set(db, account_key(role, user_id), uuid4().hex)
-            query = query.where(PushSubscription.role == "admin" if role == "admin" else PushSubscription.user_id == user_id)
+            query = query.where(PushSubscription.role == role, PushSubscription.user_id == user_id)
         elif scope == "device":
             sub = db.get(PushSubscription, subscription_id)
             if not sub or sub.revision != expected_revision:
@@ -133,7 +133,7 @@ def reset_subscriptions(scope, role=None, user_id=None, subscription_id=None, ex
             bindings = db.scalars(select(PushControl.key).where(
                 PushControl.key.like("binding:%"), PushControl.value == installation)).all()
             ids = [int(key.removeprefix("binding:")) for key in bindings]
-            owner = PushSubscription.role == "admin" if sub.role == "admin" else PushSubscription.user_id == sub.user_id
+            owner = (PushSubscription.role == sub.role) & (PushSubscription.user_id == sub.user_id)
             query = query.where(owner, PushSubscription.id.in_(ids))
         else:
             raise ValueError("Invalid reset scope")
@@ -152,9 +152,10 @@ def prune_inactive_subscriptions():
         candidates = runtime.scalars(select(PushSubscription)).all()
     now = datetime.now(UTC)
     with database.SessionLocal() as main:
-        active = {r.token_hash: (r.role, r.user_id) for r in main.execute(
-            select(PanelSession.token_hash, PanelSession.role, PanelSession.user_id)
-            .where(PanelSession.expires_at > now))}
+        active = {r.token_hash: (r.role, r.admin_id if r.role == "admin" else r.user_id)
+                  for r in main.execute(select(PanelSession.token_hash, PanelSession.role,
+                                               PanelSession.user_id, PanelSession.admin_id)
+                                        .where(PanelSession.expires_at > now))}
     def inactive(row):
         return (not row.revision or row.delivery_state in {"expired", "reset"} or
                 active.get(row.session_hash) != (row.role, row.user_id))

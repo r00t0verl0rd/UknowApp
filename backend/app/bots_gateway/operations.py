@@ -194,7 +194,8 @@ def summaries(db, user):
         rows = db.scalars(select(Message).join(ranked, Message.id == ranked.c.id)
                           .where(ranked.c.rank <= 3).order_by(Message.id)).all()
         for row in rows:
-            label = "Администратор: " if row.sender_role == "admin" else ""
+            label = (((row.sender_admin.name if row.sender_admin else "Администратор") + ": ")
+                     if row.sender_role == "admin" else "")
             previews.setdefault(row.conversation_id, []).append(label + panel_message_preview(row))
             last_unread_id[row.conversation_id] = row.id
     result = []
@@ -202,7 +203,8 @@ def summaries(db, user):
         latest = latest_by_id.get(item["id"])
         unread = previews.get(item["id"], [])
         own = bool(latest and latest.sender_id == user.id)
-        label = "Администратор: " if latest and latest.sender_role == "admin" else "Вы: " if own else ""
+        label = (((latest.sender_admin.name if latest.sender_admin else "Администратор") + ": ")
+                 if latest and latest.sender_role == "admin" else "Вы: " if own else "")
         show_latest = bool(latest and (not unread or (
             latest.sender_role == "admin" and latest.id > last_unread_id[item["id"]]
         )))
@@ -222,7 +224,7 @@ def chat_view(db, user, conversation, read=False):
     total = db.scalar(select(Conversation.message_count).where(Conversation.id == conversation.id))
     return {"id": conversation.id, "name": (conversation.student if user.role == "teacher" else conversation.teacher).full_name,
             "total": total,
-            "messages": [{"id": r.id, "name": ("Администратор" if r.sender_role == "admin" else
+            "messages": [{"id": r.id, "name": ((r.sender_admin.name if r.sender_admin else "Администратор") if r.sender_role == "admin" else
                                    "Вы" if r.sender_id == user.id else r.sender.full_name),
                           "text": r.text[:1000], "preview": panel_message_preview(r, own=r.sender_id == user.id),
                           "kind": r.content_type} for r in rows]}

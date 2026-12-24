@@ -50,14 +50,18 @@ def schedule_push(
     url: str = "/",
     include_admin: bool = False,
     admin_body: str | None = None,
+    admin_id: int | None = None,
 ) -> None:
     """Commit the delivery intent before returning. Main message data is separate."""
     if not vapid.VAPID_PRIVATE_KEY:
         return
     ids = {int(user_id) for user_id in user_ids if user_id}
-    conditions = [PushSubscription.user_id.in_(ids)] if ids else []
+    conditions = [(PushSubscription.role.in_(("teacher", "student"))) &
+                  PushSubscription.user_id.in_(ids)] if ids else []
     if include_admin:
-        conditions.append(PushSubscription.role == "admin")
+        conditions.append((PushSubscription.role == "admin") &
+                          (PushSubscription.user_id == admin_id if admin_id is not None else
+                           PushSubscription.user_id.is_not(None)))
     if not conditions:
         return
     query = parse_qs(urlsplit(url).query)
@@ -139,7 +143,8 @@ def _target(job):
     with database.SessionLocal() as main:
         active = main.scalar(select(PanelSession).where(PanelSession.token_hash == target["session_hash"],
             PanelSession.expires_at > datetime.now(UTC)))
-        if not active or (active.role, active.user_id) != (target["role"], target["user_id"]):
+        owner_id = active.admin_id if active and active.role == "admin" else active.user_id if active else None
+        if not active or (active.role, owner_id) != (target["role"], target["user_id"]):
             return None
     return target
 

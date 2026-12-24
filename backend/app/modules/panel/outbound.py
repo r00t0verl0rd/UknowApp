@@ -63,6 +63,8 @@ def _find_sent_message(db, principal, conversation, sender, client_message_id, *
             Message.conversation_id == conversation.id,
             Message.sender_id == sender.id,
             Message.sender_role == principal["role"],
+            *([Message.sender_admin_id == principal["admin_id"]]
+              if principal["role"] == "admin" else []),
             or_(*same_id),
         ).limit(1),
     )
@@ -149,6 +151,7 @@ def send_panel_message(
         conversation_id=conversation.id,
         sender_id=sender.id,
         sender_role=principal["role"],
+        sender_admin_id=principal.get("admin_id") if principal["role"] == "admin" else None,
         content_type="text",
         text=body,
         metadata_json=encode_message_metadata({
@@ -214,6 +217,7 @@ def send_panel_attachment(
         conversation_id=conversation.id,
         sender_id=sender.id,
         sender_role=principal["role"],
+        sender_admin_id=principal.get("admin_id") if principal["role"] == "admin" else None,
         content_type=kind,
         text=(text or "").strip(),
         metadata_json=encode_message_metadata({

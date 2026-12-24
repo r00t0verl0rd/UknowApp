@@ -12,7 +12,7 @@ def test_authenticated_profile_and_history_query_budget(api):
     with sessions() as db:
         chat = create_conversation(db, users["teacher-one"], users["student-one"])
         chat_id = chat.id
-        personal = PersonalConversation(participant_id=users["teacher-one"])
+        personal = PersonalConversation(participant_id=users["teacher-one"], admin_id=1)
         db.add(personal)
         db.flush()
         personal_id = personal.id

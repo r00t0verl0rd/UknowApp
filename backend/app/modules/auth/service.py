@@ -10,7 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database, security
 from app.core.database import SessionLocal
-from app.models import PanelSession, PushSubscription, User
+from app.models import Admin, PanelSession, PushSubscription, User
 from app.modules.auth.permissions import permits
 from app.rate_limit import SlidingWindowLimiter
 
@@ -25,12 +25,15 @@ _login_rate_limiter = SlidingWindowLimiter()
 
 
 def authenticate_panel_user(username: str, password: str) -> dict | None:
-    if security.verify_admin(username, password):
-        return {"role": "admin", "user_id": None, "full_name": "Администратор"}
     normalized_username = security.normalize_login(username)
     if not normalized_username:
         return None
     with SessionLocal() as db:
+        admin = db.scalar(select(Admin).where(Admin.login_key == normalized_username,
+                                             Admin.is_active.is_(True)))
+        if admin and security.verify_web_password(password, admin.password_hash):
+            return {"role": "admin", "user_id": None, "admin_id": admin.id,
+                    "full_name": admin.name}
         matches = db.scalars(
             select(User).where(
                 User.role.in_(["teacher", "student"]),
@@ -79,7 +82,7 @@ def clear_username_failures(request: Request, username: str) -> None:
 
 def _credential_fingerprint(db, role: str, user_id: int | None) -> str | None:
     if role == "admin":
-        value = security.ADMIN_USERNAME + "\0" + security.ADMIN_PASSWORD
+        return None  # Admins use their own immutable identity; see _admin_fingerprint.
     elif role in {"teacher", "student"} and user_id is not None:
         user = db.get(User, user_id)
         if not user or user.role != role or not user.web_password_hash:
@@ -90,6 +93,13 @@ def _credential_fingerprint(db, role: str, user_id: int | None) -> str | None:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _admin_fingerprint(db, admin_id):
+    admin = db.get(Admin, admin_id) if admin_id is not None else None
+    if not admin or not admin.is_active:
+        return None
+    return hashlib.sha256(admin.password_hash.encode("utf-8")).hexdigest()
+
+
 def create_panel_session(
     db,
     identity: dict,
@@ -98,7 +108,8 @@ def create_panel_session(
 ) -> None:
     role = identity["role"]
     user_id = identity.get("user_id")
-    fingerprint = _credential_fingerprint(db, role, user_id)
+    admin_id = identity.get("admin_id") if role == "admin" else None
+    fingerprint = _admin_fingerprint(db, admin_id) if role == "admin" else _credential_fingerprint(db, role, user_id)
     if not fingerprint:
         raise HTTPException(status_code=401, detail="Учётная запись недоступна")
 
@@ -112,6 +123,7 @@ def create_panel_session(
         token_hash=token_hash,
         role=role,
         user_id=user_id,
+        admin_id=admin_id,
         credential_fingerprint=fingerprint,
         created_at=now,
         expires_at=now + SESSION_TTL,
@@ -215,12 +227,14 @@ def load_panel_identity(request: Request) -> dict | None:
             expires_at = expires_at.replace(tzinfo=UTC)
         valid = expires_at > datetime.now(UTC)
         if session.role == "admin":
-            valid = valid and session.user_id is None
-            expected_fingerprint = _credential_fingerprint(db, "admin", None)
+            admin = db.get(Admin, session.admin_id) if session.admin_id is not None else None
+            valid = valid and session.user_id is None and admin is not None and admin.is_active
+            expected_fingerprint = _admin_fingerprint(db, session.admin_id)
             valid = valid and secrets.compare_digest(
                 session.credential_fingerprint, expected_fingerprint or "",
             )
-            identity = {"role": "admin", "user_id": None, "full_name": "Администратор"}
+            identity = ({"role": "admin", "user_id": None, "admin_id": admin.id,
+                         "full_name": admin.name} if valid else None)
         elif session.role in {"teacher", "student"} and session.user_id is not None:
             expected_fingerprint = (
                 hashlib.sha256(password_hash.encode("utf-8")).hexdigest()
@@ -264,4 +278,4 @@ def require_admin(request: Request) -> str:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Требуются права администратора",
         )
-    return security.ADMIN_USERNAME
+    return identity["full_name"]

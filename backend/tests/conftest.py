@@ -8,7 +8,7 @@ from app.core import runtime_database, security
 from app.core.database import Base
 from app.core.security import hash_web_password
 from app.main import app
-from app.models import User
+from app.models import Admin, User
 from app.modules.auth import service as auth_service
 from app.modules.dependencies import get_db
 from fastapi.testclient import TestClient
@@ -49,6 +49,8 @@ def api(monkeypatch, tmp_path):
     monkeypatch.setattr(security, "ADMIN_PASSWORD", "a-long-test-password-123")
 
     with test_sessions() as db:
+        db.add(Admin(config_key="test", name="Администратор", username="test-admin",
+                     login_key="test-admin", password_hash=_shared_fixture_password_hash("a-long-test-password-123")))
         db.add_all([
             User(full_name="Teacher One", web_username="teacher-one", role="teacher",
                  web_password_hash=_shared_fixture_password_hash("teacher-password-1")),

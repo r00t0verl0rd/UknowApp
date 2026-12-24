@@ -52,7 +52,9 @@ def personal_conversations(principal: dict, db: Session):
     statement = select(PersonalConversation).options(
         joinedload(PersonalConversation.participant),
     ).order_by(PersonalConversation.created_at.desc(), PersonalConversation.id.desc())
-    if principal["role"] != "admin":
+    if principal["role"] == "admin":
+        statement = statement.where(PersonalConversation.admin_id == principal["admin_id"])
+    else:
         statement = statement.where(PersonalConversation.participant_id == principal["user_id"])
     # Список уже содержит счётчики и участника.
     items = db.scalars(statement.execution_options(populate_existing=True)).all()
@@ -83,15 +85,19 @@ def create_personal_conversation(payload: dict, principal: dict, db: Session):
     participant = db.get(User, payload["user_id"])
     if not participant or participant.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Участник не найден")
-    item = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == participant.id))
+    item = db.scalar(select(PersonalConversation).where(
+        PersonalConversation.participant_id == participant.id,
+        PersonalConversation.admin_id == principal["admin_id"]))
     if not item:
-        item = PersonalConversation(participant_id=participant.id)
+        item = PersonalConversation(participant_id=participant.id, admin_id=principal["admin_id"])
         db.add(item)
         try:
             db.commit()
         except IntegrityError:
             db.rollback()
-            item = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == participant.id))
+            item = db.scalar(select(PersonalConversation).where(
+                PersonalConversation.participant_id == participant.id,
+                PersonalConversation.admin_id == principal["admin_id"]))
             if item is None:
                 raise
         else:
@@ -114,7 +120,7 @@ def delete_personal_conversation(conversation_id: int, principal: dict, db: Sess
     db.commit()
     publish_chat_update(
         conversation_id, conversation_type="personal", action="delete_conversation",
-        audience={"participant_id": participant_id}, db=db,
+        audience={"participant_id": participant_id, "admin_id": item.admin_id}, db=db,
     )
     cleaned = clean_personal_media(db, conversation_id)
     return {"ok": True, "deleted_conversation_id": conversation_id,
@@ -161,10 +167,12 @@ def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
         metadata["media"] = {key: value for key, value in metadata["media"].items() if key != "local_path"}
     return {
         "id": row.id,
-        "sender": row.sender.full_name if row.sender else "Администратор",
+        "sender": (row.sender_admin.name if row.sender_admin else "Администратор")
+            if row.sender_role == "admin" else row.sender.full_name,
         "sender_role": row.sender_role,
         "can_delete": row.sender_role == principal["role"] and (
-            principal["role"] == "admin" or row.sender_id == principal.get("user_id")
+            (row.sender_admin_id == principal.get("admin_id") if principal["role"] == "admin"
+             else row.sender_id == principal.get("user_id"))
         ),
         "content_type": metadata.get("media", {}).get("kind", "text"),
         "text": row.text,
@@ -193,7 +201,10 @@ def personal_messages(conversation_id: int, principal: dict, db: Session, after_
                    mark_read: bool = True, forward: bool = False,
                    around_id: int | None = None, first_unread: bool = False):
     item = personal_conversation(db, principal, conversation_id)
-    query = select(PersonalMessage).options(joinedload(PersonalMessage.sender).load_only(User.id, User.full_name)).where(
+    query = select(PersonalMessage).options(
+        joinedload(PersonalMessage.sender).load_only(User.id, User.full_name),
+        joinedload(PersonalMessage.sender_admin),
+    ).where(
         PersonalMessage.conversation_id == item.id, PersonalMessage.id > after_id,
     )
     if first_unread and around_id is None:
@@ -279,7 +290,7 @@ def _commit_personal_message(db, row, principal, item, client_message_id, on_fai
 def _notify_personal(db, item, principal, row, preview, *, kind="text"):
     """Личные сообщения: только имя отправителя и короткий текст."""
     is_admin = principal["role"] == "admin"
-    sender_name = "Администратор" if is_admin else item.participant.full_name
+    sender_name = principal["full_name"] if is_admin else item.participant.full_name
     schedule_push(
         db,
         [item.participant_id] if is_admin else [],
@@ -287,6 +298,7 @@ def _notify_personal(db, item, principal, row, preview, *, kind="text"):
         push_body(sender_name, preview, kind=kind),
         f"/?openConversation={item.id}&type=personal",
         include_admin=not is_admin,
+        admin_id=item.admin_id if not is_admin else None,
     )
     publish_personal_update(db, item, message_id=row.id, sender_role=principal["role"])
 
@@ -312,6 +324,7 @@ def send_personal_message(
         conversation_id=item.id,
         sender_id=sender_id,
         sender_role=principal["role"],
+        sender_admin_id=principal.get("admin_id") if principal["role"] == "admin" else None,
         text=payload["text"].strip(),
         client_message_id=client_message_id,
     )
@@ -382,6 +395,7 @@ def send_personal_attachment(
         conversation_id=item.id,
         sender_id=sender_id,
         sender_role=principal["role"],
+        sender_admin_id=principal.get("admin_id") if principal["role"] == "admin" else None,
         text=(text or "").strip(),
         metadata_json=metadata_json,
         client_message_id=client_message_id,
@@ -402,7 +416,8 @@ def delete_personal_message(message_id: int, principal: dict, db: Session):
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     item = personal_conversation(db, principal, row.conversation_id)
     if row.sender_role != principal["role"] or (
-        principal["role"] != "admin" and row.sender_id != principal.get("user_id")
+        (row.sender_admin_id != principal.get("admin_id") if principal["role"] == "admin"
+         else row.sender_id != principal.get("user_id"))
     ):
         raise HTTPException(status_code=403, detail="Можно удалить только собственное сообщение")
     media_metadata = row.metadata_json

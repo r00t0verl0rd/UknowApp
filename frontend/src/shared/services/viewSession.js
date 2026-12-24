@@ -3,9 +3,10 @@ const VERSION = "uknowapp-view-v1";
 const MAX_STORED_PAGES = 12;
 const MAX_SCROLL = 10_000_000;
 
-// У встроенного администратора нет записи User.
+// Include the role: administrator IDs belong to a separate database table.
 export function viewAccountKey(profile) {
-  return profile?.id ?? (profile?.role === "admin" ? "admin" : null);
+  return profile?.id != null ? `${profile.role}:${profile.id}`
+    : (profile?.role === "admin" ? "admin" : null);
 }
 
 function key(userId) {

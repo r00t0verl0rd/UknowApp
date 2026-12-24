@@ -27,7 +27,8 @@ export function createPanelDataState(options) {
       if (profile !== options.profile) return;
       if (current.id === profile.id && current.role === profile.role &&
           JSON.stringify(current.permissions) === JSON.stringify(profile.permissions)) {
-        if (current.max_attachment_bytes !== profile.max_attachment_bytes) options.setProfile(current);
+        if (current.max_attachment_bytes !== profile.max_attachment_bytes ||
+            current.full_name !== profile.full_name) options.setProfile(current);
         return;
       }
     } catch (error) {

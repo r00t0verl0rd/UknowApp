@@ -85,15 +85,18 @@ def panel_message_dict(
             }
     return {
         "id": item.id,
-        "sender": item.sender.full_name if item.sender else "Администратор",
+        "sender": (item.sender_admin.name if item.sender_admin else
+                   item.sender.full_name if item.sender else "Администратор")
+                   if item.sender_role == "admin" else item.sender.full_name,
         "sender_role": item.sender_role,
         **({"admin_read_at": item.admin_read_at} if principal and principal.get("role") == "admin" else {}),
         "can_delete": bool(
             principal
             and item.sender_role == principal["role"]
             and (
-                principal["role"] == "admin"
-                or item.sender_id == principal.get("user_id")
+                (item.sender_admin_id == principal.get("admin_id")
+                 if principal["role"] == "admin" else
+                 item.sender_id == principal.get("user_id"))
             ),
         ),
         "content_type": item.content_type,

@@ -182,7 +182,7 @@ def job_payload(db, job):
         endpoint_type = "group" if endpoint and (
             endpoint.chat_id, endpoint.thread_id or ""
         ) == (job.chat_id, job.thread_id or "") else "private"
-    sender = row.sender.full_name if row.sender_role != "admin" else "Администратор"
+    sender = (row.sender_admin.name if row.sender_admin else "Администратор") if row.sender_role == "admin" else row.sender.full_name
     media_key = hashlib.sha256(str(media.get("local_path", "")).encode()).hexdigest()
     return {"id": job.id, "operation": "send", "chat_id": job.chat_id, "thread_id": job.thread_id or None,
             "recipient": job.external_user_id, "kind": row.content_type,
