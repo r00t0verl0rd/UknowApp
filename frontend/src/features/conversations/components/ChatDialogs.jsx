@@ -1,4 +1,4 @@
-import { For } from "solid-js";
+import { For, createSignal } from "solid-js";
 import { IconTrash2 as Trash2, IconX as X } from "../../../shared/components/Icons.jsx";
 import Modal from "../../../shared/components/Modal.jsx";
 import ConfirmDialog from "../../../shared/components/ConfirmDialog.jsx";
@@ -6,6 +6,12 @@ import Button from "../../../shared/components/Button.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import FormField from "../../../shared/components/FormField.jsx";
 export default function ChatDialogs(options) {
+  const [participantSearch, setParticipantSearch] = createSignal("");
+  const participants = () => options.users
+    .filter((user) => user.role === "teacher" || user.role === "student")
+    .filter((user) => user.full_name.toLocaleLowerCase("ru").includes(participantSearch().trim().toLocaleLowerCase("ru")))
+    .sort((a, b) => a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" })
+      || Number(a.id) - Number(b.id));
   return (
     <>
       {options.modal?.mode === "create-personal" && (
@@ -35,17 +41,22 @@ export default function ChatDialogs(options) {
               void options.createPersonalChat(Number(event.currentTarget.elements.participant.value));
             }}
           >
+            <FormField label="Поиск по имени">
+              <input
+                type="search"
+                aria-label="Поиск участника по имени"
+                placeholder="Введите имя"
+                value={participantSearch()}
+                onInput={(event) => setParticipantSearch(event.currentTarget.value)}
+                disabled={options.creating}
+              />
+            </FormField>
             <FormField label="Участник">
               <select name="participant" required disabled={options.creating}>
                 <option value="" disabled selected>
                   Выберите участника
                 </option>
-                <For
-                  each={options.users
-                    .filter((user) => user.role === "teacher" || user.role === "student")
-                    .sort((a, b) => a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" })
-                      || Number(a.id) - Number(b.id))}
-                >
+                <For each={participants()}>
                   {(user) => <option value={user.id}>{user.full_name}</option>}
                 </For>
               </select>
