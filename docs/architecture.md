@@ -1,4 +1,4 @@
-# Архитектура UknowApp (test)
+# Архитектура UknowApp
 
 UknowApp — самостоятельная образовательная платформа. Основные функции работают в браузере, даже без Telegram. Мессенджеры — дополнительные каналы общения, а не источник данных.
 
@@ -66,7 +66,7 @@ SSE (Server-Sent Events) передаёт краткие обновления в
 
 ## Развёртывание и хранение
 
-`docker-compose.yml` запускает `core` и `web_panel` (Caddy). Дополнительные сервисы включаются профилями: `gateway` для NATS, `bots` для Telegram-коннектора, `telegram` для локального Bot API, `postgres` для PostgreSQL.
+`docker-compose.yml` запускает `core` и `web_panel` (Caddy). Дополнительные сервисы включаются профилями: `gateway` для NATS, `bots` для Telegram-коннектора, `telegram` для локального Bot API, `postgres` для PostgreSQL, `max` для MAX. Дополнительные Compose-конфигурации находятся в [`deploy/compose/`](../deploy/compose/README.md).
 
 | Том Docker | Что хранится |
 | --- | --- |
@@ -88,4 +88,3 @@ Core автоматически обновляет схему при запус�
 
 [Мониторинг и статистика](observability.md) · [Bots Gateway](bots-gateway.md) · [Main DB и Runtime DB](runtime-storage.md) · [Сообщения и права доступа](communication-architecture.md) · [База данных](database-migrations.md) · [Запуск приложения](../README.md)
 
-При первом обновлении со старых имён остановите и удалите только существующие контейнеры со старыми именами `backend`, `frontend` или `web-panel`, `tgbot` и `maxbot`. Затем запустите Compose с теми же файлами, профилями и именем проекта. Это освобождает фиксированные адреса и порты и исключает одновременный запуск двух экземпляров одного бота. Именованные тома сохраняются.

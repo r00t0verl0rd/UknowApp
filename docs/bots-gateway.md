@@ -24,7 +24,7 @@ COMPOSE_PROFILES=gateway,bots
 MAX-бот работает на сервере школы; вынести его на другой сервер нельзя. Укажите домен сайта и токен, полученный у владельца бота:
 
 ```env
-DOMAIN=test.uknowschool.ru
+DOMAIN=uknowschool.ru
 MAX_BOT_TOKEN=...
 MAX_WEBHOOK_SECRET=...
 BOTS_NATS_MAX_PASSWORD=...
@@ -43,13 +43,17 @@ COMPOSE_PROFILES=gateway,bots,max
 
 ```bash
 cd ~/UknowApp
-git pull origin test
+git pull --ff-only origin main
 docker compose up -d --build
 ```
 
 Убедитесь, что `uknow-core`, `uknow-nats`, `uknow-tgbot`, `uknow-maxbot` и `uknow-webpanel` запущены. Проверьте диагностику ботов в админ-панели и отправьте тестовые сообщения в обе стороны.
 
-## Обновите сервер
+## Дополнительные сценарии Compose
+
+Основная установка использует `docker-compose.yml`. Необязательные конфигурации для локального Telegram API и удалённых сервисов находятся в [`deploy/compose/`](../deploy/compose/README.md). При удалённом размещении коннектора используйте отдельный проект Compose и приватные адреса Core и NATS; подробности указаны в руководстве для дополнительных сценариев.
+
+## Обновление сервера
 
 MAX входит в основной `docker-compose.yml`. NATS автоматически выбирает конфигурацию MAX, если задана соответствующая переменная окружения (см. раздел MAX выше). `git pull` не меняет рабочий `.env`; не запускайте второй экземпляр бота с тем же токеном и не удаляйте Docker-тома.
 

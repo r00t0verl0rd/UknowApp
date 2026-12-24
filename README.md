@@ -39,6 +39,8 @@ git pull --ff-only origin main
 docker compose up -d --build
 ```
 
+Дополнительные Compose-конфигурации размещены в [`deploy/compose/`](deploy/compose/README.md). Основной `docker-compose.yml` остаётся в корне; команды стандартного запуска не меняются.
+
 Для Telegram и MAX сохраните в рабочем `.env` `COMPOSE_PROFILES=gateway,bots,max`. После этого обновление всегда состоит из этих двух команд. `git pull` не заменяет рабочий `.env`. Не копируйте шаблон поверх настроек сервера.
 
 ## Резервная копия
@@ -53,3 +55,4 @@ docker compose up -d --build
 - [База данных и миграции](docs/database-migrations.md)
 - [Архитектура](docs/architecture.md)
 - [Тестирование](docs/ci-testing.md)
+- [Дополнительные конфигурации Compose](deploy/compose/README.md)
