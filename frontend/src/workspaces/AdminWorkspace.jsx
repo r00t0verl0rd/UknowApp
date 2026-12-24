@@ -1,6 +1,6 @@
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
-import { lazy, Loading, Switch, Match, For, createSignal } from "solid-js";
+import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
 import { IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight } from "../shared/components/Icons.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
@@ -9,13 +9,23 @@ const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
 const calendarHourHeight = 54;
 const freeTimeDuration = 50;
-const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 10) * 10));
+const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
+const snapToCursorStep = (minute) => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));
 const formatCalendarTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 function WeekCalendar() {
   const [weekOffset, setWeekOffset] = createSignal(0);
   const [freeTimeBlocks, setFreeTimeBlocks] = createSignal([]);
   const [activeDrag, setActiveDrag] = createSignal(null);
+  const [scheduleNotice, setScheduleNotice] = createSignal("");
+  const [now, setNow] = createSignal(new Date());
+  const [cursorPosition, setCursorPosition] = createSignal(null);
   let nextFreeTimeId = 1;
+  let ignoreGridClick = false;
+  let ignoreGridClickTimer;
+  createEffect(() => [], () => {
+    const timer = window.setInterval(() => setNow(new Date()), 30_000);
+    return () => window.clearInterval(timer);
+  });
   const weekStart = () => {
     const date = new Date();
     date.setHours(0, 0, 0, 0);
@@ -39,13 +49,38 @@ function WeekCalendar() {
     return `${format.format(start)} — ${format.format(end)}`;
   };
   const addFreeTime = (event, day) => {
+    if (ignoreGridClick) {
+      ignoreGridClick = false;
+      window.clearTimeout(ignoreGridClickTimer);
+      return;
+    }
     const bounds = event.currentTarget.getBoundingClientRect();
     const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
+    const overlaps = freeTimeBlocks().some((block) =>
+      block.dayKey === day.key &&
+      startMinute < block.startMinute + freeTimeDuration &&
+      startMinute + freeTimeDuration > block.startMinute);
+    if (overlaps) {
+      setScheduleNotice("Свободные окна не могут накладываться друг на друга.");
+      return;
+    }
+    setScheduleNotice("");
     setFreeTimeBlocks((blocks) => [...blocks, {
       id: nextFreeTimeId++,
       dayKey: day.key,
       startMinute,
     }]);
+  };
+  const updateCursorPosition = (event) => {
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const track = target?.closest("[data-calendar-date]");
+    if (!track) {
+      setCursorPosition(null);
+      return;
+    }
+    const bounds = track.getBoundingClientRect();
+    const minute = snapToCursorStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
+    setCursorPosition({ dayKey: track.dataset.calendarDate, minute });
   };
   const moveFreeTime = (event) => {
     const drag = activeDrag();
@@ -58,8 +93,19 @@ function WeekCalendar() {
     if (!track) return;
     const bounds = track.getBoundingClientRect();
     const startMinute = snapToCalendarStep((event.clientY - bounds.top - drag.pointerOffsetY) / bounds.height * 24 * 60);
+    const dayKey = track.dataset.calendarDate;
+    const overlaps = freeTimeBlocks().some((block) =>
+      block.id !== drag.id &&
+      block.dayKey === dayKey &&
+      startMinute < block.startMinute + freeTimeDuration &&
+      startMinute + freeTimeDuration > block.startMinute);
+    if (overlaps) {
+      setScheduleNotice("Свободные окна не могут накладываться друг на друга.");
+      return;
+    }
+    setScheduleNotice("");
     setFreeTimeBlocks((blocks) => blocks.map((block) =>
-      block.id === drag.id ? { ...block, dayKey: track.dataset.calendarDate, startMinute } : block));
+      block.id === drag.id ? { ...block, dayKey, startMinute } : block));
   };
   const finishFreeTimeDrag = (event) => {
     const drag = activeDrag();
@@ -67,7 +113,18 @@ function WeekCalendar() {
     const hasMoved = drag.hasMoved || Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY) >= 4;
     if (hasMoved) moveFreeTime(event);
     else setFreeTimeBlocks((blocks) => blocks.filter((block) => block.id !== drag.id));
+    ignoreGridClick = true;
+    window.clearTimeout(ignoreGridClickTimer);
+    ignoreGridClickTimer = window.setTimeout(() => { ignoreGridClick = false; }, 100);
     setActiveDrag(null);
+  };
+  const todayDateKey = () => {
+    const date = now();
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  };
+  const currentMinute = () => {
+    const date = now();
+    return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
   };
   return (
     <div class="schedule-calendar-panel">
@@ -106,11 +163,31 @@ function WeekCalendar() {
                 data-calendar-date={day.key}
                 aria-label={day.label}
                 onClick={(event) => addFreeTime(event, day)}
-                onPointerMove={moveFreeTime}
+                onPointerMove={(event) => {
+                  moveFreeTime(event);
+                  updateCursorPosition(event);
+                }}
+                onPointerLeave={() => {
+                  if (!activeDrag()) setCursorPosition(null);
+                }}
                 onPointerUp={finishFreeTimeDrag}
                 onPointerCancel={() => setActiveDrag(null)}
               >
                 <For each={hours}>{() => <div class="schedule-calendar-hour-line" />}</For>
+                {day.key === todayDateKey() && (
+                  <div
+                    class="schedule-current-time-indicator"
+                    style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+                    aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
+                  ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
+                )}
+                {cursorPosition()?.dayKey === day.key && (
+                  <div
+                    class="schedule-cursor-time-indicator"
+                    style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
+                    aria-hidden="true"
+                  ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
+                )}
                 <For each={freeTimeBlocks().filter((block) => block.dayKey === day.key)}>
                   {(block) => {
                     const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
@@ -149,6 +226,7 @@ function WeekCalendar() {
           </For>
         </div>
       </div>
+      {scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
     </div>
   );
 }

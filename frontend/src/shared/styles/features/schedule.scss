@@ -202,6 +202,65 @@
 .schedule-calendar-hour-line {
   border-bottom:1px solid var(--ui-border);
   border-left:1px solid var(--ui-border);
+  background-image:repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 3.5px,
+    color-mix(in srgb, var(--ui-border) 28%, transparent) 3.5px,
+    color-mix(in srgb, var(--ui-border) 28%, transparent) 4.5px
+  );
+}
+.schedule-calendar-notice {
+  margin:7px 2px 0;
+  color:var(--button-danger-text);
+  font-size:12px;
+  line-height:1.4;
+}
+.schedule-current-time-indicator,
+.schedule-cursor-time-indicator {
+  position:absolute;
+  z-index:4;
+  right:0;
+  left:0;
+  height:0;
+  pointer-events:none;
+}
+.schedule-current-time-indicator {
+  border-top:2px solid #e45b6c;
+}
+.schedule-current-time-indicator::before {
+  position:absolute;
+  top:-5px;
+  left:-1px;
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:#e45b6c;
+  content:"";
+}
+.schedule-current-time-indicator > span,
+.schedule-cursor-time-indicator > span {
+  position:absolute;
+  top:-11px;
+  z-index:1;
+  padding:2px 5px;
+  border-radius:5px;
+  color:#fff;
+  font-size:10px;
+  font-weight:750;
+  line-height:1.2;
+  white-space:nowrap;
+}
+.schedule-current-time-indicator > span {
+  left:5px;
+  background:#d64c5d;
+}
+.schedule-cursor-time-indicator {
+  border-top:1px dashed var(--purple);
+}
+.schedule-cursor-time-indicator > span {
+  right:5px;
+  background:var(--purple);
 }
 .schedule-free-time-block {
   position:absolute;
