@@ -96,3 +96,28 @@ def test_numbered_env_config_without_fixed_admin_limit(monkeypatch):
         monkeypatch.setenv(f"ADMIN_USERNAME_{number}", f"admin-{number}")
         monkeypatch.setenv(f"ADMIN_PASSWORD_{number}", f"valid-secret-for-admin-{number}")
     assert [item.key for item in admin_specs()] == ["1", "2", "19", "100"]
+
+
+def test_legacy_history_requires_confirmed_owner(api, monkeypatch):
+    import pytest
+    from app.core.config import AdminSpec
+    from app.modules.auth import admin_accounts
+
+    _, users, sessions = api
+    with sessions() as db:
+        db.add(PersonalConversation(participant_id=users["teacher-one"], admin_id=None))
+        db.commit()
+        engine = db.get_bind()
+    monkeypatch.setattr(admin_accounts, "ADMIN_USERNAME", "old-admin")
+    monkeypatch.setattr(admin_accounts, "admin_specs", lambda: [
+        AdminSpec("1", "New", "new-admin", "test-password-long-enough")])
+    monkeypatch.delenv("LEGACY_ADMIN_TRANSFER_USERNAME", raising=False)
+    with pytest.raises(ValueError, match="LEGACY_ADMIN_TRANSFER_USERNAME"):
+        admin_accounts.sync_admin_accounts(engine)
+    with sessions() as db:
+        assert db.query(PersonalConversation).one().admin_id is None
+    monkeypatch.setenv("LEGACY_ADMIN_TRANSFER_USERNAME", "new-admin")
+    admin_accounts.sync_admin_accounts(engine)
+    with sessions() as db:
+        owner = db.query(Admin).filter_by(config_key="1").one()
+        assert db.query(PersonalConversation).one().admin_id == owner.id

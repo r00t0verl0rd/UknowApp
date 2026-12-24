@@ -1,13 +1,21 @@
 """Synchronize administrators defined in .env with a durable identity table."""
+import os
 from datetime import UTC, datetime
 
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import sessionmaker
 
-from app.core.config import admin_specs
+from app.core.config import ADMIN_USERNAME, admin_specs
 from app.core.database import engine as default_engine
 from app.core.security import hash_web_password, normalize_login, verify_web_password
 from app.models import Admin, Message, PanelSession, PersonalConversation, PersonalMessage, User
+
+
+def _check_legacy_owner(new_username, old_username):
+    # Explicitly acknowledge a renamed account before transferring its history.
+    approved = os.getenv("LEGACY_ADMIN_TRANSFER_USERNAME", "")
+    if normalize_login(new_username) not in {normalize_login(old_username), normalize_login(approved) if approved else ""}:
+        raise ValueError("Confirm the legacy administrator using LEGACY_ADMIN_TRANSFER_USERNAME")
 
 
 def sync_admin_accounts(bind=None):
@@ -24,8 +32,13 @@ def sync_admin_accounts(bind=None):
             legacy = db.scalar(select(Admin).where(Admin.config_key == "legacy"))
             successor = db.scalar(select(Admin).where(Admin.config_key == specs[0].key))
             if legacy is not None and successor is None:
+                _check_legacy_owner(specs[0].username, legacy.username)
                 legacy.config_key = specs[0].key
                 db.flush()
+        if specs and specs[0].key != "legacy" and db.scalar(
+            select(PersonalConversation.id).where(PersonalConversation.admin_id.is_(None)).limit(1)
+        ) is not None:
+            _check_legacy_owner(specs[0].username, legacy.username if legacy else ADMIN_USERNAME)
         for spec in specs:
             collision = db.scalar(select(User.id).where(
                 User.web_login_key == normalize_login(spec.username),

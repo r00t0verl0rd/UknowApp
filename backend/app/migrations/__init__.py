@@ -16,7 +16,7 @@ from app.infrastructure.storage.personal_counters import (
     upgrade_personal_unread_indexes,
 )
 
-from .admin_accounts import upgrade_admin_accounts
+from .admin_accounts import upgrade_admin_accounts, upgrade_admin_message_keys
 from .delivery_recovery import upgrade_delivery_recovery
 from .delivery_routes import upgrade_delivery_routes
 from .login_keys import migrate_login_keys
@@ -49,6 +49,7 @@ MIGRATIONS = (
     ("2026-11-27-sqlite-read-cursor-indexes", upgrade_sqlite_read_cursor_indexes),
     ("2026-11-30-messenger-binding-source", upgrade_messenger_binding_source),
     ("2026-12-24-multi-admin-accounts", upgrade_admin_accounts),
+    ("2026-12-25-admin-message-keys", upgrade_admin_message_keys),
 )
 
 
@@ -107,6 +108,9 @@ def initialize_database():
                 with connection.begin():
                     connection.exec_driver_sql("BEGIN IMMEDIATE")
                     upgrade_schema(connection)
+                    violations = connection.exec_driver_sql("PRAGMA foreign_key_check").fetchall()
+                    if violations:
+                        raise RuntimeError(f"Foreign key violations during migration: {violations[:5]}")
             finally:
                 connection.exec_driver_sql("PRAGMA foreign_keys=ON")
                 connection.commit()

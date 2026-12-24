@@ -46,7 +46,7 @@ def admin_specs() -> list[AdminSpec]:
         login_key = spec.username.casefold()
         if not login_key or login_key in usernames:
             raise ValueError("Administrator usernames must be nonempty and unique")
-        if len(spec.password) < 16 or spec.password in {"change-me-now", "replace-with-a-long-random-password"}:
+        if (spec.key != "legacy" and len(spec.password) < 16) or spec.password in {"change-me-now", "replace-with-a-long-random-password"}:
             raise ValueError(f"Administrator {spec.key} needs a unique password of at least 16 characters")
         usernames.add(login_key)
     return specs

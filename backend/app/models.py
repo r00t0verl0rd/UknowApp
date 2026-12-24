@@ -279,6 +279,15 @@ class Message(Base):
             "sender_id",
             "client_message_id",
             unique=True,
+            sqlite_where=text("sender_role != 'admin'"),
+            postgresql_where=text("sender_role != 'admin'"),
+        ),
+        Index(
+            "uq_messages_admin_client_message_id",
+            "conversation_id", "sender_admin_id", "client_message_id",
+            unique=True,
+            sqlite_where=text("sender_role = 'admin'"),
+            postgresql_where=text("sender_role = 'admin'"),
         ),
         Index(
             "uq_messages_inbound_event",

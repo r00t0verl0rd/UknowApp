@@ -106,7 +106,7 @@ def _publish_message_update(
     admin_receiver = student if role == "teacher" else teacher
     schedule_push(
         db, push_recipients, PUSH_TITLE,
-        push_body(sender.full_name, preview, kind=kind.value),
+        push_body(principal["full_name"] if role == "admin" else sender.full_name, preview, kind=kind.value),
         f"/?openConversation={conversation.id}", include_admin=role != "admin",
         admin_body=(
             push_body(

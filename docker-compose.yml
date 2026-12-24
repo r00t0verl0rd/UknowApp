@@ -11,6 +11,9 @@ services:
     build:
       context: .
       dockerfile: backend/Dockerfile
+    volumes:
+      - ./.env:/app/.env:ro
+      - app_data:/app/data
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-change-me-now}
@@ -41,8 +44,6 @@ services:
       app_net:
         aliases: [backend]
         ipv4_address: ${UKNOWAPP_BACKEND_IP:-172.31.255.3}
-    volumes:
-      - app_data:/app/data
     init: true
     read_only: true
     tmpfs:

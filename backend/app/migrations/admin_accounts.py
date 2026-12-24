@@ -75,3 +75,13 @@ def upgrade_admin_accounts(connection):
     connection.exec_driver_sql(
         "CREATE UNIQUE INDEX IF NOT EXISTS uq_personal_conversation_admin_participant "
         "ON personal_conversations (admin_id, participant_id)")
+
+def upgrade_admin_message_keys(connection):
+    # Replace the legacy index on the shared technical sender.
+    connection.exec_driver_sql("DROP INDEX IF EXISTS uq_messages_client_message_id")
+    connection.exec_driver_sql(
+        "CREATE UNIQUE INDEX uq_messages_client_message_id ON messages "
+        "(conversation_id, sender_id, client_message_id) WHERE sender_role != 'admin'")
+    connection.exec_driver_sql(
+        "CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_admin_client_message_id ON messages "
+        "(conversation_id, sender_admin_id, client_message_id) WHERE sender_role = 'admin'")
