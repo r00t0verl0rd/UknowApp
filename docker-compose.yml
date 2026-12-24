@@ -8,11 +8,12 @@ services:
 
   core:
     container_name: uknow-core
+    env_file:
+      - .env
     build:
       context: .
       dockerfile: backend/Dockerfile
     volumes:
-      - ./.env:/app/.env:ro
       - app_data:/app/data
     environment:
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
