@@ -34,8 +34,8 @@ def generate_panel_access_code() -> str:
 
 def validate_panel_username(db: Session, username: str, exclude_user_id: int | None = None) -> str:
     cleaned = (username or "").strip()
-    if len(cleaned) < 2 or len(cleaned) > 160:
-        raise HTTPException(status_code=400, detail="Логин должен содержать от 2 до 160 символов")
+    if len(cleaned) < 1 or len(cleaned) > 160:
+        raise HTTPException(status_code=400, detail="Логин должен содержать от 1 до 160 символов")
     if cleaned.casefold() == ADMIN_USERNAME.casefold() or db.scalar(
         select(Admin.id).where(Admin.login_key == normalize_login(cleaned)).limit(1)
     ) is not None:

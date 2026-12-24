@@ -86,7 +86,7 @@ def user_create_payload(payload: Any) -> dict:
     _string(data, "additional_info", maximum=500)
     if data.get("role") not in {"teacher", "student"}:
         _invalid("role", "Input should be 'teacher' or 'student'")
-    _string(data, "web_username", minimum=2, maximum=160)
+    _string(data, "web_username", minimum=1, maximum=160)
     _messenger_account(data)
     fields = ("full_name", "additional_info", "role", "web_username", "messenger_account", "messenger_accounts")
     return {key: data[key] for key in fields if key in data}
@@ -98,7 +98,7 @@ def user_update_payload(payload: Any) -> dict:
     _string(data, "additional_info", maximum=500)
     if data.get("role") is not None and data["role"] not in {"teacher", "student"}:
         _invalid("role", "Input should be 'teacher' or 'student'")
-    _string(data, "web_username", minimum=2, maximum=160)
+    _string(data, "web_username", minimum=1, maximum=160)
     _messenger_account(data)
     fields = ("full_name", "additional_info", "role", "web_username", "messenger_account", "messenger_accounts")
     return {key: data[key] for key in fields if key in data}

@@ -46,8 +46,8 @@ def admin_specs() -> list[AdminSpec]:
         login_key = spec.username.casefold()
         if not login_key or login_key in usernames:
             raise ValueError("Administrator usernames must be nonempty and unique")
-        if (spec.key != "legacy" and len(spec.password) < 16) or spec.password in {"change-me-now", "replace-with-a-long-random-password"}:
-            raise ValueError(f"Administrator {spec.key} needs a unique password of at least 16 characters")
+        if spec.password in {"change-me-now", "replace-with-a-long-random-password"}:
+            raise ValueError(f"Administrator {spec.key} uses a reserved placeholder password")
         usernames.add(login_key)
     return specs
 SEED_DEMO_DATA = os.getenv("SEED_DEMO_DATA", "false").lower() in {"1", "true", "yes"}
@@ -66,13 +66,6 @@ if not any(re.fullmatch(r"ADMIN_NAME_[1-9][0-9]*", name) for name in os.environ)
         "Using a placeholder admin password. Set a unique ADMIN_PASSWORD in .env before exposing UknowApp.",
         stacklevel=1,
     )
-elif len(ADMIN_PASSWORD) < 16:
-    warnings.warn(
-        "ADMIN_PASSWORD is shorter than 16 characters. Use a long, unique random password.",
-        stacklevel=1,
-    )
-
-
 TRUSTED_PROXY_IPS = {
     item.strip() for item in os.getenv("TRUSTED_PROXY_IPS", "127.0.0.1,::1,172.31.255.2").split(",") if item.strip()
 }
