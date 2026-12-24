@@ -30,7 +30,7 @@ def source(tmp_path):
         migrate_transport_state(conn, runtime)
         conn.execute(models.Admin.__table__.insert().values(
             id=3, config_key="1", name="Настя", username="admin-one",
-            login_key="admin-one", password_hash="fixture-only-hash",
+            login_key="admin-one", password_hash="fixture-only-hash",  # pragma: allowlist secret
             is_active=True, created_at=STAMP, updated_at=STAMP))
         conn.execute(models.User.__table__.insert(), [
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
