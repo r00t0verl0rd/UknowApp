@@ -10,7 +10,8 @@ from sqlalchemy import and_, func, select
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import runtime_database
-from app.models import Admin, PushJob, PushSubscription, User
+from app.models import Admin as AdminModel
+from app.models import PushJob, PushSubscription, User
 from app.modules.administration.routes import list_users
 from app.modules.dependencies import Admin, Db
 from app.modules.notifications.reset import (
@@ -281,7 +282,7 @@ def reset_target(db, scope, role, user_id, subscription_id):
         return "Все пользователи, включая администратора", None
     if scope == "account" and subscription_id is None:
         if role == "admin" and user_id is not None:
-            account = db.get(Admin, user_id)
+            account = db.get(AdminModel, user_id)
             if account:
                 return f"{account.name} — все устройства", None
             raise HTTPException(404, "Администратор не найден")
@@ -294,7 +295,7 @@ def reset_target(db, scope, role, user_id, subscription_id):
         with runtime_database.RuntimeSessionLocal() as runtime:
             sub = runtime.get(PushSubscription, subscription_id)
             if sub and sub.id in bound_devices(runtime):
-                user = (db.get(Admin, sub.user_id) if sub.role == "admin" else
+                user = (db.get(AdminModel, sub.user_id) if sub.role == "admin" else
                         db.get(User, sub.user_id)) if sub.user_id is not None else None
                 name = (user.name if sub.role == "admin" else user.full_name) if user else "Неизвестный пользователь"
                 return f"{name} — {sub.device_label or 'Устройство не определено'} (подписка № {sub.id})", sub.revision
@@ -433,7 +434,7 @@ def push_view(admin: Admin, db: Db, q: str = Query("", max_length=160), role: st
     data = push_diagnostics(admin, db)
     users = list_users(admin, db)
     groups = {(u["role"], u["id"]): (u["full_name"], []) for u in users}
-    groups.update({("admin", a.id): (a.name, []) for a in db.scalars(select(Admin)).all()})
+    groups.update({("admin", a.id): (a.name, []) for a in db.scalars(select(AdminModel)).all()})
     for d in data["devices"]:
         groups.setdefault((d["role"], d["user_id"]), ("Неизвестный пользователь", []))[1].append(d)
     rows = []
@@ -497,7 +498,7 @@ def push_history_view(admin: Admin, db: Db, q: str = Query("", max_length=160),
                       period: int = Query(10, ge=1, le=10), status: str = "",
                       sort: str = "created", direction: str = "desc"):
     names = {u["id"]: u["full_name"] for u in list_users(admin, db)}
-    admin_names = {a.id: a.name for a in db.scalars(select(Admin)).all()}
+    admin_names = {a.id: a.name for a in db.scalars(select(AdminModel)).all()}
     cutoff = datetime.now(UTC) - timedelta(days=period)
     with runtime_database.RuntimeSessionLocal() as runtime:
         records = runtime.execute(

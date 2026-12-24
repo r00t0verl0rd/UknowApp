@@ -283,12 +283,12 @@ def test_account_reset_blocks_auto_recovery_and_preserves_history(api, provider,
     data = admin.get("/api/admin/push/diagnostics").json()
     assert data["eligible"] == 2
     assert data["registered"] == 2
-    assert all(d["user_id"] != uid for d in data["devices"])
+    assert all((d["role"], d["user_id"]) != ("teacher", uid) for d in data["devices"])
     assert admin.get("/api/admin/push/diagnostics/view").status_code == 200
     assert "Нет подписки" in admin.get("/api/admin/push/diagnostics/view?status=").text
     history = admin.get("/api/admin/push/history/view")
     assert history.status_code == 200 and "Teacher One" in history.text and "Отменено" in history.text
-    reset_ids = {target["id"] for target in previous_targets.values() if target and target["user_id"] == uid}
+    reset_ids = {target["id"] for target in previous_targets.values() if target and (target["role"], target["user_id"]) == ("teacher", uid)}
     def forbidden(**kwargs):
         pytest.fail("must not send a leased job after reset")
     monkeypatch.setattr(push, "webpush", forbidden)

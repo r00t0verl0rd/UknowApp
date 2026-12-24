@@ -214,27 +214,28 @@ def load_panel_identity(request: Request) -> dict | None:
         return None
     with SessionLocal() as db:
         result = db.execute(
-            select(PanelSession, User.role, User.full_name, User.web_password_hash)
+            select(PanelSession, User.role, User.full_name, User.web_password_hash,
+                   Admin.id, Admin.name, Admin.password_hash, Admin.is_active)
             .outerjoin(User, User.id == PanelSession.user_id)
+            .outerjoin(Admin, Admin.id == PanelSession.admin_id)
             .where(PanelSession.token_hash == token_hash)
         ).one_or_none()
         if result is None:
             return None
-        session, user_role, full_name, password_hash = result
+        session, user_role, full_name, password_hash, admin_id, admin_name, admin_hash, admin_active = result
 
         expires_at = session.expires_at
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)
         valid = expires_at > datetime.now(UTC)
         if session.role == "admin":
-            admin = db.get(Admin, session.admin_id) if session.admin_id is not None else None
-            valid = valid and session.user_id is None and admin is not None and admin.is_active
-            expected_fingerprint = _admin_fingerprint(db, session.admin_id)
+            valid = valid and session.user_id is None and admin_id is not None and admin_active
+            expected_fingerprint = hashlib.sha256(admin_hash.encode("utf-8")).hexdigest() if admin_hash else ""
             valid = valid and secrets.compare_digest(
-                session.credential_fingerprint, expected_fingerprint or "",
+                session.credential_fingerprint, expected_fingerprint,
             )
-            identity = ({"role": "admin", "user_id": None, "admin_id": admin.id,
-                         "full_name": admin.name} if valid else None)
+            identity = ({"role": "admin", "user_id": None, "admin_id": admin_id,
+                         "full_name": admin_name} if valid else None)
         elif session.role in {"teacher", "student"} and session.user_id is not None:
             expected_fingerprint = (
                 hashlib.sha256(password_hash.encode("utf-8")).hexdigest()

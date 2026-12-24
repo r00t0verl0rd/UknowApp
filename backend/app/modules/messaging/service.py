@@ -94,9 +94,9 @@ def panel_message_dict(
             principal
             and item.sender_role == principal["role"]
             and (
-                (item.sender_admin_id == principal.get("admin_id")
+                item.sender_admin_id == principal.get("admin_id")
                  if principal["role"] == "admin" else
-                 item.sender_id == principal.get("user_id"))
+                 item.sender_id == principal.get("user_id")
             ),
         ),
         "content_type": item.content_type,

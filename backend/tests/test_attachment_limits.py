@@ -16,7 +16,7 @@ def test_panel_and_provider_limits(mode, mib, monkeypatch, tmp_path):
     assert media.provider_attachment_limit("telegram") == limit
     limit = media.MAX_ATTACHMENT_BYTES
     assert media.panel_attachment_limit() == limit
-    assert panel_me({"role": "admin"})["max_attachment_bytes"] == limit
+    assert panel_me({"role": "admin", "admin_id": 1, "full_name": "Admin"})["max_attachment_bytes"] == limit
     assert panel_me({"role": "teacher", "user_id": 1, "full_name": "Teacher"})["max_attachment_bytes"] == limit
     file = SimpleNamespace(size=limit + 1, file=io.BytesIO(), filename="big.bin", content_type="application/octet-stream")
     with pytest.raises(HTTPException) as error:
@@ -89,7 +89,7 @@ def test_max_and_combined_attachment_limits(platforms, mode, mib, monkeypatch, t
     assert media.provider_attachment_limit("max") == 888 * 1024 ** 2
     limit = mib * 1024 ** 2
     assert media.panel_attachment_limit() == limit
-    assert panel_me({"role": "admin"})["max_attachment_bytes"] == limit
+    assert panel_me({"role": "admin", "admin_id": 1, "full_name": "Admin"})["max_attachment_bytes"] == limit
     file = SimpleNamespace(size=limit + 1, file=io.BytesIO(), filename="big.bin",
                            content_type="application/octet-stream")
     with pytest.raises(HTTPException) as error:

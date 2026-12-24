@@ -51,6 +51,7 @@ logger = logging.getLogger(__name__)
 def personal_conversations(principal: dict, db: Session):
     statement = select(PersonalConversation).options(
         joinedload(PersonalConversation.participant),
+        joinedload(PersonalConversation.admin),
     ).order_by(PersonalConversation.created_at.desc(), PersonalConversation.id.desc())
     if principal["role"] == "admin":
         statement = statement.where(PersonalConversation.admin_id == principal["admin_id"])
@@ -171,8 +172,8 @@ def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
             if row.sender_role == "admin" else row.sender.full_name,
         "sender_role": row.sender_role,
         "can_delete": row.sender_role == principal["role"] and (
-            (row.sender_admin_id == principal.get("admin_id") if principal["role"] == "admin"
-             else row.sender_id == principal.get("user_id"))
+            row.sender_admin_id == principal.get("admin_id") if principal["role"] == "admin"
+             else row.sender_id == principal.get("user_id")
         ),
         "content_type": metadata.get("media", {}).get("kind", "text"),
         "text": row.text,
@@ -416,8 +417,8 @@ def delete_personal_message(message_id: int, principal: dict, db: Session):
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
     item = personal_conversation(db, principal, row.conversation_id)
     if row.sender_role != principal["role"] or (
-        (row.sender_admin_id != principal.get("admin_id") if principal["role"] == "admin"
-         else row.sender_id != principal.get("user_id"))
+        row.sender_admin_id != principal.get("admin_id") if principal["role"] == "admin"
+         else row.sender_id != principal.get("user_id")
     ):
         raise HTTPException(status_code=403, detail="Можно удалить только собственное сообщение")
     media_metadata = row.metadata_json

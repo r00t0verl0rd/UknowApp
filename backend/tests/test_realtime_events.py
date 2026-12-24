@@ -191,7 +191,10 @@ def test_live_sse_stream_delivers_bot_and_web_messages_to_all_roles(api, monkeyp
             for role, user_id, _, _ in credentials:
                 request = SimpleNamespace(headers={}, cookies=dict(clients[role].cookies),
                                           is_disconnected=connected)
-                response = await panel_session.panel_events(request, {"role": role, "user_id": user_id})
+                principal = {"role": role, "user_id": user_id}
+                if role == "admin":
+                    principal["admin_id"] = clients[role].get("/api/panel/me").json()["id"]
+                response = await panel_session.panel_events(request, principal)
                 assert response.media_type == "text/event-stream"
                 iterator = response.body_iterator
                 streams[role] = iterator
