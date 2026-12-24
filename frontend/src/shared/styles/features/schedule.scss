@@ -79,7 +79,7 @@
 }
 .schedule-calendar-navigation {
   display:grid;
-  grid-template-columns:34px minmax(0, 1fr) auto 34px auto;
+  grid-template-columns:34px minmax(0, 1fr) auto 34px;
   align-items:center;
   gap:8px;
   min-width:0;
@@ -140,33 +140,6 @@
 .schedule-calendar-nav-today:disabled {
   opacity:.5;
   cursor:default;
-}
-.schedule-calendar-add-free {
-  min-height:34px;
-  padding:0 12px;
-  border:1px solid var(--ui-border);
-  border-radius:9px;
-  background:var(--button-bg);
-  color:var(--button-text);
-  font-size:12px;
-  font-weight:700;
-  white-space:nowrap;
-  cursor:pointer;
-}
-.schedule-calendar-add-free[aria-pressed="true"] {
-  border-color:var(--purple);
-  background:color-mix(in srgb, var(--purple) 14%, var(--surface));
-  color:var(--purple);
-}
-.schedule-calendar-add-free:focus-visible {
-  outline:2px solid var(--ui-focus-color);
-  outline-offset:2px;
-}
-.schedule-add-hint {
-  margin:7px 2px 0;
-  color:var(--muted);
-  font-size:12px;
-  line-height:1.45;
 }
 .schedule-calendar-scroll {
   max-width:100%;
@@ -229,9 +202,6 @@
 .schedule-calendar-hour-line {
   border-bottom:1px solid var(--ui-border);
   border-left:1px solid var(--ui-border);
-}
-.schedule-calendar-day-track.is-adding-free-time {
-  cursor:crosshair;
 }
 .schedule-free-time-block {
   position:absolute;
@@ -297,9 +267,5 @@
   }
   .schedule-calendar-range {
     font-size:12px;
-  }
-  .schedule-calendar-add-free {
-    grid-column:1 / -1;
-    width:100%;
   }
 }
