@@ -22,8 +22,31 @@ function AdminPage(options) {
         </section>
       </Match>
       <Match when={options.context.page === "schedule"}>
-        <section class="boards-placeholder" aria-label="Расписание">
+        <section class="schedule-page" aria-label="Расписание">
           <h1>Расписание</h1>
+          <div class="schedule-sections">
+            <details class="schedule-section">
+              <summary class="student-card">
+                <span>Ученики</span>
+                <span class="schedule-chevron" aria-hidden="true" />
+              </summary>
+              <div class="schedule-section-content">Расписание учеников пока не добавлено.</div>
+            </details>
+            <details class="schedule-section">
+              <summary class="teacher-card">
+                <span>Учителя</span>
+                <span class="schedule-chevron" aria-hidden="true" />
+              </summary>
+              <div class="schedule-section-content">Расписание учителей пока не добавлено.</div>
+            </details>
+            <details class="schedule-section">
+              <summary class="setting-card">
+                <span>Настройки</span>
+                <span class="schedule-chevron" aria-hidden="true" />
+              </summary>
+              <div class="schedule-section-content">Настройки расписания пока не добавлены.</div>
+            </details>
+          </div>
         </section>
       </Match>
       <Match when={["graph", "users"].includes(options.context.page)}>
