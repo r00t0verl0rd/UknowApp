@@ -386,6 +386,83 @@
   --icon-action-size:40px;
   flex:none;
 }
+:root dialog.native-dialog.create-participant-modal .participant-picker {
+  display:grid;
+  gap:6px;
+  min-width:0;
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-results {
+  max-height:190px;
+  overflow-y:auto;
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  box-shadow:var(--ui-shadow-soft);
+  overscroll-behavior:contain;
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-result {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  min-width:0;
+  min-height:40px;
+  padding:8px 10px;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  color:var(--ink);
+  text-align:left;
+  cursor:pointer;
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-result + .participant-search-result {
+  border-top:1px solid color-mix(in srgb, var(--ui-border) 65%, transparent);
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-result > span {
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-result > small {
+  flex:none;
+  color:var(--muted);
+  font-size:11px;
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-result:hover,
+:root dialog.native-dialog.create-participant-modal .participant-search-result.selected {
+  background:color-mix(in srgb, var(--purple) 12%, var(--surface));
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-result:focus-visible {
+  position:relative;
+  z-index:1;
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:-2px;
+}
+:root dialog.native-dialog.create-participant-modal .participant-search-empty {
+  padding:12px 10px;
+  color:var(--muted);
+  font-size:13px;
+  font-weight:500;
+}
+:root dialog.native-dialog.create-participant-modal .participant-selection {
+  display:flex;
+  align-items:center;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:40px;
+  padding:0 11px;
+  overflow-wrap:anywhere;
+  border:1px solid var(--ui-border);
+  border-radius:10px;
+  background:var(--surface);
+  color:var(--ink);
+  font-size:16px;
+  font-weight:650;
+}
+:root dialog.native-dialog.create-participant-modal .participant-selection:not(.has-selection) {
+  color:var(--muted);
+}
 @media (max-width: 480px) {
   :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal)[open] {
     width:calc(100vw - 20px);

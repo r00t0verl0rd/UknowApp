@@ -7,11 +7,13 @@ import IconButton from "../../../shared/components/IconButton.jsx";
 import FormField from "../../../shared/components/FormField.jsx";
 export default function ChatDialogs(options) {
   const [participantSearch, setParticipantSearch] = createSignal("");
+  const [selectedParticipantId, setSelectedParticipantId] = createSignal("");
   const participants = () => options.users
     .filter((user) => user.role === "teacher" || user.role === "student")
     .filter((user) => user.full_name.toLocaleLowerCase("ru").includes(participantSearch().trim().toLocaleLowerCase("ru")))
     .sort((a, b) => a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" })
       || Number(a.id) - Number(b.id));
+  const selectedParticipant = () => options.users.find((user) => String(user.id) === selectedParticipantId());
   return (
     <>
       {options.modal?.mode === "create-personal" && (
@@ -38,34 +40,74 @@ export default function ChatDialogs(options) {
             class="stack"
             onSubmit={(event) => {
               event.preventDefault();
-              void options.createPersonalChat(Number(event.currentTarget.elements.participant.value));
+              if (selectedParticipantId()) {
+                void options.createPersonalChat(Number(selectedParticipantId()));
+              }
             }}
           >
             <FormField label="Поиск по имени">
-              <input
-                type="search"
-                aria-label="Поиск участника по имени"
-                placeholder="Введите имя"
-                value={participantSearch()}
-                onInput={(event) => setParticipantSearch(event.currentTarget.value)}
-                disabled={options.creating}
-              />
+              <div class="participant-picker">
+                <input
+                  type="search"
+                  aria-label="Поиск участника по имени"
+                  aria-controls="personal-chat-participant-results"
+                  aria-expanded={Boolean(participantSearch().trim())}
+                  placeholder="Введите имя"
+                  value={participantSearch()}
+                  onInput={(event) => {
+                    setParticipantSearch(event.currentTarget.value);
+                    setSelectedParticipantId("");
+                  }}
+                  disabled={options.creating}
+                />
+                {Boolean(participantSearch().trim()) && (
+                  <div
+                    id="personal-chat-participant-results"
+                    class="participant-search-results"
+                    role="listbox"
+                    aria-label="Найденные участники"
+                  >
+                    <For each={participants()}>
+                      {(user) => (
+                        <button
+                          type="button"
+                          class={{
+                            "participant-search-result": true,
+                            selected: selectedParticipantId() === String(user.id),
+                          }}
+                          role="option"
+                          aria-selected={selectedParticipantId() === String(user.id)}
+                          onClick={() => setSelectedParticipantId(String(user.id))}
+                          disabled={options.creating}
+                        >
+                          <span>{user.full_name}</span>
+                          <small>{user.role === "teacher" ? "Учитель" : "Ученик"}</small>
+                        </button>
+                      )}
+                    </For>
+                    {participants().length === 0 && (
+                      <div class="participant-search-empty" role="status">Ничего не найдено</div>
+                    )}
+                  </div>
+                )}
+              </div>
             </FormField>
             <FormField label="Участник">
-              <select name="participant" required disabled={options.creating}>
-                <option value="" disabled selected>
-                  Выберите участника
-                </option>
-                <For each={participants()}>
-                  {(user) => <option value={user.id}>{user.full_name}</option>}
-                </For>
-              </select>
+              <div
+                class={{
+                  "participant-selection": true,
+                  "has-selection": Boolean(selectedParticipant()),
+                }}
+                aria-live="polite"
+              >
+                {selectedParticipant()?.full_name || "Выберите участника"}
+              </div>
             </FormField>
             <div class="modal-actions">
               <Button variant="ghost" disabled={options.creating} onClick={() => options.setModal(null)}>
                 Отмена
               </Button>
-              <Button type="submit" variant="primary" disabled={options.creating}>
+              <Button type="submit" variant="primary" disabled={options.creating || !selectedParticipantId()}>
                 {options.creating ? "Открываем…" : "Создать диалог"}
               </Button>
             </div>
