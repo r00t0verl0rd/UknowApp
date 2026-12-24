@@ -28,6 +28,10 @@ def source(tmp_path):
         conn.exec_driver_sql("BEGIN IMMEDIATE")
         upgrade_schema(conn)
         migrate_transport_state(conn, runtime)
+        conn.execute(models.Admin.__table__.insert().values(
+            id=3, config_key="1", name="Настя", username="admin-one",
+            login_key="admin-one", password_hash="fixture-only-hash",
+            is_active=True, created_at=STAMP, updated_at=STAMP))
         conn.execute(models.User.__table__.insert(), [
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
             {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
@@ -39,7 +43,7 @@ def source(tmp_path):
             id=HIGH-10, conversation_id=31, sender_id=12, sender_role="student",
             text="Hello 🌍", metadata_json='{"media":{"local_path":"example.jpg"}}', created_at=STAMP))
         conn.execute(models.PersonalConversation.__table__.insert().values(
-            id=HIGH-30, participant_id=11))
+            id=HIGH-30, participant_id=11, admin_id=3))
         conn.execute(models.PersonalMessage.__table__.insert().values(
             id=HIGH-20, conversation_id=HIGH-30, sender_id=11, sender_role="teacher",
             text="Personal", created_at=STAMP))
@@ -94,6 +98,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     snapshot(source, backup)
     report = migrate(backup, target)
     assert report["users"] == 2 and report["messages"] == 1
+    assert report["admins"] == 1
     assert report["alembic_version"] == 1
     assert migrate(source, target, verify_only=True) == report
     assert hashlib.sha256(source.read_bytes()).digest() == before
@@ -103,6 +108,9 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     try:
         with engine.begin() as conn:
             assert conn.scalar(select(models.Conversation.message_count)) == 1
+            admin = conn.execute(select(models.Admin)).scalar_one()
+            assert admin.name == "Настя" and admin.config_key == "1"
+            assert conn.scalar(select(models.PersonalConversation.admin_id)) == 3
             new_id = conn.scalar(models.Message.__table__.insert().values(
                 conversation_id=31, sender_id=12, sender_role="student",
                 text="After cutover").returning(models.Message.id))
