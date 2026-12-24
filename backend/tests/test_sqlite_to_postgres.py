@@ -108,7 +108,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     try:
         with engine.begin() as conn:
             assert conn.scalar(select(models.Conversation.message_count)) == 1
-            admin = conn.execute(select(models.Admin)).scalar_one()
+            admin = conn.execute(select(models.Admin.name, models.Admin.config_key)).one()
             assert admin.name == "Настя" and admin.config_key == "1"
             assert conn.scalar(select(models.PersonalConversation.admin_id)) == 3
             new_id = conn.scalar(models.Message.__table__.insert().values(
