@@ -74,6 +74,11 @@ def upgrade_schema(connection):
     if existing & required and not required <= existing:
         raise RuntimeError("Incomplete UknowApp database: missing core tables")
     Base.metadata.create_all(bind=connection)
+    # Older delivery migrations load Message ORM records before the new migration
+    # at the end of the chain. Add this nullable field first, then the
+    # versioned admin migration handles the remaining schema changes.
+    if "sender_admin_id" not in {col["name"] for col in inspect(connection).get_columns("messages")}:
+        connection.execute(text("ALTER TABLE messages ADD COLUMN sender_admin_id INTEGER REFERENCES admins(id)"))
     connection.execute(text(
         "CREATE TABLE IF NOT EXISTS schema_migrations ("
         "version VARCHAR(100) PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
