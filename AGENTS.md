@@ -1,5 +1,18 @@
 # UknowApp development requirements
 
+## Development principles
+
+These rules apply to all changes, including features, bug fixes, refactoring and cleanup.
+
+- **CSS/SCSS:** Modify the existing rule at its source. Do not append corrective overrides to the end of stylesheets, duplicate selectors to override earlier declarations, or increase specificity merely to hide conflicting styles.
+- **Keep implementations simple:** Prefer existing components, utilities and direct solutions. Do not introduce redundant wrappers, speculative abstractions, unnecessary layers or parallel implementations of the same behavior.
+- **Remove replaced code:** In the same change, remove superseded implementations, unused imports, styles, helpers and obsolete references. Preserve compatibility code only when an actual compatibility requirement exists.
+- **Dependencies:** Reuse existing dependencies and standard platform capabilities. Add a dependency only when necessary and justify its cost, including bundle size, runtime overhead and maintenance.
+- **Performance:** Minimize network and database requests, polling, timers, repeated computations and reactive updates. Avoid unnecessary renders, duplicate requests and N+1 queries. Clean up subscriptions and timers; use caching or batching where justified without compromising correctness or freshness.
+- **Resource constraints:** Design for low-powered servers, slower devices and limited network connections. Consider CPU, memory, database load, bundle size and responsiveness; avoid unnecessary background work and measure material performance changes.
+- **Preserve contracts:** Routine cleanup and refactoring must not change API contracts, authorization or access rights, data structures or database schemas, or observable business behavior. Such changes require a separate explicit request and appropriate compatibility, migration and regression checks.
+- **Review before completion:** Inspect the diff for duplicate or dead code, unnecessary dependencies, avoidable work and unintended contract changes. Run relevant existing checks and regression tests; report any checks that could not be run.
+
 ## Main database portability
 
 All new business modules must work with both SQLite and PostgreSQL. SQLite remains the default Main DB; the dedicated technical Runtime DB remains SQLite by design.
