@@ -1,4 +1,4 @@
-import { IconActivity as Activity, IconLayers as Layers, IconMessageCircle as MessageCircle, IconUsers as Users, IconInfo as Info, IconBell as Bell, IconBellOff as BellOff } from "../shared/components/Icons.jsx";
+import { IconActivity as Activity, IconLayers as Layers, IconMessageCircle as MessageCircle, IconUsers as Users, IconInfo as Info, IconClock3 as Clock, IconBell as Bell, IconBellOff as BellOff } from "../shared/components/Icons.jsx";
 import { lazy } from "solid-js";
 
 // Загружаем кабинет только для роли пользователя.
@@ -10,11 +10,15 @@ const StudentWorkspace = lazy(() => import("./StudentWorkspace.jsx"));
 export const workspaceRegistry = Object.freeze({
   admin: {
     Component: AdminWorkspace,
-    pages: ["graph", "chats", "users", "boards", "additional"],
+    pages: ["graph", "schedule", "chats", "users", "boards", "additional"],
     navigation: [{
       page: "graph",
       label: "Структура",
       icon: Activity
+    }, {
+      page: "schedule",
+      label: "Расписание",
+      icon: Clock
     }, {
       page: "chats",
       label: "Диалоги",
@@ -62,7 +66,7 @@ export const workspaceIcons = Object.freeze({
 });
 
 const pagePermission = Object.freeze({
-  graph: "structure.view", chats: "dialogs.own", users: "users.manage",
+  graph: "structure.view", schedule: "school.manage", chats: "dialogs.own", users: "users.manage",
   boards: "boards.view", additional: "school.manage",
 });
 

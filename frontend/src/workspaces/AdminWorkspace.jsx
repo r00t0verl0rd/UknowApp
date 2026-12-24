@@ -21,6 +21,11 @@ function AdminPage(options) {
           <p>Здесь появится удобное пространство для совместной работы, материалов и визуальных задач.</p>
         </section>
       </Match>
+      <Match when={options.context.page === "schedule"}>
+        <section class="boards-placeholder" aria-label="Расписание">
+          <h1>Расписание</h1>
+        </section>
+      </Match>
       <Match when={["graph", "users"].includes(options.context.page)}>
         <UsersModule
           profile={options.context.profile}
