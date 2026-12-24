@@ -20,7 +20,9 @@ test("conversation count badges expose the full unread count", () => {
 test("personal chat recipient picker contains only alphabetically sorted names", () => {
   const dialogs = readFileSync(path.join(frontend, "src/features/conversations/components/ChatDialogs.jsx"), "utf8");
   assert.match(dialogs, /\.sort\(\(a, b\) => a\.full_name\.localeCompare\(b\.full_name, "ru"/);
-  assert.match(dialogs, /<option value=\{user\.id\}>\{user\.full_name\}<\/option>/);
+  assert.match(dialogs, /role="listbox"/);
+  assert.match(dialogs, /role="option"/);
+  assert.match(dialogs, /<span>\{user\.full_name\}<\/span>/);
   assert.doesNotMatch(dialogs, /№\{user\.id\}/);
   assert.doesNotMatch(dialogs, /\{user\.role === "teacher" \? "Учитель" : "Ученик"\}/);
 });

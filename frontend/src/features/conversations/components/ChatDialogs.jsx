@@ -81,7 +81,6 @@ export default function ChatDialogs(options) {
                           disabled={options.creating}
                         >
                           <span>{user.full_name}</span>
-                          <small>{user.role === "teacher" ? "Учитель" : "Ученик"}</small>
                         </button>
                       )}
                     </For>
