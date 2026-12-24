@@ -38,15 +38,22 @@ function WeekCalendar() {
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     return {
       key,
-      label: `${name} ${new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" }).format(date)}`,
+      label: `${name} ${date.getDate()}`,
     };
   });
   const weekRange = () => {
     const start = weekStart();
     const end = new Date(start);
     end.setDate(end.getDate() + 6);
-    const format = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
-    return `${format.format(start)} — ${format.format(end)}`;
+    const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
+    const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
+    if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
+      return `${start.getDate()} — ${end.getDate()} ${formatMonthYear.format(end)} г.`;
+    }
+    if (start.getFullYear() === end.getFullYear()) {
+      return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
+    }
+    return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
   };
   const addFreeTime = (event, day) => {
     if (ignoreGridClick) {
@@ -216,6 +223,7 @@ function WeekCalendar() {
                         onClick={(event) => event.stopPropagation()}
                       >
                         <span>Свободное</span>
+                        <span class="schedule-free-time-short">Своб.</span>
                         <small>{timeLabel()}</small>
                       </button>
                     );
