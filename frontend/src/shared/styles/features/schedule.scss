@@ -10,7 +10,7 @@
 .schedule-sections {
   display:flex;
   flex-direction:column;
-  gap:clamp(10px, 1.4vw, 16px);
+  gap:8px;
   width:100%;
 }
 .schedule-section {
@@ -19,12 +19,16 @@
 }
 .schedule-section > summary {
   display:flex;
+  align-items:center;
   justify-content:space-between;
-  min-height:60px;
-  padding:12px clamp(12px, 1.5vw, 20px);
+  box-sizing:border-box;
+  min-height:64px;
+  padding:9px 11px;
+  gap:8px;
   color:var(--ink);
-  font-size:16px;
+  font-size:13px;
   font-weight:750;
+  line-height:1.35;
   list-style:none;
   cursor:pointer;
   user-select:none;
@@ -38,7 +42,7 @@
 }
 .schedule-section > summary.setting-card {
   border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-lg);
+  border-radius:13px;
   background:var(--surface);
   box-shadow:var(--ui-shadow-card);
   transition:var(--control-transition);
@@ -50,32 +54,32 @@
 .schedule-toggle-icon {
   display:grid;
   place-items:center;
-  flex:0 0 30px;
-  width:30px;
-  height:30px;
-  margin-left:12px;
+  flex:0 0 28px;
+  width:28px;
+  height:28px;
+  margin-left:8px;
   border:1px solid var(--ui-border);
-  border-radius:9px;
+  border-radius:var(--ui-radius-sm);
   background:var(--ui-control-bg);
   color:var(--ui-control-text);
 }
 .schedule-toggle-icon svg {
-  width:16px;
-  height:16px;
+  width:14px;
+  height:14px;
   transition:transform 0.18s ease;
 }
 .schedule-section[open] > summary .schedule-toggle-icon svg {
   transform:rotate(-90deg);
 }
 .schedule-section-content {
-  padding:14px 18px 16px;
+  padding:9px 11px;
   color:var(--muted);
-  font-size:14px;
+  font-size:13px;
   line-height:1.5;
 }
 .schedule-calendar-panel {
   min-width:0;
-  margin-top:10px;
+  margin-top:8px;
 }
 .schedule-calendar-navigation {
   display:flex;
@@ -100,39 +104,49 @@
   text-overflow:ellipsis;
   white-space:nowrap;
 }
-.schedule-calendar-nav-today {
+.schedule-calendar-nav-return {
   display:flex;
   flex:0 0 auto;
   align-items:center;
   justify-content:center;
-  min-height:34px;
-  border:1px solid var(--ui-border);
-  border-radius:9px;
+  width:var(--workspace-control-height);
+  height:var(--workspace-control-height);
+  padding:0;
+  border:1px solid var(--menu-border);
+  border-radius:var(--workspace-control-radius);
   background:var(--ui-control-bg);
   color:var(--ui-control-text);
+  font-family:var(--font-family-ui);
+  font-size:var(--workspace-control-font-size);
+  font-weight:600;
+  line-height:1.35;
+  transition:var(--control-transition);
   cursor:pointer;
 }
-.schedule-calendar-nav-today {
-  padding:0 11px;
-  font-size:12px;
-  font-weight:700;
+.schedule-calendar-nav-return svg {
+  width:18px;
+  height:18px;
 }
-.schedule-calendar-nav-today:hover:not(:disabled) {
+.schedule-calendar-nav-return:hover:not(:disabled) {
   border-color:var(--ui-border-strong);
   background:var(--ui-control-hover);
   color:var(--purple);
 }
-.schedule-calendar-nav-today:focus-visible {
+.schedule-calendar-nav-return:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 .schedule-calendar-scroll {
+  --schedule-hour-height:36px;
+  --schedule-five-minute-height:3px;
+  --schedule-day-height:864px;
+  height:566px;
   max-width:100%;
-  overflow-x:auto;
+  overflow:auto;
   border:1px solid var(--ui-border);
   border-radius:0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background:var(--surface);
-  overscroll-behavior-inline:contain;
+  overscroll-behavior:contain;
 }
 .schedule-calendar-scroll:focus-visible {
   outline:2px solid var(--ui-focus-color);
@@ -177,7 +191,8 @@
   display:grid;
   grid-column:1;
   grid-row:2;
-  grid-template-rows:repeat(24, 60px);
+  grid-template-rows:repeat(24, var(--schedule-hour-height));
+  height:var(--schedule-day-height);
   background:var(--surface);
 }
 .schedule-calendar-time {
@@ -191,7 +206,7 @@
   position:relative;
   display:block;
   grid-row:2;
-  height:1440px;
+  height:var(--schedule-day-height);
   min-width:0;
   border-left:1px solid var(--ui-border);
   background-image:
@@ -200,17 +215,17 @@
       var(--ui-border) 0,
       var(--ui-border) 1px,
       transparent 1px,
-      transparent 60px
+      transparent var(--schedule-hour-height)
     ),
     repeating-linear-gradient(
       to bottom,
       color-mix(in srgb, var(--ui-border) 28%, transparent) 0,
       color-mix(in srgb, var(--ui-border) 28%, transparent) 1px,
       transparent 1px,
-      transparent 5px
+      transparent var(--schedule-five-minute-height)
     );
   background-position:top left;
-  background-size:100% 60px, 100% 5px;
+  background-size:100% var(--schedule-hour-height), 100% var(--schedule-five-minute-height);
   background-repeat:repeat-y;
   touch-action:pan-x pan-y;
 }
@@ -259,7 +274,7 @@
   white-space:nowrap;
 }
 .schedule-current-time-indicator > span {
-  left:5px;
+  right:2px;
   background:#d64c5d;
 }
 .schedule-cursor-time-indicator {
@@ -324,22 +339,19 @@ body.schedule-pointer-lock {
     padding:12px 4px;
   }
   .schedule-section > summary {
-    min-height:52px;
+    min-height:58px;
+    padding:8px 7px;
+  }
+  .schedule-section > summary.setting-card {
+    min-height:58px;
+    padding:8px 7px;
   }
   .schedule-calendar-navigation {
     gap:5px;
     padding:6px;
   }
-  .schedule-calendar-nav-today {
-    min-height:32px;
-    padding-inline:8px;
-    font-size:11px;
-  }
   .schedule-calendar-range {
     font-size:12px;
-  }
-  .schedule-calendar-scroll {
-    overflow-x:auto;
   }
   .schedule-calendar {
     --schedule-day-width:96px;
@@ -380,9 +392,6 @@ body.schedule-pointer-lock {
     top:-9px;
     padding:1px 3px;
     font-size:8px;
-  }
-  .schedule-current-time-indicator > span {
-    left:2px;
   }
   .schedule-cursor-time-indicator > span {
     right:2px;

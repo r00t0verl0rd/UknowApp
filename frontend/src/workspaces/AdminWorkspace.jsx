@@ -1,18 +1,18 @@
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
-import { IconChevronLeft as ChevronLeft } from "../shared/components/Icons.jsx";
+import { IconArrowLeft as ArrowLeft, IconChevronLeft as ChevronLeft } from "../shared/components/Icons.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
 const weekDays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
-const calendarHourHeight = 60;
+const calendarHourHeight = 36;
 const freeTimeDuration = 50;
 const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
 const snapToCursorStep = (minute) => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));
 const formatCalendarTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
-function WeekCalendar() {
+function WeekCalendar(props) {
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
   const [dayRangeEnd, setDayRangeEnd] = createSignal(21);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
@@ -24,6 +24,7 @@ function WeekCalendar() {
   let calendarScroll;
   let prependingDays = false;
   let appendingDays = false;
+  let calendarInitialized = false;
   let nextFreeTimeId = 1;
   let ignoreGridClick = false;
   let ignoreGridClickTimer;
@@ -92,7 +93,7 @@ function WeekCalendar() {
     const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
     const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
     if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
-      return `${start.getDate()} — ${end.getDate()} ${formatMonthYear.format(end)} г.`;
+      return `${start.getDate()} — ${end.getDate()} ${formatMonthYear.format(end)}`;
     }
     if (start.getFullYear() === end.getFullYear()) {
       return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
@@ -101,7 +102,11 @@ function WeekCalendar() {
   };
   const goToToday = () => {
     if (!calendarScroll) return;
-    calendarScroll.scrollTo({ left: -dayRangeStart() * dayWidth(), behavior: "smooth" });
+    calendarScroll.scrollTo({
+      left: -dayRangeStart() * dayWidth(),
+      top: 7 * calendarHourHeight,
+      behavior: "smooth",
+    });
     setVisibleDayOffset(0);
   };
   const handleCalendarScroll = () => {
@@ -121,6 +126,18 @@ function WeekCalendar() {
       requestAnimationFrame(() => { appendingDays = false; });
     }
   };
+  const initializeCalendarPosition = () => {
+    requestAnimationFrame(() => {
+      if (!calendarScroll || !calendarScroll.clientWidth || !calendarScroll.clientHeight || calendarInitialized) return;
+      calendarInitialized = true;
+      calendarScroll.scrollLeft = -dayRangeStart() * dayWidth();
+      calendarScroll.scrollTop = 7 * calendarHourHeight;
+      handleCalendarScroll();
+    });
+  };
+  createEffect(() => [props.open], ([isOpen]) => {
+    if (isOpen) initializeCalendarPosition();
+  });
   const addFreeTime = (event, day) => {
     if (ignoreGridClick) {
       ignoreGridClick = false;
@@ -191,10 +208,6 @@ function WeekCalendar() {
     ignoreGridClickTimer = window.setTimeout(() => { ignoreGridClick = false; }, 100);
     setActiveDrag(null);
   };
-  const todayDateKey = () => {
-    const date = now();
-    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-  };
   const currentMinute = () => {
     const date = now();
     return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
@@ -202,12 +215,13 @@ function WeekCalendar() {
   return (
     <div class="schedule-calendar-panel">
       <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по календарю">
-        <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
         <button
-          class="schedule-calendar-nav-today"
+          class="schedule-calendar-nav-return"
           type="button"
+          aria-label="Вернуться к текущей дате"
           onClick={goToToday}
-        >Сегодня</button>
+        ><ArrowLeft /></button>
+        <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
       </div>
       <div
         class="schedule-calendar-scroll"
@@ -216,11 +230,7 @@ function WeekCalendar() {
         tabindex="0"
         ref={(element) => {
           calendarScroll = element;
-          requestAnimationFrame(() => {
-            if (calendarScroll !== element) return;
-            element.scrollLeft = -dayRangeStart() * dayWidth();
-            handleCalendarScroll();
-          });
+          initializeCalendarPosition();
         }}
         onScroll={handleCalendarScroll}
       >
@@ -229,6 +239,11 @@ function WeekCalendar() {
           <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
           <div class="schedule-calendar-time-track">
             <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
+            <div
+              class="schedule-current-time-indicator"
+              style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+              aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
+            ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
           </div>
           <For each={dates()}>
             {(day) => (
@@ -247,13 +262,6 @@ function WeekCalendar() {
                 onPointerUp={finishFreeTimeDrag}
                 onPointerCancel={() => setActiveDrag(null)}
               >
-                {day.key === todayDateKey() && (
-                  <div
-                    class="schedule-current-time-indicator"
-                    style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
-                    aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
-                  ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
-                )}
                 {cursorPosition()?.dayKey === day.key && (
                   <div
                     class="schedule-cursor-time-indicator"
@@ -320,6 +328,8 @@ export default function AdminWorkspace(props) {
   );
 }
 function AdminPage(options) {
+  const [studentsScheduleOpen, setStudentsScheduleOpen] = createSignal(false);
+  const [teachersScheduleOpen, setTeachersScheduleOpen] = createSignal(false);
   return (
     <Switch>
       <Match when={options.context.page === "boards"}>
@@ -332,19 +342,25 @@ function AdminPage(options) {
       <Match when={options.context.page === "schedule"}>
         <section class="schedule-page" aria-label="Расписание">
           <div class="schedule-sections">
-            <details class="schedule-section">
+            <details
+              class="schedule-section"
+              onToggle={(event) => setStudentsScheduleOpen(event.currentTarget.open)}
+            >
               <summary class="student-card">
                 <span>Ученики</span>
                 <span class="schedule-toggle-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
-              <WeekCalendar />
+              <WeekCalendar open={studentsScheduleOpen()} />
             </details>
-            <details class="schedule-section">
+            <details
+              class="schedule-section"
+              onToggle={(event) => setTeachersScheduleOpen(event.currentTarget.open)}
+            >
               <summary class="teacher-card">
                 <span>Учителя</span>
                 <span class="schedule-toggle-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
-              <WeekCalendar />
+              <WeekCalendar open={teachersScheduleOpen()} />
             </details>
             <details class="schedule-section">
               <summary class="setting-card">
