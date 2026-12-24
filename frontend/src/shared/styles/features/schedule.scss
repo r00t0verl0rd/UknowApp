@@ -73,12 +73,79 @@
   font-size:14px;
   line-height:1.5;
 }
+.schedule-calendar-panel {
+  min-width:0;
+  margin-top:10px;
+}
+.schedule-calendar-navigation {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  min-width:0;
+  padding:7px 9px;
+  border:1px solid var(--ui-border);
+  border-bottom:0;
+  border-radius:var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
+  background:var(--surface-soft);
+}
+.schedule-calendar-range {
+  flex:1 1 auto;
+  min-width:0;
+  overflow:hidden;
+  color:var(--ink);
+  font-size:13px;
+  font-weight:700;
+  text-align:center;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.schedule-calendar-nav-button,
+.schedule-calendar-nav-today {
+  display:flex;
+  flex:0 0 auto;
+  align-items:center;
+  justify-content:center;
+  min-height:34px;
+  border:1px solid var(--ui-border);
+  border-radius:9px;
+  background:var(--ui-control-bg);
+  color:var(--ui-control-text);
+  cursor:pointer;
+}
+.schedule-calendar-nav-button {
+  width:34px;
+  padding:0;
+}
+.schedule-calendar-nav-button svg {
+  width:16px;
+  height:16px;
+}
+.schedule-calendar-nav-today {
+  padding:0 11px;
+  font-size:12px;
+  font-weight:700;
+}
+.schedule-calendar-nav-button:hover,
+.schedule-calendar-nav-today:hover:not(:disabled) {
+  border-color:var(--ui-border-strong);
+  background:var(--ui-control-hover);
+  color:var(--purple);
+}
+.schedule-calendar-nav-button:focus-visible,
+.schedule-calendar-nav-today:focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:2px;
+}
+.schedule-calendar-nav-today:disabled {
+  opacity:.5;
+  cursor:default;
+}
 .schedule-calendar-scroll {
   max-width:100%;
-  margin-top:10px;
   overflow-x:auto;
   border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-lg);
+  border-radius:0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background:var(--surface);
   overscroll-behavior-inline:contain;
 }
@@ -127,5 +194,21 @@
   }
   .schedule-section > summary {
     min-height:52px;
+  }
+  .schedule-calendar-navigation {
+    gap:5px;
+    padding:6px;
+  }
+  .schedule-calendar-nav-button {
+    width:30px;
+    min-height:32px;
+  }
+  .schedule-calendar-nav-today {
+    min-height:32px;
+    padding-inline:8px;
+    font-size:11px;
+  }
+  .schedule-calendar-range {
+    font-size:12px;
   }
 }

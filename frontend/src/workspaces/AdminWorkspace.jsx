@@ -1,31 +1,66 @@
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
-import { lazy, Loading, Switch, Match, For } from "solid-js";
-import { IconChevronLeft as ChevronLeft } from "../shared/components/Icons.jsx";
+import { lazy, Loading, Switch, Match, For, createSignal } from "solid-js";
+import { IconChevronLeft as ChevronLeft, IconChevronRight as ChevronRight } from "../shared/components/Icons.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
 const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
-const hours = Array.from({ length: 13 }, (_, index) => `${String(index + 8).padStart(2, "0")}:00`);
+const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
 function WeekCalendar() {
-  const today = new Date();
-  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (today.getDay() + 6) % 7);
-  const dates = weekDays.map((name, index) => {
-    const date = new Date(monday);
-    date.setDate(monday.getDate() + index);
+  const [weekOffset, setWeekOffset] = createSignal(0);
+  const weekStart = () => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - (date.getDay() + 6) % 7 + weekOffset() * 7);
+    return date;
+  };
+  const dates = () => weekDays.map((name, index) => {
+    const date = new Date(weekStart());
+    date.setDate(date.getDate() + index);
     return `${name} ${new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" }).format(date)}`;
   });
+  const weekRange = () => {
+    const start = weekStart();
+    const end = new Date(start);
+    end.setDate(end.getDate() + 6);
+    const format = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
+    return `${format.format(start)} — ${format.format(end)}`;
+  };
   return (
-    <div class="schedule-calendar-scroll" role="region" aria-label="Календарь на неделю" tabindex="0">
-      <div class="schedule-calendar">
-        <div class="schedule-calendar-corner" />
-        <For each={dates}>{(date) => <div class="schedule-calendar-day">{date}</div>}</For>
-        <For each={hours}>
-          {(hour) => <>
-            <div class="schedule-calendar-time">{hour}</div>
-            <For each={weekDays}>{(day) => <div class="schedule-calendar-slot" aria-label={`${day}, ${hour}`} />}</For>
-          </>}
-        </For>
+    <div class="schedule-calendar-panel">
+      <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по неделям">
+        <button
+          class="schedule-calendar-nav-button"
+          type="button"
+          aria-label="Предыдущая неделя"
+          onClick={() => setWeekOffset((offset) => offset - 1)}
+        ><ChevronLeft /></button>
+        <span class="schedule-calendar-range" aria-live="polite">{weekRange()}</span>
+        <button
+          class="schedule-calendar-nav-today"
+          type="button"
+          disabled={weekOffset() === 0}
+          onClick={() => setWeekOffset(0)}
+        >Сегодня</button>
+        <button
+          class="schedule-calendar-nav-button"
+          type="button"
+          aria-label="Следующая неделя"
+          onClick={() => setWeekOffset((offset) => offset + 1)}
+        ><ChevronRight /></button>
+      </div>
+      <div class="schedule-calendar-scroll" role="region" aria-label="Календарь на неделю" tabindex="0">
+        <div class="schedule-calendar">
+          <div class="schedule-calendar-corner" />
+          <For each={dates()}>{(date) => <div class="schedule-calendar-day">{date}</div>}</For>
+          <For each={hours}>
+            {(hour) => <>
+              <div class="schedule-calendar-time">{hour}</div>
+              <For each={weekDays}>{(day) => <div class="schedule-calendar-slot" aria-label={`${day}, ${hour}`} />}</For>
+            </>}
+          </For>
+        </div>
       </div>
     </div>
   );
