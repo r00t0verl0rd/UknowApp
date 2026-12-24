@@ -15,6 +15,13 @@
   stroke-width:1.8;
 
 }
+:root .ui-disclosure-icon > svg {
+  transition:transform 0.18s ease;
+}
+:root .ui-disclosure-icon[aria-expanded="true"] > svg,
+:root details[open] > summary .ui-disclosure-icon > svg {
+  transform:rotate(-90deg);
+}
 :root .ui-icon-button:disabled {
   opacity:0.5;
   cursor:not-allowed;

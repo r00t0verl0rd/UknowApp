@@ -107,7 +107,7 @@ export default function StructurePage(options) {
                     <div class="person-actions">
                       <IconButton
                         tone="student"
-                        class={`teacher-collapse-btn${collapsed() ? "" : " is-expanded"}`}
+                        class="teacher-collapse-btn ui-disclosure-icon"
                         title={collapsed() ? "Показать учеников" : "Скрыть учеников"}
                         aria-label={collapsed() ? "Показать учеников" : "Скрыть учеников"}
                         aria-expanded={!collapsed()}

@@ -359,12 +359,6 @@
     min-height:34px;
     padding:0;
   }
-  .teacher-collapse-btn svg {
-    transition:transform 0.18s ease;
-  }
-  .teacher-collapse-btn.is-expanded svg {
-    transform:rotate(-90deg);
-  }
 }
 .teacher-branch {
   display:block;
@@ -463,11 +457,6 @@
   flex:0 0 auto;
   min-width:0;
   gap:1px;
-}
-.teacher-card .person-actions button {
-  flex:0 0 28px;
-  width:28px;
-  height:28px;
 }
 :root[data-theme="dark-soft"] .workspace-content:has(.admin-card) .graph-legend-item {
   color:var(--app-foreground);

@@ -44,7 +44,7 @@ test("production CSS is split by authenticated workspace", () => {
     role, Object.keys(manifest).find(key => key.endsWith("/" + role + "Workspace.jsx")),
   ]));
   for (const role of Object.keys(roleKeys)) assert.ok(roleKeys[role], "Missing workspace manifest entry: " + role);
-  const adminFeatures = [/\.data-stat-card\b/, /\.user-info-login\b/, /\.teacher-collapse-btn\b/];
+  const adminFeatures = [/\.data-stat-card\b/, /\.user-info-login\b/, /\.schedule-section\b/];
   const teacherFeature = /\.teacher-zen-stage\b/;
   const restoreFeature = /\.restore-flow-progress-bar\b/;
   for (const marker of [...adminFeatures, teacherFeature, restoreFeature]) assert.doesNotMatch(initialCss, marker);

@@ -2,6 +2,7 @@ import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
 import { IconArrowLeft as ArrowLeft, IconChevronLeft as ChevronLeft } from "../shared/components/Icons.jsx";
+import IconButton from "../shared/components/IconButton.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
@@ -215,12 +216,12 @@ function WeekCalendar(props) {
   return (
     <div class="schedule-calendar-panel">
       <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по календарю">
-        <button
+        <IconButton
           class="schedule-calendar-nav-return"
-          type="button"
+          tone="student"
           aria-label="Вернуться к текущей дате"
           onClick={goToToday}
-        ><ArrowLeft /></button>
+        ><ArrowLeft /></IconButton>
         <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
       </div>
       <div
@@ -348,7 +349,7 @@ function AdminPage(options) {
             >
               <summary class="student-card">
                 <span>Ученики</span>
-                <span class="schedule-toggle-icon" aria-hidden="true"><ChevronLeft /></span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <WeekCalendar open={studentsScheduleOpen()} />
             </details>
@@ -358,14 +359,14 @@ function AdminPage(options) {
             >
               <summary class="teacher-card">
                 <span>Учителя</span>
-                <span class="schedule-toggle-icon" aria-hidden="true"><ChevronLeft /></span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <WeekCalendar open={teachersScheduleOpen()} />
             </details>
             <details class="schedule-section">
               <summary class="setting-card">
                 <span>Настройки</span>
-                <span class="schedule-toggle-icon" aria-hidden="true"><ChevronLeft /></span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <div class="schedule-section-content">Настройки расписания пока не добавлены.</div>
             </details>

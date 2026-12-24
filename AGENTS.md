@@ -5,6 +5,7 @@
 These rules apply to all changes, including features, bug fixes, refactoring and cleanup.
 
 - **CSS/SCSS:** Modify the existing rule at its source. Do not append corrective overrides to the end of stylesheets, duplicate selectors to override earlier declarations, or increase specificity merely to hide conflicting styles.
+- **Shared UI styles:** Reuse shared components, tokens and rules for controls across screens and breakpoints. Feature styles may place a shared control, but must not redefine its dimensions, colors, borders, typography, focus or interaction states locally. When a shared appearance needs to change, update the shared rule and remove conflicting local overrides from every consumer.
 - **Keep implementations simple:** Prefer existing components, utilities and direct solutions. Do not introduce redundant wrappers, speculative abstractions, unnecessary layers or parallel implementations of the same behavior.
 - **Remove replaced code:** In the same change, remove superseded implementations, unused imports, styles, helpers and obsolete references. Preserve compatibility code only when an actual compatibility requirement exists.
 - **Dependencies:** Reuse existing dependencies and standard platform capabilities. Add a dependency only when necessary and justify its cost, including bundle size, runtime overhead and maintenance.
