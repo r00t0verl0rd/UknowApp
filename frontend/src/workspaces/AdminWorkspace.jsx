@@ -7,8 +7,16 @@ const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
 const weekDays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"];
 const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
+const calendarHourHeight = 54;
+const freeTimeDuration = 50;
+const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 10) * 10));
+const formatCalendarTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 function WeekCalendar() {
   const [weekOffset, setWeekOffset] = createSignal(0);
+  const [freeTimeBlocks, setFreeTimeBlocks] = createSignal([]);
+  const [addingFreeTime, setAddingFreeTime] = createSignal(false);
+  const [activeDrag, setActiveDrag] = createSignal(null);
+  let nextFreeTimeId = 1;
   const weekStart = () => {
     const date = new Date();
     date.setHours(0, 0, 0, 0);
@@ -18,7 +26,11 @@ function WeekCalendar() {
   const dates = () => weekDays.map((name, index) => {
     const date = new Date(weekStart());
     date.setDate(date.getDate() + index);
-    return `${name} ${new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" }).format(date)}`;
+    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    return {
+      key,
+      label: `${name} ${new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" }).format(date)}`,
+    };
   });
   const weekRange = () => {
     const start = weekStart();
@@ -26,6 +38,27 @@ function WeekCalendar() {
     end.setDate(end.getDate() + 6);
     const format = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", year: "numeric" });
     return `${format.format(start)} — ${format.format(end)}`;
+  };
+  const addFreeTime = (event, day) => {
+    if (!addingFreeTime()) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
+    setFreeTimeBlocks((blocks) => [...blocks, {
+      id: nextFreeTimeId++,
+      dayKey: day.key,
+      startMinute,
+    }]);
+  };
+  const moveFreeTime = (event) => {
+    const drag = activeDrag();
+    if (!drag) return;
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const track = target?.closest("[data-calendar-date]");
+    if (!track) return;
+    const bounds = track.getBoundingClientRect();
+    const startMinute = snapToCalendarStep((event.clientY - bounds.top - drag.pointerOffsetY) / bounds.height * 24 * 60);
+    setFreeTimeBlocks((blocks) => blocks.map((block) =>
+      block.id === drag.id ? { ...block, dayKey: track.dataset.calendarDate, startMinute } : block));
   };
   return (
     <div class="schedule-calendar-panel">
@@ -49,19 +82,69 @@ function WeekCalendar() {
           aria-label="Следующая неделя"
           onClick={() => setWeekOffset((offset) => offset + 1)}
         ><ChevronRight /></button>
+        <button
+          class="schedule-calendar-add-free"
+          type="button"
+          aria-pressed={addingFreeTime()}
+          onClick={() => setAddingFreeTime((adding) => !adding)}
+        >{addingFreeTime() ? "Завершить добавление" : "+ Свободное время"}</button>
       </div>
       <div class="schedule-calendar-scroll" role="region" aria-label="Календарь на неделю" tabindex="0">
         <div class="schedule-calendar">
           <div class="schedule-calendar-corner" />
-          <For each={dates()}>{(date) => <div class="schedule-calendar-day">{date}</div>}</For>
-          <For each={hours}>
-            {(hour) => <>
-              <div class="schedule-calendar-time">{hour}</div>
-              <For each={weekDays}>{(day) => <div class="schedule-calendar-slot" aria-label={`${day}, ${hour}`} />}</For>
-            </>}
+          <For each={dates()}>{(date) => <div class="schedule-calendar-day">{date.label}</div>}</For>
+          <div class="schedule-calendar-time-track">
+            <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
+          </div>
+          <For each={dates()}>
+            {(day) => (
+              <div
+                class={`schedule-calendar-day-track${addingFreeTime() ? " is-adding-free-time" : ""}`}
+                data-calendar-date={day.key}
+                aria-label={day.label}
+                onClick={(event) => addFreeTime(event, day)}
+                onPointerMove={moveFreeTime}
+                onPointerUp={(event) => {
+                  moveFreeTime(event);
+                  setActiveDrag(null);
+                }}
+                onPointerCancel={() => setActiveDrag(null)}
+              >
+                <For each={hours}>{() => <div class="schedule-calendar-hour-line" />}</For>
+                <For each={freeTimeBlocks().filter((block) => block.dayKey === day.key)}>
+                  {(block) => {
+                    const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
+                    return (
+                      <button
+                        class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
+                        type="button"
+                        aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Перетащите для перемещения.`}
+                        style={{
+                          top: `${block.startMinute / 60 * calendarHourHeight}px`,
+                          height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
+                        }}
+                        onPointerDown={(event) => {
+                          if (addingFreeTime()) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const bounds = event.currentTarget.getBoundingClientRect();
+                          setActiveDrag({ id: block.id, pointerOffsetY: event.clientY - bounds.top });
+                          event.currentTarget.parentElement.setPointerCapture(event.pointerId);
+                        }}
+                        onClick={(event) => event.stopPropagation()}
+                      >
+                        <span>Свободное</span>
+                        <small>{timeLabel()}</small>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            )}
           </For>
         </div>
       </div>
+      {addingFreeTime() && <p class="schedule-add-hint">Нажмите в сетке на нужный день и время. Шаг — 10 минут, длительность — 50 минут.</p>}
     </div>
   );
 }
