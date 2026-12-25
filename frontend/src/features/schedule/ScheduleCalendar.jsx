@@ -1,8 +1,9 @@
+import { timezone, wallDate } from "../../shared/services/timezone.js";
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
 import {
-  calendarDateKey, calendarHourHeight, dayKey, dayStart, entryId, formatCalendarTime,
+  calendarDateKey, calendarMinute, calendarHourHeight, dayKey, dayStart, entryId, formatCalendarTime,
   formatDayMonth, formatMonth, freeTimeDuration, hours, slotStart,
   snapToCalendarStep, snapToCursorStep, weekDays,
 } from "./calendarDates.js";
@@ -29,7 +30,7 @@ export default function ScheduleCalendar(options) {
   createEffect(calendarActive, (active) => {
     if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag);
   });
-  createEffect(options.selectedParticipantId, () => {
+  createEffect(() => [options.selectedParticipantId(), timezone()], () => {
     setCursorPosition(null);
     setActiveDrag(null);
   });
@@ -42,7 +43,7 @@ export default function ScheduleCalendar(options) {
       if (slot.status === "open" && props.role === "student" && !props.canGrantLessons && !canChange) continue;
       const end = slot.ends_at ? Date.parse(slot.ends_at) : start.getTime() + freeTimeDuration * 60_000;
       const status = slot.status === "booked" && end <= timestamp ? "past" : slot.status;
-      const block = { ...slot, status, can_change: canChange, dayKey: calendarDateKey(start), startMinute: start.getHours() * 60 + start.getMinutes() };
+      const block = { ...slot, status, can_change: canChange, dayKey: calendarDateKey(start), startMinute: Math.floor(calendarMinute(start)) };
       const target = activeDrag()?.id === slot.id ? activeDrag().target : null;
       if (target) Object.assign(block, target);
       if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
@@ -51,29 +52,30 @@ export default function ScheduleCalendar(options) {
     return byDay;
   });
   const dates = createMemo(() => Array.from({ length: windowDays }, (_, index) => {
-    const date = dayStart(dayRangeStart() + index, options.origin);
-    const key = calendarDateKey(date);
+    const instant = dayStart(dayRangeStart() + index, options.origin);
+    const key = calendarDateKey(instant);
+    const date = wallDate(instant);
     return {
       key,
-      label: `${weekDays[date.getDay()]} ${date.getDate()}`,
-      isWeekend: date.getDay() === 0 || date.getDay() === 6,
+      label: `${weekDays[date.getUTCDay()]} ${date.getUTCDate()}`,
+      isWeekend: date.getUTCDay() === 0 || date.getUTCDay() === 6,
     };
   }));
   const visibleRange = () => {
-    const start = dayStart(visibleDayOffset(), options.origin);
-    const end = dayStart(visibleDayOffset() + 6, options.origin);
-    if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
-      return `${start.getDate()} — ${end.getDate()} ${formatMonth.format(end)} ${end.getFullYear()}`;
+    const start = wallDate(dayStart(visibleDayOffset(), options.origin));
+    const end = wallDate(dayStart(visibleDayOffset() + 6, options.origin));
+    if (start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth()) {
+      return `${start.getUTCDate()} — ${end.getUTCDate()} ${formatMonth.format(end)} ${end.getUTCFullYear()}`;
     }
-    if (start.getFullYear() === end.getFullYear()) {
-      return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
+    if (start.getUTCFullYear() === end.getUTCFullYear()) {
+      return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getUTCFullYear()}`;
     }
-    return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
+    return `${formatDayMonth.format(start)} ${start.getUTCFullYear()} — ${formatDayMonth.format(end)} ${end.getUTCFullYear()}`;
   };
   const isPast = (dayKey, minute) => {
     const date = options.now();
     const today = calendarDateKey(date);
-    return dayKey < today || (dayKey === today && minute <= date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60);
+    return dayKey < today || (dayKey === today && minute <= calendarMinute(date));
   };
   const addFreeTime = (event, day) => {
     if (consumeDragClick()) return;
@@ -100,7 +102,7 @@ export default function ScheduleCalendar(options) {
   };
   const currentMinute = () => {
     const date = options.now();
-    return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
+    return calendarMinute(date);
   };
   return (
     <div class="schedule-calendar-frame">

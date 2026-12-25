@@ -1,4 +1,5 @@
 import { For } from "solid-js";
+import { timezone, setTimezone, timezoneOptions, timezoneLabel } from "../shared/services/timezone.js";
 import { dynamic } from "@solidjs/web";
 import { createSignal, createEffect } from "solid-js";
 import {
@@ -197,6 +198,7 @@ export default function WorkspaceLayout(options) {
           <div class="workspace-settings">
             <div class="workspace-settings-row"><span>Уведомления</span>{options.pushToggle}</div>
             <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
+            <label class="workspace-settings-row"><span>Часовой пояс</span><select class="workspace-timezone-select" value={timezone()} onChange={event => setTimezone(event.currentTarget.value)}><For each={timezoneOptions}>{value => <option value={value}>{timezoneLabel(value)}</option>}</For></select></label>
           </div>
         </Modal>
       )}

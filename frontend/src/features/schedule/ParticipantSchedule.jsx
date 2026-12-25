@@ -1,3 +1,4 @@
+import { timezone, formatZoned } from "../../shared/services/timezone.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
@@ -19,7 +20,7 @@ const studentCounters = [
 ];
 const teacherCounters = [["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
-  const origin = dayStart(0);
+  const origin = new Date();
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
   const [snapshot, setSnapshot] = createSignal(null);
   const [refreshVersion, setRefreshVersion] = createSignal(0);
@@ -53,7 +54,7 @@ export default function ParticipantSchedule(props) {
   const [movingLesson, setMovingLesson] = createSignal(null);
   let subscription;
   const scheduleData = () => snapshot()?.participantId === selectedParticipantId() ? snapshot().data : null;
-  createEffect(() => [props.open, selectedParticipantId(), dayRangeStart(), calendarVisible(), refreshVersion()], ([open, id, start, visible]) => {
+  createEffect(() => [props.open, selectedParticipantId(), dayRangeStart(), calendarVisible(), refreshVersion(), timezone()], ([open, id, start, visible]) => {
     if (!open || !id) return;
     const controller = new AbortController();
     const params = new URLSearchParams({
@@ -220,7 +221,7 @@ export default function ParticipantSchedule(props) {
           </p>}
         </div>
         {movingLesson() && <div class="schedule-calendar-notice" role="status">
-          Выберите свободное время своего учителя для переноса занятия {new Date(movingLesson().starts_at).toLocaleString("ru-RU")}.
+          Выберите свободное время своего учителя для переноса занятия {formatZoned(movingLesson().starts_at, { dateStyle: "short", timeStyle: "short" })}.
           <Button variant="ghost" onClick={() => setMovingLesson(null)}>Отменить перенос</Button>
         </div>}
         <ScheduleCalendar config={props} scheduleData={scheduleData} now={now} origin={origin}

@@ -1,3 +1,4 @@
+import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, createSignal, Show } from "solid-js";
 import { IconClock3 } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
@@ -6,9 +7,9 @@ import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates.js";
 
 const lessonDate = new Intl.DateTimeFormat("ru-RU", {
-  weekday: "long", day: "numeric", month: "long", year: "numeric",
+  timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric",
 });
-const lessonClock = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+const lessonClock = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
 
 function LessonTime(props) {
   const start = Date.parse(props.start);
@@ -16,11 +17,11 @@ function LessonTime(props) {
   const minutes = Math.round((end - start) / 60_000);
   return (
     <span class="schedule-lesson-time">
-      <span class="schedule-lesson-date">{props.label}{lessonDate.format(start)}</span>
+      <span class="schedule-lesson-date">{props.label}{lessonDate.format(wallDate(new Date(start)))}</span>
       <span class="schedule-lesson-range">
-        <time datetime={props.start}>{lessonClock.format(start)}</time>
+        <time datetime={props.start}>{lessonClock.format(wallDate(new Date(start)))}</time>
         {" – "}
-        <time datetime={new Date(end).toISOString()}>{lessonClock.format(end)}</time>
+        <time datetime={new Date(end).toISOString()}>{lessonClock.format(wallDate(new Date(end)))}</time>
       </span>
       <span class="schedule-lesson-duration"><IconClock3 size={16} aria-hidden="true" />{minutes} мин</span>
     </span>

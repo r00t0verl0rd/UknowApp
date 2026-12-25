@@ -1,10 +1,11 @@
+import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, onCleanup } from "solid-js";
 import { calendarHourHeight } from "./calendarDates.js";
 
 export const windowDays = 42;
 const shiftDays = 14;
 const edgeDays = 4;
-const utcDay = (date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000;
+const utcDay = date => Math.floor(wallDate(date).getTime() / 86_400_000);
 
 export function createCalendarWindow(options) {
   let dayWidth = 0;
