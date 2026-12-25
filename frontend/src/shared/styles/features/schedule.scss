@@ -63,12 +63,15 @@
   overflow:auto;
   overscroll-behavior:contain;
 }
-@each $role in student, teacher {
-  .schedule-participant-option.#{$role} {
-    --participant-tone:var(--role-#{$role});
-    --participant-bg:var(--role-#{$role}-soft);
-    --participant-border:var(--role-#{$role}-border);
-  }
+.schedule-participant-option.student {
+  --participant-tone:var(--role-student);
+  --participant-bg:var(--role-student-soft);
+  --participant-border:var(--role-student-border);
+}
+.schedule-participant-option.teacher {
+  --participant-tone:var(--role-teacher);
+  --participant-bg:var(--role-teacher-soft);
+  --participant-border:var(--role-teacher-border);
 }
 .schedule-participant-option {
   display:flex;
