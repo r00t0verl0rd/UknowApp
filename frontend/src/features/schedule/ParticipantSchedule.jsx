@@ -12,7 +12,7 @@ import { windowDays } from "./createCalendarWindow.js";
 import "../../shared/styles/features/schedule.scss";
 
 const studentCounters = [
-  ["purchased", "Купленные занятия"], ["active", "Активные записи"],
+  ["remaining", "Доступно уроков"], ["active", "Активные записи"],
   ["available", "Без записи"], ["past", "Прошедшие уроки"],
 ];
 const teacherCounters = [["active", "Активные записи"], ["open", "Открытые слоты"], ["queue", "Ученики в очереди"]];
@@ -149,7 +149,9 @@ export default function ParticipantSchedule(props) {
               <div class="schedule-counter">
                 <dt>{label}</dt>
                 <dd>
-                  <CountBadge as="b" value={scheduleData()?.counters[key] ?? 0}
+                  <CountBadge as="b" value={key === "remaining"
+                    ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)
+                    : scheduleData()?.counters[key] ?? 0}
                     label={label.toLocaleLowerCase("ru")} />
                 </dd>
               </div>
