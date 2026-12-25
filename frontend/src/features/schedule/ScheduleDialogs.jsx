@@ -93,7 +93,7 @@ export default function ScheduleDialogs(options) {
           {new Date(options.confirmation().block.starts_at).toLocaleString("ru-RU")}
           {options.confirmation().action === "move" && ` → ${new Date(options.confirmation().start).toLocaleString("ru-RU")}`}
           {options.confirmation().action === "book" && " · Будет использовано 1 занятие."}
-          {["cancel", "cancel_and_close"].includes(options.confirmation().action) && " · На баланс вернётся 1 занятие."}
+          {["cancel", "cancel_and_close"].includes(options.confirmation().action) && " · На баланс ученику вернётся 1 занятие."}
           {options.formError() && <span role="alert"> · {options.formError()}</span>}
         </ConfirmDialog>
       </Show>
