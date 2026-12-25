@@ -1,4 +1,5 @@
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
+import { persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
 import { For, createSignal, createEffect } from "solid-js";
@@ -32,8 +33,19 @@ export default function ParticipantSchedule(props) {
   const [loadError, setLoadError] = createSignal(null);
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
-  const [calendarVisible, setCalendarVisible] = createSignal(Boolean(props.participant));
-  const [selectedParticipantId, setSelectedParticipantId] = createSignal(String(props.participant?.id ?? ""));
+  const preferenceKey = "schedule." + props.viewKey + ".participant";
+  const accountKey = props.viewAccountKey;
+  const restored = accountKey == null ? null : persistentViewValue(accountKey, preferenceKey, null);
+  const [calendarVisible, setCalendarVisibleState] = createSignal(props.participant ? true : restored?.calendarVisible === true && Boolean(restored?.id));
+  const [selectedParticipantId, setSelectedParticipantId] = createSignal(String(props.participant?.id ?? restored?.id ?? ""));
+  const persistSelection = () => savePersistentViewValue(accountKey, preferenceKey, {
+    id: selectedParticipantId(), calendarVisible: calendarVisible(),
+  });
+  const setCalendarVisible = update => {
+    const next = setCalendarVisibleState(update);
+    persistSelection();
+    return next;
+  };
   let subscription;
   const scheduleData = () => snapshot()?.participantId === selectedParticipantId() ? snapshot().data : null;
   createEffect(() => [props.open, selectedParticipantId(), dayRangeStart(), calendarVisible(), refreshVersion()], ([open, id, start, visible]) => {
@@ -105,8 +117,9 @@ export default function ParticipantSchedule(props) {
     });
   };
   const chooseParticipant = (participant) => {
-    if (selectedParticipantId() !== String(participant.id)) setCalendarVisible(false);
+    if (selectedParticipantId() !== String(participant.id)) setCalendarVisibleState(false);
     setSelectedParticipantId(String(participant.id));
+    persistSelection();
     setScheduleNotice("");
   };
   createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
