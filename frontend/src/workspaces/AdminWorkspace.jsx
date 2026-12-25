@@ -1,6 +1,6 @@
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
-import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
+import { lazy, Loading, Switch, Match, For, createSignal, createEffect, createMemo } from "solid-js";
 import {
   IconChevronDown as ChevronDown,
   IconChevronLeft as ChevronLeft,
@@ -33,6 +33,8 @@ function WeekCalendar(props) {
   const [calendarVisible, setCalendarVisible] = createSignal(false);
   const [participantSearch, setParticipantSearch] = createSignal("");
   const [selectedParticipantId, setSelectedParticipantId] = createSignal("");
+  const [calendarMounted, setCalendarMounted] = createSignal(false);
+  const calendarActive = () => props.open && calendarVisible();
   let calendarScroll;
   let prependingDays = false;
   let appendingDays = false;
@@ -40,13 +42,21 @@ function WeekCalendar(props) {
   let nextFreeTimeId = 1;
   let ignoreGridClick = false;
   let ignoreGridClickTimer;
-  const participants = () => props.people().slice().sort((a, b) =>
-    a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id)));
-  const visibleParticipants = () => {
+  const participants = createMemo(() => props.people().slice().sort((a, b) =>
+    a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id))));
+  const visibleParticipants = createMemo(() => {
     const query = participantSearch().trim().toLocaleLowerCase("ru");
     return participants().filter((participant) => String(participant.full_name || "").toLocaleLowerCase("ru").includes(query));
-  };
-  const visibleFreeTimeBlocks = () => freeTimeBlocks().filter((block) => block.participantId === selectedParticipantId());
+  });
+  const blocksByDay = createMemo(() => {
+    const byDay = new Map();
+    for (const block of freeTimeBlocks()) {
+      if (block.participantId !== selectedParticipantId()) continue;
+      if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
+      byDay.get(block.dayKey).push(block);
+    }
+    return byDay;
+  });
   const chooseParticipant = (participant) => {
     if (selectedParticipantId() !== String(participant.id)) setCalendarVisible(false);
     setSelectedParticipantId(String(participant.id));
@@ -54,7 +64,9 @@ function WeekCalendar(props) {
     setCursorPosition(null);
     setActiveDrag(null);
   };
-  createEffect(() => [], () => {
+  createEffect(calendarActive, (active) => {
+    if (!active) return;
+    setNow(new Date());
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
   });
@@ -104,7 +116,7 @@ function WeekCalendar(props) {
     date.setDate(date.getDate() + offset);
     return date;
   };
-  const dates = () => Array.from({ length: dayRangeEnd() - dayRangeStart() }, (_, index) => {
+  const dates = createMemo(() => Array.from({ length: dayRangeEnd() - dayRangeStart() }, (_, index) => {
     const date = dateAtOffset(dayRangeStart() + index);
     const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     return {
@@ -112,7 +124,7 @@ function WeekCalendar(props) {
       label: `${weekDays[date.getDay()]} ${date.getDate()}`,
       isWeekend: date.getDay() === 0 || date.getDay() === 6,
     };
-  });
+  }));
   const visibleRange = () => {
     const start = dateAtOffset(visibleDayOffset());
     const end = dateAtOffset(visibleDayOffset() + 6);
@@ -136,10 +148,10 @@ function WeekCalendar(props) {
     setVisibleDayOffset(0);
   };
   const handleCalendarScroll = () => {
-    if (!calendarScroll) return;
+    if (!calendarActive() || !calendarScroll?.clientWidth || prependingDays) return;
     const width = dayWidth();
     setVisibleDayOffset(dayRangeStart() + Math.floor(calendarScroll.scrollLeft / width));
-    if (!prependingDays && calendarScroll.scrollLeft < width * 4) {
+    if (calendarScroll.scrollLeft < width * 4) {
       prependingDays = true;
       setDayRangeStart((offset) => offset - 14);
       requestAnimationFrame(() => {
@@ -154,14 +166,14 @@ function WeekCalendar(props) {
   };
   const initializeCalendarPosition = () => {
     requestAnimationFrame(() => {
-      if (!calendarVisible() || !calendarScroll?.clientWidth || calendarInitialized) return;
+      if (!calendarActive() || !calendarScroll?.clientWidth || calendarInitialized) return;
       calendarInitialized = true;
       calendarScroll.scrollLeft = -dayRangeStart() * dayWidth();
       calendarScroll.scrollTop = 7 * calendarHourHeight;
       handleCalendarScroll();
     });
   };
-  createEffect(() => [props.open && calendarVisible()], ([isOpen]) => {
+  createEffect(calendarActive, (isOpen) => {
     if (isOpen) initializeCalendarPosition();
   });
   const addFreeTime = (event, day) => {
@@ -307,7 +319,10 @@ function WeekCalendar(props) {
             aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
             aria-expanded={calendarVisible()}
             aria-controls={`schedule-calendar-${props.viewKey}`}
-            onClick={() => setCalendarVisible((visible) => !visible)}
+            onClick={() => {
+              setCalendarMounted(true);
+              setCalendarVisible((visible) => !visible);
+            }}
           ><ChevronDown /></IconButton>
         </div>
         <div
@@ -321,11 +336,10 @@ function WeekCalendar(props) {
           tabindex="0"
           ref={(element) => {
             calendarScroll = element;
-            initializeCalendarPosition();
           }}
           onScroll={handleCalendarScroll}
         >
-          <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
+          {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
             <div class="schedule-calendar-corner" />
             <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
             <div class="schedule-calendar-time-track">
@@ -360,7 +374,7 @@ function WeekCalendar(props) {
                       aria-hidden="true"
                     ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
                   )}
-                  <For each={visibleFreeTimeBlocks().filter((block) => block.dayKey === day.key)}>
+                  <For each={blocksByDay().get(day.key) ?? []}>
                     {(block) => {
                       const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
                       return (
@@ -407,9 +421,9 @@ function WeekCalendar(props) {
                 </div>
               )}
             </For>
-          </div>
+          </div>}
         </div>
-        {scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
+        {calendarVisible() && scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
       </div>
     </div>
   );

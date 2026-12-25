@@ -76,6 +76,7 @@
   grid-template-columns:repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap:8px;
   max-height:220px;
+  min-width:0;
   overflow:auto;
   overscroll-behavior:contain;
 }
@@ -101,11 +102,13 @@
   font-weight:700;
   text-align:left;
 }
-.schedule-participant-option:is(:hover, [aria-pressed="true"]) {
-  border-color:color-mix(in srgb, var(--participant-border), var(--participant-tone) 35%);
-  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 12%);
+@media (hover: hover) and (pointer: fine) {
+  .schedule-participant-option:hover {
+    background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 12%);
+  }
 }
 .schedule-participant-option[aria-pressed="true"] {
+  border-color:color-mix(in srgb, var(--participant-border), var(--participant-tone) 35%);
   background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 22%);
 }
 .schedule-participant-name {
@@ -160,6 +163,7 @@
   --schedule-five-minute-height:3px;
   --schedule-day-height:864px;
   height:566px;
+  overflow-anchor:none;
   max-width:100%;
   overflow:auto;
   border:1px solid var(--ui-border);
