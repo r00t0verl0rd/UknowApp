@@ -27,7 +27,7 @@
   gap:8px;
   color:var(--ink);
   list-style:none;
-  cursor:pointer;
+  cursor:default;
   user-select:none;
 }
 .schedule-section > .ui-disclosure-panel {
@@ -42,7 +42,7 @@
   font-weight:750;
   line-height:1.3;
 }
-.schedule-section-toggle:focus-visible {
+.schedule-toggle-icon:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:3px;
 }
