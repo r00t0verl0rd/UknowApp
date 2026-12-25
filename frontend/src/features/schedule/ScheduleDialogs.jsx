@@ -5,8 +5,12 @@ import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates.js";
 
 export default function ScheduleDialogs(options) {
-  const [grantAmount, setGrantAmount] = createSignal(0);
-  createEffect(() => options.grant()?.id, () => { setGrantAmount(0); });
+  const [grantAmount, setGrantAmount] = createSignal("1");
+  const [reason, setReason] = createSignal("");
+  createEffect(() => options.grant()?.id, () => { setGrantAmount("1"); setReason(""); });
+  const maxAmount = () => options.grant()?.correction ? Math.min(options.grant().available, 1000) : 1000;
+  const validAmount = () => Number.isInteger(Number(grantAmount())) && Number(grantAmount()) >= 1 && Number(grantAmount()) <= maxAmount();
+  const adjustAmount = delta => setGrantAmount(String(Math.max(1, Math.min(maxAmount(), (Number(grantAmount()) || 0) + delta))));
   return (
     <>
       <Show when={options.slotForm()}>
@@ -41,11 +45,12 @@ export default function ScheduleDialogs(options) {
         </Modal>
       </Show>
       <Show when={options.grant()}>
-        <Modal onClose={() => options.setGrant(null)} closeOnBackdrop={!options.busy()}>
+        <Modal class="schedule-balance-modal" onClose={() => options.setGrant(null)} closeOnBackdrop={!options.busy()}>
           <div class="modal-head"><h2>{options.grant().correction ? "Снять занятия" : "Начислить занятия"}</h2></div>
           <form onSubmit={async (event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
+            if (options.busy() || !validAmount()) return;
             const quantity = Number(fields.get("quantity"));
             const { studentId, id, purchased, correction } = options.grant();
             const body = { id, quantity: correction ? -quantity : quantity, expected_purchased: purchased };
@@ -55,24 +60,32 @@ export default function ScheduleDialogs(options) {
             }
             if (await options.save(`/students/${studentId}/${correction ? "corrections" : "grants"}`, "POST", body, true)) options.setGrant(null);
           }}>
-            <div style={{ border: "1px solid currentColor", "border-radius": "12px", padding: "14px", display: "grid", gap: "6px" }}>
-              <span class="hint">Ученик</span>
+            <div class="schedule-balance-person">
               <strong>{options.grant().name}</strong>
-              <span>Доступно занятий: <strong>{options.grant().available}</strong></span>
+              <span>Уроков без записи: <b>{options.grant().available}</b></span>
             </div>
-            <label>Количество занятий <input type="number" name="quantity" min="1" max={options.grant().correction ? Math.min(options.grant().available, 1000) : 1000} step="1"
-              inputmode="numeric" required disabled={options.busy()}
-              onInput={(event) => setGrantAmount(event.currentTarget.validity.valid ? event.currentTarget.valueAsNumber : 0)} /></label>
-            {options.grant().correction && <label>Причина списания <textarea name="reason" maxlength="500" required disabled={options.busy()} /></label>}
-            <div aria-live="polite" style={{ display: "grid", gap: "8px", padding: "14px", "border-radius": "12px", border: "1px solid currentColor" }}>
-              <span class="hint">Доступно занятий после операции</span>
-              <strong>{options.grant().available} → {options.grant().available + (options.grant().correction ? -grantAmount() : grantAmount())}</strong>
-              <span class="hint">Всего куплено: {options.grant().purchased} → {options.grant().purchased + (options.grant().correction ? -grantAmount() : grantAmount())}</span>
+            <div class="schedule-balance-field">
+              <label for="schedule-balance-quantity">Количество занятий</label>
+              <div class="schedule-balance-stepper">
+                <Button variant="outline" aria-label="Уменьшить количество" disabled={options.busy() || Number(grantAmount()) <= 1} onClick={() => adjustAmount(-1)}>−</Button>
+                <input id="schedule-balance-quantity" type="number" name="quantity" min="1" max={maxAmount()} step="1"
+                  inputmode="numeric" required disabled={options.busy()} value={grantAmount()}
+                  onInput={event => setGrantAmount(event.currentTarget.value)} />
+                <Button variant="outline" aria-label="Увеличить количество" disabled={options.busy() || Number(grantAmount()) >= maxAmount()} onClick={() => adjustAmount(1)}>+</Button>
+              </div>
+            </div>
+            {options.grant().correction && <label class="schedule-balance-field">Причина списания
+              <textarea name="reason" maxlength="500" required disabled={options.busy()} rows="3"
+                placeholder="Укажите причину" value={reason()} onInput={event => setReason(event.currentTarget.value)} />
+            </label>}
+            <div class="schedule-balance-result" aria-live="polite">
+              <span>Без записи после операции</span>
+              <strong>{validAmount() ? options.grant().available + (options.grant().correction ? -Number(grantAmount()) : Number(grantAmount())) : "—"}</strong>
             </div>
             {options.formError() && <p role="alert">{options.formError()}</p>}
             <div class="modal-actions">
               <Button variant="ghost" type="button" disabled={options.busy()} onClick={() => options.setGrant(null)}>Отмена</Button>
-              <Button type="submit" disabled={options.busy() || !grantAmount()}>{options.grant().correction ? "Снять занятия" : "Начислить занятия"}</Button>
+              <Button type="submit" class={options.grant().correction ? "" : "schedule-balance-grant"} disabled={options.busy() || !validAmount() || (options.grant().correction && !reason().trim())}>{options.grant().correction ? "Снять занятия" : "Начислить занятия"}</Button>
             </div>
           </form>
         </Modal>
