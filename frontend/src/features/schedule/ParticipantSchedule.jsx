@@ -15,7 +15,7 @@ const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Прошедшие уроки"],
 ];
-const teacherCounters = [["active", "Активные записи"], ["open", "Открытые слоты"], ["queue", "Ученики в очереди"]];
+const teacherCounters = [["active", "Активные записи"], ["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["past", "Прошедшие уроки"]];
 export default function ParticipantSchedule(props) {
   const origin = dayStart(0);
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
