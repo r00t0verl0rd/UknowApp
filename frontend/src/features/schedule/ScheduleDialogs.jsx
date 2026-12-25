@@ -6,7 +6,7 @@ import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates
 
 export default function ScheduleDialogs(options) {
   const [grantAmount, setGrantAmount] = createSignal(0);
-  createEffect(() => { options.grant()?.id; setGrantAmount(0); });
+  createEffect(() => options.grant()?.id, () => { setGrantAmount(0); });
   return (
     <>
       <Show when={options.slotForm()}>
