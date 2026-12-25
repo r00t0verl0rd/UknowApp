@@ -38,6 +38,7 @@ def authenticate_panel_user(username: str, password: str) -> dict | None:
             select(User).where(
                 User.role.in_(["teacher", "student"]),
                 User.web_login_key == normalized_username,
+                User.archived_at.is_(None),
             ),
         ).all()
         if len(matches) != 1:

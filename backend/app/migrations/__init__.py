@@ -38,6 +38,11 @@ def upgrade_lesson_schedule(connection):
         model.__table__.create(connection, checkfirst=True)
 
 
+def upgrade_schedule_accounting(connection):
+    if "archived_at" not in {col["name"] for col in inspect(connection).get_columns("users")}:
+        connection.execute(text("ALTER TABLE users ADD COLUMN archived_at TIMESTAMP"))
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -59,6 +64,7 @@ MIGRATIONS = (
     ("2026-12-24-multi-admin-accounts", upgrade_admin_accounts),
     ("2026-12-25-admin-message-keys", upgrade_admin_message_keys),
     ("2026-12-25-lesson-schedule", upgrade_lesson_schedule),
+    ("2026-12-25-schedule-accounting", upgrade_schedule_accounting),
 )
 
 
@@ -84,6 +90,8 @@ def upgrade_schema(connection):
     if existing & required and not required <= existing:
         raise RuntimeError("Incomplete UknowApp database: missing core tables")
     Base.metadata.create_all(bind=connection)
+    # Historical migrations can read User ORM rows before the migration loop ends.
+    upgrade_schedule_accounting(connection)
     # Older delivery migrations load Message ORM records before the new migration
     # at the end of the chain. Add this nullable field first, then the
     # versioned admin migration handles the remaining schema changes.

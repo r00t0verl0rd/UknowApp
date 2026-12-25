@@ -60,6 +60,7 @@ export default function ParticipantSchedule(props) {
   const [formError, setFormError] = createSignal("");
   const refresh = () => setRefreshVersion((version) => version + 1);
   const [activeDrag, setActiveDrag] = createSignal(null);
+  const [loadError, setLoadError] = createSignal(null);
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
   const [cursorPosition, setCursorPosition] = createSignal(null);
@@ -99,9 +100,12 @@ export default function ParticipantSchedule(props) {
     if (!visible) params.set("include_slots", "false");
     if (!props.participant) params.set("participant_id", id);
     request(`/api/schedule?${params}`, { signal: controller.signal }).then((data) => {
-      if (!controller.signal.aborted) setSnapshot({ participantId: id, data });
+      if (!controller.signal.aborted) {
+        setSnapshot({ participantId: id, data });
+        setLoadError(null);
+      }
     }).catch((error) => {
-      if (!controller.signal.aborted) setScheduleNotice(error.message);
+      if (!controller.signal.aborted) setLoadError({ participantId: id, message: error.message });
     });
     return () => controller.abort();
   });
@@ -142,10 +146,23 @@ export default function ParticipantSchedule(props) {
     setFormError("");
     setSlotForm({ id: crypto.randomUUID(), block });
   };
+  const canCancelAsStaff = (block) => (props.canEditSlots || props.canCancelBookings)
+    && block.status === "booked" && block.can_change;
   const openAction = (block) => {
-    const action = props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
+    const action = canCancelAsStaff(block) ? "cancel_and_close" : props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
     setConfirmation({ block, action });
+  };
+  const openGrant = (correction) => {
+    const studentId = selectedParticipantId();
+    const student = participants().find((person) => String(person.id) === studentId);
+    if (!student) return;
+    setFormError("");
+    setGrantAmount(0);
+    setGrant({
+      studentId, name: student.full_name, id: crypto.randomUUID(), correction,
+      ...scheduleData().counters,
+    });
   };
   const chooseParticipant = (participant) => {
     if (selectedParticipantId() !== String(participant.id)) setCalendarVisible(false);
@@ -405,14 +422,11 @@ export default function ParticipantSchedule(props) {
             }</For>
           </dl>
           {props.canGrantLessons && props.role === "student" && (
-            <Button disabled={busy() || !scheduleData()} onClick={() => {
-              const studentId = selectedParticipantId();
-              const student = participants().find((person) => String(person.id) === studentId);
-              if (!student) return;
-              setFormError("");
-              setGrantAmount(0);
-              setGrant({ studentId, name: student.full_name, id: crypto.randomUUID(), purchased: scheduleData().counters.purchased });
-            }}>Начислить занятия</Button>
+            <div class="modal-actions">
+              <Button disabled={busy() || !scheduleData()} onClick={() => openGrant(false)}>Начислить занятия</Button>
+              <Button variant="outline" disabled={busy() || !scheduleData()?.counters.available}
+                onClick={() => openGrant(true)}>Скорректировать баланс</Button>
+            </div>
           )}
           {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
@@ -427,6 +441,9 @@ export default function ParticipantSchedule(props) {
               </ul>
             </details>
           )}
+          {loadError()?.participantId === selectedParticipantId() && <p class="schedule-calendar-notice" role="status">
+            {loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
+          </p>}
           {scheduleNotice() && <p class="schedule-calendar-notice" role="status">
             {scheduleNotice()} <Button variant="ghost" onClick={() => { setScheduleNotice(""); refresh(); }}>Обновить</Button>
           </p>}
@@ -524,7 +541,7 @@ export default function ParticipantSchedule(props) {
                             data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                             type="button"
                             aria-label={`${slotLabel()}, ${day().label}, ${timeLabel()}`}
-                            aria-disabled={busy() || !(canEdit() || canBook(block()))}
+                            aria-disabled={busy() || !(canEdit() || canBook(block()) || canCancelAsStaff(block()))}
                             style={{
                               top: `${block().startMinute / 60 * calendarHourHeight}px`,
                               height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
@@ -547,7 +564,7 @@ export default function ParticipantSchedule(props) {
                             }}
                             onClick={(event) => {
                               event.stopPropagation();
-                              if (!busy() && (canBook(block()) || (canEdit() && event.detail === 0))) openAction(block());
+                              if (!busy() && (canBook(block()) || canCancelAsStaff(block()) || (canEdit() && event.detail === 0))) openAction(block());
                             }}
                           >
                             <span>{slotLabel()}</span>
@@ -594,28 +611,35 @@ export default function ParticipantSchedule(props) {
         </form>
       </Modal>}
       {grant() && <Modal onClose={() => setGrant(null)} closeOnBackdrop={!busy()}>
-        <div class="modal-head"><h2>Начислить занятия</h2></div>
+        <div class="modal-head"><h2>{grant().correction ? "Скорректировать баланс" : "Начислить занятия"}</h2></div>
         <form onSubmit={async (event) => {
           event.preventDefault();
-          const quantity = Number(new FormData(event.currentTarget).get("quantity"));
-          const { studentId, id, purchased } = grant();
-          if (await save(`/students/${studentId}/grants`, "POST", { id, quantity, expected_purchased: purchased }, true)) setGrant(null);
+          const fields = new FormData(event.currentTarget);
+          const quantity = Number(fields.get("quantity"));
+          const { studentId, id, purchased, correction } = grant();
+          const body = { id, quantity: correction ? -quantity : quantity, expected_purchased: purchased };
+          if (correction) {
+            body.reason = String(fields.get("reason")).trim();
+            if (!body.reason) { setFormError("Укажите причину коррекции."); return; }
+          }
+          if (await save(`/students/${studentId}/${correction ? "corrections" : "grants"}`, "POST", body, true)) setGrant(null);
         }}>
           <p><strong>{grant().name}</strong></p>
-          <label>Количество занятий <input type="number" name="quantity" min="1" max="1000" step="1"
+          <label>Количество занятий <input type="number" name="quantity" min="1" max={grant().correction ? Math.min(grant().available, 1000) : 1000} step="1"
             inputmode="numeric" required disabled={busy()}
             onInput={(event) => setGrantAmount(event.currentTarget.validity.valid ? event.currentTarget.valueAsNumber : 0)} /></label>
-          <p class="hint" aria-live="polite">Всего куплено {grant().purchased} → {grant().purchased + grantAmount()}. Начисление нельзя отменить.</p>
+          {grant().correction && <label>Причина коррекции <textarea name="reason" maxlength="500" required disabled={busy()} /></label>}
+          <p class="hint" aria-live="polite">Всего куплено {grant().purchased} → {grant().purchased + (grant().correction ? -grantAmount() : grantAmount())}.</p>
           {formError() && <p role="alert">{formError()}</p>}
           <div class="modal-actions">
             <Button variant="ghost" type="button" disabled={busy()} onClick={() => setGrant(null)}>Отмена</Button>
-            <Button type="submit" disabled={busy() || !grantAmount()}>Подтвердить начисление</Button>
+            <Button type="submit" disabled={busy() || !grantAmount()}>{grant().correction ? "Подтвердить списание" : "Подтвердить начисление"}</Button>
           </div>
         </form>
       </Modal>}
       {confirmation() && <ConfirmDialog
-        title={{ move: "Перенести слот?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?" }[confirmation().action]}
-        confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить запись" }[confirmation().action]}
+        title={{ move: "Перенести слот?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[confirmation().action]}
+        confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить запись", cancel_and_close: "Отменить и закрыть слот" }[confirmation().action]}
         cancelLabel="Назад"
         tone={["book", "move"].includes(confirmation().action) ? "primary" : "danger"}
         busy={busy()}
@@ -633,7 +657,7 @@ export default function ParticipantSchedule(props) {
         {new Date(confirmation().block.starts_at).toLocaleString("ru-RU")}
         {confirmation().action === "move" && ` → ${new Date(confirmation().start).toLocaleString("ru-RU")}`}
         {confirmation().action === "book" && " · Будет использовано 1 занятие."}
-        {confirmation().action === "cancel" && " · На баланс вернётся 1 занятие."}
+        {["cancel", "cancel_and_close"].includes(confirmation().action) && " · На баланс вернётся 1 занятие."}
         {formError() && <span role="alert"> · {formError()}</span>}
       </ConfirmDialog>}
     </div>

@@ -24,6 +24,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
   let slot;
   let credits = 0;
+  let rejectLoad = true;
   const actions = [];
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -52,7 +53,19 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         publish();
         return route.fulfill({ json: { ok: true } });
       }
+      if (url.pathname === "/api/schedule/students/12/corrections") {
+        const { expected_purchased, quantity, reason } = route.request().postDataJSON();
+        assert.equal(expected_purchased, credits);
+        assert.equal(quantity, -1);
+        assert.equal(reason, "Дублирование начисления");
+        credits += quantity;
+        publish();
+        return route.fulfill({ json: { ok: true } });
+      }
       if (url.pathname === "/api/schedule") {
+        if (role === "admin" && rejectLoad) {
+          return route.fulfill({ status: 503, json: { detail: "Расписание временно недоступно" } });
+        }
         const booked = slot?.status === "booked";
         return route.fulfill({ json: { slots: slot ? [slot] : [], queue: [],
           counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
@@ -95,10 +108,22 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const admin = await calendar("admin");
     await admin.getByRole("button", { name: "Ученики", exact: true }).click();
     await admin.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
+    const retry = admin.getByRole("button", { name: "Повторить загрузку" });
+    await retry.waitFor();
+    rejectLoad = false;
+    await retry.click();
+    await retry.waitFor({ state: "hidden" });
     await admin.getByRole("button", { name: "Начислить занятия", exact: true }).click();
     await checkLayout(admin);
-    await admin.getByLabel("Количество занятий").fill("1");
+    await admin.getByLabel("Количество занятий").fill("2");
     await admin.getByRole("button", { name: "Подтвердить начисление", exact: true }).click();
+    await admin.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(credits, 2);
+    await admin.getByRole("button", { name: "Скорректировать баланс" }).click();
+    await checkLayout(admin);
+    await admin.getByLabel("Количество занятий").fill("1");
+    await admin.getByLabel("Причина коррекции").fill("Дублирование начисления");
+    await admin.getByRole("button", { name: "Подтвердить списание" }).click();
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 1);
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);

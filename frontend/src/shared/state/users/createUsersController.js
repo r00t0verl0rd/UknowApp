@@ -149,7 +149,7 @@ export function createUsersController(options) {
     if (!user || actions.deletingUser) return;
     actions.setDeletingUser(true);
     try {
-      await deleteUser(options.request, user.id);
+      const result = await deleteUser(options.request, user.id);
       if (
         options.selectedChat?.type !== "personal" &&
         options.selectedChat &&
@@ -161,7 +161,7 @@ export function createUsersController(options) {
       actions.setDeleteCandidate(null);
       if (options.modal?.mode === "edit" && options.modal.id === user.id) options.setModal(null);
       await options.refresh();
-      options.notify("Пользователь удалён");
+      options.notify(result?.archived_user_id ? "Пользователь отправлен в архив" : "Пользователь удалён");
     } catch (error) {
       options.setError(error.message);
     } finally {

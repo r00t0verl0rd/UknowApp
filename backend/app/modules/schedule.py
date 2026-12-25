@@ -6,13 +6,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, Field
-from sqlalchemy import and_, case, func, or_, select
+from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
+from sqlalchemy import and_, case, func, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import begin_serialized_write
 from app.event_hub import publish_schedule_update
-from app.models import Assignment, LessonGrant, LessonSlot, User
+from app.models import Assignment, LessonCorrection, LessonGrant, LessonSlot, User
+from app.modules.auth.permissions import permits
 from app.modules.dependencies import Db, PanelUser, SchoolStructure
 
 router = APIRouter(prefix="/api/schedule")
@@ -25,6 +26,13 @@ class GrantInput(BaseModel):
     quantity: Annotated[int, Field(strict=True, ge=1, le=1000)]
 
 
+class CorrectionInput(BaseModel):
+    id: UUID
+    quantity: Annotated[int, Field(strict=True, ge=-1000, le=-1)]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    expected_purchased: Annotated[int, Field(strict=True, ge=0)]
+
+
 class SlotInput(BaseModel):
     id: UUID
     starts_at: AwareDatetime
@@ -32,7 +40,7 @@ class SlotInput(BaseModel):
 
 class SlotChange(BaseModel):
     revision: Annotated[int, Field(ge=1)]
-    action: Literal["move", "close", "book", "cancel"]
+    action: Literal["move", "close", "book", "cancel", "cancel_and_close"]
     starts_at: AwareDatetime | None = None
 
 
@@ -46,7 +54,7 @@ def lock_participants(db, *ids):
     # All writers take participant locks in the same order. SQLite reserves the
     # writer before the first read, PostgreSQL locks the relevant user rows.
     for participant_id in sorted(set(ids)):
-        if db.scalar(select(User.id).where(User.id == participant_id).with_for_update()) is None:
+        if db.scalar(select(User.id).where(User.id == participant_id, User.archived_at.is_(None)).with_for_update()) is None:
             raise HTTPException(404, "Участник не найден")
 
 
@@ -77,10 +85,11 @@ def active_assignments():
 def student_totals(db, student_ids, now, teacher_id=None):
     if not student_ids:
         return {}
+    ledger = union_all(*(select(entry.student_id, entry.quantity).where(entry.student_id.in_(student_ids))
+                         for entry in (LessonGrant, LessonCorrection))).subquery()
     granted = (
-        select(LessonGrant.student_id, func.sum(LessonGrant.quantity).label("total"))
-        .where(LessonGrant.student_id.in_(student_ids))
-        .group_by(LessonGrant.student_id)
+        select(ledger.c.student_id, func.sum(ledger.c.quantity).label("total"))
+        .group_by(ledger.c.student_id)
         .subquery()
     )
     relevant = LessonSlot.teacher_id == teacher_id if teacher_id is not None else LessonSlot.student_id.is_not(None)
@@ -121,7 +130,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     if target_id is None:
         raise HTTPException(422, "Выберите участника")
     participant = db.get(User, target_id)
-    if participant is None or participant.role not in {"teacher", "student"}:
+    if participant is None or (participant.archived_at and role != "admin") or participant.role not in {"teacher", "student"}:
         raise HTTPException(404, "Участник не найден")
     now = int(time())
     start = start or datetime.now(UTC) - timedelta(days=14)
@@ -180,10 +189,35 @@ def grant_lessons(student_id: int, payload: GrantInput, principal: SchoolStructu
             raise HTTPException(409, "Начисление с таким идентификатором уже существует")
         return {"ok": True}
     if payload.expected_purchased is not None:
-        purchased = db.scalar(select(func.sum(LessonGrant.quantity)).where(LessonGrant.student_id == student_id)) or 0
+        purchased = student_totals(db, [student_id], int(time()))[student_id]["purchased"]
         if purchased != payload.expected_purchased:
             raise HTTPException(409, "Начисления изменились. Закройте окно и проверьте баланс ученика.")
     db.add(LessonGrant(id=grant_id, student_id=student_id, quantity=payload.quantity, admin_id=principal["admin_id"]))
+    commit(db, student_id=student_id)
+    return {"ok": True}
+
+
+@router.post("/students/{student_id}/corrections")
+def correct_lessons(student_id: int, payload: CorrectionInput, principal: SchoolStructure, db: Db):
+    begin_serialized_write(db)
+    lock_participants(db, student_id)
+    if db.get(User, student_id).role != "student":
+        raise HTTPException(404, "Ученик не найден")
+    entry_id = str(payload.id)
+    previous = db.get(LessonCorrection, entry_id)
+    if previous:
+        if (previous.student_id, previous.admin_id, previous.quantity, previous.reason) != (
+            student_id, principal["admin_id"], payload.quantity, payload.reason,
+        ):
+            raise HTTPException(409, "Коррекция с таким идентификатором уже существует")
+        return {"ok": True}
+    totals = student_totals(db, [student_id], int(time()))[student_id]
+    if totals["purchased"] != payload.expected_purchased:
+        raise HTTPException(409, "Баланс изменился. Закройте окно и проверьте остаток.")
+    if totals["available"] + payload.quantity < 0:
+        raise HTTPException(409, "Можно списать только занятия без записи.")
+    db.add(LessonCorrection(id=entry_id, student_id=student_id, admin_id=principal["admin_id"],
+                            quantity=payload.quantity, reason=payload.reason))
     commit(db, student_id=student_id)
     return {"ok": True}
 
@@ -228,13 +262,23 @@ def create_slot(payload: SlotInput, principal: PanelUser, db: Db):
 
 @router.patch("/slots/{slot_id}")
 def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db):
-    teacher_action = payload.action in {"move", "close"}
-    actor = require_role(principal, "teacher" if teacher_action else "student")
+    staff_cancel = payload.action == "cancel_and_close"
+    teacher_action = staff_cancel or payload.action in {"move", "close"}
+    if staff_cancel and principal["role"] == "admin":
+        if not permits(principal, "school.manage"):
+            raise HTTPException(403, "Недостаточно прав")
+        actor = None
+    else:
+        actor = require_role(principal, "teacher" if teacher_action else "student")
     begin_serialized_write(db)
-    teacher_id = db.scalar(select(LessonSlot.teacher_id).where(LessonSlot.id == str(slot_id)))
-    if teacher_id is None or (teacher_action and teacher_id != actor):
+    booking = db.execute(select(LessonSlot.teacher_id, LessonSlot.student_id)
+                         .where(LessonSlot.id == str(slot_id))).one_or_none()
+    if booking is None or (teacher_action and actor is not None and booking.teacher_id != actor):
         raise HTTPException(404, "Слот не найден")
-    lock_participants(db, teacher_id, actor)
+    teacher_id = booking.teacher_id
+    student_id = booking.student_id if staff_cancel else None if teacher_action else actor
+    lock_participants(db, *(participant for participant in (teacher_id, actor, student_id)
+                            if participant is not None))
     slot = db.get(LessonSlot, str(slot_id))
     if slot is None:
         raise HTTPException(404, "Слот не найден")
@@ -248,11 +292,14 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
             ).limit(1).with_for_update()) is not None
         if not allowed:
             raise HTTPException(404, "Слот не найден")
-    if slot.revision != payload.revision or slot.starts_at <= time():
+    if (slot.revision != payload.revision or slot.starts_at <= time()
+            or (staff_cancel and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
-    if payload.action == "cancel":
+    if payload.action in {"cancel", "cancel_and_close"}:
+        if slot.status != "booked":
+            raise HTTPException(409, "Запись уже отменена")
         slot.student_id = None
-        slot.status = "open"
+        slot.status = "closed" if staff_cancel else "open"
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже занят или закрыт")
     elif payload.action == "close":
@@ -268,5 +315,5 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         slot.student_id = actor
         slot.status = "booked"
     slot.revision += 1
-    commit(db, teacher_id=teacher_id, student_id=None if teacher_action else actor)
+    commit(db, teacher_id=teacher_id, student_id=student_id)
     return {"ok": True}

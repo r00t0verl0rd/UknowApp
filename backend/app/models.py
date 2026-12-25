@@ -48,6 +48,7 @@ class User(Base):
     web_username: Mapped[str | None] = mapped_column(String(160), nullable=True)
     web_login_key: Mapped[str | None] = mapped_column(String(320), nullable=True, index=True)
     role: Mapped[str] = mapped_column(String(20), nullable=False, index=True)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     messenger_accounts: Mapped[list["MessengerAccount"]] = relationship(lazy="select", cascade="all, delete-orphan", passive_deletes=True, back_populates="user")
     web_password_hash: Mapped[str | None] = mapped_column(String(160), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, nullable=False)
@@ -170,6 +171,20 @@ class LessonGrant(Base):
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id", ondelete="SET NULL"))
     quantity: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LessonCorrection(Base):
+    __tablename__ = "lesson_corrections"
+    __table_args__ = (
+        CheckConstraint("quantity BETWEEN -1000 AND -1", name="ck_lesson_correction_quantity"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), index=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id", ondelete="SET NULL"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    reason: Mapped[str] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

@@ -4,12 +4,13 @@ import hashlib
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.core.database import begin_serialized_write
 from app.core.security import hash_web_password
+from app.event_hub import publish_schedule_update
 from app.infrastructure.storage.media import delete_message_media
 from app.models import (
     Admin,
@@ -50,7 +51,7 @@ router = APIRouter(prefix="/api")
 
 @router.get("/admin/overview")
 def overview(_: SchoolStructure, db: Db):
-    users = db.scalars(select(User).options(selectinload(User.messenger_accounts)).order_by(User.full_name)).all()
+    users = db.scalars(select(User).options(selectinload(User.messenger_accounts)).where(User.archived_at.is_(None)).order_by(User.full_name)).all()
     assignments = db.execute(
         select(Assignment.teacher_id, Assignment.student_id)
         .where(Assignment.active.is_(True))
@@ -87,8 +88,11 @@ def overview(_: SchoolStructure, db: Db):
 
 
 @router.get("/admin/users")
-def list_users(_: UserManagement, db: Db):
-    users = db.scalars(select(User).options(selectinload(User.messenger_accounts)).where(User.role.in_(["teacher", "student"])).order_by(User.role, User.full_name)).all()
+def list_users(_: UserManagement, db: Db, archived: bool = False):
+    archive_filter = User.archived_at.is_not(None) if archived else User.archived_at.is_(None)
+    users = db.scalars(select(User).options(selectinload(User.messenger_accounts))
+                       .where(User.role.in_(["teacher", "student"]), archive_filter)
+                       .order_by(User.role, User.full_name)).all()
     return [user_dict(user, include_additional_info=True) for user in users]
 
 
@@ -160,24 +164,22 @@ def create_user(payload: dict, _: UserManagement, db: Db):
     return result
 
 
-def protect_lesson_history(db, user_id):
+def has_lesson_history(db, user_id):
     # Deleting a teacher would cascade to past bookings and restore spent credits.
     bookings = select(LessonSlot.id).where(
         LessonSlot.status == "booked",
         (LessonSlot.teacher_id == user_id) | (LessonSlot.student_id == user_id),
     )
     grants = select(LessonGrant.id).where(LessonGrant.student_id == user_id)
-    if db.scalar(select(bookings.exists() | grants.exists())):
-        raise HTTPException(409, "Нельзя удалить участника или сменить его роль при наличии начислений или записей на занятия.")
+    return db.scalar(select(bookings.exists() | grants.exists()))
 
 
 @router.patch("/admin/users/{user_id}")
 def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
     payload = user_update_payload(payload)
-    if "role" in payload:
-        begin_serialized_write(db)
-    user = db.get(User, user_id, with_for_update="role" in payload)
-    if not user:
+    begin_serialized_write(db)
+    user = db.get(User, user_id, with_for_update=True)
+    if not user or user.archived_at:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     changes = payload
     single = changes.pop("messenger_account", None)
@@ -185,8 +187,8 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
     requested_web_username = changes.pop("web_username", None)
     # Создаём коды на сервере, в БД храним хеши.
     target_role = changes.get("role", user.role)
-    if target_role != user.role:
-        protect_lesson_history(db, user_id)
+    if target_role != user.role and has_lesson_history(db, user_id):
+        raise HTTPException(409, "Нельзя сменить роль участника с историей занятий.")
     issued_access_code = None
 
     has_web_panel = target_role in {"teacher", "student"}
@@ -254,8 +256,9 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
 
 @router.post("/admin/users/{user_id}/access-code")
 def regenerate_panel_access_code(user_id: int, _: UserManagement, db: Db):
-    user = db.get(User, user_id)
-    if not user or user.role not in {"teacher", "student"}:
+    begin_serialized_write(db)
+    user = db.get(User, user_id, with_for_update=True)
+    if not user or user.role not in {"teacher", "student"} or user.archived_at:
         raise HTTPException(status_code=404, detail="Участник не найден")
     issued_access_code = generate_panel_access_code()
     user.web_password_hash = hash_web_password(issued_access_code)
@@ -282,7 +285,7 @@ def regenerate_panel_access_code(user_id: int, _: UserManagement, db: Db):
 @router.post("/admin/users/{user_id}/messengers/{platform}/disconnect")
 def disconnect_messenger(user_id: int, platform: str, _: UserManagement, db: Db):
     user = db.get(User, user_id)
-    if not user or user.role not in {"teacher", "student"}:
+    if not user or user.role not in {"teacher", "student"} or user.archived_at:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
     account = get_messenger_account(db, user_id, platform)
     if account is None:
@@ -305,6 +308,35 @@ def reset_telegram_topic(user_id: int, _: UserManagement, db: Db):
     return {"ok": True}
 
 
+def archive_participant(db, user, assignments):
+    now = datetime.now(UTC)
+    upcoming = select(LessonSlot.id).where(
+        LessonSlot.status == "booked",
+        LessonSlot.ends_at > now.timestamp(),
+        (LessonSlot.teacher_id == user.id) | (LessonSlot.student_id == user.id),
+    )
+    if db.scalar(upcoming.limit(1)):
+        raise HTTPException(409, "Перед архивированием отмените будущие записи и дождитесь окончания текущих занятий.")
+    user.archived_at = now
+    user.web_password_hash = None
+    for assignment in assignments:
+        assignment.active = False
+        assignment.closed_at = assignment.closed_at or now
+        if assignment.conversation:
+            assignment.conversation.status = "closed"
+            assignment.conversation.assignment_id = None
+    db.execute(update(LessonSlot).where(LessonSlot.teacher_id == user.id, LessonSlot.status == "open")
+               .values(status="closed", revision=LessonSlot.revision + 1))
+    db.execute(delete(PanelSession).where(PanelSession.user_id == user.id))
+    db.execute(delete(ConnectionCode).where(ConnectionCode.user_id == user.id))
+    delete_user_messenger_accounts(db, user.id)
+    teachers = {assignment.teacher_id for assignment in assignments}
+    students = {assignment.student_id for assignment in assignments}
+    db.commit()
+    publish_schedule_update(teachers | {user.id}, students | {user.id})
+    return {"ok": True, "archived_user_id": user.id}
+
+
 @router.delete("/admin/users/{user_id}")
 def delete_user(user_id: int, _: UserManagement, db: Db):
     begin_serialized_write(db)
@@ -312,12 +344,15 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 
-    protect_lesson_history(db, user_id)
+    if user.archived_at:
+        return {"ok": True, "archived_user_id": user_id}
     assignments = db.scalars(
         select(Assignment).options(selectinload(Assignment.conversation)).where(
             (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id),
         ),
     ).all()
+    if has_lesson_history(db, user_id):
+        return archive_participant(db, user, assignments)
     conversation_ids = set(db.scalars(
         select(Conversation.id).where(
             (Conversation.teacher_id == user.id) | (Conversation.student_id == user.id),
@@ -357,8 +392,9 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
 
 @router.post("/admin/users/{user_id}/connection-code")
 def generate_connection_code(user_id: int, _: UserManagement, db: Db):
-    user = db.get(User, user_id)
-    if not user or user.role not in {"teacher", "student"}:
+    begin_serialized_write(db)
+    user = db.get(User, user_id, with_for_update=True)
+    if not user or user.role not in {"teacher", "student"} or user.archived_at:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 
     access_code = generate_panel_access_code()

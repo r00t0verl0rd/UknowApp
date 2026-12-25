@@ -38,6 +38,9 @@ def source(tmp_path):
         conn.execute(models.LessonGrant.__table__.insert().values(
             id="00000000-0000-4000-8000-000000000001", student_id=12, admin_id=3,
             quantity=5, created_at=STAMP))
+        conn.execute(models.LessonCorrection.__table__.insert().values(
+            id="00000000-0000-4000-8000-000000000003", student_id=12, admin_id=3,
+            quantity=-1, reason="Duplicate grant", created_at=STAMP))
         start = int(STAMP.timestamp())
         conn.execute(models.LessonSlot.__table__.insert().values(
             id="00000000-0000-4000-8000-000000000002", teacher_id=11, student_id=12,
@@ -105,7 +108,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     report = migrate(backup, target)
     assert report["users"] == 2 and report["messages"] == 1
     assert report["admins"] == 1
-    assert report["lesson_grants"] == report["lesson_slots"] == 1
+    assert report["lesson_grants"] == report["lesson_slots"] == report["lesson_corrections"] == 1
     assert report["alembic_version"] == 1
     assert migrate(source, target, verify_only=True) == report
     assert hashlib.sha256(source.read_bytes()).digest() == before

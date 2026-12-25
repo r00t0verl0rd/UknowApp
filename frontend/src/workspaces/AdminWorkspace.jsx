@@ -49,6 +49,7 @@ function AdminPage(options) {
                   viewKey="students"
                   role="student"
                   canGrantLessons
+                  canCancelBookings
                   roleLabel="ученика"
                   people={() => options.context.directory.users.filter((user) => user.role === "student")}
                 />
@@ -68,6 +69,7 @@ function AdminPage(options) {
                 <ParticipantSchedule
                   open={teachersScheduleOpen()}
                   viewKey="teachers"
+                  canCancelBookings
                   role="teacher"
                   roleLabel="учителя"
                   people={() => options.context.directory.users.filter((user) => user.role === "teacher")}

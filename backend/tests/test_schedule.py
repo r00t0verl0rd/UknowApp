@@ -216,3 +216,67 @@ def test_close_races_booking_and_grant_retry(school, lesson_time):
     assert send(school, "GET", 12).json()["counters"] == {
         "purchased": 8, "available": 8 - used, "active": used, "past": 0,
     }
+
+
+def test_assignment_cancellation_correction_and_archive(school, lesson_time):
+    def admin(method, path, payload=None):
+        with TestClient(school) as client:
+            return client.request(method, "/api/admin" + path, headers={"x-actor": "1"}, json=payload)
+
+    slot = open_lesson(school, lesson_time)
+    slot_path = f"/slots/{slot}"
+    grant_path = "/students/12/grants"
+    correction_path = "/students/12/corrections"
+    assert send(school, "POST", 1, grant_path, {"id": str(uuid4()), "quantity": 2}).status_code == 200
+    assert send(school, "PATCH", 12, slot_path, {"action": "book", "revision": 1}).status_code == 200
+    assert admin("DELETE", "/assignments/12").status_code == 409
+    assert admin("POST", "/assignments", {"teacher_id": 14, "student_id": 12}).status_code == 409
+    correction = {"id": str(uuid4()), "quantity": -2, "reason": "Повторное начисление", "expected_purchased": 2}
+    assert send(school, "POST", 1, correction_path, correction).status_code == 409
+    cancel = {"action": "cancel_and_close", "revision": 2}
+    assert send(school, "PATCH", 14, slot_path, cancel).status_code == 404
+    assert send(school, "PATCH", 11, slot_path, cancel).status_code == 200
+    assert send(school, "PATCH", 1, slot_path, cancel).status_code == 409
+    assert send(school, "GET", 12).json()["slots"] == []
+
+    for _ in range(2):
+        assert send(school, "POST", 1, correction_path, correction).status_code == 200
+    assert admin("POST", "/assignments", {"teacher_id": 14, "student_id": 12}).status_code == 201
+    assert admin("DELETE", "/assignments/12").status_code == 200
+    assert admin("DELETE", "/users/12").json()["archived_user_id"] == 12
+    assert all(user["id"] != 12 for user in admin("GET", "/users").json())
+    assert [user["id"] for user in admin("GET", "/users?archived=true").json()] == [12]
+    assert send(school, "GET", 1, "?participant_id=12").json()["counters"] == {
+        "purchased": 0, "available": 0, "active": 0, "past": 0,
+    }
+
+
+def test_admin_can_cancel_booking(school, lesson_time):
+    slot = open_lesson(school, lesson_time)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).status_code == 200
+    assert send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).status_code == 200
+    assert send(school, "PATCH", 1, f"/slots/{slot}",
+                {"action": "cancel_and_close", "revision": 2}).status_code == 200
+    assert send(school, "GET", 12).json()["counters"]["available"] == 1
+
+
+def test_unassign_races_booking(school, lesson_time):
+    slot = open_lesson(school, lesson_time)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).status_code == 200
+    barrier = Barrier(2)
+
+    def unassign():
+        with TestClient(school) as client:
+            barrier.wait(timeout=10)
+            return client.delete("/api/admin/assignments/12", headers={"x-actor": "1"}).status_code
+
+    def book():
+        barrier.wait(timeout=10)
+        return send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        unassignment = pool.submit(unassign)
+        booking = pool.submit(book)
+        result = (unassignment.result(), booking.result())
+    assert result in {(409, 200), (200, 404)}
+    assert send(school, "GET", 12).json()["counters"]["available"] == int(result[0] == 200)

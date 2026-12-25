@@ -289,8 +289,8 @@ export default function UserDialogs(options) {
           onClose={() => options.setDeleteCandidate(null)}
           onConfirm={options.confirmRemoveUser}
         >
-          Профиль «<b>{options.deleteCandidate.full_name}</b>» и связанные переписки будут удалены.
-          Вернуть их после удаления не получится.
+          Если у участника «<b>{options.deleteCandidate.full_name}</b>» есть история занятий, профиль будет
+          отправлен в архив, а история и переписки сохранятся. Профиль без истории и его переписки будут удалены безвозвратно.
         </ConfirmDialog>
       )}
 
