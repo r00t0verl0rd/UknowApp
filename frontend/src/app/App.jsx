@@ -13,7 +13,7 @@ import AppToast from "../shared/components/AppToast.jsx";
 import { installViewportEnvironment } from "../shared/services/viewportEnvironment.js";
 import { viewAccountKey, readViewState, saveViewPreferences } from "../shared/services/viewSession.js";
 import { readUserSortPreference, saveUserSortPreference } from "../shared/services/userSortPreference.js";
-import IconButton from "../shared/components/IconButton.jsx";
+import Button from "../shared/components/Button.jsx";
 import LoginPage from "./authentication/LoginPage.jsx";
 import { createPushNotificationsState } from "../shared/state/notifications/createPushNotificationsState.js";
 import { createAuthController } from "../shared/state/authentication/createAuthController.js";
@@ -248,8 +248,8 @@ function Application(options) {
     },
   };
   const pushToggle = () => (
-    <IconButton
-      class={`push-toggle${push.pushState.enabled ? " active" : ""}`}
+    <Button
+      class="push-toggle"
       onClick={push.togglePushNotifications}
       disabled={push.pushBusy}
       title={push.pushBusy ? "Обновляем настройки уведомлений…" : push.pushButtonTitle}
@@ -257,7 +257,8 @@ function Application(options) {
       aria-pressed={push.pushState.enabled}
     >
       {push.pushState.enabled ? <workspaceIcons.PushOn size={17} /> : <workspaceIcons.PushOff size={17} />}
-    </IconButton>
+      {push.pushBusy ? "Обновление…" : push.pushState.enabled ? "Включены" : "Выключены"}
+    </Button>
   );
   return (
     <>

@@ -1,71 +1,31 @@
 @use "../core/primitives";
 
+:root dialog.native-dialog.workspace-settings-dialog[open] {
+  width:min(440px, calc(100vw - 28px));
+}
+.workspace-settings {
+  display:grid;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  background:var(--surface-soft);
+}
 .workspace-settings-row {
   @include primitives.spread;
+  flex-wrap:wrap;
   gap:var(--workspace-control-gap);
+  padding:10px var(--workspace-control-padding);
   font-size:var(--type-body);
+  font-weight:650;
 }
-
-.push-toggle {
-  width:36px;
-  height:36px;
-  @include primitives.center;
-  border:1px solid var(--line);
-  border-radius:10px;
-  background:var(--ui-control-bg);
-  color:var(--purple);
-  transition:var(--control-transition);
+.workspace-settings-row + .workspace-settings-row {
+  border-top:1px solid var(--ui-border);
 }
-.push-toggle:disabled {
-  opacity:0.45;
-  cursor:not-allowed;
-  transform:none;
+.workspace-settings-row > .btn {
+  min-inline-size:8.5rem;
+  margin-inline-start:auto;
 }
-.workspace-settings-row > :is(.theme-toggle, .push-toggle) {
-  flex:0 0 32px;
-  width:32px;
-  height:32px;
-  min-width:32px;
-  min-height:32px;
-  padding:6px;
-  display:grid;
-  place-items:center;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-sm);
-  background:var(--ui-control-bg);
-  color:var(--ui-control-text);
-  box-shadow:var(--ui-shadow-soft);
-}
-.workspace-settings-row > :is(.theme-toggle, .push-toggle) svg {
-  width:15px;
-  height:15px;
-}
-:root[data-theme] {
-  .workspace-settings-row > button.push-toggle.active {
-    @include primitives.selected;
-    box-shadow:none;
-  }
-  .workspace-settings-row > button.push-toggle.active:hover:not(:disabled) {
-    background:color-mix(in srgb, var(--ui-selected-bg) 84%, var(--ui-selected-border));
-    border-color:var(--ui-selected-border);
-    color:var(--ui-selected-text);
-    box-shadow:none;
-  }
-  .workspace-settings-row > button.push-toggle.active:focus-visible {
-    outline:2px solid var(--ui-focus-color);
-    outline-offset:2px;
-    box-shadow:none;
-  }
-}
-.workspace-settings-row > .theme-toggle:hover {
-  background:var(--button-bg-hover);
-  border-color:var(--button-border-hover);
-  color:var(--purple);
-  box-shadow:var(--ui-shadow-soft);
-}
-:root[data-theme="dark-soft"] .workspace-settings-row > :is(.theme-toggle, .push-toggle) {
-  @include primitives.control;
-  box-shadow:none;
+.workspace-settings-row .push-toggle[aria-pressed="true"] {
+  @include primitives.selected;
 }
 
 /* Touch browsers can retain :hover on the logout button when a gallery

@@ -9,6 +9,7 @@ import {
   IconSettings as Settings,
   IconX as X,
 } from "../shared/components/Icons.jsx";
+import Button from "../shared/components/Button.jsx";
 import Modal from "../shared/components/Modal.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
@@ -115,14 +116,15 @@ export default function WorkspaceLayout(options) {
     await options.signOut();
   };
   const themeToggle = () => (
-    <IconButton
+    <Button
       class="theme-toggle"
       onClick={options.toggleTheme}
       title={options.theme === "dark-soft" ? "Светлая тема" : "Тёмная soft-тема"}
       aria-label={options.theme === "dark-soft" ? "Включить светлую тему" : "Включить тёмную soft-тему"}
     >
       {options.theme === "dark-soft" ? <Sun size={17} /> : <Moon size={17} />}
-    </IconButton>
+      {options.theme === "dark-soft" ? "Тёмная" : "Светлая"}
+    </Button>
   );
   return (
     <div ref={shellRef} class="shell workspace-shell" data-workspace-page={options.page}>
@@ -189,12 +191,12 @@ export default function WorkspaceLayout(options) {
         </div>
       </main>
       {showSettings() && (
-        <Modal labelledBy="workspace-settings-title" closeOnBackdrop onClose={() => setShowSettings(false)}>
+        <Modal class="workspace-settings-dialog" labelledBy="workspace-settings-title" closeOnBackdrop onClose={() => setShowSettings(false)}>
           <div class="modal-head">
             <h2 id="workspace-settings-title">Настройки</h2>
             <IconButton aria-label="Закрыть" onClick={() => setShowSettings(false)}><X /></IconButton>
           </div>
-          <div class="workspace-settings stack">
+          <div class="workspace-settings">
             <div class="workspace-settings-row"><span>Уведомления</span>{options.pushToggle}</div>
             <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
           </div>
