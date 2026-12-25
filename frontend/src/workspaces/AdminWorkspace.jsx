@@ -43,7 +43,6 @@ function WeekCalendar(props) {
   let ignoreGridClickTimer;
   const participants = () => props.people().slice().sort((a, b) =>
     a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id)));
-  const selectedParticipant = () => participants().find((participant) => String(participant.id) === selectedParticipantId());
   const visibleParticipants = () => {
     const query = participantSearch().trim().toLocaleLowerCase("ru");
     return participants().filter((participant) => String(participant.full_name || "").toLocaleLowerCase("ru").includes(query));
@@ -261,9 +260,6 @@ function WeekCalendar(props) {
             onInput={(event) => setParticipantSearch(event.currentTarget.value)}
           />
         </label>
-        {selectedParticipant() && (
-          <p class="schedule-participant-current hint">Сейчас выбрано: {selectedParticipant().full_name}</p>
-        )}
         <div
           id={`schedule-participant-list-${props.viewKey}`}
           class="user-list schedule-participant-results"
@@ -276,7 +272,7 @@ function WeekCalendar(props) {
               return (
                 <Button
                   variant="ghost"
-                  class="user-row"
+                  class={`user-row ${props.role}`}
                   aria-pressed={selected()}
                   onClick={() => chooseParticipant(participant)}
                 >
@@ -285,7 +281,7 @@ function WeekCalendar(props) {
                   </div>
                   <b class="user-person-info">{participant.full_name}</b>
                   <div class="user-actions">
-                    {selected() && <span class={`role-tag ${props.role}`}>Выбран</span>}
+                    {selected() && <span class="role-tag success">Выбран</span>}
                   </div>
                 </Button>
               );
@@ -297,6 +293,12 @@ function WeekCalendar(props) {
             </p>
           )}
         </div>
+        {selectedParticipantId() && (
+          <div
+            class="teacher-branch schedule-participant-detail"
+            data-view-anchor={`schedule-participant-detail:${props.viewKey}:${selectedParticipantId()}`}
+          />
+        )}
       </div>
       <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
         <IconButton
