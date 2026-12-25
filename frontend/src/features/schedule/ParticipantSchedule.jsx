@@ -159,7 +159,7 @@ export default function ParticipantSchedule(props) {
             <div class="modal-actions">
               <Button disabled={busy() || !scheduleData()} onClick={() => openGrant(false)}>Начислить занятия</Button>
               <Button variant="outline" disabled={busy() || !scheduleData()?.counters.available}
-                onClick={() => openGrant(true)}>Скорректировать баланс</Button>
+                onClick={() => openGrant(true)}>Снять занятия</Button>
             </div>
           )}
           {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
