@@ -352,7 +352,7 @@ function AdminPage(options) {
         <section class="schedule-page" aria-label="Расписание">
           <div class="schedule-sections">
             <details
-              class="schedule-section"
+              class="schedule-section teacher-branch"
               onToggle={(event) => setStudentsScheduleOpen(event.currentTarget.open)}
             >
               <summary class="student-card">
@@ -365,7 +365,7 @@ function AdminPage(options) {
               <WeekCalendar open={studentsScheduleOpen()} viewKey="students" />
             </details>
             <details
-              class="schedule-section"
+              class="schedule-section teacher-branch"
               onToggle={(event) => setTeachersScheduleOpen(event.currentTarget.open)}
             >
               <summary class="teacher-card">
