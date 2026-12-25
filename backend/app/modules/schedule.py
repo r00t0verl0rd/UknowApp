@@ -254,8 +254,8 @@ def new_start(value):
     if value is None or value.microsecond or value.second or value.minute % 5:
         raise HTTPException(422, "Начало занятия должно быть на пятиминутной отметке")
     start = int(value.timestamp())
-    if not time() < start <= time() + 366 * 86400:
-        raise HTTPException(422, "Выберите время в течение ближайшего года")
+    if start <= time():
+        raise HTTPException(422, "Нельзя открыть слот в прошедшем времени")
     return start
 
 
