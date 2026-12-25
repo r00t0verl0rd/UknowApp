@@ -583,3 +583,17 @@ body.schedule-pointer-lock {
     right:2px;
   }
 }
+
+/* Positive action: grant lessons. */
+.schedule-participant-detail > .modal-actions > .btn:first-child {
+  background:#dcefe2;
+  border:1px solid #85b99a;
+  color:#205c39;
+}
+@media (hover: hover) and (pointer: fine) {
+  .schedule-participant-detail > .modal-actions > .btn:first-child:hover:not(:disabled) {
+    background:#c5e5d0;
+    border-color:#589c73;
+    color:#17492c;
+  }
+}
