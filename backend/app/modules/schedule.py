@@ -18,6 +18,8 @@ from app.modules.dependencies import Db, PanelUser, SchoolStructure
 
 router = APIRouter(prefix="/api/schedule")
 DURATION = 50 * 60
+CHANGE_NOTICE = 6 * 3600
+CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала. Если случай исключительный, обратитесь к администратору."
 
 
 class GrantInput(BaseModel):
@@ -320,9 +322,13 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
             ).limit(1).with_for_update()) is not None
         if not allowed:
             raise HTTPException(404, "Слот не найден")
-    if (slot.revision != payload.revision or slot.starts_at <= time()
+    now = time()
+    admin_cancel = staff_cancel and principal["role"] == "admin"
+    if (slot.revision != payload.revision or (slot.ends_at <= now if admin_cancel else slot.starts_at <= now)
             or (staff_cancel and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
+    if not admin_cancel and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"} and slot.starts_at - now < CHANGE_NOTICE:
+        raise HTTPException(409, CHANGE_NOTICE_MESSAGE)
     if payload.action in {"cancel", "cancel_and_close"}:
         if slot.status != "booked":
             raise HTTPException(409, "Запись уже отменена")
