@@ -66,6 +66,7 @@ export function createCalendarDrag(options) {
     if (!point) return;
     const { dayKey, minute, pixelsToMinutes } = point;
     const startMinute = snapToCalendarStep(minute - drag.pointerOffsetY * pixelsToMinutes);
+    if (Date.parse(slotStart(dayKey, startMinute)) <= options.now().getTime()) return;
     if (drag.target?.dayKey === dayKey && drag.target?.startMinute === startMinute) return;
     setActiveDrag({ ...drag, hasMoved: true, target: { dayKey, startMinute } });
   };
@@ -79,7 +80,7 @@ export function createCalendarDrag(options) {
         const minute = snapToCalendarStep(point.minute - drag.pointerOffsetY * point.pixelsToMinutes);
         try {
           const start = slotStart(point.dayKey, minute);
-          if (start !== new Date(drag.block.starts_at).toISOString()) {
+          if (Date.parse(start) > options.now().getTime() && start !== new Date(drag.block.starts_at).toISOString()) {
             options.setFormError("");
             options.setConfirmation({ block: drag.block, action: "move", start });
           }
