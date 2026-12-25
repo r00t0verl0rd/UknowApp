@@ -111,7 +111,7 @@ export default function StructurePage(options) {
                         class="teacher-collapse-btn ui-disclosure-icon"
                         title={collapsed() ? "Показать учеников" : "Скрыть учеников"}
                         aria-label={collapsed() ? "Показать учеников" : "Скрыть учеников"}
-                        aria-expanded={!collapsed()}
+                        aria-expanded={collapsed() ? "false" : "true"}
                         onClick={() =>
                           setCollapsedTeacherIds((current) => {
                             const next = new Set(current);
