@@ -42,6 +42,12 @@
   font-weight:750;
   line-height:1.3;
 }
+:root .schedule-section-toggle.student-card .schedule-toggle-icon.ui-icon-button--teacher,
+:root .schedule-section-toggle.student-card .schedule-toggle-icon.ui-icon-button--teacher:hover:not(:disabled) {
+  background:var(--teacher-card-background);
+  border-color:var(--teacher-card-border);
+  color:var(--role-teacher);
+}
 .schedule-toggle-icon:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:3px;
