@@ -74,6 +74,10 @@
   border-radius:var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   background:var(--surface-soft);
 }
+.schedule-calendar-navigation.is-collapsed .schedule-calendar-nav-return,
+.schedule-calendar-navigation.is-collapsed .schedule-calendar-range {
+  display:none;
+}
 .schedule-calendar-range {
   flex:1 1 auto;
   min-width:0;
@@ -96,9 +100,16 @@
   border-radius:0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background:var(--surface);
   overscroll-behavior:contain;
+  transition:height 0.22s ease, opacity 0.18s ease, border-color 0.22s ease;
 }
-.schedule-calendar-scroll.is-expanded {
-  height:max(566px, min(80dvh, 900px));
+.schedule-calendar-scroll.is-collapsed {
+  height:0;
+  min-height:0;
+  overflow:hidden;
+  border-top-width:0;
+  border-bottom-width:0;
+  opacity:0;
+  pointer-events:none;
 }
 .schedule-calendar-scroll:focus-visible {
   outline:2px solid var(--ui-focus-color);
@@ -107,7 +118,7 @@
 .schedule-calendar {
   display:grid;
   grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 120px));
-  grid-template-rows:44px auto;
+  grid-template-rows:36px auto;
   width:max-content;
   min-width:100%;
 }
@@ -116,8 +127,8 @@
   position:sticky;
   top:0;
   z-index:2;
-  min-height:44px;
-  padding:12px 8px;
+  min-height:36px;
+  padding:8px 8px;
   border-bottom:1px solid var(--ui-border);
   background:var(--surface-soft);
 }

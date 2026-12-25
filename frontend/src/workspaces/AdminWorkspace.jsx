@@ -29,7 +29,7 @@ function WeekCalendar(props) {
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
   const [cursorPosition, setCursorPosition] = createSignal(null);
-  const [calendarExpanded, setCalendarExpanded] = createSignal(false);
+  const [calendarVisible, setCalendarVisible] = createSignal(true);
   let calendarScroll;
   let prependingDays = false;
   let appendingDays = false;
@@ -223,7 +223,7 @@ function WeekCalendar(props) {
   };
   return (
     <div class="schedule-calendar-panel">
-      <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по календарю">
+      <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
         <IconButton
           class="schedule-calendar-nav-return"
           tone="neutral"
@@ -234,18 +234,20 @@ function WeekCalendar(props) {
         <IconButton
           class="schedule-calendar-expand ui-expand-chevron"
           tone="neutral"
-          aria-label={calendarExpanded() ? "Свернуть календарь" : "Развернуть календарь"}
-          aria-expanded={calendarExpanded()}
+          aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
+          aria-expanded={calendarVisible()}
           aria-controls={`schedule-calendar-${props.viewKey}`}
-          onClick={() => setCalendarExpanded((expanded) => !expanded)}
+          onClick={() => setCalendarVisible((visible) => !visible)}
         ><ChevronDown /></IconButton>
       </div>
       <div
         id={`schedule-calendar-${props.viewKey}`}
-        class={`schedule-calendar-scroll${calendarExpanded() ? " is-expanded" : ""}`}
+        class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
         data-view-scroll-key={props.viewKey}
         role="region"
         aria-label="Календарь по датам"
+        aria-hidden={!calendarVisible()}
+        inert={!calendarVisible()}
         tabindex="0"
         ref={(element) => {
           calendarScroll = element;
