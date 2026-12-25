@@ -6,6 +6,7 @@ import {
   IconChevronLeft as ChevronLeft,
   IconGraduationCap as GraduationCap,
   IconRotateCw as RotateCw,
+  IconSearch as Search,
   IconSettings as Settings,
   IconSmile as Smile,
 } from "../shared/components/Icons.jsx";
@@ -30,6 +31,8 @@ function WeekCalendar(props) {
   const [now, setNow] = createSignal(new Date());
   const [cursorPosition, setCursorPosition] = createSignal(null);
   const [calendarVisible, setCalendarVisible] = createSignal(true);
+  const [participantSearch, setParticipantSearch] = createSignal("");
+  const [selectedParticipantId, setSelectedParticipantId] = createSignal("");
   let calendarScroll;
   let prependingDays = false;
   let appendingDays = false;
@@ -37,6 +40,20 @@ function WeekCalendar(props) {
   let nextFreeTimeId = 1;
   let ignoreGridClick = false;
   let ignoreGridClickTimer;
+  const participants = () => props.people().slice().sort((a, b) =>
+    a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id)));
+  const selectedParticipant = () => participants().find((participant) => String(participant.id) === selectedParticipantId());
+  const visibleParticipants = () => {
+    const query = participantSearch().trim().toLocaleLowerCase("ru");
+    return participants().filter((participant) => String(participant.full_name || "").toLocaleLowerCase("ru").includes(query));
+  };
+  const visibleFreeTimeBlocks = () => freeTimeBlocks().filter((block) => block.participantId === selectedParticipantId());
+  const chooseParticipant = (participant) => {
+    setSelectedParticipantId(String(participant.id));
+    setScheduleNotice("");
+    setCursorPosition(null);
+    setActiveDrag(null);
+  };
   createEffect(() => [], () => {
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
     return () => window.clearInterval(timer);
@@ -153,9 +170,15 @@ function WeekCalendar(props) {
       window.clearTimeout(ignoreGridClickTimer);
       return;
     }
+    const participantId = selectedParticipantId();
+    if (!participantId) {
+      setScheduleNotice(`Сначала выберите ${props.roleLabel}.`);
+      return;
+    }
     const bounds = event.currentTarget.getBoundingClientRect();
     const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
     const overlaps = freeTimeBlocks().some((block) =>
+      block.participantId === participantId &&
       block.dayKey === day.key &&
       startMinute < block.startMinute + freeTimeDuration &&
       startMinute + freeTimeDuration > block.startMinute);
@@ -166,6 +189,7 @@ function WeekCalendar(props) {
     setScheduleNotice("");
     setFreeTimeBlocks((blocks) => [...blocks, {
       id: nextFreeTimeId++,
+      participantId,
       dayKey: day.key,
       startMinute,
     }]);
@@ -195,6 +219,7 @@ function WeekCalendar(props) {
     const dayKey = track.dataset.calendarDate;
     const overlaps = freeTimeBlocks().some((block) =>
       block.id !== drag.id &&
+      block.participantId === drag.participantId &&
       block.dayKey === dayKey &&
       startMinute < block.startMinute + freeTimeDuration &&
       startMinute + freeTimeDuration > block.startMinute);
@@ -223,6 +248,52 @@ function WeekCalendar(props) {
   };
   return (
     <div class="schedule-calendar-panel">
+      <div class="teacher-branch schedule-participant-picker" data-view-anchor={`schedule-participant:${props.viewKey}`}>
+        <label class="search">
+          <Search aria-hidden="true" />
+          <input
+            type="search"
+            aria-label={`Поиск ${props.roleLabel} по имени`}
+            aria-controls={`schedule-participant-list-${props.viewKey}`}
+            placeholder="Поиск по имени"
+            value={participantSearch()}
+            onInput={(event) => setParticipantSearch(event.currentTarget.value)}
+          />
+        </label>
+        {selectedParticipant() && (
+          <p class="schedule-participant-current hint">Сейчас выбрано: {selectedParticipant().full_name}</p>
+        )}
+        <div
+          id={`schedule-participant-list-${props.viewKey}`}
+          class="schedule-participant-results"
+          role="group"
+          aria-label={`Список: ${props.roleLabel}`}
+        >
+          <For each={visibleParticipants()}>
+            {(participant) => {
+              const selected = () => selectedParticipantId() === String(participant.id);
+              return (
+                <button
+                  type="button"
+                  class={`${props.role === "student" ? "student-card" : "teacher-card"} schedule-participant-option`}
+                  aria-pressed={selected()}
+                  onClick={() => chooseParticipant(participant)}
+                >
+                  <div class="person-main">
+                    <div class="person-info"><b>{participant.full_name}</b></div>
+                  </div>
+                  {selected() && <span class={`role-tag ${props.role}`}>Выбран</span>}
+                </button>
+              );
+            }}
+          </For>
+          {visibleParticipants().length === 0 && (
+            <p class="schedule-participant-empty" role="status">
+              {participants().length === 0 ? "Участников пока нет." : "Ничего не найдено."}
+            </p>
+          )}
+        </div>
+      </div>
       <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
         <IconButton
           class="schedule-calendar-nav-return"
@@ -290,7 +361,7 @@ function WeekCalendar(props) {
                     aria-hidden="true"
                   ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
                 )}
-                <For each={freeTimeBlocks().filter((block) => block.dayKey === day.key)}>
+                <For each={visibleFreeTimeBlocks().filter((block) => block.dayKey === day.key)}>
                   {(block) => {
                     const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
                     return (
@@ -309,6 +380,7 @@ function WeekCalendar(props) {
                           const bounds = event.currentTarget.getBoundingClientRect();
                           setActiveDrag({
                             id: block.id,
+                            participantId: block.participantId,
                             pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
                               ? 0
                               : event.clientY - bounds.top,
@@ -375,7 +447,13 @@ function AdminPage(options) {
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
-              <WeekCalendar open={studentsScheduleOpen()} viewKey="students" />
+              <WeekCalendar
+                open={studentsScheduleOpen()}
+                viewKey="students"
+                role="student"
+                roleLabel="ученика"
+                people={() => options.context.directory.users.filter((user) => user.role === "student")}
+              />
             </details>
             <details
               class="schedule-section teacher-branch"
@@ -388,7 +466,13 @@ function AdminPage(options) {
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
-              <WeekCalendar open={teachersScheduleOpen()} viewKey="teachers" />
+              <WeekCalendar
+                open={teachersScheduleOpen()}
+                viewKey="teachers"
+                role="teacher"
+                roleLabel="учителя"
+                people={() => options.context.directory.users.filter((user) => user.role === "teacher")}
+              />
             </details>
             <details class="schedule-section schedule-section--settings teacher-branch">
               <summary class="setting-card">

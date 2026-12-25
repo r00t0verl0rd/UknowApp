@@ -62,6 +62,32 @@
   min-width:0;
   margin-top:8px;
 }
+.schedule-participant-picker {
+  display:grid;
+  gap:8px;
+  margin-bottom:8px;
+}
+.schedule-participant-picker > .search {
+  width:100%;
+  min-width:0;
+}
+.schedule-participant-current {
+  margin:0;
+}
+.schedule-participant-results {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap:8px;
+  max-height:220px;
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.schedule-participant-empty {
+  grid-column:1 / -1;
+  margin:0;
+  color:var(--muted);
+  font-size:13px;
+}
 .schedule-calendar-navigation {
   display:flex;
   align-items:center;
