@@ -50,7 +50,7 @@ export default function ScheduleParticipantPicker(options) {
               <button
                 type="button"
                 class={`schedule-participant-option ${props.role}${selected() ? " is-selected" : ""}`}
-                aria-pressed={selected()}
+                aria-pressed={String(selected())}
                 onClick={() => options.chooseParticipant(participant())}
               >
                 <span class="schedule-participant-name">{participant().full_name}</span>

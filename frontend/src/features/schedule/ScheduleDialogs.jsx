@@ -1,8 +1,31 @@
 import { createEffect, createSignal, Show } from "solid-js";
+import { IconClock3 } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import Modal from "../../shared/components/Modal.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates.js";
+
+const lessonDate = new Intl.DateTimeFormat("ru-RU", {
+  weekday: "long", day: "numeric", month: "long", year: "numeric",
+});
+const lessonClock = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
+
+function LessonTime(props) {
+  const start = Date.parse(props.start);
+  const end = props.end ? Date.parse(props.end) : start + freeTimeDuration * 60_000;
+  const minutes = Math.round((end - start) / 60_000);
+  return (
+    <span class="schedule-lesson-time">
+      <span class="schedule-lesson-date">{props.label}{lessonDate.format(start)}</span>
+      <span class="schedule-lesson-range">
+        <time datetime={props.start}>{lessonClock.format(start)}</time>
+        {" – "}
+        <time datetime={new Date(end).toISOString()}>{lessonClock.format(end)}</time>
+      </span>
+      <span class="schedule-lesson-duration"><IconClock3 size={16} aria-hidden="true" />{minutes} мин</span>
+    </span>
+  );
+}
 
 export default function ScheduleDialogs(options) {
   const moveLabel = block => block.status === "booked" ? "Перенести занятие" : "Перенести слот";
@@ -22,7 +45,8 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.slotForm()}>
         <Modal onClose={() => options.setSlotForm(null)} closeOnBackdrop={!options.busy()}>
-          <div class="modal-head"><h2>{moveLabel(options.slotForm().block)}</h2></div>
+          <div class="modal-head"><h2>Перенести занятие</h2></div>
+          <LessonTime start={options.slotForm().block.starts_at} end={options.slotForm().block.ends_at} />
           <form onSubmit={async (event) => {
             event.preventDefault();
             const [day, localTime] = String(new FormData(event.currentTarget).get("start")).split("T");
@@ -83,26 +107,27 @@ export default function ScheduleDialogs(options) {
         <ConfirmDialog
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
-          cancelLabel="Назад"
+          cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
-          preview={(options.confirmation().action === "close" ||
-            (options.personal && ["cancel", "cancel_and_close"].includes(options.confirmation().action))) && <Button disabled={options.busy()} onClick={() => {
-            const block = options.confirmation().block;
-            options.setConfirmation(null);
-            options.openSlotForm(block);
-          }}>{moveLabel(options.confirmation().block)}</Button>}
+          preview={options.personal && ["cancel", "cancel_and_close"].includes(options.confirmation().action) &&
+            <Button disabled={options.busy()} onClick={() => {
+              const block = options.confirmation().block;
+              options.setConfirmation(null);
+              options.openSlotForm(block);
+            }}>Перенести занятие</Button>}
           onClose={() => options.setConfirmation(null)}
           onConfirm={async () => {
             const { block, action, start, target } = options.confirmation();
             if (await options.changeSlot(block, action, start, true, target)) options.setConfirmation(null);
           }}
         >
-          {new Date(options.confirmation().block.starts_at).toLocaleString("ru-RU")}
-          {options.confirmation().action === "move" && ` → ${new Date(options.confirmation().start).toLocaleString("ru-RU")}`}
-          {options.confirmation().action === "book" && " · Будет использовано 1 занятие."}
-          {["cancel", "cancel_and_close"].includes(options.confirmation().action) && " · На баланс ученику вернётся 1 занятие."}
-          {options.formError() && <span role="alert"> · {options.formError()}</span>}
+          <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at}
+            label={options.confirmation().action === "move" ? "Было · " : ""} />
+          {options.confirmation().action === "move" && <LessonTime start={options.confirmation().start} label="Станет · " />}
+          {options.confirmation().action === "book" && "Будет использовано 1 занятие."}
+          {["cancel", "cancel_and_close"].includes(options.confirmation().action) && "На баланс ученику вернётся 1 занятие."}
+          {options.formError() && <span role="alert">{options.formError()}</span>}
         </ConfirmDialog>
       </Show>
     </>

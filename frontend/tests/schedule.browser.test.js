@@ -159,6 +159,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.getByRole("button", { name: "Развернуть календарь" }).first().click();
     await admin.reload();
     await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
+    await admin.locator(".schedule-participant-option[aria-pressed=true]").nth(1).waitFor();
     assert.equal(await admin.locator(".schedule-participant-option[aria-pressed=true]").count(), 2);
     assert.equal(await admin.locator("#schedule-calendar-teachers").getAttribute("aria-hidden"), "true");
     await admin.goto(`http://127.0.0.1:${port}/`);
@@ -178,6 +179,16 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await track.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } });
     await checkLayout(teacher);
     await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
+    await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+    const closeSlot = teacher.getByRole("alertdialog");
+    await closeSlot.getByText("Закрыть свободный слот?", { exact: true }).waitFor();
+    assert.equal(await closeSlot.getByRole("button", { name: "Перенести слот" }).count(), 0);
+    assert.equal(await closeSlot.locator(".schedule-lesson-range").textContent(), "12:00 – 12:50");
+    assert.equal(await closeSlot.locator(".schedule-lesson-duration").textContent(), "50 мин");
+    await teacher.setViewportSize({ width: 320, height: 800 });
+    assert.ok(await closeSlot.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await closeSlot.getByRole("button", { name: "Отмена", exact: true }).click();
+    await closeSlot.waitFor({ state: "hidden" });
     await teacher.close();
 
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor({ timeout: 5000 });

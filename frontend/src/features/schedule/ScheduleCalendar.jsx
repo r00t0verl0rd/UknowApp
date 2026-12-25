@@ -112,7 +112,7 @@ export default function ScheduleCalendar(options) {
           class="schedule-calendar-expand ui-expand-chevron"
           tone="neutral"
           aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
-          aria-expanded={calendarVisible()}
+          aria-expanded={String(calendarVisible())}
           aria-controls={`schedule-calendar-${props.viewKey}`}
           onClick={() => {
             setCalendarMounted(true);
@@ -126,7 +126,7 @@ export default function ScheduleCalendar(options) {
         data-view-scroll-key={props.viewKey}
         role="region"
         aria-label="Календарь по датам"
-        aria-hidden={!calendarVisible()}
+        aria-hidden={String(!calendarVisible())}
         inert={!calendarVisible()}
         tabindex="0"
         ref={(element) => { calendarScroll = element; }}
@@ -194,7 +194,7 @@ export default function ScheduleCalendar(options) {
                         data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                         type="button"
                         aria-label={`${slotLabel()}, ${day().label}, ${timeLabel()}`}
-                        aria-disabled={options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()))}
+                        aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block())))}
                         style={{
                           top: `${block().startMinute / 60 * calendarHourHeight}px`,
                           height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
