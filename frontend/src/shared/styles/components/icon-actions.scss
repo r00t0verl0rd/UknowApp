@@ -22,6 +22,12 @@
 :root details[open] > summary .ui-disclosure-icon > svg {
   transform:rotate(-90deg);
 }
+:root .ui-expand-chevron > svg {
+  transition:transform 0.18s ease;
+}
+:root .ui-expand-chevron[aria-expanded="true"] > svg {
+  transform:rotate(180deg);
+}
 :root .ui-icon-button:disabled {
   opacity:0.5;
   cursor:not-allowed;

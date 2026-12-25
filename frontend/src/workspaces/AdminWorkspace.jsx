@@ -2,6 +2,7 @@ import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
 import {
+  IconChevronDown as ChevronDown,
   IconChevronLeft as ChevronLeft,
   IconGraduationCap as GraduationCap,
   IconRotateCw as RotateCw,
@@ -28,6 +29,7 @@ function WeekCalendar(props) {
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
   const [cursorPosition, setCursorPosition] = createSignal(null);
+  const [calendarExpanded, setCalendarExpanded] = createSignal(false);
   let calendarScroll;
   let prependingDays = false;
   let appendingDays = false;
@@ -229,9 +231,18 @@ function WeekCalendar(props) {
           onClick={goToToday}
         ><RotateCw /></IconButton>
         <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
+        <IconButton
+          class="schedule-calendar-expand ui-expand-chevron"
+          tone="neutral"
+          aria-label={calendarExpanded() ? "Свернуть календарь" : "Развернуть календарь"}
+          aria-expanded={calendarExpanded()}
+          aria-controls={`schedule-calendar-${props.viewKey}`}
+          onClick={() => setCalendarExpanded((expanded) => !expanded)}
+        ><ChevronDown /></IconButton>
       </div>
       <div
-        class="schedule-calendar-scroll"
+        id={`schedule-calendar-${props.viewKey}`}
+        class={`schedule-calendar-scroll${calendarExpanded() ? " is-expanded" : ""}`}
         data-view-scroll-key={props.viewKey}
         role="region"
         aria-label="Календарь по датам"

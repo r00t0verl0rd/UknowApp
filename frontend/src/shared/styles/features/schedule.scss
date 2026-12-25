@@ -22,6 +22,7 @@
   align-items:center;
   justify-content:space-between;
   box-sizing:border-box;
+  height:64px;
   min-height:64px;
   padding:9px 11px;
   gap:8px;
@@ -95,6 +96,9 @@
   border-radius:0 0 var(--ui-radius-lg) var(--ui-radius-lg);
   background:var(--surface);
   overscroll-behavior:contain;
+}
+.schedule-calendar-scroll.is-expanded {
+  height:max(566px, min(80dvh, 900px));
 }
 .schedule-calendar-scroll:focus-visible {
   outline:2px solid var(--ui-focus-color);
@@ -295,11 +299,12 @@ body.schedule-pointer-lock {
     padding:12px 4px;
   }
   .schedule-section > summary {
-    min-height:58px;
+    height:64px;
+    min-height:64px;
     padding:8px 7px;
   }
   .schedule-section > summary.setting-card {
-    min-height:58px;
+    min-height:64px;
     padding:8px 7px;
   }
   .schedule-calendar-navigation {
