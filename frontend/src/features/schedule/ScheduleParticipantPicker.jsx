@@ -54,7 +54,6 @@ export default function ScheduleParticipantPicker(options) {
                 onClick={() => options.chooseParticipant(participant())}
               >
                 <span class="schedule-participant-name">{participant().full_name}</span>
-                {selected() && <span class="role-tag success" aria-hidden="true">Выбран</span>}
               </button>
             );
           }}
