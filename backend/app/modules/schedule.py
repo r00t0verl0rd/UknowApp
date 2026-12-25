@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import and_, case, func, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 
@@ -29,7 +29,6 @@ class GrantInput(BaseModel):
 class CorrectionInput(BaseModel):
     id: UUID
     quantity: Annotated[int, Field(strict=True, ge=-1000, le=-1)]
-    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     expected_purchased: Annotated[int, Field(strict=True, ge=0)]
 
 
@@ -235,8 +234,8 @@ def correct_lessons(student_id: int, payload: CorrectionInput, principal: School
     entry_id = str(payload.id)
     previous = db.get(LessonCorrection, entry_id)
     if previous:
-        if (previous.student_id, previous.admin_id, previous.quantity, previous.reason) != (
-            student_id, principal["admin_id"], payload.quantity, payload.reason,
+        if (previous.student_id, previous.admin_id, previous.quantity) != (
+            student_id, principal["admin_id"], payload.quantity,
         ):
             raise HTTPException(409, "Коррекция с таким идентификатором уже существует")
         return {"ok": True}
@@ -246,7 +245,7 @@ def correct_lessons(student_id: int, payload: CorrectionInput, principal: School
     if totals["available"] + payload.quantity < 0:
         raise HTTPException(409, "Можно списать только занятия без записи.")
     db.add(LessonCorrection(id=entry_id, student_id=student_id, admin_id=principal["admin_id"],
-                            quantity=payload.quantity, reason=payload.reason))
+                            quantity=payload.quantity))
     commit(db, student_id=student_id)
     return {"ok": True}
 
