@@ -8,8 +8,8 @@
   padding:clamp(14px, 2.5vw, 32px);
 }
 .schedule-sections {
-  display:flex;
-  flex-direction:column;
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
   gap:8px;
   width:100%;
 }
@@ -281,6 +281,14 @@ body.schedule-pointer-lock {
   overflow:hidden;
   overscroll-behavior:none;
   touch-action:none;
+}
+@media (min-width:1500px) {
+  .schedule-sections {
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+  .schedule-section--settings {
+    grid-column:1 / -1;
+  }
 }
 @media (max-width:640px) {
   .schedule-page {

@@ -377,7 +377,7 @@ function AdminPage(options) {
               </summary>
               <WeekCalendar open={teachersScheduleOpen()} viewKey="teachers" />
             </details>
-            <details class="schedule-section teacher-branch">
+            <details class="schedule-section schedule-section--settings teacher-branch">
               <summary class="setting-card">
                 <div class="person-main">
                   <div class="avatar"><Settings /></div>
