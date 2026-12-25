@@ -12,8 +12,8 @@ import { windowDays } from "./createCalendarWindow.js";
 import "../../shared/styles/features/schedule.scss";
 
 const studentCounters = [
-  ["remaining", "Доступно уроков"], ["active", "Активные записи"],
-  ["available", "Без записи"], ["past", "Прошедшие уроки"],
+  ["remaining", "Доступно уроков"], ["available", "Активные слоты"],
+  ["active", "С записью"], ["past", "Прошедшие уроки"],
 ];
 const teacherCounters = [["active", "Активные записи"], ["open", "Открытые слоты"], ["queue", "Ученики в очереди"]];
 export default function ParticipantSchedule(props) {
