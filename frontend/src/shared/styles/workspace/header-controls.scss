@@ -41,9 +41,69 @@
   }
 }
 
-.workspace-timezone-select {
-  min-inline-size:8.5rem;
-  max-inline-size:100%;
-  margin-inline-start:auto;
-  font-size:var(--type-body);
+.workspace-settings-timezone {
+  align-items:flex-start;
 }
+.workspace-timezone-control {
+  position:relative;
+  flex:1 1 235px;
+  min-width:0;
+}
+.workspace-timezone-trigger {
+  width:100%;
+  min-height:42px;
+  padding:8px 12px;
+  text-align:left;
+  white-space:normal;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  background:var(--surface);
+  color:inherit;
+  cursor:pointer;
+}
+.workspace-timezone-trigger span {
+  display:block;
+  margin-top:3px;
+  font-size:12px;
+  font-weight:400;
+  opacity:.75;
+}
+.workspace-timezone-choices {
+  margin-top:8px;
+  min-width:0;
+}
+.workspace-timezone-choices input {
+  width:100%;
+  min-height:42px;
+  padding:8px 12px;
+  font-size:16px;
+}
+.workspace-timezone-results {
+  margin-top:6px;
+  max-height:240px;
+  overflow-y:auto;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+}
+.workspace-timezone-choice {
+  display:block;
+  width:100%;
+  padding:10px 12px;
+  text-align:left;
+  white-space:normal;
+  border:0;
+  border-bottom:1px solid var(--ui-border);
+  background:transparent;
+  color:inherit;
+  cursor:pointer;
+}
+.workspace-timezone-choice:hover,
+.workspace-timezone-choice:focus-visible,
+.workspace-timezone-choice[aria-selected="true"] {
+  background:var(--surface-soft);
+}
+.workspace-timezone-empty {
+  padding:10px 12px;
+  margin:0;
+}
+
