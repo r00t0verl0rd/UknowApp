@@ -229,7 +229,8 @@
   overflow:auto;
   border-top:1px solid var(--ui-border);
   background:var(--surface);
-  overscroll-behavior:contain;
+  overscroll-behavior-x:contain;
+  overscroll-behavior-y:auto;
   transition:height var(--disclosure-size-transition), opacity var(--disclosure-fade-transition);
 }
 .schedule-calendar-scroll.is-collapsed {
