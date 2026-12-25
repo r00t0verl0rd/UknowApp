@@ -9,7 +9,8 @@
 
 }
 .workspace-shell {
-  --content-bottom:max(var(--workspace-gutter), var(--safe-bottom));
+  --workspace-page-inset:12px;
+  --content-bottom:max(var(--workspace-page-inset), var(--safe-bottom));
   border-radius:0;
   padding-inline:var(--safe-left) var(--safe-right);
   position:relative;
@@ -47,7 +48,7 @@
     max-width:1680px;
     min-height:0;
     margin-inline:auto;
-    padding:var(--workspace-gutter);
+    padding:var(--workspace-page-inset);
     overflow:hidden auto;
     overscroll-behavior:contain;
     -webkit-overflow-scrolling:touch;
@@ -107,7 +108,7 @@
       min-height:0;
     }
     > .content > .workspace-content {
-      scroll-padding-top:var(--workspace-gutter);
+      scroll-padding-top:var(--workspace-page-inset);
       scroll-padding-bottom:var(--content-bottom);
     }
   
@@ -153,7 +154,7 @@
     .workspace-shell:where(:not([data-workspace-page="chats"])) > .content > .workspace-content {
       flex:1 0 auto;
       overflow:visible;
-      scroll-padding-top:calc(var(--workspace-sidebar-height, 140px) + var(--workspace-gutter));
+      scroll-padding-top:calc(var(--workspace-sidebar-height, 140px) + var(--workspace-page-inset));
     
 }
   
@@ -201,7 +202,7 @@
   :root[data-theme][data-workspace-installed]:not([data-workspace-keyboard]) .workspace-shell > .content > .workspace-content {
     flex:1 1 0;
     overflow:hidden auto;
-    scroll-padding-top:var(--workspace-gutter);
+    scroll-padding-top:var(--workspace-page-inset);
   }
 }
 
@@ -324,7 +325,8 @@
 }
 @media (min-width:1025px) {
   .workspace-shell {
-    --workspace-resize-gutter:16px;
+    --workspace-page-inset:16px;
+    --workspace-resize-gutter:var(--workspace-page-inset);
     --sidebar-size:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw));
     grid-template-columns:var(--sidebar-size) var(--workspace-resize-gutter) minmax(0, 1fr);
     gap:0;
@@ -359,8 +361,7 @@
     justify-self:stretch;
   }
   .workspace-shell > .content > .workspace-content {
-    /* The splitter itself is the entire gap. No extra offset or margins. */
-    padding-top:0;
+    /* The sidebar splitter supplies the inline start gutter. */
     padding-inline-start:0;
     margin-block:0;
   }
