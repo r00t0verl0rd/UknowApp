@@ -142,15 +142,11 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         LessonSlot.status != "closed", LessonSlot.starts_at >= int(start.timestamp()),
         LessonSlot.starts_at < int(end.timestamp()),
     )
-    queue = []
     if participant.role == "teacher":
         slots = slots.where(LessonSlot.teacher_id == participant.id)
-        attached = db.execute(select(User.id, User.full_name).where(
-            User.id.in_(active_assignments().with_only_columns(Assignment.student_id)
-                        .where(Assignment.teacher_id == participant.id)),
-        ).order_by(User.full_name, User.id)).all()
-        totals = student_totals(db, [row.id for row in attached], now, participant.id)
-        queue = [{"id": row.id, "name": row.full_name, **totals[row.id]} for row in attached]
+        attached = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
+                              .where(Assignment.teacher_id == participant.id).distinct()).all()
+        totals = student_totals(db, attached, now, participant.id)
         counts = dict(db.execute(select(LessonSlot.status, func.count()).where(
             LessonSlot.teacher_id == participant.id,
             or_(and_(LessonSlot.status == "open", LessonSlot.starts_at > now),
@@ -161,7 +157,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
             LessonSlot.ends_at <= now,
         ))
         counters = {"active": counts.get("booked", 0), "open": counts.get("open", 0),
-                    "queue": sum(row["available"] for row in queue), "past": past}
+                    "queue": sum(row["available"] for row in totals.values()), "past": past}
     else:
         teachers = active_assignments().with_only_columns(Assignment.teacher_id).where(
             Assignment.student_id == participant.id)
@@ -180,7 +176,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         upcoming = upcoming.where(LessonSlot.student_id == participant.id)
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
-    return {"counters": counters, "queue": queue, "server_now": server_now,
+    return {"counters": counters, "server_now": server_now,
             "next_counter_change_at": next_change, "slots": [{
         "id": slot.id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
         "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
