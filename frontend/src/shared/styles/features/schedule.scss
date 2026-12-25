@@ -547,8 +547,7 @@ body.schedule-pointer-lock {
   }
 }
 
-/* Shared muted green treatment for selection and grant actions. */
-:root .schedule-participant-option .role-tag.success,
+/* Muted green treatment for the grant action. */
 :root .schedule-summary > .modal-actions > .btn:first-child {
   background:var(--selection-grass-bg);
   border:1px solid color-mix(in srgb, var(--selection-grass-border) 35%, var(--selection-grass-bg));

@@ -25,6 +25,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   let slot, destination;
   let credits = 0;
   let rejectLoad = true;
+  let releaseParticipantLoad;
+  const participantLoad = new Promise(resolve => { releaseParticipantLoad = resolve; });
   const actions = [];
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
@@ -34,7 +36,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   async function calendar(role) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
     await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
-    await page.route("**/api/**", (route) => {
+    await page.route("**/api/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/panel/events") return route.fallback();
       if (url.pathname === "/api/panel/me") {
@@ -45,6 +47,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       if (url.pathname === "/api/admin/users") {
         return route.fulfill({ json: [
           { id: 12, role: "student", full_name: "Тестовый ученик" },
+          { id: 13, role: "student", full_name: "Другой ученик" },
+          { id: 15, role: "student", full_name: "Ученик без занятий" },
           { id: 11, role: "teacher", full_name: "Тестовый учитель" },
         ] });
       }
@@ -67,6 +71,20 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       if (url.pathname === "/api/schedule") {
         if (role === "admin" && rejectLoad) {
           return route.fulfill({ status: 503, json: { detail: "Расписание временно недоступно" } });
+        }
+        if (role === "admin" && url.searchParams.get("participant_id") === "13") {
+          await participantLoad;
+          return route.fulfill({ json: {
+            slots: url.searchParams.get("include_slots") === "false" ? [] : [{
+              id: "other-student-slot", teacher_id: 11, status: "booked", revision: 1, can_change: true,
+              starts_at: new Date(tomorrow.getTime() + 7200000).toISOString(),
+              ends_at: new Date(tomorrow.getTime() + 10200000).toISOString(),
+            }],
+            counters: { purchased: 5, active: 1, available: 4, past: 0 },
+          } });
+        }
+        if (role === "admin" && url.searchParams.get("participant_id") === "15") {
+          return route.fulfill({ json: { slots: [], counters: { purchased: 0, active: 0, available: 0, past: 0 } } });
         }
         const booked = slot?.status === "booked";
         return route.fulfill({ json: { slots: [slot, destination].filter(Boolean), queue: [],
@@ -157,6 +175,51 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     }
     await checkLayout(admin);
     await admin.getByRole("button", { name: "Развернуть календарь" }).first().click();
+    const grantButton = admin.getByRole("button", { name: "Начислить занятия", exact: true });
+    const correctionButton = admin.getByRole("button", { name: "Снять занятия", exact: true });
+    const balanceButtons = admin.locator(".schedule-summary .modal-actions > .btn");
+    const appearance = () => balanceButtons.evaluateAll(buttons => buttons.map(button => {
+      const style = getComputedStyle(button);
+      return [style.opacity, style.backgroundColor, style.color, style.borderColor];
+    }));
+    await admin.mouse.move(0, 0);
+    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
+      .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
+    await admin.waitForTimeout(200);
+    const beforeSwitch = await appearance();
+    const switching = admin.waitForRequest(request =>
+      new URL(request.url()).searchParams.get("participant_id") === "13");
+    await admin.getByRole("button", { name: "Другой ученик", exact: true }).click();
+    const request = await switching;
+    assert.notEqual(new URL(request.url()).searchParams.get("include_slots"), "false");
+    assert.equal(await admin.locator("#schedule-calendar-students").getAttribute("aria-hidden"), "false");
+    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
+      .every(button => button.getAttribute("aria-disabled") === "true"));
+    await admin.waitForTimeout(250);
+    assert.deepEqual(await appearance(), beforeSwitch, "Balance actions must retain their appearance during a slow participant switch");
+    assert.ok(await grantButton.isDisabled());
+    assert.ok(await correctionButton.isDisabled());
+    // Also verify that the handlers reject a programmatic click while loading.
+    await balanceButtons.evaluateAll(buttons => buttons.forEach(button => button.click()));
+    assert.equal(await admin.locator("dialog[open]").count(), 0);
+    releaseParticipantLoad();
+    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
+      .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
+    assert.deepEqual(await appearance(), beforeSwitch);
+    await admin.locator("#schedule-calendar-students").getByRole("button", { name: /14:00/ }).waitFor();
+    await grantButton.click();
+    await admin.getByRole("heading", { name: "Начислить занятия · Другой ученик" }).waitFor();
+    await admin.getByRole("dialog").getByRole("button", { name: "Отмена", exact: true }).click();
+    await admin.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
+    await admin.waitForFunction(() => {
+      const button = [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")].at(1);
+      return button?.disabled && button.getAttribute("aria-disabled") !== "true";
+    });
+    assert.ok(await grantButton.isEnabled());
+    await admin.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
+    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
+      .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
+    assert.equal(await admin.locator("#schedule-calendar-students").getAttribute("aria-hidden"), "false");
     await admin.reload();
     await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
     await admin.locator(".schedule-participant-option[aria-pressed=true]").nth(1).waitFor();
@@ -239,6 +302,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
 
   } finally {
+    releaseParticipantLoad();
     await browser.close();
     events.closeAllConnections();
     events.close();

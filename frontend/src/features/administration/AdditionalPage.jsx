@@ -55,6 +55,9 @@ function DataInfo(options) {
   );
 }
 export default function AdditionalPage(options) {
+  const refreshStats = () => {
+    if (!options.statsLoading && !options.dataBusy) options.loadDataStats();
+  };
   const isRestore = () => options.pendingConfirmation?.type === "restore";
   const isPostgres = () => options.dataStats?.database_engine === "postgresql";
   const sqliteBackupsAvailable = () => options.dataStats?.database_backups_supported !== false;
@@ -78,8 +81,9 @@ export default function AdditionalPage(options) {
             <Button
               variant="outline"
               class="data-action-btn"
-              onClick={options.loadDataStats}
-              disabled={options.dataBusy || options.statsLoading}
+              onClick={refreshStats}
+              disabled={options.dataBusy}
+              aria-disabled={options.statsLoading ? "true" : undefined}
               aria-busy={options.statsLoading ? "true" : "false"}
             >
               <RefreshCw size={16} aria-hidden="true" />
@@ -98,7 +102,7 @@ export default function AdditionalPage(options) {
               </details>
             </div>
             <div class="data-stats-feedback-actions">
-              <Button variant="outline" class="data-action-btn" onClick={options.loadDataStats} disabled={options.statsLoading}>
+              <Button variant="outline" class="data-action-btn" onClick={refreshStats} disabled={options.dataBusy} aria-disabled={options.statsLoading ? "true" : undefined}>
                 <RefreshCw size={16} aria-hidden="true" />
                 Повторить загрузку
               </Button>

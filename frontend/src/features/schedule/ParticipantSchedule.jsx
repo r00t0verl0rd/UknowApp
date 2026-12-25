@@ -121,19 +121,26 @@ export default function ParticipantSchedule(props) {
       setMovingLesson(null);
     } else setConfirmation({ block, action });
   };
+  // Loading another participant must not briefly dim the balance actions.
+  // Keep the last known appearance, but only allow actions on the selected participant’s data.
+  const balancePending = () => !scheduleData() && loadError()?.participantId !== selectedParticipantId();
+  const balanceDisabled = () => busy() || (!scheduleData() && !balancePending());
   const openGrant = (correction) => {
+    const counters = scheduleData()?.counters;
+    if (busy() || !counters || (correction && counters.available <= 0)) return;
     const studentId = selectedParticipantId();
     const student = props.people?.().find((person) => String(person.id) === studentId);
     if (!student) return;
     setFormError("");
     setGrant({
       studentId, name: student.full_name, id: crypto.randomUUID(), correction,
-      ...scheduleData().counters,
+      ...counters,
     });
   };
   const chooseParticipant = (participant) => {
     const id = String(participant.id);
     updateSelection(previous => ({ id, calendarVisible: previous.calendarVisible }));
+    setLoadError(null);
     setScheduleNotice("");
   };
   createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
@@ -196,9 +203,10 @@ export default function ParticipantSchedule(props) {
             </dl>
             {props.canGrantLessons && props.role === "student" && (
               <div class="modal-actions">
-                <Button disabled={busy() || !scheduleData()} onClick={() => openGrant(false)}>Начислить занятия</Button>
-                <Button variant="outline" disabled={busy() || !scheduleData()?.counters.available}
-                  onClick={() => openGrant(true)}>Снять занятия</Button>
+                <Button disabled={balanceDisabled()} aria-disabled={balancePending() ? "true" : undefined}
+                  onClick={() => openGrant(false)}>Начислить занятия</Button>
+                <Button variant="outline" disabled={balanceDisabled() || !(snapshot()?.data.counters.available > 0)}
+                  aria-disabled={balancePending() ? "true" : undefined} onClick={() => openGrant(true)}>Снять занятия</Button>
               </div>
             )}
           </div>
