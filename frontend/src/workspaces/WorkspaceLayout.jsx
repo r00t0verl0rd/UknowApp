@@ -1,7 +1,7 @@
 import { For } from "solid-js";
-import { timezone, saveTimezone, timezoneOptions, timezoneLabel } from "../shared/services/timezone.js";
+import { timezone, saveTimezone, activeTimezone, currentTimezoneClock, timezoneLabel, searchTimezones } from "../shared/services/timezone.js";
 import { dynamic } from "@solidjs/web";
-import { createSignal, createEffect } from "solid-js";
+import { createSignal, createEffect, createMemo } from "solid-js";
 import {
   IconLogOut as LogOut,
   IconMoon as Moon,
@@ -36,6 +36,14 @@ export default function WorkspaceLayout(options) {
   const additionalItem = () =>
     options.role === "admin" ? options.navigation.find((item) => item.page === "additional") : null;
   const [showSettings, setShowSettings] = createSignal(false);
+  const [timezoneSearch, setTimezoneSearch] = createSignal("");
+  const [showTimezoneChoices, setShowTimezoneChoices] = createSignal(false);
+  const filteredZones = createMemo(() => searchTimezones(timezoneSearch(), new Date(currentTimezoneClock())).slice(0, 100));
+  const chooseTimezone = value => {
+    saveTimezone(viewAccountKey(options.profile), value);
+    setShowTimezoneChoices(false);
+    setTimezoneSearch("");
+  };
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal(false);
   let sidebarRef = null;
@@ -198,7 +206,33 @@ export default function WorkspaceLayout(options) {
           <div class="workspace-settings">
             <div class="workspace-settings-row"><span>Уведомления</span>{options.pushToggle}</div>
             <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
-            <label class="workspace-settings-row"><span>Часовой пояс</span><select class="workspace-timezone-select" value={timezone()} onChange={event => saveTimezone(viewAccountKey(options.profile), event.currentTarget.value)}><For each={timezoneOptions}>{value => <option value={value}>{timezoneLabel(value)}</option>}</For></select></label>
+            <div class="workspace-settings-row workspace-settings-timezone">
+              <label for="workspace-timezone-search">Часовой пояс</label>
+              <div class="workspace-timezone-control">
+                <button type="button" class="workspace-timezone-trigger" aria-expanded={String(showTimezoneChoices())}
+                  aria-controls="workspace-timezone-choices" onClick={() => setShowTimezoneChoices(value => !value)}>
+                  {timezoneLabel(timezone(), new Date(currentTimezoneClock()))}
+                  <span>{timezone() === "auto" ? "Определён автоматически" : activeTimezone()}</span>
+                </button>
+                {showTimezoneChoices() && <div class="workspace-timezone-choices" id="workspace-timezone-choices">
+                  <input id="workspace-timezone-search" type="search" value={timezoneSearch()}
+                    onInput={event => setTimezoneSearch(event.currentTarget.value)}
+                    placeholder="Город или UTC, например Томск, Алматы, +7" aria-label="Поиск часового пояса" />
+                  <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
+                    <button type="button" class="workspace-timezone-choice" role="option"
+                      aria-selected={String(timezone() === "auto")} onClick={() => chooseTimezone("auto")}>
+                      Автоматически — {timezoneLabel("auto", new Date(currentTimezoneClock()))}
+                    </button>
+                    <For each={filteredZones()}>{value => <button type="button" role="option"
+                      class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
+                      onClick={() => chooseTimezone(value)}>
+                      {timezoneLabel(value, new Date(currentTimezoneClock()))}
+                    </button>}</For>
+                    {!filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
+                  </div>
+                </div>}
+              </div>
+            </div>
           </div>
         </Modal>
       )}
