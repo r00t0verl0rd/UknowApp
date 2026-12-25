@@ -515,17 +515,17 @@ body.schedule-pointer-lock {
   }
 }
 
-/* Positive action: grant lessons. */
-.schedule-participant-detail > .modal-actions > .btn:first-child {
+/* Shared muted green treatment for selection and grant actions. */
+:root .schedule-participant-option .role-tag.success,
+:root .schedule-participant-detail > .modal-actions > .btn:first-child {
   background:var(--selection-grass-bg);
-  border:1px solid var(--selection-grass-border);
+  border:1px solid color-mix(in srgb, var(--selection-grass-border) 35%, var(--selection-grass-bg));
   color:var(--selection-grass-text);
+  box-shadow:none;
 }
 @media (hover: hover) and (pointer: fine) {
-  .schedule-participant-detail > .modal-actions > .btn:first-child:hover:not(:disabled) {
-    background:color-mix(in srgb, var(--selection-grass-bg) 85%, var(--selection-grass-border));
-    border-color:var(--selection-grass-border);
-    color:var(--selection-grass-text);
+  :root .schedule-participant-detail > .modal-actions > .btn:first-child:hover:not(:disabled) {
+    background:color-mix(in srgb, var(--selection-grass-bg) 92%, var(--selection-grass-border));
   }
 }
 
