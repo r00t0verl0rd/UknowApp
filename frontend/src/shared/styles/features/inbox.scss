@@ -1,10 +1,4 @@
 @use "../core/primitives";
-.topbar-user {
-  margin-left:12px;
-  color:var(--purple);
-  font-weight:700;
-  font-size:11px;
-}
 .attach-control {
   display:inline-flex;
   align-items:center;
@@ -131,22 +125,6 @@
   border-color:#394457;
   box-shadow:none;
 
-}
-.topbar-actions {
-  display:flex;
-  align-items:center;
-  gap:8px;
-}
-.theme-toggle {
-  width:36px;
-  height:36px;
-  @include primitives.center;
-  border-radius:10px;
-  background:var(--ui-control-bg);
-}
-.theme-toggle:hover {
-  background:var(--ui-control-hover);
-  border-color:var(--ui-border-strong);
 }
 .mobile-quick-actions {
   display:none;

@@ -151,9 +151,10 @@ export function createPanelDataState(options) {
         // The account bootstrap already fetches the directory. Avoid
         // competing with it for a second identical users request.
         if (!active || document.visibilityState !== "visible" || task || refreshTask) return;
+        const revision = refreshRevision;
         task = request("/api/admin/users")
           .then((users) => {
-            if (active && Array.isArray(users)) options.setUsers(users);
+            if (active && revision === refreshRevision && Array.isArray(users)) options.setUsers(users);
           })
           .catch(() => {})
           .finally(() => { task = null; });

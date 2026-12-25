@@ -7,10 +7,6 @@
     color:var(--app-foreground);
     border-color:#343d4d;
   }
-  & .topbar svg,
-  & .theme-toggle svg {
-    color:inherit;
-  }
   & body {
     color:var(--app-foreground);
   }
@@ -18,8 +14,6 @@
   & .person-info small {
     color:#9ba6b8;
   }
-  & .topbar > div,
-  & .topbar b,
   & .person-info b,
   & .empty-state b {
     color:var(--app-foreground);
@@ -89,7 +83,6 @@
   & body {
     color:var(--ink);
   }
-  & .topbar,
   & .sidebar,
   & .user-list {
     border-color:var(--line);

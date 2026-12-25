@@ -213,8 +213,7 @@
   background:transparent;
 }
 // Sticky navigation must cover scrolling rows.
-:root[data-theme] .workspace-shell > .sidebar,
-:root[data-theme] .workspace-shell > .content > .topbar {
+:root[data-theme] .workspace-shell > .sidebar {
   background:var(--workspace-background);
 }
 
@@ -246,8 +245,7 @@
       min-height:0;
       overflow:hidden;
     }
-    & .workspace-shell > .sidebar,
-    & .workspace-shell > .content > .topbar {
+    & .workspace-shell > .sidebar {
       display:none;
     }
     & .workspace-shell > .content {

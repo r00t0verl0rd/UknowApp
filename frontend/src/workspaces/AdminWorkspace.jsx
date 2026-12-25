@@ -1,7 +1,7 @@
 import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
-import { lazy, Loading, Switch, Match, For, createSignal, createEffect, createMemo } from "solid-js";
+import { lazy, Loading, Switch, Match, For, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import {
   IconChevronDown as ChevronDown,
   IconChevronLeft as ChevronLeft,
@@ -21,6 +21,8 @@ const freeTimeDuration = 50;
 const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
 const snapToCursorStep = (minute) => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));
 const formatCalendarTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
+const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
 function WeekCalendar(props) {
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
   const [dayRangeEnd, setDayRangeEnd] = createSignal(21);
@@ -42,6 +44,7 @@ function WeekCalendar(props) {
   let nextFreeTimeId = 1;
   let ignoreGridClick = false;
   let ignoreGridClickTimer;
+  onCleanup(() => window.clearTimeout(ignoreGridClickTimer));
   const participants = createMemo(() => props.people().slice().sort((a, b) =>
     a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id))));
   const visibleParticipants = createMemo(() => {
@@ -128,8 +131,6 @@ function WeekCalendar(props) {
   const visibleRange = () => {
     const start = dateAtOffset(visibleDayOffset());
     const end = dateAtOffset(visibleDayOffset() + 6);
-    const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
-    const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
     if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
       return `${start.getDate()} — ${end.getDate()} ${formatMonthYear.format(end)}`;
     }
@@ -206,29 +207,28 @@ function WeekCalendar(props) {
       startMinute,
     }]);
   };
-  const updateCursorPosition = (event) => {
-    const target = document.elementFromPoint(event.clientX, event.clientY);
-    const track = target?.closest("[data-calendar-date]");
-    if (!track) {
-      setCursorPosition(null);
-      return;
-    }
+  const calendarPoint = (event) => {
+    const track = activeDrag()
+      ? document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-calendar-date]")
+      : event.currentTarget;
+    if (!track || !calendarScroll?.contains(track)) return null;
     const bounds = track.getBoundingClientRect();
-    const minute = snapToCursorStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
-    setCursorPosition({ dayKey: track.dataset.calendarDate, minute });
+    const pixelsToMinutes = 24 * 60 / bounds.height;
+    return {
+      dayKey: track.dataset.calendarDate,
+      minute: (event.clientY - bounds.top) * pixelsToMinutes,
+      pixelsToMinutes,
+    };
   };
-  const moveFreeTime = (event) => {
+  const moveFreeTime = (event, point) => {
     const drag = activeDrag();
     if (!drag) return;
     const hasMoved = drag.hasMoved || Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY) >= 4;
     if (!hasMoved) return;
     if (!drag.hasMoved) setActiveDrag({ ...drag, hasMoved: true });
-    const target = document.elementFromPoint(event.clientX, event.clientY);
-    const track = target?.closest("[data-calendar-date]");
-    if (!track) return;
-    const bounds = track.getBoundingClientRect();
-    const startMinute = snapToCalendarStep((event.clientY - bounds.top - drag.pointerOffsetY) / bounds.height * 24 * 60);
-    const dayKey = track.dataset.calendarDate;
+    if (!point) return;
+    const { dayKey, minute, pixelsToMinutes } = point;
+    const startMinute = snapToCalendarStep(minute - drag.pointerOffsetY * pixelsToMinutes);
     const overlaps = freeTimeBlocks().some((block) =>
       block.id !== drag.id &&
       block.participantId === drag.participantId &&
@@ -240,14 +240,19 @@ function WeekCalendar(props) {
       return;
     }
     setScheduleNotice("");
-    setFreeTimeBlocks((blocks) => blocks.map((block) =>
-      block.id === drag.id ? { ...block, dayKey, startMinute } : block));
+    setFreeTimeBlocks((blocks) => {
+      const index = blocks.findIndex((block) => block.id === drag.id);
+      if (index < 0 || (blocks[index].dayKey === dayKey && blocks[index].startMinute === startMinute)) return blocks;
+      const next = blocks.slice();
+      next[index] = { ...blocks[index], dayKey, startMinute };
+      return next;
+    });
   };
   const finishFreeTimeDrag = (event) => {
     const drag = activeDrag();
     if (!drag) return;
     const hasMoved = drag.hasMoved || Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY) >= 4;
-    if (hasMoved) moveFreeTime(event);
+    if (hasMoved) moveFreeTime(event, calendarPoint(event));
     else setFreeTimeBlocks((blocks) => blocks.filter((block) => block.id !== drag.id));
     ignoreGridClick = true;
     window.clearTimeout(ignoreGridClickTimer);
@@ -357,8 +362,15 @@ function WeekCalendar(props) {
                     aria-label={day.label}
                     onClick={(event) => addFreeTime(event, day)}
                     onPointerMove={(event) => {
-                      moveFreeTime(event);
-                      updateCursorPosition(event);
+                      const point = calendarPoint(event);
+                      moveFreeTime(event, point);
+                      if (!point) {
+                        setCursorPosition(null);
+                        return;
+                      }
+                      const minute = snapToCursorStep(point.minute);
+                      setCursorPosition((current) => current?.dayKey === point.dayKey && current.minute === minute
+                        ? current : { dayKey: point.dayKey, minute });
                     }}
                     onPointerLeave={() => {
                       if (!activeDrag()) setCursorPosition(null);

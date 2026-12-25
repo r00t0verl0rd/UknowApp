@@ -56,22 +56,6 @@ button:not(.chat-item):disabled {
 .shell {
   min-height:100vh;
 }
-.topbar {
-  height:70px;
-  border-bottom:1px solid var(--line);
-  @include primitives.spread;
-  padding:0 40px;
-}
-.topbar > div {
-  display:flex;
-  align-items:center;
-  gap:9px;
-  font-size:14px;
-  color:#9a91aa;
-}
-.topbar svg {
-  width:15px;
-}
 .workspace-content {
   margin:auto;
   padding:38px 42px;

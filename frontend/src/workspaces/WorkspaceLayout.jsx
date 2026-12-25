@@ -37,7 +37,6 @@ export default function WorkspaceLayout(options) {
   const [showSettings, setShowSettings] = createSignal(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal(false);
-  let contentRef = null;
   let sidebarRef = null;
   let shellRef = null;
   let viewMemory = null;
@@ -183,7 +182,6 @@ export default function WorkspaceLayout(options) {
         container=".workspace-shell" measure=".sidebar" min={200} max={420} fraction={0.35} fallback={260} />
       <main class="content">
         <div
-          ref={contentRef}
           tabIndex={0}
           class={"workspace-content" + (options.page === "additional" ? " page-additional" : "")}
         >

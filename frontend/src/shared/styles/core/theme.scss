@@ -1,13 +1,11 @@
 @use "../core/primitives";
 .sidebar,
-.topbar,
 .modal,
 .credential-modal {
   background-color:var(--surface);
   border-color:var(--ui-border);
 }
 .sidebar,
-.topbar,
 .student-card,
 .modal {
   box-shadow:var(--ui-shadow-card);
@@ -83,9 +81,6 @@ a:focus-visible {
 }
 
 }
-.content > .topbar {
-  flex:0 0 auto;
-}
 .login-card .stack input::placeholder {
   font-family:var(--font-family-ui);
   font-size:14px;
@@ -94,12 +89,6 @@ a:focus-visible {
   opacity:0.82;
 }
 @media (max-width: 1024px) {
-  .content > .topbar {
-    box-sizing:border-box;
-    height:calc(54px + env(safe-area-inset-top, 0px));
-    min-height:calc(54px + env(safe-area-inset-top, 0px));
-    padding-top:env(safe-area-inset-top, 0px);
-  }
 
 }
 .btn.primary {
@@ -161,13 +150,11 @@ a:focus-visible {
 }
 
 .sidebar,
-.topbar,
 .credential-modal {
   background-color:var(--surface);
 }
 :root:not([data-theme="dark-soft"]) {
   & .sidebar,
-  & .topbar,
   & .modal,
   & .login-card,
   & .credential-modal {
