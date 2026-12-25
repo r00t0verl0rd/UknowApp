@@ -11,7 +11,7 @@ import { dayStart } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
 import "../../shared/styles/features/schedule.scss";
 
-const CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала. Если случай исключительный, обратитесь к администратору.";
+const CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала.";
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Проведённые уроки"],
