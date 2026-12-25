@@ -138,6 +138,10 @@ export function startOfZonedDay(day, zone = activeTimezone()) {
   const offsets = [...new Set([-36, 0, 36].map(h => timezoneOffsetMinutes(zone, new Date(probe + h * 3600000))))];
   const candidates = offsets.map(offset => Date.UTC(year, month - 1, d) - offset * 60000)
     .filter(ms => wallDateInZone(new Date(ms), zone).toISOString().slice(0, 10) === day);
-  if (!candidates.length) throw new Error("Эта календарная дата недоступна в выбранном часовом поясе.");
-  return new Date(Math.min(...candidates));
+  if (candidates.length) return new Date(Math.min(...candidates));
+  // When local midnight is skipped, take the earliest instant later on that date.
+  const next = offsets.map(offset => Date.UTC(year, month - 1, d) - offset * 60000)
+    .filter(ms => wallDateInZone(new Date(ms), zone).toISOString().slice(0, 10) > day);
+  if (!next.length) throw new Error("Эта календарная дата недоступна в выбранном часовом поясе.");
+  return new Date(Math.min(...next));
 }
