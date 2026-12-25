@@ -1,6 +1,5 @@
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
-import { For } from "solid-js";
-import { createSignal } from "solid-js";
+import { For, createMemo, createSignal } from "solid-js";
 import {
   IconChevronLeft as ChevronLeft,
   IconGraduationCap as GraduationCap,
@@ -14,6 +13,9 @@ import CountBadge from "../../shared/components/CountBadge.jsx";
 import Button from "../../shared/components/Button.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { viewPreference, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
+const nameOrder = new Intl.Collator("ru", { sensitivity: "base" });
+const sortedStudents = students => [...students].sort((a, b) => nameOrder.compare(a.full_name, b.full_name) || a.id - b.id);
+
 function StudentPerson(options) {
   return (
     <div class="person-main">
@@ -44,6 +46,7 @@ function EditStudentButton(options) {
 }
 
 export default function StructurePage(options) {
+  const unassignedStudents = createMemo(() => sortedStudents(options.unassignedStudents ?? []));
   const [collapsedTeacherIds, setCollapsedTeacherIdsState] = createSignal(new Set(
     persistentViewValue(options.userId, "graph.collapsed", viewPreference(options.userId, "graph.collapsed", [])),
   ));
@@ -91,7 +94,7 @@ export default function StructurePage(options) {
         <div class="grid">
           <For each={options.allTeachers ?? []}>
             {(teacher) => {
-              const students = () => (options.studentsByTeacherId ?? new Map()).get(teacher.id) || [];
+              const students = createMemo(() => sortedStudents(options.studentsByTeacherId?.get(teacher.id) ?? []));
               const collapsed = () => collapsedTeacherIds().has(teacher.id);
               return (
                 <section data-view-anchor={"teacher:" + teacher.id} class={`participant-panel${collapsed() ? " is-collapsed" : ""}`}>
@@ -186,7 +189,7 @@ export default function StructurePage(options) {
           <section class="unassigned">
             <h2 class="unassigned-title">Ученики без учителя</h2>
             <div class="unassigned-grid">
-              <For each={options.unassignedStudents ?? []}>
+              <For each={unassignedStudents()}>
                 {(student) => (
                   <div class="student-card unassigned-student-card">
                     <StudentPerson student={student} />
