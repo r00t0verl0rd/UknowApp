@@ -10,7 +10,7 @@ test -n "$image"
 config="$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro"
 
 compose_address() {
-  "$@" docker compose --env-file /dev/null config --format json |
+  "$@" docker compose --env-file /dev/null -f docker-compose.yml -f <(printf "services:\n  core:\n    env_file: !reset []\n") config --format json |
     python3 -c 'import json,sys; print(json.load(sys.stdin)["services"]["web_panel"]["environment"]["CADDY_SITE_ADDRESS"])'
 }
 

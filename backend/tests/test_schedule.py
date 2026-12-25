@@ -37,7 +37,7 @@ def school(request, tmp_path):
             User(id=13, role="student", full_name="Student B"),
             User(id=14, role="teacher", full_name="Other teacher"),
             Admin(id=1, config_key="1", name="Admin", username="administrator",
-                  login_key="administrator", password_hash="fixture-only", is_active=True),
+                  login_key="administrator", password_hash=uuid4().hex, is_active=True),
         ])
         db.flush()
         db.add_all([Assignment(teacher_id=11, student_id=12), Assignment(teacher_id=11, student_id=13)])
