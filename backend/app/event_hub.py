@@ -152,6 +152,10 @@ def publish_chat_update(
     return _publish_update(payload)
 
 
+def publish_directory_update():
+    return _publish_update({"directory_changed": True})
+
+
 def publish_schedule_update(teacher_ids=(), student_ids=()):
     # Audience is stripped before sending. Clients re-read data with current permissions.
     return _publish_update({

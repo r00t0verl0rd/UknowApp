@@ -164,9 +164,20 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
             LessonSlot.status == "open", LessonSlot.starts_at > now, LessonSlot.teacher_id.in_(teachers),
         )))
         counters = student_totals(db, [participant.id], now)[participant.id]
+    # Counters cover the full schedule, including dates outside the requested window.
+    boundary = case((LessonSlot.status == "open", LessonSlot.starts_at), else_=LessonSlot.ends_at)
+    upcoming = select(func.min(boundary)).where(
+        LessonSlot.status != "closed", LessonSlot.starts_at > now - DURATION, boundary > now,
+    )
+    if participant.role == "teacher":
+        upcoming = upcoming.where(LessonSlot.teacher_id == participant.id)
+    else:
+        upcoming = upcoming.where(LessonSlot.student_id == participant.id)
+    next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
-    return {"counters": counters, "queue": queue, "slots": [{
+    return {"counters": counters, "queue": queue, "next_counter_change_at": next_change, "slots": [{
         "id": slot.id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
+        "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
         "status": "past" if slot.student_id and slot.ends_at <= now else slot.status,
         "student_name": student_name if participant.role == "teacher" else None,
         "revision": slot.revision,

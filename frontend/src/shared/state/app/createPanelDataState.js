@@ -1,3 +1,4 @@
+import { subscribePanelInvalidation } from "../../services/panelInvalidation.js";
 import { createSignal, createEffect } from "solid-js";
 import { workspaceFor } from "../../../workspaces/workspaceRegistry.js";
 import { request } from "../../services/api.js";
@@ -158,10 +159,21 @@ export function createPanelDataState(options) {
       if (!canManageUsers) return;
       let active = true;
       let task = null;
+      let pending = false;
       const updateUsers = () => {
         // The account bootstrap already fetches the directory. Avoid
         // competing with it for a second identical users request.
-        if (!active || document.visibilityState !== "visible" || task || refreshTask) return;
+        if (!active || document.hidden) return;
+        if (task || refreshTask) {
+          if (!pending) {
+            pending = true;
+            void (task || refreshTask).then(() => {
+              pending = false;
+              updateUsers();
+            });
+          }
+          return;
+        }
         const revision = refreshRevision;
         task = request("/api/admin/users")
           .then((users) => {
@@ -170,13 +182,11 @@ export function createPanelDataState(options) {
           .catch(() => {})
           .finally(() => { task = null; });
       };
-      updateUsers();
-      const timer = window.setInterval(updateUsers, 8000);
-      document.addEventListener("visibilitychange", updateUsers);
+      if (!refreshTask) updateUsers();
+      const subscription = subscribePanelInvalidation("directory_changed", updateUsers, 8000);
       return () => {
         active = false;
-        window.clearInterval(timer);
-        document.removeEventListener("visibilitychange", updateUsers);
+        subscription.dispose();
       };
     },
   );

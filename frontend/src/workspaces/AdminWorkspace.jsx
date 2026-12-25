@@ -7,7 +7,7 @@ import {
   IconGraduationCap as GraduationCap,
   IconSmile as Smile,
 } from "../shared/components/Icons.jsx";
-import ParticipantSchedule from "../features/schedule/ParticipantSchedule.jsx";
+const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantSchedule.jsx"));
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));

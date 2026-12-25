@@ -101,3 +101,7 @@ export function subscribePanelEvents(onUpdate, onOpen, onError, { notifyIfConnec
     }
   };
 }
+
+export function panelEventsConnected() {
+  return source?.readyState === 1;
+}

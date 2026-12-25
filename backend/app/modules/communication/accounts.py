@@ -11,6 +11,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.event_hub import publish_directory_update
 from app.models import ConnectionCode, ExternalEndpoint, MessengerAccount, User
 
 from .contracts import MessengerPlatform
@@ -239,6 +240,7 @@ def claim_messenger_connection_code(
             binding_source="bot",
         )
         db.commit()
+        publish_directory_update()
         db.refresh(user)
     except (IntegrityError, MessengerAccountConflict):
         db.rollback()

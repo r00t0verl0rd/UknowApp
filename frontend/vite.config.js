@@ -9,7 +9,7 @@ export default defineConfig({
     rolldownOptions: {
       output: {
         codeSplitting: {
-          groups: [{ name: "solid-runtime", test: /[\/]node_modules[\/](?:solid-js|@solidjs[\/]web)[\/]/ }],
+          groups: [{ name: "solid-runtime", test: /[\\/]node_modules[\\/](?:solid-js|@solidjs[\\/]web)[\\/]/ }],
         },
       },
     },

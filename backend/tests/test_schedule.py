@@ -280,3 +280,26 @@ def test_unassign_races_booking(school, lesson_time):
         result = (unassignment.result(), booking.result())
     assert result in {(409, 200), (200, 404)}
     assert send(school, "GET", 12).json()["counters"]["available"] == int(result[0] == 200)
+
+
+def test_counter_deadline_is_independent_of_visible_days(school, lesson_time, monkeypatch):
+    slot = open_lesson(school, lesson_time)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).status_code == 200
+    assert send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).status_code == 200
+    end = int(lesson_time.timestamp()) + 3000
+    for actor in (11, 12):
+        data = send(school, "GET", actor, "?include_slots=false").json()
+        assert data["slots"] == []
+        assert data["next_counter_change_at"] == end
+    monkeypatch.setattr("app.modules.schedule.time", lambda: end)
+    assert send(school, "GET", 12, "?include_slots=false").json()["next_counter_change_at"] is None
+
+
+def test_directory_event_is_admin_only(school):
+    cursor = current_event_id()
+    with TestClient(school) as client:
+        response = client.patch("/api/admin/users/12", headers={"x-actor": "1"}, json={"full_name": "New Name"})
+    assert response.status_code == 200
+    [(_, payload)] = replay_ram_updates({"role": "admin", "admin_id": 1}, cursor)
+    assert json.loads(payload)["directory_changed"] is True
+    assert not replay_ram_updates({"role": "student", "user_id": 12}, cursor)

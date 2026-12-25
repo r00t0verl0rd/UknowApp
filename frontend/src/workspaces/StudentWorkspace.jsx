@@ -1,7 +1,8 @@
-import ParticipantSchedule from "../features/schedule/ParticipantSchedule.jsx";
 import "../shared/styles/workspace/boards.scss";
-import { Match, Switch } from "solid-js";
+import { lazy, Match, Switch } from "solid-js";
 import ChatsView from "./ChatsView.jsx";
+
+const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantSchedule.jsx"));
 
 export default function StudentWorkspace(options) {
   return (

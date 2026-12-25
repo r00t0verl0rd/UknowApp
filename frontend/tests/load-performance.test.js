@@ -9,7 +9,7 @@ const read = file => readFileSync(path.join(root, file), "utf8");
 
 test("the production bundle lazy-loads each role", () => {
   const files = readdirSync(path.join(root, "dist/assets"));
-  for (const role of ["AdminWorkspace", "TeacherWorkspace", "StudentWorkspace"]) {
+  for (const role of ["AdminWorkspace", "TeacherWorkspace", "StudentWorkspace", "ParticipantSchedule"]) {
     assert.ok(files.some(file => file.startsWith(role + "-") && file.endsWith(".js")),
       "Missing on-demand chunk: " + role);
   }
@@ -57,7 +57,13 @@ test("production CSS is split by authenticated workspace", () => {
   assert.match(teacher, teacherFeature);
   for (const marker of [...adminFeatures, restoreFeature]) assert.doesNotMatch(teacher, marker);
   const student = css(cssClosure(roleKeys.Student));
-  for (const workspaceCss of [admin, teacher, student]) assert.match(workspaceCss, scheduleFeature);
+  for (const workspaceCss of [admin, teacher, student]) assert.doesNotMatch(workspaceCss, scheduleFeature);
+  const schedule = Object.keys(manifest).find(key => key.endsWith("/ParticipantSchedule.jsx"));
+  assert.ok(schedule, "Schedule must remain an independent lazy entry");
+  assert.match(css(cssClosure(schedule)), scheduleFeature);
+  for (const role of Object.values(roleKeys)) {
+    assert.ok(manifest[role].dynamicImports?.includes(schedule), "Workspace loads schedule on demand");
+  }
   for (const marker of [...adminFeatures, teacherFeature, restoreFeature]) assert.doesNotMatch(student, marker);
   for (const role of Object.keys(roleKeys)) {
     assert.match(initialCss + css(cssClosure(roleKeys[role])), /\.boards-placeholder\b/);

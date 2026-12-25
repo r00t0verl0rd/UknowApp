@@ -120,3 +120,55 @@ test("watchdog wakes at the silence deadline and reconnects only a stalled strea
     globalThis.EventSource = original;
   }
 });
+
+test("uses fallback polling only while the event stream is unavailable", async t => {
+  const { EventSource, document } = globalThis;
+  const page = new EventTarget();
+  page.hidden = false;
+  globalThis.document = page;
+  let stream;
+  globalThis.EventSource = class extends EventTarget {
+    readyState = 0;
+    constructor() { super(); stream = this; }
+    close() { this.readyState = 2; }
+  };
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"], now: 0 });
+  let subscription;
+  try {
+    const { subscribePanelInvalidation } = await import("./panelInvalidation.js");
+    let refreshes = 0;
+    subscription = subscribePanelInvalidation("directory_changed", () => refreshes++, 8000);
+    t.mock.timers.tick(8000);
+    t.mock.timers.tick(50);
+    assert.equal(refreshes, 1);
+    stream.readyState = 1;
+    stream.onopen();
+    t.mock.timers.tick(50);
+    assert.equal(refreshes, 2);
+    t.mock.timers.tick(16000);
+    assert.equal(refreshes, 2);
+    stream.dispatchEvent(new MessageEvent("update", { data: '{"schedule_changed":true}' }));
+    stream.dispatchEvent(new MessageEvent("update", { data: '{"directory_changed":true}' }));
+    stream.dispatchEvent(new MessageEvent("update", { data: '{"directory_changed":true}' }));
+    t.mock.timers.tick(50);
+    assert.equal(refreshes, 3);
+    stream.readyState = 0;
+    stream.onerror();
+    t.mock.timers.tick(8000);
+    t.mock.timers.tick(50);
+    assert.equal(refreshes, 4);
+    page.hidden = true;
+    t.mock.timers.tick(8000);
+    t.mock.timers.tick(50);
+    assert.equal(refreshes, 4);
+    page.hidden = false;
+    page.dispatchEvent(new Event("visibilitychange"));
+    t.mock.timers.tick(50);
+    assert.equal(refreshes, 5);
+  } finally {
+    subscription?.dispose();
+    await Promise.resolve();
+    globalThis.EventSource = EventSource;
+    globalThis.document = document;
+  }
+});

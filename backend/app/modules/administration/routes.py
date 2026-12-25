@@ -10,7 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import begin_serialized_write
 from app.core.security import hash_web_password
-from app.event_hub import publish_schedule_update
+from app.event_hub import publish_directory_update, publish_schedule_update
 from app.infrastructure.storage.media import delete_message_media
 from app.models import (
     Admin,
@@ -154,6 +154,7 @@ def create_user(payload: dict, _: UserManagement, db: Db):
                 expires_at=now + timedelta(days=36500),
             ))
         db.commit()
+        publish_directory_update()
         db.refresh(user)
     except (IntegrityError, MessengerAccountConflict) as exc:
         db.rollback()
@@ -244,6 +245,7 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
         for account in accounts:
             sync_messenger_account(db, user.id, account["platform"], account["external_user_id"])
         db.commit()
+        publish_directory_update()
         db.refresh(user)
     except (MessengerAccountConflict, IntegrityError) as exc:
         db.rollback()
@@ -275,6 +277,7 @@ def regenerate_panel_access_code(user_id: int, _: UserManagement, db: Db):
         PanelSession.user_id == user.id,
     ).delete(synchronize_session=False)
     db.commit()
+    publish_directory_update()
     db.refresh(user)
     return {
         **user_dict(user),
@@ -293,6 +296,7 @@ def disconnect_messenger(user_id: int, platform: str, _: UserManagement, db: Db)
     external_id = account.external_user_id
     sync_messenger_account(db, user.id, platform, None)
     db.commit()
+    publish_directory_update()
     db.refresh(user)
     return {"ok": True, "user": user_dict(user), "disconnected_external_user_id": external_id}
 
@@ -333,6 +337,7 @@ def archive_participant(db, user, assignments):
     teachers = {assignment.teacher_id for assignment in assignments}
     students = {assignment.student_id for assignment in assignments}
     db.commit()
+    publish_directory_update()
     publish_schedule_update(teachers | {user.id}, students | {user.id})
     return {"ok": True, "archived_user_id": user.id}
 
@@ -387,6 +392,7 @@ def delete_user(user_id: int, _: UserManagement, db: Db):
     delete_user_messenger_accounts(db, user.id)
     db.delete(user)
     db.commit()
+    publish_directory_update()
     return {"ok": True, "deleted_user_id": user_id, "deleted_conversations": len(conversation_ids)}
 
 
@@ -413,6 +419,7 @@ def generate_connection_code(user_id: int, _: UserManagement, db: Db):
         expires_at=now + timedelta(days=36500),
     ))
     db.commit()
+    publish_directory_update()
     db.refresh(user)
     return {
         "code": access_code,

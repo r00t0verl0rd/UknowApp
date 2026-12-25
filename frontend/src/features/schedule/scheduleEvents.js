@@ -1,29 +1,11 @@
-import { subscribePanelEvents } from "../../shared/services/panelEventStream.js";
+import { subscribePanelInvalidation } from "../../shared/services/panelInvalidation.js";
 
 export function subscribeScheduleUpdates(refresh) {
-  // Both consumers fetch immediately. An already connected stream has no gap to resync.
-  let timer;
-  const invalidate = () => {
-    if (document.hidden || timer !== undefined) return;
-    timer = setTimeout(() => {
-      timer = undefined;
-      if (!document.hidden) refresh();
-    }, 50);
-  };
-  const unsubscribe = subscribePanelEvents((event) => {
-    let payload;
-    try {
-      payload = JSON.parse(event.data);
-    } catch {
-      return;
-    }
-    if (payload.schedule_changed || payload.resync) invalidate();
-  }, invalidate, undefined, { notifyIfConnected: false });
-  document.addEventListener("visibilitychange", invalidate);
-  const dispose = () => {
-    clearTimeout(timer);
-    document.removeEventListener("visibilitychange", invalidate);
-    unsubscribe?.();
-  };
-  return { invalidate, dispose };
+  return subscribePanelInvalidation("schedule_changed", refresh, 30_000);
+}
+
+export function scheduleCounterRefresh(timestamp, refresh) {
+  if (!timestamp) return;
+  const delay = Math.max(1000, timestamp * 1000 - Date.now() + 100);
+  if (delay <= 2_147_483_647) return setTimeout(refresh, delay);
 }

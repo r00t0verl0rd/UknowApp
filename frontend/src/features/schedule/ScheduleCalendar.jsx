@@ -1,0 +1,227 @@
+import { For, createEffect, createMemo, createSignal } from "solid-js";
+import IconButton from "../../shared/components/IconButton.jsx";
+import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
+import {
+  calendarDateKey, calendarHourHeight, dayKey, dayStart, entryId, formatCalendarTime,
+  formatDayMonth, formatMonth, freeTimeDuration, hours, slotStart,
+  snapToCalendarStep, snapToCursorStep, weekDays,
+} from "./calendarDates.js";
+import { createCalendarDrag } from "./createCalendarDrag.js";
+import { createCalendarWindow, windowDays } from "./createCalendarWindow.js";
+
+export default function ScheduleCalendar(options) {
+  const props = options.config;
+  const { calendarVisible, setCalendarVisible, dayRangeStart } = options;
+  const [calendarMounted, setCalendarMounted] = createSignal(calendarVisible());
+  const [cursorPosition, setCursorPosition] = createSignal(null);
+  const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
+  const calendarActive = () => props.open && calendarVisible();
+  let calendarScroll;
+  const {
+    activeDrag, setActiveDrag, startDrag, calendarPoint,
+    moveFreeTime, finishFreeTimeDrag, consumeDragClick,
+  } = createCalendarDrag({ ...options, scrollElement: () => calendarScroll });
+  const { goToToday, handleCalendarScroll } = createCalendarWindow({
+    calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
+    origin: options.origin, scrollElement: () => calendarScroll, activeDrag,
+  });
+  createEffect(options.selectedParticipantId, () => {
+    setCursorPosition(null);
+    setActiveDrag(null);
+  });
+  const blocksByDay = createMemo(() => {
+    const byDay = new Map();
+    const timestamp = options.now().getTime();
+    for (const slot of options.scheduleData()?.slots ?? []) {
+      const start = new Date(slot.starts_at);
+      const canChange = start.getTime() > timestamp;
+      if (slot.status === "open" && props.role === "student" && !props.canGrantLessons && !canChange) continue;
+      const end = slot.ends_at ? Date.parse(slot.ends_at) : start.getTime() + freeTimeDuration * 60_000;
+      const status = slot.status === "booked" && end <= timestamp ? "past" : slot.status;
+      const block = { ...slot, status, can_change: canChange, dayKey: calendarDateKey(start), startMinute: start.getHours() * 60 + start.getMinutes() };
+      const target = activeDrag()?.id === slot.id ? activeDrag().target : null;
+      if (target) Object.assign(block, target);
+      if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
+      byDay.get(block.dayKey).push(block);
+    }
+    return byDay;
+  });
+  const dates = createMemo(() => Array.from({ length: windowDays }, (_, index) => {
+    const date = dayStart(dayRangeStart() + index, options.origin);
+    const key = calendarDateKey(date);
+    return {
+      key,
+      label: `${weekDays[date.getDay()]} ${date.getDate()}`,
+      isWeekend: date.getDay() === 0 || date.getDay() === 6,
+    };
+  }));
+  const visibleRange = () => {
+    const start = dayStart(visibleDayOffset(), options.origin);
+    const end = dayStart(visibleDayOffset() + 6, options.origin);
+    if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
+      return `${start.getDate()} — ${end.getDate()} ${formatMonth.format(end)} ${end.getFullYear()}`;
+    }
+    if (start.getFullYear() === end.getFullYear()) {
+      return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
+    }
+    return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
+  };
+  const addFreeTime = (event, day) => {
+    if (consumeDragClick()) return;
+    const participantId = options.selectedParticipantId();
+    if (!participantId) {
+      options.setScheduleNotice(`Сначала выберите ${props.roleLabel}.`);
+      return;
+    }
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
+    const overlaps = blocksByDay().get(day.key)?.some((block) =>
+      startMinute < block.startMinute + freeTimeDuration &&
+      startMinute + freeTimeDuration > block.startMinute);
+    if (overlaps) {
+      options.setScheduleNotice("Свободные окна не могут накладываться друг на друга.");
+      return;
+    }
+    try {
+      void options.save("/slots", "POST", { id: crypto.randomUUID(), starts_at: slotStart(day.key, startMinute) });
+    } catch (error) {
+      options.setScheduleNotice(error.message);
+    }
+  };
+  const currentMinute = () => {
+    const date = options.now();
+    return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
+  };
+  return (
+    <div class="schedule-calendar-frame">
+      <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
+        <IconButton
+          class="schedule-calendar-nav-return"
+          tone="neutral"
+          aria-label="Вернуться к текущей дате"
+          onClick={goToToday}
+        ><RotateCw /></IconButton>
+        <span class="schedule-calendar-range" aria-live="polite">{calendarVisible() ? visibleRange() : "Календарь"}</span>
+        <IconButton
+          class="schedule-calendar-expand ui-expand-chevron"
+          tone="neutral"
+          aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
+          aria-expanded={calendarVisible()}
+          aria-controls={`schedule-calendar-${props.viewKey}`}
+          onClick={() => {
+            setCalendarMounted(true);
+            setCalendarVisible((visible) => !visible);
+          }}
+        ><ChevronDown /></IconButton>
+      </div>
+      <div
+        id={`schedule-calendar-${props.viewKey}`}
+        class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
+        data-view-scroll-key={props.viewKey}
+        role="region"
+        aria-label="Календарь по датам"
+        aria-hidden={!calendarVisible()}
+        inert={!calendarVisible()}
+        tabindex="0"
+        ref={(element) => { calendarScroll = element; }}
+        onScroll={handleCalendarScroll}
+      >
+        {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
+          <div class="schedule-calendar-corner" />
+          <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}>{date().label}</div>}</For>
+          <div class="schedule-calendar-time-track">
+            <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
+            <div
+              class="schedule-current-time-indicator"
+              style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+              aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
+            ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
+          </div>
+          <For each={dates()} keyed={dayKey}>
+            {(day) => (
+              <div
+                class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
+                data-calendar-date={day().key}
+                aria-label={day().label}
+                onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
+                onPointerMove={(event) => {
+                  const point = calendarPoint(event);
+                  moveFreeTime(event, point);
+                  if (!point) {
+                    setCursorPosition(null);
+                    return;
+                  }
+                  const minute = activeDrag()?.target?.startMinute ?? snapToCursorStep(point.minute);
+                  setCursorPosition((current) => current?.dayKey === point.dayKey && current.minute === minute
+                    ? current : { dayKey: point.dayKey, minute });
+                }}
+                onPointerLeave={() => {
+                  if (!activeDrag()) setCursorPosition(null);
+                }}
+                onPointerUp={finishFreeTimeDrag}
+                onPointerCancel={() => setActiveDrag(null)}
+              >
+                {cursorPosition()?.dayKey === day().key && (
+                  <div
+                    class="schedule-cursor-time-indicator"
+                    style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
+                    aria-hidden="true"
+                  ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
+                )}
+                <For each={blocksByDay().get(day().key)} keyed={entryId}>
+                  {(block) => {
+                    const slotLabel = () => block().status === "open" ? "Свободное" : block().student_name ||
+                      (block().status === "past" ? "Прошло" : "Вы записаны");
+                    const canEdit = () => props.canEditSlots && block().status === "open" && block().can_change;
+                    const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
+                    return (
+                      <button
+                        class={[
+                          "schedule-free-time-block",
+                          { "is-dragging": activeDrag()?.id === block().id, "is-editable": canEdit(),
+                            "is-booked": block().status === "booked", "is-past": block().status === "past" },
+                        ]}
+                        data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
+                        type="button"
+                        aria-label={`${slotLabel()}, ${day().label}, ${timeLabel()}`}
+                        aria-disabled={options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()))}
+                        style={{
+                          top: `${block().startMinute / 60 * calendarHourHeight}px`,
+                          height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
+                        }}
+                        onPointerDown={(event) => {
+                          if (!canEdit() || options.busy()) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const lockPageScroll = event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches;
+                          setActiveDrag({
+                            id: block().id,
+                            block: block(),
+                            pointerOffsetY: lockPageScroll ? 0 : event.clientY - event.currentTarget.getBoundingClientRect().top,
+                            originX: event.clientX,
+                            originY: event.clientY,
+                            hasMoved: false,
+                            lockPageScroll,
+                          });
+                          event.currentTarget.parentElement.setPointerCapture(event.pointerId);
+                        }}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
+                        }}
+                      >
+                        <span>{slotLabel()}</span>
+                        <span class="schedule-free-time-short">{block().status === "open" ? "Своб." : slotLabel()}</span>
+                        <small>{timeLabel()}</small>
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            )}
+          </For>
+        </div>}
+      </div>
+    </div>
+  );
+}

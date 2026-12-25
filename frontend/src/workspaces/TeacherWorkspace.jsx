@@ -1,12 +1,13 @@
-import { subscribeScheduleUpdates } from "../features/schedule/scheduleEvents.js";
+import { scheduleCounterRefresh, subscribeScheduleUpdates } from "../features/schedule/scheduleEvents.js";
 import { request } from "../shared/services/api.js";
-import ParticipantSchedule from "../features/schedule/ParticipantSchedule.jsx";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/teacher.scss";
 import { For, Match, Switch, createEffect, createMemo, createSignal, lazy } from "solid-js";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 import CountBadge from "../shared/components/CountBadge.jsx";
 import { IconGraduationCap as GraduationCap, IconSmile as Smile } from "../shared/components/Icons.jsx";
+
+const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantSchedule.jsx"));
 
 // Граф учеников занимает пространство кабинета и не прокручивается отдельно.
 const STUDENT_WIDTH = 170;
@@ -70,12 +71,17 @@ function TeacherStructurePage(options) {
   createEffect(() => options.context.profile?.id, (teacherId) => {
     if (!teacherId) return;
     let controller;
+    let counterTimer;
     const loadTotals = () => {
       controller?.abort();
       const requestController = new AbortController();
       controller = requestController;
       request("/api/schedule?include_slots=false", { signal: requestController.signal }).then((data) => {
         if (!requestController.signal.aborted && Array.isArray(data.queue)) {
+          clearTimeout(counterTimer);
+          counterTimer = scheduleCounterRefresh(data.next_counter_change_at, () => {
+            if (!document.hidden) loadTotals();
+          });
           setLessonTotals(new Map(data.queue.map((student) => [student.id, student])));
         }
       }).catch(() => {});
@@ -84,6 +90,7 @@ function TeacherStructurePage(options) {
     const subscription = subscribeScheduleUpdates(loadTotals);
     return () => {
       controller?.abort();
+      clearTimeout(counterTimer);
       subscription.dispose();
     };
   });

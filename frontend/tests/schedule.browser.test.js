@@ -152,6 +152,31 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Отменить запись", exact: true }).click();
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
     assert.deepEqual(actions, ["grant", "open", "book", "cancel"]);
+    const days = student.locator("[data-calendar-date]");
+    const calendarRegion = student.getByRole("region", { name: "Календарь по датам" });
+    for (const direction of [1, 1, 1, -1, -1, -1]) {
+      const first = await days.first().getAttribute("data-calendar-date");
+      const target = await calendarRegion.evaluate((region, side) => {
+        region.scrollLeft = side > 0 ? region.scrollWidth - region.clientWidth : 0;
+        const tracks = [...region.querySelectorAll("[data-calendar-date]")];
+        const width = tracks[0].getBoundingClientRect().width;
+        return tracks[Math.floor(region.scrollLeft / width)].dataset.calendarDate;
+      }, direction);
+      await student.waitForFunction(
+        (initial) => document.querySelector("[data-calendar-date]")?.dataset.calendarDate !== initial,
+        first,
+      );
+      await student.waitForFunction((wanted) => {
+        const region = document.querySelector(".schedule-calendar-scroll");
+        const tracks = [...region.querySelectorAll("[data-calendar-date]")];
+        const width = tracks[0].getBoundingClientRect().width;
+        return tracks[Math.floor(region.scrollLeft / width)]?.dataset.calendarDate === wanted;
+      }, target);
+      assert.equal(await days.count(), 42);
+    }
+    await student.getByRole("button", { name: "Вернуться к текущей дате" }).click();
+    await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
+
   } finally {
     await browser.close();
     events.closeAllConnections();
