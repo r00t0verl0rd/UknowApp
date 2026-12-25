@@ -170,7 +170,7 @@ export default function ParticipantSchedule(props) {
             {loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
           </p>}
           {scheduleNotice() && <p class="schedule-calendar-notice" role="status">
-            {scheduleNotice()} <Button variant="ghost" onClick={() => { setScheduleNotice(""); refresh(); }}>Обновить</Button>
+            {scheduleNotice()}
           </p>}
         </div>
         <ScheduleCalendar config={props} scheduleData={scheduleData} now={now} origin={origin}
