@@ -1,0 +1,111 @@
+// A vertical gesture consumes the remaining calendar hours first. Pass any
+// excess to the nearest scrolling section (or the document in mobile Safari).
+// Native horizontal date swiping and the existing slot drag remain independent.
+function scrollChain(calendar) {
+  const { ownerDocument: doc } = calendar;
+  const chain = [calendar];
+  const scrollable = element => /^(auto|scroll|overlay)$/.test(getComputedStyle(element).overflowY);
+  for (let parent = calendar.parentElement; parent && parent !== doc.scrollingElement; parent = parent.parentElement) {
+    if (parent !== doc.body && scrollable(parent)) chain.push(parent);
+  }
+  const root = doc.scrollingElement;
+  if (root && !/^(hidden|clip)$/.test(getComputedStyle(root).overflowY)) chain.push(root);
+  return chain;
+}
+
+function scrollVertical(chain, delta) {
+  let remaining = delta;
+  for (const element of chain) {
+    const max = Math.max(0, element.scrollHeight - element.clientHeight);
+    const top = Math.max(0, Math.min(max, element.scrollTop));
+    const next = Math.max(0, Math.min(max, top + remaining));
+    if (next !== element.scrollTop) element.scrollTop = next;
+    remaining -= next - top;
+    if (Math.abs(remaining) < 0.01) break;
+  }
+  return delta - remaining;
+}
+
+export function installCalendarScroll(calendar, activeDrag) {
+  const doc = calendar.ownerDocument;
+  const win = doc.defaultView;
+  let gesture = null;
+  let frame = 0;
+  function stopMomentum() {
+    win.cancelAnimationFrame(frame);
+    frame = 0;
+  }
+  function stop() {
+    stopMomentum();
+    gesture = null;
+  }
+  function wheel(event) {
+    stopMomentum();
+    // Keep horizontal/diagonal date swipes and browser zoom native.
+    if (activeDrag() || event.ctrlKey || event.shiftKey || !event.cancelable ||
+        Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    event.preventDefault();
+    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? calendar.clientHeight : 1;
+    scrollVertical(scrollChain(calendar), event.deltaY * scale);
+  }
+  function touchStart(event) {
+    if (event.touches.length !== 1 || activeDrag() ||
+        event.target.closest(".schedule-free-time-block.is-editable")) return;
+    const touch = event.touches[0];
+    gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY,
+      lastY: touch.clientY, lastTime: performance.now(), velocity: 0, direction: null };
+  }
+  function touchMove(event) {
+    if (!gesture || event.touches.length !== 1 || activeDrag()) return;
+    const touch = event.touches[0];
+    if (touch.identifier !== gesture.id) return;
+    if (!gesture.direction) {
+      const dx = Math.abs(touch.clientX - gesture.x);
+      const dy = Math.abs(touch.clientY - gesture.y);
+      if (Math.max(dx, dy) < 6) return;
+      gesture.direction = dy > dx ? "vertical" : "horizontal";
+      if (gesture.direction === "vertical") gesture.chain = scrollChain(calendar);
+    }
+    if (gesture.direction !== "vertical" || !event.cancelable) return;
+    event.preventDefault();
+    const now = performance.now();
+    const delta = gesture.lastY - touch.clientY;
+    gesture.velocity = Math.max(-2.5, Math.min(2.5, delta / Math.max(8, now - gesture.lastTime)));
+    gesture.lastTime = now;
+    gesture.lastY = touch.clientY;
+    scrollVertical(gesture.chain, delta);
+  }
+  function touchEnd() {
+    const ended = gesture;
+    gesture = null;
+    if (ended?.direction !== "vertical" || performance.now() - ended.lastTime > 90 ||
+        win.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let velocity = ended.velocity;
+    let last = performance.now();
+    function glide(now) {
+      const dt = Math.min(32, now - last);
+      last = now;
+      velocity *= Math.pow(0.94, dt / 16);
+      if (Math.abs(velocity) < 0.04 || activeDrag()) { frame = 0; return; }
+      const moved = scrollVertical(ended.chain, velocity * dt);
+      frame = Math.abs(moved) > 0.01 ? win.requestAnimationFrame(glide) : 0;
+    }
+    frame = win.requestAnimationFrame(glide);
+  }
+  // Cancel ongoing momentum on any new touch, including outside this calendar.
+  doc.addEventListener("touchstart", stop, { capture: true, passive: true });
+  calendar.addEventListener("wheel", wheel, { passive: false });
+  calendar.addEventListener("touchstart", touchStart, { passive: true });
+  calendar.addEventListener("touchmove", touchMove, { passive: false });
+  calendar.addEventListener("touchend", touchEnd, { passive: true });
+  calendar.addEventListener("touchcancel", stop, { passive: true });
+  return () => {
+    stop();
+    doc.removeEventListener("touchstart", stop, true);
+    calendar.removeEventListener("wheel", wheel);
+    calendar.removeEventListener("touchstart", touchStart);
+    calendar.removeEventListener("touchmove", touchMove);
+    calendar.removeEventListener("touchend", touchEnd);
+    calendar.removeEventListener("touchcancel", stop);
+  };
+}

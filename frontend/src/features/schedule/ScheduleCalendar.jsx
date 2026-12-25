@@ -8,6 +8,7 @@ import {
 } from "./calendarDates.js";
 import { createCalendarDrag } from "./createCalendarDrag.js";
 import { createCalendarWindow, windowDays } from "./createCalendarWindow.js";
+import { installCalendarScroll } from "./calendarScroll.js";
 
 export default function ScheduleCalendar(options) {
   const props = options.config;
@@ -24,6 +25,9 @@ export default function ScheduleCalendar(options) {
   const { goToToday, handleCalendarScroll } = createCalendarWindow({
     calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
     origin: options.origin, scrollElement: () => calendarScroll, activeDrag,
+  });
+  createEffect(calendarActive, (active) => {
+    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag);
   });
   createEffect(options.selectedParticipantId, () => {
     setCursorPosition(null);
@@ -152,6 +156,7 @@ export default function ScheduleCalendar(options) {
                 aria-label={day().label}
                 onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
                 onPointerMove={(event) => {
+                  if (event.pointerType === "touch" && !activeDrag()) return;
                   const point = calendarPoint(event);
                   moveFreeTime(event, point);
                   if (!point || isPast(point.dayKey, point.minute)) {

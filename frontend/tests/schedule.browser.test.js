@@ -79,8 +79,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
               id: "other-student-slot", teacher_id: 11, status: "booked", revision: 1, can_change: true,
               starts_at: new Date(tomorrow.getTime() + 7200000).toISOString(),
               ends_at: new Date(tomorrow.getTime() + 10200000).toISOString(),
+            }, {
+              id: "early-student-slot", teacher_id: 11, status: "booked", revision: 1, can_change: true,
+              starts_at: new Date(tomorrow.getTime() - 7 * 3600000).toISOString(),
+              ends_at: new Date(tomorrow.getTime() - 7 * 3600000 + 3000000).toISOString(),
             }],
-            counters: { purchased: 5, active: 1, available: 4, past: 0 },
+            counters: { purchased: 5, active: 2, available: 3, past: 0 },
           } });
         }
         if (role === "admin" && url.searchParams.get("participant_id") === "15") {
@@ -206,7 +210,27 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
       .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
     assert.deepEqual(await appearance(), beforeSwitch);
-    await admin.locator("#schedule-calendar-students").getByRole("button", { name: /14:00/ }).waitFor();
+    const adminCalendar = admin.locator("#schedule-calendar-students");
+    await adminCalendar.getByRole("button", { name: /14:00/ }).waitFor();
+    const earlySlot = adminCalendar.getByRole("button", { name: /05:00/ });
+    await earlySlot.waitFor();
+    await earlySlot.scrollIntoViewIfNeeded();
+    assert.ok(await earlySlot.evaluate(block => {
+      const region = block.closest(".schedule-calendar-scroll");
+      region.scrollIntoView({ block: "start", inline: "nearest" });
+      region.scrollTop = 5 * 36 + 12;
+      const slotRect = block.getBoundingClientRect();
+      const headers = [...region.querySelectorAll(".schedule-calendar-day")];
+      const header = headers.find(day => {
+        const rect = day.getBoundingClientRect();
+        return slotRect.left >= rect.left && slotRect.left < rect.right;
+      });
+      const rect = header.getBoundingClientRect();
+      const x = Math.max(slotRect.left, region.getBoundingClientRect().left + 60) + 3;
+      const y = Math.max(slotRect.top, rect.top) + 3;
+      return slotRect.top < rect.bottom && y < rect.bottom &&
+        document.elementFromPoint(x, y)?.closest(".schedule-calendar-day") === header;
+    }), "The sticky date header must cover overlapping lesson blocks");
     await grantButton.click();
     await admin.getByRole("heading", { name: "Начислить занятия · Другой ученик" }).waitFor();
     await admin.getByRole("dialog").getByRole("button", { name: "Отмена", exact: true }).click();
@@ -228,6 +252,61 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.goto(`http://127.0.0.1:${port}/`);
     await admin.waitForURL("**/schedule");
     await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
+
+    // Test a continuous gesture that begins inside the calendar and crosses
+    // either boundary. The remainder must reach the actual outer scroller.
+    async function checkScrollHandoff(installed, touch, direction) {
+      const state = await adminCalendar.evaluate((region, { installed, direction }) => {
+        const outer = installed || innerWidth > 1024
+          ? document.querySelector(".workspace-content") : document.scrollingElement;
+        const top = installed || innerWidth > 1024
+          ? outer.getBoundingClientRect().top : document.querySelector(".sidebar").getBoundingClientRect().bottom;
+        outer.scrollTop += region.getBoundingClientRect().top - top - 42;
+        const max = region.scrollHeight - region.clientHeight;
+        region.scrollTop = direction > 0 ? max - 12 : 12;
+        const rect = region.getBoundingClientRect();
+        return {
+          outer: outer.scrollTop, max,
+          x: Math.round(rect.left + rect.width * 0.6),
+          y: Math.round(Math.max(rect.top, top) + 180),
+        };
+      }, { installed, direction });
+      if (touch) {
+        const session = await admin.context().newCDPSession(admin);
+        await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+        await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: state.x, y: state.y }] });
+        for (let step = 1; step <= 4; step++) {
+          await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [
+            { x: state.x, y: state.y - direction * step * 25 },
+          ] });
+        }
+        await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await session.detach();
+      } else {
+        await admin.mouse.move(state.x, state.y);
+        await admin.mouse.wheel(0, direction * 100);
+      }
+      await admin.waitForFunction(({ installed, direction, state }) => {
+        const region = document.querySelector("#schedule-calendar-students");
+        const outer = installed || innerWidth > 1024
+          ? document.querySelector(".workspace-content") : document.scrollingElement;
+        return Math.abs(region.scrollTop - (direction > 0 ? state.max : 0)) <= 1 &&
+          direction * (outer.scrollTop - state.outer) >= 55;
+      }, { installed, direction, state }, { timeout: 5000 });
+    }
+    await admin.emulateMedia({ reducedMotion: "reduce" });
+    await admin.setViewportSize({ width: 1280, height: 600 });
+    for (const direction of [1, -1]) await checkScrollHandoff(false, false, direction);
+    await admin.setViewportSize({ width: 390, height: 700 });
+    for (const direction of [1, -1]) await checkScrollHandoff(false, true, direction);
+    // Installed mobile mode uses the section's scroll container instead of the document.
+    await admin.evaluate(() => {
+      Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+      window.dispatchEvent(new Event("resize"));
+    });
+    await admin.waitForFunction(() => document.documentElement.hasAttribute("data-workspace-installed"));
+    for (const direction of [1, -1]) await checkScrollHandoff(true, true, direction);
+    assert.equal(await admin.evaluate(() => window.scrollY), 0);
     await admin.close();
 
     const student = await calendar("student");

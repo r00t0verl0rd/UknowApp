@@ -232,7 +232,8 @@
   border-top:1px solid var(--ui-border);
   background:var(--surface);
   overscroll-behavior-x:contain;
-  overscroll-behavior-y:auto;
+  overscroll-behavior-y:none;
+  touch-action:pan-x pinch-zoom;
   transition:height var(--disclosure-size-transition), opacity var(--disclosure-fade-transition);
 }
 .schedule-calendar-scroll.is-collapsed {
@@ -258,7 +259,7 @@
 .schedule-calendar-day {
   position:sticky;
   top:0;
-  z-index:2;
+  z-index:4;
   min-height:36px;
   padding:8px 8px;
   border-bottom:1px solid var(--ui-border);
@@ -266,7 +267,7 @@
 }
 .schedule-calendar-corner {
   left:0;
-  z-index:4;
+  z-index:5;
 }
 .schedule-calendar-day {
   border-left:1px solid var(--ui-border);
@@ -299,6 +300,7 @@
 }
 .schedule-calendar-day-track {
   position:relative;
+  isolation:isolate;
   display:block;
   grid-row:2;
   height:var(--schedule-day-height);
