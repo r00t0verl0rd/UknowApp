@@ -11,6 +11,7 @@ import {
   IconSmile as Smile,
 } from "../shared/components/Icons.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
+import Button from "../shared/components/Button.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
@@ -265,7 +266,7 @@ function WeekCalendar(props) {
         )}
         <div
           id={`schedule-participant-list-${props.viewKey}`}
-          class="schedule-participant-results"
+          class="user-list schedule-participant-results"
           role="group"
           aria-label={`Список: ${props.roleLabel}`}
         >
@@ -273,17 +274,20 @@ function WeekCalendar(props) {
             {(participant) => {
               const selected = () => selectedParticipantId() === String(participant.id);
               return (
-                <button
-                  type="button"
-                  class={`${props.role === "student" ? "student-card" : "teacher-card"} schedule-participant-option`}
+                <Button
+                  variant="ghost"
+                  class="user-row"
                   aria-pressed={selected()}
                   onClick={() => chooseParticipant(participant)}
                 >
-                  <div class="person-main">
-                    <div class="person-info"><b>{participant.full_name}</b></div>
+                  <div class={`avatar ${props.role}`}>
+                    {props.role === "teacher" ? <GraduationCap /> : <Smile />}
                   </div>
-                  {selected() && <span class={`role-tag ${props.role}`}>Выбран</span>}
-                </button>
+                  <b class="user-person-info">{participant.full_name}</b>
+                  <div class="user-actions">
+                    {selected() && <span class={`role-tag ${props.role}`}>Выбран</span>}
+                  </div>
+                </Button>
               );
             }}
           </For>
@@ -442,7 +446,7 @@ function AdminPage(options) {
             >
               <summary class="student-card">
                 <div class="person-main">
-                  <div class="avatar student-avatar"><Smile /></div>
+                  <span class="icon-btn ui-icon-button ui-icon-button--student" aria-hidden="true"><Smile /></span>
                   <div class="person-info"><b>Ученики</b></div>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
@@ -461,7 +465,7 @@ function AdminPage(options) {
             >
               <summary class="teacher-card">
                 <div class="person-main">
-                  <div class="avatar teacher-avatar"><GraduationCap /></div>
+                  <span class="icon-btn ui-icon-button ui-icon-button--teacher" aria-hidden="true"><GraduationCap /></span>
                   <div class="person-info"><b>Учителя</b></div>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
@@ -477,7 +481,7 @@ function AdminPage(options) {
             <details class="schedule-section schedule-section--settings teacher-branch">
               <summary class="setting-card">
                 <div class="person-main">
-                  <div class="avatar"><Settings /></div>
+                  <span class="icon-btn ui-icon-button" aria-hidden="true"><Settings /></span>
                   <div class="person-info"><b>Настройки</b></div>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
