@@ -19,7 +19,7 @@ from app.modules.dependencies import Db, PanelUser, SchoolStructure
 router = APIRouter(prefix="/api/schedule")
 DURATION = 50 * 60
 CHANGE_NOTICE = 6 * 3600
-CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала. Если случай исключительный, обратитесь к администратору."
+CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала."
 
 
 class GrantInput(BaseModel):
