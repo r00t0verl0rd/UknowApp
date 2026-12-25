@@ -133,7 +133,7 @@ export default function ParticipantSchedule(props) {
   };
   const chooseParticipant = (participant) => {
     const id = String(participant.id);
-    updateSelection(previous => ({ id, calendarVisible: previous.id === id && previous.calendarVisible }));
+    updateSelection(previous => ({ id, calendarVisible: previous.calendarVisible }));
     setScheduleNotice("");
   };
   createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
