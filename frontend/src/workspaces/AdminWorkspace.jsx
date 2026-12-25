@@ -457,7 +457,7 @@ function AdminPage(options) {
               <summary class="student-card">
                 <div class="person-main">
                   <span class="icon-btn ui-icon-button ui-icon-button--student" aria-hidden="true"><Smile /></span>
-                  <div class="person-info"><b>Ученики</b></div>
+                  <strong class="schedule-section-title">Ученики</strong>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
@@ -476,7 +476,7 @@ function AdminPage(options) {
               <summary class="teacher-card">
                 <div class="person-main">
                   <span class="icon-btn ui-icon-button ui-icon-button--teacher" aria-hidden="true"><GraduationCap /></span>
-                  <div class="person-info"><b>Учителя</b></div>
+                  <strong class="schedule-section-title">Учителя</strong>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
@@ -492,7 +492,7 @@ function AdminPage(options) {
               <summary class="setting-card">
                 <div class="person-main">
                   <span class="icon-btn ui-icon-button" aria-hidden="true"><Settings /></span>
-                  <div class="person-info"><b>Настройки</b></div>
+                  <strong class="schedule-section-title">Настройки</strong>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>

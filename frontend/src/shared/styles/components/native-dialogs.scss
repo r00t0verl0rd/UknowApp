@@ -492,7 +492,7 @@
   }
   .modal-head h2 {
     margin:0;
-    font-size:15px;
+    font-size:var(--type-title);
     line-height:1.25;
     font-weight:700;
     color:var(--chat-bubble-accent, var(--ink));

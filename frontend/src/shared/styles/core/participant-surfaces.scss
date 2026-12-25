@@ -31,10 +31,10 @@
   height:21px;
 }
 .person-info b {
-  font-size:14px;
+  font-size:var(--type-body);
 }
 .person-info small {
-  font-size:11px;
+  font-size:var(--type-caption);
 }
 .person-actions svg {
   width:17px;
@@ -164,7 +164,7 @@ select:focus-visible {
   outline-offset:2px;
 }
 .student-card .person-info b {
-  font-size:13px;
+  font-size:var(--type-body);
 }
 .student-card .person-info small {
   margin-top:5px;

@@ -392,11 +392,11 @@
   flex:0 0 auto;
 }
 .teacher-card .person-info b {
-  font-size:13px;
+  font-size:var(--type-body);
 }
 .teacher-card .person-info small {
   margin-top:5px;
-  font-size:10px;
+  font-size:var(--type-caption);
 }
 .workspace-content:has(.admin-card) .student-list {
   gap:8px;
