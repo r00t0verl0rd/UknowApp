@@ -1241,11 +1241,11 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.ok(await aligned(), "gallery must remain aligned after resizing");
     assert.ok(await contours(), "resize keeps previews fitted to the mosaic");
     assert.ok(await filledRows(), "resizing keeps every desktop row filled");
-    const stored = await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar"));
-    assert.ok(Number(stored) > before);
+    const stored = await width(".sidebar");
+    assert.ok(stored > before);
     await page.reload();
     await page.locator(".chat-item").first().waitFor();
-    assert.ok(Math.abs(await width(".sidebar") - Number(stored)) < 2);
+    assert.ok(Math.abs(await width(".sidebar") - stored) < 2);
     // The restored selected dialog may still be loading after the list appears.
     // Avoid clicking it during that transition (which can close the dialog).
     if (!await page.locator(".chat-item.selected").count()) {
@@ -1253,7 +1253,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }
     await gallery.waitFor();
     await sidebar.dblclick();
-    assert.equal(await page.evaluate(() => localStorage.getItem("uknowapp-panel-size:v1:sidebar")), null);
+    assert.ok(Math.abs(await width(".sidebar") - before) < 2, "double-click restores the default sidebar width");
     await page.setViewportSize({ width: 390, height: 844 });
     assert.equal(await sidebar.isVisible(), false);
     assert.equal(await list.isVisible(), false);

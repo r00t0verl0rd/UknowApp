@@ -1,5 +1,5 @@
 import { createSignal, createEffect } from "solid-js";
-import { viewPreference, saveViewPreference } from "../../services/viewSession.js";
+import { viewAccountKey, viewPreference, saveViewPreference } from "../../services/viewSession.js";
 import {
   cleanupAdminDialogues,
   prepareAdminBackup,
@@ -13,14 +13,14 @@ export function createAdminDataController(options) {
   const [dataBusy, setDataBusy] = createSignal(false);
   const [restore, setRestore] = createSignal(null);
   const [retentionDays, setRetentionDaysSignal] = createSignal(
-    viewPreference(options.profile?.id, "additional.retentionDays", "30"),
+    viewPreference(viewAccountKey(options.profile), "additional.retentionDays", "30"),
   );
   const setRetentionDays = value => {
     setRetentionDaysSignal(value);
-    saveViewPreference(options.profile?.id, "additional.retentionDays", value);
+    saveViewPreference(viewAccountKey(options.profile), "additional.retentionDays", value);
   };
   createEffect(
-    () => [options.profile?.id],
+    () => [viewAccountKey(options.profile)],
     ([id]) => {
       if (id != null) setRetentionDaysSignal(viewPreference(id, "additional.retentionDays", "30"));
     },

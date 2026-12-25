@@ -36,16 +36,21 @@ export default function ParticipantSchedule(props) {
   const preferenceKey = "schedule." + props.viewKey + ".participant";
   const accountKey = props.viewAccountKey ?? viewAccountKey(props.participant);
   const restored = accountKey == null ? null : persistentViewValue(accountKey, preferenceKey, null);
-  const [calendarVisible, setCalendarVisibleState] = createSignal(props.participant ? restored?.calendarVisible !== false : restored?.calendarVisible === true && Boolean(restored?.id));
-  const [selectedParticipantId, setSelectedParticipantId] = createSignal(String(props.participant?.id ?? restored?.id ?? ""));
-  const persistSelection = () => savePersistentViewValue(accountKey, preferenceKey, {
-    id: selectedParticipantId(), calendarVisible: calendarVisible(),
+  const [selection, setSelection] = createSignal({
+    id: String(props.participant?.id ?? restored?.id ?? ""),
+    calendarVisible: props.participant ? restored?.calendarVisible !== false : restored?.calendarVisible === true && Boolean(restored?.id),
   });
-  const setCalendarVisible = update => {
-    const next = setCalendarVisibleState(update);
-    persistSelection();
+  const selectedParticipantId = () => selection().id;
+  const calendarVisible = () => selection().calendarVisible;
+  const updateSelection = update => setSelection(previous => {
+    const next = update(previous);
+    savePersistentViewValue(accountKey, preferenceKey, next);
     return next;
-  };
+  });
+  const setCalendarVisible = update => updateSelection(previous => ({
+    ...previous, calendarVisible: update(previous.calendarVisible),
+  }));
+  const [movingLesson, setMovingLesson] = createSignal(null);
   let subscription;
   const scheduleData = () => snapshot()?.participantId === selectedParticipantId() ? snapshot().data : null;
   createEffect(() => [props.open, selectedParticipantId(), dayRangeStart(), calendarVisible(), refreshVersion()], ([open, id, start, visible]) => {
@@ -78,6 +83,8 @@ export default function ParticipantSchedule(props) {
     } catch (error) {
       if (error.message === CHANGE_NOTICE_MESSAGE) {
         setConfirmation(null);
+        setSlotForm(null);
+        setMovingLesson(null);
         setRestriction(true);
       } else (modal ? setFormError : setScheduleNotice)(error.message);
       return false;
@@ -86,25 +93,33 @@ export default function ParticipantSchedule(props) {
       subscription?.invalidate();
     }
   }
-  const changeSlot = (block, action, starts_at, modal) => save(`/slots/${block.id}`, "PATCH", {
-    revision: block.revision, action, starts_at,
+  const changeSlot = (block, action, starts_at, modal, target) => save(`/slots/${block.id}`, "PATCH", {
+    revision: block.revision, action, starts_at, target_id: target?.id, target_revision: target?.revision,
   }, modal);
   const canBook = (block) => props.participant && props.role === "student" && block.can_change
-    && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
+    && (movingLesson()
+      ? block.status === "open" && block.teacher_id === movingLesson().teacher_id
+      : block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
   const openSlotForm = (block) => {
     setFormError("");
-    setSlotForm({ block });
+    if (props.role === "student") setMovingLesson(block);
+    else setSlotForm({ block });
   };
   const canCancelAsStaff = (block) => (props.canEditSlots || props.canCancelBookings)
     && block.status === "booked" && (block.can_change || (!props.participant && Date.parse(block.ends_at) > Date.now()));
   const openAction = (block) => {
-    if (props.participant && block.status === "booked" && Date.parse(block.starts_at) - Date.now() < 6 * 3600_000) {
+    const source = movingLesson() ?? block;
+    if (props.participant && source.status === "booked" && Date.parse(source.starts_at) - Date.now() < 6 * 3600_000) {
+      setMovingLesson(null);
       setRestriction(true);
       return;
     }
     const action = canCancelAsStaff(block) ? "cancel_and_close" : props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
-    setConfirmation({ block, action });
+    if (movingLesson()) {
+      setConfirmation({ block: source, action: "move", start: block.starts_at, target: block });
+      setMovingLesson(null);
+    } else setConfirmation({ block, action });
   };
   const openGrant = (correction) => {
     const studentId = selectedParticipantId();
@@ -117,9 +132,8 @@ export default function ParticipantSchedule(props) {
     });
   };
   const chooseParticipant = (participant) => {
-    if (selectedParticipantId() !== String(participant.id)) setCalendarVisibleState(false);
-    setSelectedParticipantId(String(participant.id));
-    persistSelection();
+    const id = String(participant.id);
+    updateSelection(previous => ({ id, calendarVisible: previous.id === id && previous.calendarVisible }));
     setScheduleNotice("");
   };
   createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
@@ -188,7 +202,7 @@ export default function ParticipantSchedule(props) {
               </div>
             )}
           </div>
-          {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
+          {props.participant && props.role === "student" && !movingLesson() && scheduleData()?.counters.available === 0 &&
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
           {loadError()?.participantId === selectedParticipantId() && <p class="schedule-calendar-notice" role="status">
             {loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
@@ -197,6 +211,10 @@ export default function ParticipantSchedule(props) {
             {scheduleNotice()}
           </p>}
         </div>
+        {movingLesson() && <div class="schedule-calendar-notice" role="status">
+          Выберите свободное время своего учителя для переноса занятия {new Date(movingLesson().starts_at).toLocaleString("ru-RU")}.
+          <Button variant="ghost" onClick={() => setMovingLesson(null)}>Отменить перенос</Button>
+        </div>}
         <ScheduleCalendar config={props} scheduleData={scheduleData} now={now} origin={origin}
           dayRangeStart={dayRangeStart} setDayRangeStart={setDayRangeStart}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}
@@ -204,7 +222,7 @@ export default function ParticipantSchedule(props) {
           canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
-      <ScheduleDialogs restriction={restriction} setRestriction={setRestriction} restrictionMessage={CHANGE_NOTICE_MESSAGE} slotForm={slotForm} setSlotForm={setSlotForm} grant={grant} setGrant={setGrant}
+      <ScheduleDialogs personal={Boolean(props.participant)} restriction={restriction} setRestriction={setRestriction} restrictionMessage={CHANGE_NOTICE_MESSAGE} slotForm={slotForm} setSlotForm={setSlotForm} grant={grant} setGrant={setGrant}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError} setFormError={setFormError}
         busy={busy} save={save} changeSlot={changeSlot} openSlotForm={openSlotForm} />
     </div>

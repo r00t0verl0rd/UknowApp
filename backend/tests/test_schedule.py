@@ -330,7 +330,7 @@ def test_directory_event_is_admin_only(school):
     assert not replay_ram_updates({"role": "student", "user_id": 12}, cursor)
 
 
-@pytest.mark.parametrize("actor, action", [(12, "cancel"), (11, "cancel_and_close")])
+@pytest.mark.parametrize("actor, action", [(12, "cancel"), (11, "cancel_and_close"), (12, "move"), (11, "move")])
 def test_six_hour_booking_change_limit(school, lesson_time, monkeypatch, actor, action):
     slot = open_lesson(school, lesson_time)
     path = f"/slots/{slot}"
@@ -341,3 +341,50 @@ def test_six_hour_booking_change_limit(school, lesson_time, monkeypatch, actor, 
     assert denied.status_code == 409
     assert denied.json()["detail"] == schedule.CHANGE_NOTICE_MESSAGE
     assert send(school, "PATCH", 1, path, {"action": "cancel_and_close", "revision": 2}).status_code == 200
+
+
+@pytest.mark.parametrize("actor", [11, 12])
+def test_move_booking_at_six_hours_keeps_credit_and_checks_destination(school, lesson_time, monkeypatch, actor):
+    source = open_lesson(school, lesson_time)
+    path = f"/slots/{source}"
+    later = lesson_time + timedelta(hours=2)
+    target = open_lesson(school, later)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
+    monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - 6 * 3600)
+    move = {"action": "move", "revision": 2, "starts_at": later.isoformat()}
+    assert send(school, "PATCH", 13, path, move).status_code == 404
+    assert send(school, "PATCH", 14, path, move).status_code == 404
+    assert send(school, "PATCH", actor, path, {**move, "target_revision": 2}).status_code == 409
+    arbitrary = {**move, "starts_at": (later + timedelta(hours=2)).isoformat()}
+    assert send(school, "PATCH", 12, path, arbitrary).status_code == 409
+    assert send(school, "PATCH", 11, path, {**move, "starts_at": (later + timedelta(minutes=5)).isoformat()}).status_code == 409
+    assert send(school, "PATCH", actor, path, {**move, "target_id": target, "target_revision": 1}).is_success
+    assert send(school, "PATCH", actor, path, move).status_code in (404, 409)
+    data = send(school, "GET", 12).json()
+    assert data["counters"] == {"active": 1, "available": 0, "past": 0, "purchased": 1}
+    slots = {row["id"]: row for row in data["slots"]}
+    assert slots[target]["status"] == "booked" and slots[target]["revision"] == 2
+    if actor == 12:
+        assert slots[source]["status"] == "open" and slots[source]["revision"] == 3
+    else:
+        assert source not in slots
+    assert send(school, "PATCH", 11, f"/slots/{target}", arbitrary).is_success
+    assert send(school, "GET", 12).json()["counters"] == data["counters"]
+
+
+def test_move_rejects_student_conflict_with_other_teacher(school, lesson_time):
+    with Session(school.state.engine) as db:
+        db.add(Assignment(teacher_id=14, student_id=12))
+        db.commit()
+    later = lesson_time + timedelta(hours=2)
+    source = open_lesson(school, lesson_time)
+    other = open_lesson(school, later, teacher=14)
+    open_lesson(school, later)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 2}).is_success
+    for slot in (source, other):
+        assert send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).is_success
+    for actor in (11, 12):
+        move = {"action": "move", "revision": 2, "starts_at": later.isoformat()}
+        assert send(school, "PATCH", actor, f"/slots/{source}", move).status_code == 409
+    assert send(school, "GET", 12).json()["counters"]["active"] == 2

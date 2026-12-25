@@ -43,7 +43,7 @@ def patch_preferences(payload: PreferencePatch, principal: PanelUser, db: Db):
             raise HTTPException(422, "Некорректный параметр интерфейса") from error
         if not name or len(name) > 180 or len(encoded.encode("utf-8")) > 65536:
             raise HTTPException(422, "Слишком большой параметр интерфейса")
-        rows.append(dict(account_key=key, name=name, user_id=user_id, admin_id=admin_id, value=encoded))
+        rows.append({"account_key": key, "name": name, "user_id": user_id, "admin_id": admin_id, "value": encoded})
     if rows:
         insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
         statement = insert(ViewPreference).values(rows)

@@ -6,7 +6,7 @@ export function createSettingsState() {
   // Keep the canvas and its controls in the same palette on the first frame.
   let frame;
   const applyTheme = next => {
-    if (!["light", "dark-soft"].includes(next) || theme() === next) return;
+    if (!["light", "dark-soft"].includes(next) || theme() === next) return theme();
     // All three values change in the same event, before the next paint.
     cancelAnimationFrame(frame);
     root.setAttribute("data-theme-switch", "");
@@ -28,6 +28,7 @@ export function createSettingsState() {
     try { localStorage.setItem("uknowapp-theme-v2", next); } catch {
       // The selected theme remains usable even with disabled storage.
     }
+    return next;
   };
   const toggleTheme = () => applyTheme(theme() === "dark-soft" ? "light" : "dark-soft");
   return {

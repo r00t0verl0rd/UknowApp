@@ -12,7 +12,7 @@ import { createConversationSync } from "../features/conversations/state/createCo
 import AppToast from "../shared/components/AppToast.jsx";
 import { installViewportEnvironment } from "../shared/services/viewportEnvironment.js";
 import { viewAccountKey, readViewState, saveViewPreferences, persistentViewValue, savePersistentViewValue } from "../shared/services/viewSession.js";
-import { readUserSortPreference, saveUserSortPreference } from "../shared/services/userSortPreference.js";
+import { readUserSortPreference } from "../shared/services/userSortPreference.js";
 import Button from "../shared/components/Button.jsx";
 import LoginPage from "./authentication/LoginPage.jsx";
 import { createPushNotificationsState } from "../shared/state/notifications/createPushNotificationsState.js";
@@ -77,9 +77,9 @@ function Application(options) {
     if (id) settings.applyTheme(persistentViewValue(id, "appearance.theme", settings.theme));
   });
   const toggleTheme = () => {
-    settings.toggleTheme();
+    const next = settings.toggleTheme();
     const id = viewAccountKey(authState.profile);
-    if (id) savePersistentViewValue(id, "appearance.theme", settings.theme);
+    if (id) savePersistentViewValue(id, "appearance.theme", next);
   };
   const chatState = createChatState();
   const personalState = createPersonalChatState();
@@ -107,55 +107,38 @@ function Application(options) {
     ["chats.messageFilter", () => chatState.messageFilter, chatState.setMessageFilter],
     ["chats.section", () => personalState.chatSection, personalState.setChatSection],
   ];
-  let preferencesReadyFor = null;
-  createEffect(
-    () => [viewAccountKey(authState.profile)],
-    ([id]) => {
-      preferencesReadyFor = null;
-      if (id == null) return;
+  // Restore before publishing the profile, so the first render and save use the same values.
+  const defaults = viewPreferences.map(([, read]) => read());
+  let previousValues = defaults;
+  function setProfile(profile) {
+    const id = viewAccountKey(profile);
+    if (id && id !== viewAccountKey(authState.profile)) {
       const preferences = readViewState(id).preferences || {};
-      for (const [name, , setter] of viewPreferences) {
-        const sessionValue = preferences[name];
-        const saved = name === "users.sort" && authState.profile?.role === "admin"
-          ? readUserSortPreference(id, sessionValue ?? "students")
-          : sessionValue;
-        if (saved !== undefined) setter(saved);
+      previousValues = viewPreferences.map(([name, , setter], i) => {
+        const value = preferences[name] ?? (name === "users.sort" && profile.role === "admin"
+          ? readUserSortPreference(id, defaults[i]) : defaults[i]);
+        setter(value);
+        return value;
+      });
+      if (window.location.pathname === "/") {
+        const saved = persistentViewValue(id, "navigation.page", null);
+        if (workspaceFor(profile)?.pages.includes(saved)) navigation.setPage(saved, { replace: true });
       }
-      preferencesReadyFor = id;
-    },
-  );
+    }
+    authState.setProfile(profile);
+  }
   createEffect(
     () => [viewAccountKey(authState.profile), ...viewPreferences.map(([, read]) => read())],
     ([id, ...values]) => {
-      if (id == null || preferencesReadyFor !== id) return;
-      const patch = Object.fromEntries(viewPreferences.map(([name], i) => [name, values[i]]));
-      saveViewPreferences(id, patch);
-      if (authState.profile?.role === "admin") saveUserSortPreference(id, patch["users.sort"]);
+      if (!id) return;
+      const patch = {};
+      viewPreferences.forEach(([name], i) => {
+        if (values[i] !== previousValues[i]) patch[name] = values[i];
+      });
+      previousValues = values;
+      if (Object.keys(patch).length) saveViewPreferences(id, patch);
     },
   );
-  // При входе с главной страницы возвращаем последний раздел этого аккаунта.
-  let navigationAccount = null;
-  createEffect(() => [viewAccountKey(authState.profile)], ([id]) => {
-    if (id === navigationAccount) return;
-    navigationAccount = id;
-    if (!id) return;
-    if (window.location.pathname === "/") {
-      const saved = persistentViewValue(id, "navigation.page", null);
-      if (workspaceFor(authState.profile)?.pages.includes(saved)) navigation.setPage(saved, { replace: true });
-    }
-  });
-  const navigate = (page, options) => {
-    navigation.setPage(page, options);
-    const id = viewAccountKey(authState.profile);
-    if (id && workspaceFor(authState.profile)?.pages.includes(page)) {
-      savePersistentViewValue(id, "navigation.page", page);
-    }
-  };
-  createEffect(() => [viewAccountKey(authState.profile), navigation.page], ([id, page]) => {
-    if (id && workspaceFor(authState.profile)?.pages.includes(page)) {
-      savePersistentViewValue(id, "navigation.page", page);
-    }
-  });
   const workspace = createMemo(() => workspaceFor(authState.profile));
   const Workspace = dynamic(() => workspace()?.Component);
   const panel = createPanelDataState({
@@ -165,7 +148,7 @@ function Application(options) {
     get profile() { return authState.profile; },
     get page() { return navigation.page; },
     setAuth: authState.setAuth,
-    setProfile: authState.setProfile,
+    setProfile,
     setError: options.setError,
     setChats: chatState.setChats,
     setPersonalChats: personalState.setPersonalChats,
@@ -222,6 +205,7 @@ function Application(options) {
         }
       }
       navigation.setPage(page, { replace: true });
+      savePersistentViewValue(viewAccountKey(authState.profile), "navigation.page", page);
     },
   );
   const push = createPushNotificationsState({
@@ -257,7 +241,7 @@ function Application(options) {
     get page() {
       return workspacePage();
     },
-    setPage: navigate,
+    setPage: navigation.setPage,
     request: panel.request,
     acknowledgeVisible,
     refresh: panel.refresh,
@@ -314,7 +298,7 @@ function Application(options) {
           profile={authState.profile}
           navigation={workspace().navigation}
           page={workspacePage()}
-          setPage={navigate}
+          setPage={navigation.setPage}
           theme={settings.theme}
           toggleTheme={toggleTheme}
           pushToggle={pushToggle()}

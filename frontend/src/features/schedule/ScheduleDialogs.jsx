@@ -5,6 +5,7 @@ import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates.js";
 
 export default function ScheduleDialogs(options) {
+  const moveLabel = block => block.status === "booked" ? "Перенести занятие" : "Перенести слот";
   const [grantAmount, setGrantAmount] = createSignal("1");
   createEffect(() => options.grant()?.id, () => { setGrantAmount("1"); });
   const maxAmount = () => options.grant()?.correction ? Math.min(options.grant().available, 1000) : 1000;
@@ -21,7 +22,7 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.slotForm()}>
         <Modal onClose={() => options.setSlotForm(null)} closeOnBackdrop={!options.busy()}>
-          <div class="modal-head"><h2>Перенести слот</h2></div>
+          <div class="modal-head"><h2>{moveLabel(options.slotForm().block)}</h2></div>
           <form onSubmit={async (event) => {
             event.preventDefault();
             const [day, localTime] = String(new FormData(event.currentTarget).get("start")).split("T");
@@ -80,20 +81,21 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.confirmation()}>
         <ConfirmDialog
-          title={{ move: "Перенести слот?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
+          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
           cancelLabel="Назад"
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
-          preview={options.confirmation().action === "close" && <Button disabled={options.busy()} onClick={() => {
+          preview={(options.confirmation().action === "close" ||
+            (options.personal && ["cancel", "cancel_and_close"].includes(options.confirmation().action))) && <Button disabled={options.busy()} onClick={() => {
             const block = options.confirmation().block;
             options.setConfirmation(null);
             options.openSlotForm(block);
-          }}>Перенести слот</Button>}
+          }}>{moveLabel(options.confirmation().block)}</Button>}
           onClose={() => options.setConfirmation(null)}
           onConfirm={async () => {
-            const { block, action, start } = options.confirmation();
-            if (await options.changeSlot(block, action, start, true)) options.setConfirmation(null);
+            const { block, action, start, target } = options.confirmation();
+            if (await options.changeSlot(block, action, start, true, target)) options.setConfirmation(null);
           }}
         >
           {new Date(options.confirmation().block.starts_at).toLocaleString("ru-RU")}

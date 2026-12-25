@@ -22,7 +22,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     for (const client of clients) client.write('event: update\ndata: {"schedule_changed":true}\n\n');
   };
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  let slot;
+  let slot, destination;
   let credits = 0;
   let rejectLoad = true;
   const actions = [];
@@ -69,18 +69,27 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           return route.fulfill({ status: 503, json: { detail: "Расписание временно недоступно" } });
         }
         const booked = slot?.status === "booked";
-        return route.fulfill({ json: { slots: slot ? [slot] : [], queue: [],
+        return route.fulfill({ json: { slots: [slot, destination].filter(Boolean), queue: [],
           counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {
         const body = route.request().postDataJSON();
         if (route.request().method() === "POST") {
           actions.push("open");
-          slot = { ...body, status: "open", revision: 1, can_change: true };
+          slot = { ...body, teacher_id: 11, status: "open", revision: 1, can_change: true };
         } else {
           assert.equal(body.revision, slot.revision);
           actions.push(body.action);
-          slot = { ...slot, status: body.action === "book" ? "booked" : "open", revision: slot.revision + 1 };
+          if (body.action === "move") {
+            assert.equal(body.target_id, destination.id);
+            assert.equal(body.target_revision, destination.revision);
+            assert.equal(body.starts_at, destination.starts_at);
+            const previous = slot;
+            slot = { ...destination, status: "booked", revision: destination.revision + 1 };
+            destination = { ...previous, status: "open", revision: previous.revision + 1 };
+          } else {
+            slot = { ...slot, status: body.action === "book" ? "booked" : "open", revision: slot.revision + 1 };
+          }
         }
         publish();
         return route.fulfill({ json: { ok: true } });
@@ -147,6 +156,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       })), `Counter text overlaps at ${width}px`);
     }
     await checkLayout(admin);
+    await admin.getByRole("button", { name: "Развернуть календарь" }).first().click();
+    await admin.reload();
+    await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
+    assert.equal(await admin.locator(".schedule-participant-option[aria-pressed=true]").count(), 2);
+    assert.equal(await admin.locator("#schedule-calendar-teachers").getAttribute("aria-hidden"), "true");
+    await admin.goto(`http://127.0.0.1:${port}/`);
+    await admin.waitForURL("**/schedule");
+    await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
     await admin.close();
 
     const student = await calendar("student");
@@ -171,14 +188,20 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Назад" }).click();
     assert.deepEqual(actions, ["grant", "open"]);
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+    destination = { ...slot, id: "another-slot", starts_at: new Date(tomorrow.getTime() + 3600000).toISOString() };
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     await student.getByRole("button", { name: /Вы записаны,.*12:00/ }).click();
+    await student.getByRole("button", { name: "Перенести занятие", exact: true }).click();
+    await student.getByRole("button", { name: /Свободное,.*13:00/ }).click();
+    await student.getByRole("button", { name: "Перенести", exact: true }).click();
+    await student.getByRole("button", { name: /Вы записаны,.*13:00/ }).click();
     await student.setViewportSize({ width: 320, height: 800 });
     const cancelBooking = student.getByRole("button", { name: "Отменить", exact: true });
     assert.ok(await cancelBooking.evaluate(button => button.scrollWidth <= button.clientWidth + 1));
     await cancelBooking.click();
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
-    assert.deepEqual(actions, ["grant", "open", "book", "cancel"]);
+    await student.getByRole("button", { name: /Свободное,.*13:00/ }).waitFor();
+    assert.deepEqual(actions, ["grant", "open", "book", "move", "cancel"]);
     const days = student.locator("[data-calendar-date]");
     const calendarRegion = student.getByRole("region", { name: "Календарь по датам" });
     for (const direction of [1, 1, 1, -1, -1, -1]) {

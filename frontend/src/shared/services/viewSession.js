@@ -1,7 +1,6 @@
-import { syncedViewValue, queueViewValue } from "./viewPreferenceSync.js";
-// Храним состояние интерфейса на время сессии, без личных данных.
+import { syncedViewValue, syncedViewValues, queueViewValue, queueViewValues } from "./viewPreferenceSync.js";
+// Старые локальные ключи читаются до первого изменения настройки.
 const VERSION = "uknowapp-view-v1";
-const MAX_STORED_PAGES = 12;
 const MAX_SCROLL = 10_000_000;
 
 // Include the role: administrator IDs belong to a separate database table.
@@ -29,19 +28,12 @@ export function persistentViewValue(userId, name, fallback) {
 export function savePersistentViewValue(userId, name, value) {
   if (userId == null) return;
   queueViewValue(userId, "value:" + name, value);
-  try {
-    localStorage.setItem(key(userId) + ":" + name, JSON.stringify(value));
-  } catch {
-    // Интерфейс работает и без браузерного хранилища.
-  }
 }
 
-export function readViewState(userId) {
-  if (!key(userId)) return {};
-  const synced = syncedViewValue(userId, "state", undefined);
-  if (synced && typeof synced === "object" && !Array.isArray(synced)) return synced;
+// Older clients stored preferences and all page positions in one object.
+function legacyState(userId, values) {
   try {
-    const value = JSON.parse(localStorage.getItem(key(userId) + ":state") ||
+    const value = values.state ?? JSON.parse(localStorage.getItem(key(userId) + ":state") ||
       sessionStorage.getItem(key(userId)) || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch {
@@ -49,17 +41,18 @@ export function readViewState(userId) {
   }
 }
 
-export function updateViewState(userId, updater) {
-  if (!key(userId)) return;
-  try {
-    const state = readViewState(userId);
-    const next = updater(state);
-    if (!next || next === state || typeof next !== "object") return;
-    queueViewValue(userId, "state", next);
-    localStorage.setItem(key(userId) + ":state", JSON.stringify(next));
-  } catch {
-    // Ограничения хранилища не должны ломать приложение.
+export function readViewState(userId) {
+  if (userId == null) return {};
+  const values = syncedViewValues(userId);
+  const state = legacyState(userId, values);
+  for (const [name, value] of Object.entries(values)) {
+    if (name.startsWith("preference:")) {
+      (state.preferences ??= {})[name.slice("preference:".length)] = value;
+    } else if (name.startsWith("scroll:")) {
+      (state.pages ??= {})[name.slice("scroll:".length)] = { scroll: value };
+    }
   }
+  return state;
 }
 
 export function viewPreference(userId, name, fallback) {
@@ -68,11 +61,9 @@ export function viewPreference(userId, name, fallback) {
 }
 
 export function saveViewPreferences(userId, patch) {
-  updateViewState(userId, state => {
-    const preferences = state.preferences || {};
-    if (Object.entries(patch).every(([name, value]) => Object.is(preferences[name], value))) return state;
-    return { ...state, preferences: { ...preferences, ...patch } };
-  });
+  queueViewValues(userId, Object.fromEntries(
+    Object.entries(patch).map(([name, value]) => ["preference:" + name, value]),
+  ));
 }
 
 export function saveViewPreference(userId, name, value) {
@@ -84,18 +75,7 @@ export function readScrollPositions(userId, page) {
 }
 
 export function saveScrollPositions(userId, page, patch) {
-  updateViewState(userId, state => {
-    const pages = { ...(state.pages || {}) };
-    pages[page] = {
-      ...pages[page],
-      scroll: { ...(pages[page]?.scroll || {}), ...patch },
-    };
-    // Ограничиваем объём сохранённых данных.
-    for (const old of Object.keys(pages).slice(0, Math.max(0, Object.keys(pages).length - MAX_STORED_PAGES))) {
-      if (old !== page) delete pages[old];
-    }
-    return { ...state, pages };
-  });
+  queueViewValue(userId, "scroll:" + page, { ...readScrollPositions(userId, page), ...patch });
 }
 
 // Выход завершает сессию, сохраняя настройки аккаунта.

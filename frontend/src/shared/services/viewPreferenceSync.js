@@ -7,7 +7,10 @@ let sending = false;
 let generation = 0;
 
 function read(key) {
-  try { return JSON.parse(localStorage.getItem(PREFIX + key) || "{}"); }
+  try {
+    const value = JSON.parse(localStorage.getItem(PREFIX + key) || "{}");
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  }
   catch { return {}; }
 }
 function write(key, value) {
@@ -49,18 +52,29 @@ async function flush() {
 
 export function activeViewAccount() { return active; }
 
+export function syncedViewValues(account) {
+  return account == null ? {} : read("values:" + account);
+}
+
 export function syncedViewValue(account, name, fallback) {
   if (!account) return fallback;
   const values = read("values:" + account);
   return Object.hasOwn(values, name) ? values[name] : fallback;
 }
-export function queueViewValue(account, name, value) {
-  if (!account) return;
-  const values = read("values:" + account);
-  if (JSON.stringify(values[name]) === JSON.stringify(value)) return;
-  write("values:" + account, { ...values, [name]: value });
-  write("pending:" + account, { ...read("pending:" + account), [name]: value });
+export function queueViewValues(account, patch) {
+  if (account == null) return;
+  const values = syncedViewValues(account);
+  const changes = Object.entries(patch).filter(([name, value]) =>
+    JSON.stringify(values[name]) !== JSON.stringify(value));
+  if (!changes.length) return;
+  const next = Object.fromEntries(changes);
+  write("values:" + account, { ...values, ...next });
+  write("pending:" + account, { ...read("pending:" + account), ...next });
   if (active === account) schedule();
+}
+
+export function queueViewValue(account, name, value) {
+  queueViewValues(account, { [name]: value });
 }
 
 export async function activateViewPreferences(account) {

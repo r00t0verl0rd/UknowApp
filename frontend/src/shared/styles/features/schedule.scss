@@ -78,7 +78,8 @@
   display:grid;
   grid-template-columns:repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap:var(--participant-row-gap);
-  max-height:calc(3 * var(--participant-row-height) + 2 * var(--participant-row-gap));
+  --results-height:calc(3 * var(--participant-row-height) + 2 * var(--participant-row-gap));
+  max-height:var(--results-height);
   min-width:0;
   overflow:auto;
   overscroll-behavior:contain;
@@ -171,6 +172,7 @@
   white-space:nowrap;
 }
 .schedule-counter dd {
+  display:flex;
   flex:none;
   margin:0;
 }
@@ -457,7 +459,7 @@ body.schedule-pointer-lock {
   // Both calendars start below the same space for counters and balance actions.
   .schedule-sections .schedule-summary {
     --schedule-summary-height:calc(2 * 36px + 2 * var(--workspace-control-gap) + 10px + 44px);
-    min-height:var(--schedule-summary-height);
+    height:var(--schedule-summary-height);
     align-content:start;
   }
   .schedule-sections .schedule-summary:has(.schedule-participant-counters--teacher) {
@@ -469,7 +471,7 @@ body.schedule-pointer-lock {
     }
   }
   .schedule-participant-results {
-    height:216px;
+    height:var(--results-height);
     align-content:start;
     scrollbar-gutter:stable;
   }

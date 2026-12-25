@@ -9,6 +9,7 @@ from app import models
 from app.migrations import upgrade_schema
 from app.migrations.runtime_split import migrate_transport_state
 from app.migrations.sqlite_to_postgres import migrate, snapshot
+from app.modules.view_preferences import owner
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.engine import make_url
 
@@ -66,9 +67,9 @@ def source(tmp_path):
         conn.execute(models.BotEventReceipt.__table__.insert().values(
             platform="telegram", event_id="event-1", created_at=STAMP))
         conn.execute(models.ViewPreference.__table__.insert(), [
-            {"account_key": "admin:3", "name": "value:navigation.page", "admin_id": 3,
+            {"account_key": owner({"role": "admin", "admin_id": 3})[0], "name": "value:navigation.page", "admin_id": 3,
              "user_id": None, "value": '"schedule"'},
-            {"account_key": "teacher:11", "name": "state", "admin_id": None,
+            {"account_key": owner({"role": "teacher", "user_id": 11})[0], "name": "state", "admin_id": None,
              "user_id": 11, "value": "{}"},
         ])
         conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
@@ -114,6 +115,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     report = migrate(backup, target)
     assert report["users"] == 2 and report["messages"] == 1
     assert report["admins"] == 1
+    assert report["view_preferences"] == 2
     assert report["lesson_grants"] == report["lesson_slots"] == report["lesson_corrections"] == 1
     assert report["alembic_version"] == 1
     assert migrate(source, target, verify_only=True) == report

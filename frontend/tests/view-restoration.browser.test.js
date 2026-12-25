@@ -69,8 +69,8 @@ test("remembers current page, list filters and scroll after asynchronous reload"
           const y = pos.kind === "content" ? container?.scrollTop : window.scrollY;
           if (Math.abs(y - pos.y) <= 8) return true;
           // На телефоне сохраняем видимую строку, а не пиксельное смещение.
-          const snapshot = JSON.parse(localStorage.getItem("uknowapp-view-sync-v1:values:admin") || "{}").state || {};
-          const anchor = snapshot.pages?.users?.scroll?.[pos.kind]?.anchor;
+          const snapshot = JSON.parse(localStorage.getItem("uknowapp-view-sync-v1:values:admin") || "{}");
+          const anchor = snapshot["scroll:users"]?.[pos.kind]?.anchor;
           const row = [...(container?.querySelectorAll("[data-view-anchor]") || [])]
             .find(el => el.getAttribute("data-view-anchor") === anchor?.id);
           if (!row) return false;
@@ -94,8 +94,8 @@ test("remembers current page, list filters and scroll after asynchronous reload"
           const y = pos.kind === "content" ? container?.scrollTop : window.scrollY;
           if (Math.abs(y - pos.y) <= 8) return true;
           // На телефоне сохраняем видимую строку, а не пиксельное смещение.
-          const snapshot = JSON.parse(localStorage.getItem("uknowapp-view-sync-v1:values:admin") || "{}").state || {};
-          const anchor = snapshot.pages?.users?.scroll?.[pos.kind]?.anchor;
+          const snapshot = JSON.parse(localStorage.getItem("uknowapp-view-sync-v1:values:admin") || "{}");
+          const anchor = snapshot["scroll:users"]?.[pos.kind]?.anchor;
           const row = [...(container?.querySelectorAll("[data-view-anchor]") || [])]
             .find(el => el.getAttribute("data-view-anchor") === anchor?.id);
           if (!row) return false;
