@@ -356,8 +356,10 @@ function AdminPage(options) {
               onToggle={(event) => setStudentsScheduleOpen(event.currentTarget.open)}
             >
               <summary class="student-card">
-                <Smile class="schedule-section-icon" aria-hidden="true" />
-                <span>Ученики</span>
+                <div class="person-main">
+                  <div class="avatar student-avatar"><Smile /></div>
+                  <div class="person-info"><b>Ученики</b></div>
+                </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <WeekCalendar open={studentsScheduleOpen()} viewKey="students" />
@@ -367,16 +369,20 @@ function AdminPage(options) {
               onToggle={(event) => setTeachersScheduleOpen(event.currentTarget.open)}
             >
               <summary class="teacher-card">
-                <GraduationCap class="schedule-section-icon" aria-hidden="true" />
-                <span>Учителя</span>
+                <div class="person-main">
+                  <div class="avatar teacher-avatar"><GraduationCap /></div>
+                  <div class="person-info"><b>Учителя</b></div>
+                </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <WeekCalendar open={teachersScheduleOpen()} viewKey="teachers" />
             </details>
             <details class="schedule-section">
               <summary class="setting-card">
-                <Settings class="schedule-section-icon" aria-hidden="true" />
-                <span>Настройки</span>
+                <div class="person-main">
+                  <div class="avatar"><Settings /></div>
+                  <div class="person-info"><b>Настройки</b></div>
+                </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <div class="schedule-section-content">Настройки расписания пока не добавлены.</div>
