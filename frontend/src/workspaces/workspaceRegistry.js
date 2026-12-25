@@ -39,11 +39,15 @@ export const workspaceRegistry = Object.freeze({
   },
   teacher: {
     Component: TeacherWorkspace,
-    pages: ["graph", "chats", "boards"],
+    pages: ["graph", "schedule", "chats", "boards"],
     navigation: [{
       page: "graph",
       label: "Структура",
       icon: Activity
+    }, {
+      page: "schedule",
+      label: "Расписание",
+      icon: Clock
     }, {
       page: "chats",
       label: "Диалоги",
@@ -52,8 +56,12 @@ export const workspaceRegistry = Object.freeze({
   },
   student: {
     Component: StudentWorkspace,
-    pages: ["chats", "boards"],
+    pages: ["schedule", "chats", "boards"],
     navigation: [{
+      page: "schedule",
+      label: "Расписание",
+      icon: Clock
+    }, {
       page: "chats",
       label: "Диалоги",
       icon: MessageCircle
@@ -73,6 +81,8 @@ const pagePermission = Object.freeze({
 export function workspaceFor(profile) {
   if (!profile || !Object.hasOwn(workspaceRegistry, profile.role) || !Array.isArray(profile.permissions)) return null;
   const config = workspaceRegistry[profile.role];
-  const navigation = config.navigation.filter(({ page }) => profile.permissions.includes(pagePermission[page]));
+  const navigation = config.navigation.filter(({ page }) => profile.permissions.includes(
+    page === "schedule" && profile.role !== "admin" ? "dialogs.own" : pagePermission[page],
+  ));
   return navigation.length ? { ...config, navigation, pages: navigation.map(({ page }) => page) } : null;
 }

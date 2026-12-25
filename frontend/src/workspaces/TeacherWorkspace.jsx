@@ -1,3 +1,4 @@
+import ParticipantSchedule from "../features/schedule/ParticipantSchedule.jsx";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/teacher.scss";
 import { For, Match, Switch, createEffect, createSignal, lazy } from "solid-js";
@@ -204,6 +205,9 @@ function TeacherStructurePage(options) {
 export default function TeacherWorkspace(options) {
   return (
     <Switch>
+      <Match when={options.context.page === "schedule"}>
+        <ParticipantSchedule open participant={options.context.profile} role="teacher" viewKey="personal-schedule" canEditSlots />
+      </Match>
       <Match when={options.context.page === "boards"}>
         <section class="boards-placeholder" aria-label="Доски">
           <img src="/logo-main.svg" alt="" />

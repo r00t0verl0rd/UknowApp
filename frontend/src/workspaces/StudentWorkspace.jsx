@@ -1,3 +1,4 @@
+import ParticipantSchedule from "../features/schedule/ParticipantSchedule.jsx";
 import "../shared/styles/workspace/boards.scss";
 import { Match, Switch } from "solid-js";
 import ChatsView from "./ChatsView.jsx";
@@ -5,6 +6,9 @@ import ChatsView from "./ChatsView.jsx";
 export default function StudentWorkspace(options) {
   return (
     <Switch>
+      <Match when={options.context.page === "schedule"}>
+        <ParticipantSchedule open participant={options.context.profile} role="student" viewKey="personal-schedule" />
+      </Match>
       <Match when={options.context.page === "boards"}>
         <section class="boards-placeholder" aria-label="Доски">
           <img src="/logo-main.svg" alt="" />

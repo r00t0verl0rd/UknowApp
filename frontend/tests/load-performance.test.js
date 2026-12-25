@@ -44,10 +44,11 @@ test("production CSS is split by authenticated workspace", () => {
     role, Object.keys(manifest).find(key => key.endsWith("/" + role + "Workspace.jsx")),
   ]));
   for (const role of Object.keys(roleKeys)) assert.ok(roleKeys[role], "Missing workspace manifest entry: " + role);
-  const adminFeatures = [/\.data-stat-card\b/, /\.user-info-login\b/, /\.schedule-section\b/];
+  const adminFeatures = [/\.data-stat-card\b/, /\.user-info-login\b/];
+  const scheduleFeature = /\.schedule-calendar-frame\b/;
   const teacherFeature = /\.teacher-constellation-stage\b/;
   const restoreFeature = /\.restore-flow-progress-bar\b/;
-  for (const marker of [...adminFeatures, teacherFeature, restoreFeature]) assert.doesNotMatch(initialCss, marker);
+  for (const marker of [...adminFeatures, teacherFeature, restoreFeature, scheduleFeature]) assert.doesNotMatch(initialCss, marker);
   assert.match(initialCss, /\.restore-login-notice\b/);
   const admin = css(cssClosure(roleKeys.Admin));
   for (const marker of adminFeatures) assert.match(admin, marker);
@@ -56,6 +57,7 @@ test("production CSS is split by authenticated workspace", () => {
   assert.match(teacher, teacherFeature);
   for (const marker of [...adminFeatures, restoreFeature]) assert.doesNotMatch(teacher, marker);
   const student = css(cssClosure(roleKeys.Student));
+  for (const workspaceCss of [admin, teacher, student]) assert.match(workspaceCss, scheduleFeature);
   for (const marker of [...adminFeatures, teacherFeature, restoreFeature]) assert.doesNotMatch(student, marker);
   for (const role of Object.keys(roleKeys)) {
     assert.match(initialCss + css(cssClosure(roleKeys[role])), /\.boards-placeholder\b/);
