@@ -50,6 +50,9 @@
   --feedback-error: #A45B28;
   --feedback-error-border: #D9B99D;
   --success: #3F805E;
+  --selection-grass-bg:#A4DE59;
+  --selection-grass-text:#1B320A;
+  --selection-grass-border:#527D23;
   --info: #4C76A3;
   --ui-shadow-message: 0 2px 8px rgba(54, 46, 66, 0.055);
   /* Local display fonts keep the wordmark independent of UI typography. */
@@ -142,6 +145,7 @@
   --feedback-error: #E4A66F;
   --feedback-error-border: #805D41;
   --success: #83c69c;
+  --selection-grass-border:#A4DE59;
   --info: #69b6ff;
   --ui-shadow-message: 0 3px 12px rgba(0, 0, 0, 0.14);
   color:var(--app-foreground);

@@ -90,8 +90,8 @@
   }
 }
 .schedule-participant-option.is-selected {
-  border-color:color-mix(in srgb, var(--participant-border), var(--participant-tone) 52%);
-  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 32%);
+  border-color:var(--selection-grass-border);
+  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 38%);
 }
 .schedule-participant-name {
   flex:1;
