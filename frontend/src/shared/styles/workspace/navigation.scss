@@ -55,7 +55,7 @@
 }
 :root .workspace-shell {
   :is(.person-info b, .admin-card b) {
-    font-weight:650;
+    font-weight:var(--type-participant-weight);
   }
 
 }

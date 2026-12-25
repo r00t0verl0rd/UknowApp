@@ -84,7 +84,8 @@
   background:var(--participant-bg);
   color:var(--ink);
   font-size:var(--type-body);
-  font-weight:600;
+  font-weight:var(--type-participant-weight);
+  line-height:1.3;
   text-align:left;
 }
 @media (hover: hover) and (pointer: fine) {

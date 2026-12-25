@@ -413,7 +413,7 @@ test("message timestamps share a locally hosted Cyrillic font and one readable s
   assert.match(rule, /font-size:var\(--type-timestamp\);/);
   assert.match(rule, /font-weight:400;/);
   assert.match(rule, /font-variant-numeric:lining-nums tabular-nums;/);
-  assert.equal(readFileSync(path.join(frontend, "public/fonts/manrope-cyrillic.woff2")).subarray(0, 4).toString(), "wOF2");
+  assert.equal(readFileSync(path.join(frontend, "public/fonts/onest-cyrillic.woff2")).subarray(0, 4).toString(), "wOF2");
   for (const component of ["ChatsPage.jsx", "components/MessageBubble.jsx"]) {
     const source = readFileSync(path.join(frontend, "src/features/conversations", component), "utf8");
     assert.match(source, /<time class="message-time">\{formatMessageTime\(/);
