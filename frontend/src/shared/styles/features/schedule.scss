@@ -546,27 +546,6 @@ body.schedule-pointer-lock {
   gap:16px;
   min-width:0;
 }
-.schedule-balance-person,
-.schedule-balance-result {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  flex-wrap:wrap;
-  gap:8px;
-  padding:12px 14px;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-sm);
-  background:var(--surface-soft);
-}
-.schedule-balance-person > strong {
-  flex-basis:100%;
-  overflow-wrap:anywhere;
-}
-.schedule-balance-person > span,
-.schedule-balance-result > span {
-  color:var(--muted);
-  font-size:var(--type-body);
-}
 :root .schedule-balance-modal .schedule-balance-field {
   display:grid;
   gap:8px;
@@ -603,10 +582,6 @@ body.schedule-pointer-lock {
   min-height:88px;
   resize:vertical;
 }
-.schedule-balance-result strong {
-  font-size:22px;
-  font-variant-numeric:tabular-nums;
-}
 :root .schedule-balance-modal .modal-actions {
   display:grid;
   grid-template-columns:repeat(2, minmax(0, 1fr));
@@ -625,5 +600,36 @@ body.schedule-pointer-lock {
 @media (hover:hover) and (pointer:fine) {
   :root .schedule-balance-modal .schedule-balance-grant:hover:not(:disabled) {
     background:color-mix(in srgb, var(--selection-grass-bg) 85%, var(--selection-grass-border));
+  }
+}
+
+:root .schedule-balance-modal .schedule-balance-stepper input {
+  appearance:none;
+  -webkit-appearance:none;
+  border:1px solid var(--selection-grass-border);
+  border-radius:12px;
+  background:var(--selection-grass-bg);
+  color:var(--selection-grass-text);
+  box-shadow:none;
+  font-size:26px;
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+}
+:root .schedule-balance-modal .schedule-balance-stepper input:focus {
+  outline:2px solid var(--selection-grass-border);
+  outline-offset:2px;
+  box-shadow:none;
+}
+:root .schedule-balance-modal .schedule-balance-stepper .btn {
+  border-radius:12px;
+  transition:background-color 140ms ease, transform 140ms ease;
+}
+:root .schedule-balance-modal .schedule-balance-stepper .btn:active:not(:disabled) {
+  transform:scale(.94);
+}
+@media (prefers-reduced-motion:reduce) {
+  :root .schedule-balance-modal .schedule-balance-stepper .btn {
+    transition:none;
+    transform:none;
   }
 }
