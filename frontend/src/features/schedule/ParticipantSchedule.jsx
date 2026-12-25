@@ -74,9 +74,9 @@ export default function ParticipantSchedule(props) {
   }, modal);
   const canBook = (block) => props.participant && props.role === "student" && block.can_change
     && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
-  const openSlotForm = (block = null) => {
+  const openSlotForm = (block) => {
     setFormError("");
-    setSlotForm({ id: crypto.randomUUID(), block });
+    setSlotForm({ block });
   };
   const canCancelAsStaff = (block) => (props.canEditSlots || props.canCancelBookings)
     && block.status === "booked" && block.can_change;
@@ -166,7 +166,6 @@ export default function ParticipantSchedule(props) {
           )}
           {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
-          {props.canEditSlots && <Button onClick={() => openSlotForm()}>Открыть слот</Button>}
           {loadError()?.participantId === selectedParticipantId() && <p class="schedule-calendar-notice" role="status">
             {loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
           </p>}
