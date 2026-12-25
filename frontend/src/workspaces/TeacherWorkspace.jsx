@@ -76,13 +76,13 @@ function TeacherStructurePage(options) {
       controller?.abort();
       const requestController = new AbortController();
       controller = requestController;
-      request("/api/schedule?include_slots=false", { signal: requestController.signal }).then((data) => {
-        if (!requestController.signal.aborted && Array.isArray(data.queue)) {
+      request("/api/schedule/student-past", { signal: requestController.signal }).then((data) => {
+        if (!requestController.signal.aborted && data.past && typeof data.past === "object") {
           clearTimeout(counterTimer);
           counterTimer = scheduleCounterRefresh(data.next_counter_change_at, data.server_now, () => {
             if (!document.hidden) loadTotals();
           });
-          setLessonTotals(new Map(data.queue.map((student) => [student.id, student])));
+          setLessonTotals(new Map(Object.entries(data.past)));
         }
       }).catch(() => {});
     };
@@ -171,12 +171,8 @@ function TeacherStructurePage(options) {
                   </div>
                   <dl class="teacher-constellation-student-lessons">
                     <div>
-                      <dt>Прошло</dt>
-                      <dd>{lessonTotals().get(chat.student.id)?.past ?? "—"}</dd>
-                    </div>
-                    <div>
-                      <dt>Предстоит</dt>
-                      <dd>{lessonTotals().get(chat.student.id)?.active ?? "—"}</dd>
+                      <dt>Уроков пройдено</dt>
+                      <dd><CountBadge as="b" value={lessonTotals().get(String(chat.student.id)) ?? "—"} label="уроков пройдено" /></dd>
                     </div>
                   </dl>
                 </li>
