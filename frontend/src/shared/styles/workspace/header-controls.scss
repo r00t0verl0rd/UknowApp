@@ -42,68 +42,126 @@
 }
 
 .workspace-settings-timezone {
-  align-items:flex-start;
+  display:grid;
+  grid-template-columns:minmax(0, 1fr);
+  gap:8px;
 }
 .workspace-timezone-control {
-  position:relative;
-  flex:1 1 235px;
   min-width:0;
 }
-.workspace-timezone-trigger {
+.workspace-timezone-trigger,
+.workspace-timezone-choice {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  box-sizing:border-box;
   width:100%;
-  min-height:42px;
-  padding:8px 12px;
+  min-width:0;
+  padding:10px 12px;
   text-align:left;
   white-space:normal;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-md);
-  background:var(--surface);
   color:inherit;
   cursor:pointer;
 }
-.workspace-timezone-trigger span {
-  display:block;
-  margin-top:3px;
+.workspace-timezone-trigger {
+  min-height:56px;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  background:var(--surface);
+}
+.workspace-timezone-current {
+  display:grid;
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:center;
+  gap:3px 10px;
+  flex:1;
+  min-width:0;
+}
+.workspace-timezone-copy {
+  display:grid;
+  gap:3px;
+  flex:1;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.workspace-timezone-copy strong {
+  font-weight:650;
+  line-height:1.35;
+}
+.workspace-timezone-copy small,
+.workspace-timezone-mode {
+  color:var(--muted);
   font-size:12px;
   font-weight:400;
-  opacity:.75;
+}
+.workspace-timezone-mode {
+  grid-column:1 / -1;
+}
+.workspace-timezone-clock {
+  flex:none;
+  font-variant-numeric:tabular-nums;
+  font-weight:650;
+}
+.workspace-timezone-trigger > svg {
+  flex:none;
+  color:var(--muted);
+}
+.workspace-timezone-trigger[aria-expanded="true"] > svg {
+  transform:rotate(180deg);
 }
 .workspace-timezone-choices {
-  margin-top:8px;
+  display:grid;
+  gap:8px;
+  padding-top:8px;
   min-width:0;
 }
 .workspace-timezone-choices input {
+  box-sizing:border-box;
   width:100%;
+  min-width:0;
   min-height:42px;
   padding:8px 12px;
   font-size:16px;
 }
 .workspace-timezone-results {
-  margin-top:6px;
   max-height:240px;
   overflow-y:auto;
+  overscroll-behavior:contain;
   border:1px solid var(--ui-border);
   border-radius:var(--ui-radius-md);
+  background:var(--surface);
 }
 .workspace-timezone-choice {
-  display:block;
-  width:100%;
-  padding:10px 12px;
-  text-align:left;
-  white-space:normal;
+  min-height:48px;
   border:0;
-  border-bottom:1px solid var(--ui-border);
+  border-radius:0;
   background:transparent;
-  color:inherit;
-  cursor:pointer;
+}
+.workspace-timezone-choice + .workspace-timezone-choice {
+  border-top:1px solid var(--ui-border);
+}
+.workspace-timezone-choice > svg {
+  flex:none;
+  visibility:hidden;
+  color:var(--purple);
+}
+.workspace-timezone-choice[aria-selected="true"] > svg {
+  visibility:visible;
 }
 .workspace-timezone-choice:hover,
-.workspace-timezone-choice:focus-visible,
+.workspace-timezone-trigger:hover {
+  background:var(--ui-control-hover);
+}
 .workspace-timezone-choice[aria-selected="true"] {
-  background:var(--surface-soft);
+  background:color-mix(in srgb, var(--purple) 12%, var(--surface));
+}
+.workspace-timezone-choice:focus-visible,
+.workspace-timezone-trigger:focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:-2px;
 }
 .workspace-timezone-empty {
   padding:10px 12px;
   margin:0;
+  color:var(--muted);
 }
-

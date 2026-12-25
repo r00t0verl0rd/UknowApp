@@ -1,5 +1,5 @@
 import { For } from "solid-js";
-import { timezone, saveTimezone, activeTimezone, currentTimezoneClock, timezoneLabel, searchTimezones } from "../shared/services/timezone.js";
+import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, searchTimezones } from "../shared/services/timezone.js";
 import { dynamic } from "@solidjs/web";
 import { createSignal, createEffect, createMemo } from "solid-js";
 import {
@@ -9,8 +9,11 @@ import {
   IconInfo as Info,
   IconSettings as Settings,
   IconX as X,
+  IconChevronDown as ChevronDown,
+  IconCheck as Check,
 } from "../shared/components/Icons.jsx";
 import Button from "../shared/components/Button.jsx";
+import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
 import Modal from "../shared/components/Modal.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
@@ -38,11 +41,25 @@ export default function WorkspaceLayout(options) {
   const [showSettings, setShowSettings] = createSignal(false);
   const [timezoneSearch, setTimezoneSearch] = createSignal("");
   const [showTimezoneChoices, setShowTimezoneChoices] = createSignal(false);
-  const filteredZones = createMemo(() => searchTimezones(timezoneSearch(), new Date(currentTimezoneClock())).slice(0, 100));
+  const filteredZones = createMemo(() => showTimezoneChoices() ? searchTimezones(timezoneSearch(), new Date(currentTimezoneClock())).slice(0, 100) : []);
   const chooseTimezone = value => {
     saveTimezone(viewAccountKey(options.profile), value);
     setShowTimezoneChoices(false);
     setTimezoneSearch("");
+  };
+  const closeSettings = () => {
+    setShowSettings(false);
+    setShowTimezoneChoices(false);
+    setTimezoneSearch("");
+  };
+  const zoneDetails = value => {
+    const label = timezoneLabel(value, new Date(currentTimezoneClock()));
+    const match = label.match(/^\(([^)]+)\) (.*) — (.*)$/);
+    return match ? { offset: match[1], city: match[2], time: match[3] } : { city: label };
+  };
+  const zoneContent = (value, automatic = false) => {
+    const details = createMemo(() => zoneDetails(value()));
+    return <><span class="workspace-timezone-copy"><strong>{automatic ? "Автоматически" : details().city}</strong><small>{automatic ? `${details().city} · ${details().offset}` : details().offset}</small></span><span class="workspace-timezone-clock">{details().time}</span></>;
   };
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal(false);
@@ -198,39 +215,47 @@ export default function WorkspaceLayout(options) {
         </div>
       </main>
       {showSettings() && (
-        <Modal class="workspace-settings-dialog" labelledBy="workspace-settings-title" closeOnBackdrop onClose={() => setShowSettings(false)}>
+        <Modal class="workspace-settings-dialog" labelledBy="workspace-settings-title" closeOnBackdrop onClose={closeSettings}>
           <div class="modal-head">
             <h2 id="workspace-settings-title">Настройки</h2>
-            <IconButton aria-label="Закрыть" onClick={() => setShowSettings(false)}><X /></IconButton>
+            <IconButton aria-label="Закрыть" onClick={closeSettings}><X /></IconButton>
           </div>
           <div class="workspace-settings">
             <div class="workspace-settings-row"><span>Уведомления</span>{options.pushToggle}</div>
             <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
             <div class="workspace-settings-row workspace-settings-timezone">
-              <label for="workspace-timezone-search">Часовой пояс</label>
+              <span id="workspace-timezone-label">Часовой пояс</span>
               <div class="workspace-timezone-control">
                 <button type="button" class="workspace-timezone-trigger" aria-expanded={String(showTimezoneChoices())}
-                  aria-controls="workspace-timezone-choices" onClick={() => setShowTimezoneChoices(value => !value)}>
-                  {timezoneLabel(timezone(), new Date(currentTimezoneClock()))}
-                  <span>{timezone() === "auto" ? "Определён автоматически" : activeTimezone()}</span>
+                  aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
+                  onClick={() => setShowTimezoneChoices(value => !value)}>
+                  <span id="workspace-timezone-current" class="workspace-timezone-current">
+                    {zoneContent(timezone)}
+                    <small class="workspace-timezone-mode">{timezone() === "auto" ? "Определён автоматически" : "Выбран вручную"}</small>
+                  </span>
+                  <ChevronDown size={18} aria-hidden="true" />
                 </button>
-                {showTimezoneChoices() && <div class="workspace-timezone-choices" id="workspace-timezone-choices">
-                  <input id="workspace-timezone-search" type="search" value={timezoneSearch()}
-                    onInput={event => setTimezoneSearch(event.currentTarget.value)}
-                    placeholder="Город или UTC, например Томск, Алматы, +7" aria-label="Поиск часового пояса" />
-                  <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
-                    <button type="button" class="workspace-timezone-choice" role="option"
-                      aria-selected={String(timezone() === "auto")} onClick={() => chooseTimezone("auto")}>
-                      Автоматически — {timezoneLabel("auto", new Date(currentTimezoneClock()))}
-                    </button>
-                    <For each={filteredZones()}>{value => <button type="button" role="option"
-                      class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
-                      onClick={() => chooseTimezone(value)}>
-                      {timezoneLabel(value, new Date(currentTimezoneClock()))}
-                    </button>}</For>
-                    {!filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
+                <DisclosurePanel open={showTimezoneChoices()}>
+                  <div class="workspace-timezone-choices" id="workspace-timezone-choices">
+                    <input id="workspace-timezone-search" type="search" value={timezoneSearch()}
+                      onInput={event => setTimezoneSearch(event.currentTarget.value)}
+                      placeholder="Город или UTC (например, +7)" aria-label="Поиск часового пояса" />
+                    <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
+                      <button type="button" class="workspace-timezone-choice" role="option"
+                        aria-selected={String(timezone() === "auto")} onClick={() => chooseTimezone("auto")}>
+                        {zoneContent(() => "auto", true)}
+                        <Check size={16} aria-hidden="true" />
+                      </button>
+                      <For each={filteredZones()}>{value => <button type="button" role="option"
+                        class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
+                        onClick={() => chooseTimezone(value)}>
+                        {zoneContent(() => value)}
+                        <Check size={16} aria-hidden="true" />
+                      </button>}</For>
+                      {!filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
+                    </div>
                   </div>
-                </div>}
+                </DisclosurePanel>
               </div>
             </div>
           </div>
