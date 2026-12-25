@@ -7,7 +7,6 @@ import {
   IconGraduationCap as GraduationCap,
   IconRotateCw as RotateCw,
   IconSearch as Search,
-  IconSettings as Settings,
   IconSmile as Smile,
 } from "../shared/components/Icons.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
@@ -487,16 +486,6 @@ function AdminPage(options) {
                 roleLabel="учителя"
                 people={() => options.context.directory.users.filter((user) => user.role === "teacher")}
               />
-            </details>
-            <details class="schedule-section schedule-section--settings teacher-branch">
-              <summary class="setting-card">
-                <div class="person-main">
-                  <span class="icon-btn ui-icon-button" aria-hidden="true"><Settings /></span>
-                  <strong class="schedule-section-title">Настройки</strong>
-                </div>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
-              </summary>
-              <div class="schedule-section-content">Настройки расписания пока не добавлены.</div>
             </details>
           </div>
         </section>

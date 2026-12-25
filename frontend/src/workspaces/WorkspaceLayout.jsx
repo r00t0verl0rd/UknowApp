@@ -6,8 +6,10 @@ import {
   IconMoon as Moon,
   IconSun as Sun,
   IconInfo as Info,
+  IconSettings as Settings,
+  IconX as X,
 } from "../shared/components/Icons.jsx";
-import Button from "../shared/components/Button.jsx";
+import Modal from "../shared/components/Modal.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
 import PanelResizer from "../shared/components/PanelResizer.jsx";
@@ -31,6 +33,7 @@ function SidebarControl(options) {
 export default function WorkspaceLayout(options) {
   const additionalItem = () =>
     options.role === "admin" ? options.navigation.find((item) => item.page === "additional") : null;
+  const [showSettings, setShowSettings] = createSignal(false);
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal(false);
   let contentRef = null;
@@ -144,6 +147,9 @@ export default function WorkspaceLayout(options) {
           </For>
         </nav>
         <div class="sidebar-bottom">
+          <SidebarControl icon={Settings} class="desktop-sidebar-settings" onClick={() => setShowSettings(true)}>
+            Настройки
+          </SidebarControl>
           {additionalItem() && (
             <SidebarControl
               icon={Info}
@@ -162,8 +168,9 @@ export default function WorkspaceLayout(options) {
             Выход
           </SidebarControl>
           <div class="mobile-quick-actions">
-            {options.pushToggle}
-            {themeToggle()}
+            <IconButton title="Настройки" aria-label="Настройки" onClick={() => setShowSettings(true)}>
+              <Settings />
+            </IconButton>
             <IconButton onClick={() => setShowSignOutConfirm(true)} title="Выйти" aria-label="Выйти">
               <LogOut />
             </IconButton>
@@ -173,15 +180,6 @@ export default function WorkspaceLayout(options) {
       <PanelResizer name="sidebar" label="Ширина навигации" property="--workspace-sidebar-width"
         container=".workspace-shell" measure=".sidebar" min={200} max={420} fraction={0.35} fallback={260} />
       <main class="content">
-        <header class="topbar">
-          <small class="topbar-user">{options.profile.full_name}</small>
-          <div class="topbar-actions">
-            {options.pushToggle}
-            {themeToggle()}
-          </div>
-        </header>
-        <PanelResizer name="topbar" label="Высота верхней панели" property="--workspace-topbar-height"
-          container=".workspace-shell" measure=".topbar" verticalSize min={48} max={120} fraction={0.18} fallback={56} />
         <div
           ref={contentRef}
           tabIndex={0}
@@ -190,6 +188,18 @@ export default function WorkspaceLayout(options) {
           {options.children}
         </div>
       </main>
+      {showSettings() && (
+        <Modal labelledBy="workspace-settings-title" closeOnBackdrop onClose={() => setShowSettings(false)}>
+          <div class="modal-head">
+            <h2 id="workspace-settings-title">Настройки</h2>
+            <IconButton aria-label="Закрыть" onClick={() => setShowSettings(false)}><X /></IconButton>
+          </div>
+          <div class="workspace-settings stack">
+            <div class="workspace-settings-row"><span>Уведомления</span>{options.pushToggle}</div>
+            <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
+          </div>
+        </Modal>
+      )}
       {showSignOutConfirm() && (
         <ConfirmDialog
           eyebrow="ЗАВЕРШЕНИЕ СЕАНСА"

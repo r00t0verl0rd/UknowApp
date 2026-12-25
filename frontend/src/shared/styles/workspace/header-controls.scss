@@ -1,5 +1,11 @@
 @use "../core/primitives";
 
+.workspace-settings-row {
+  @include primitives.spread;
+  gap:var(--workspace-control-gap);
+  font-size:var(--type-body);
+}
+
 .push-toggle {
   width:36px;
   height:36px;
@@ -15,7 +21,7 @@
   cursor:not-allowed;
   transform:none;
 }
-:is(.topbar-actions, .mobile-quick-actions) > :is(.theme-toggle, .push-toggle) {
+.workspace-settings-row > :is(.theme-toggle, .push-toggle) {
   flex:0 0 32px;
   width:32px;
   height:32px;
@@ -30,34 +36,34 @@
   color:var(--ui-control-text);
   box-shadow:var(--ui-shadow-soft);
 }
-:is(.topbar-actions, .mobile-quick-actions) > :is(.theme-toggle, .push-toggle) svg {
+.workspace-settings-row > :is(.theme-toggle, .push-toggle) svg {
   width:15px;
   height:15px;
 }
-:root[data-theme] .workspace-shell {
-  :is(.topbar-actions, .mobile-quick-actions) > button.push-toggle.active {
+:root[data-theme] {
+  .workspace-settings-row > button.push-toggle.active {
     @include primitives.selected;
     box-shadow:none;
   }
-  :is(.topbar-actions, .mobile-quick-actions) > button.push-toggle.active:hover:not(:disabled) {
+  .workspace-settings-row > button.push-toggle.active:hover:not(:disabled) {
     background:color-mix(in srgb, var(--ui-selected-bg) 84%, var(--ui-selected-border));
     border-color:var(--ui-selected-border);
     color:var(--ui-selected-text);
     box-shadow:none;
   }
-  :is(.topbar-actions, .mobile-quick-actions) > button.push-toggle.active:focus-visible {
+  .workspace-settings-row > button.push-toggle.active:focus-visible {
     outline:2px solid var(--ui-focus-color);
     outline-offset:2px;
     box-shadow:none;
   }
 }
-:is(.topbar-actions, .mobile-quick-actions) > .theme-toggle:hover {
+.workspace-settings-row > .theme-toggle:hover {
   background:var(--button-bg-hover);
   border-color:var(--button-border-hover);
   color:var(--purple);
   box-shadow:var(--ui-shadow-soft);
 }
-:root[data-theme="dark-soft"] :is(.topbar-actions, .mobile-quick-actions) > :is(.theme-toggle, .push-toggle) {
+:root[data-theme="dark-soft"] .workspace-settings-row > :is(.theme-toggle, .push-toggle) {
   @include primitives.control;
   box-shadow:none;
 }

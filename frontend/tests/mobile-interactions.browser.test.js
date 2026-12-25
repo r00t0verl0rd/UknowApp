@@ -36,6 +36,8 @@ async function assertThemeCanvas(page, surfaces) {
   assert.equal(result.edgeCount, 0, "The document owns both edges in every display mode");
 }
 async function checkThemeSwitch(page) {
+  await page.getByRole("button", { name: "Настройки", exact: true }).click();
+  const settings = page.getByRole("dialog", { name: "Настройки" });
   const toggle = page.locator(".theme-toggle:visible");
   for (let i = 0; i < 2; i++) {
     const before = await page.evaluate(() => ({
@@ -68,6 +70,7 @@ async function checkThemeSwitch(page) {
       }
     }
   }
+  await settings.getByRole("button", { name: "Закрыть", exact: true }).click();
 }
 
 
@@ -280,7 +283,7 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
             contentScroll: document.querySelector(".workspace-content").scrollTop,
           };
         }, mobile);
-        assert.equal(geometry.actionCount, mobile ? 3 : 2);
+        assert.equal(geometry.actionCount, mobile ? 2 : 0);
         assert.ok(geometry.actionGaps.every(gap => gap >= 5),
           `${role} ${width}px: icon buttons have even gaps`);
         if (mobile) {

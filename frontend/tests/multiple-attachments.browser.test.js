@@ -1096,13 +1096,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
     }
     const sidebar = page.getByRole("separator", { name: "Ширина навигации" });
     const list = page.getByRole("separator", { name: "Ширина списка диалогов" });
-    const topbar = page.getByRole("separator", { name: "Высота верхней панели" });
     const composer = page.getByRole("separator", { name: "Высота поля сообщения" });
     const width = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().width);
     const height = selector => page.locator(selector).evaluate(el => el.getBoundingClientRect().height);
     const before = await width(".sidebar");
     // Hit testing the actual gaps, not just keyboard-accessible handles.
-    for (const [separator, cursor] of [[sidebar, "col-resize"], [list, "col-resize"], [topbar, "row-resize"], [composer, "row-resize"]]) {
+    for (const [separator, cursor] of [[sidebar, "col-resize"], [list, "col-resize"], [composer, "row-resize"]]) {
       assert.equal(await separator.getAttribute("title"), null);
       for (const pseudo of ["::before", "::after"]) {
         assert.equal(await separator.evaluate((el, part) => getComputedStyle(el, part).content, pseudo), "none");
@@ -1128,17 +1127,14 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const left = rect(".chat-list"), right = rect(".chat-detail"), listHandle = rect('[data-panel="chat-list"]');
       const composer = rect(".chat-composer"), composerHandle = rect('[data-panel="composer"]');
       const nav = rect(".sidebar"), navHandle = rect('[data-panel="sidebar"]');
-      const topbar = rect(".topbar"), topHandle = rect('[data-panel="topbar"]');
-      const bodyTop = Math.min(left.top, right.top);
       const messages = rect(".chat-detail > .messages");
       const centerX = r => (r.left + r.right) / 2;
       const centerY = r => (r.top + r.bottom) / 2;
       return { list: Math.abs(centerX(listHandle) - (left.right + right.left) / 2) < 1,
         sidebar: Math.abs(centerX(navHandle) - (nav.right + left.left) / 2) < 1,
-        topbar: Math.abs(centerY(topHandle) - (topbar.bottom + bodyTop) / 2) < 1,
         composer: Math.abs(centerY(composerHandle) - (messages.bottom + composer.top) / 2) < 1 };
     });
-    assert.deepEqual(gaps, { list: true, sidebar: true, topbar: true, composer: true });
+    assert.deepEqual(gaps, { list: true, sidebar: true, composer: true });
     const checkPanel = async page => {
       const detail = page.locator(".chat-detail");
       await detail.locator(".chat-head").waitFor();
@@ -1189,7 +1185,6 @@ test("responsive attachment gallery keeps previews, role color and original acti
     for (const [separator, selector, vertical, reverse] of [
       [sidebar, ".sidebar", true, false],
       [list, ".chat-list", true, false],
-      [topbar, ".topbar", false, false],
       [composer, ".chat-composer textarea", false, true],
     ]) {
       const dimension = vertical ? width : height;
@@ -1240,9 +1235,6 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const listBefore = await width(".chat-list");
     await list.press("ArrowRight");
     assert.ok(await width(".chat-list") > listBefore + 5);
-    const topBefore = await height(".topbar");
-    await topbar.press("ArrowDown");
-    assert.ok(await height(".topbar") > topBefore + 5);
     const inputBefore = await height(".chat-composer textarea");
     await composer.press("ArrowUp");
     assert.ok(await height(".chat-composer textarea") > inputBefore + 5);

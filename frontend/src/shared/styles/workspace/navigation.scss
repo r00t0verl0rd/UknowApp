@@ -146,7 +146,7 @@
   .workspace-shell
   .sidebar
   .sidebar-bottom
-  > button.ui-menu-control:is(.desktop-admin-extra, .desktop-sidebar-logout) {
+  > button.ui-menu-control:is(.desktop-admin-extra, .desktop-sidebar-logout, .desktop-sidebar-settings) {
   display:none;
 
 }
@@ -155,7 +155,7 @@
     .workspace-shell
     .sidebar
     .sidebar-bottom
-    > button.ui-menu-control:is(.desktop-admin-extra, .desktop-sidebar-logout) {
+    > button.ui-menu-control:is(.desktop-admin-extra, .desktop-sidebar-logout, .desktop-sidebar-settings) {
     display:flex;
   
 }

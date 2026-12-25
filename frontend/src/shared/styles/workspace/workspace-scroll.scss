@@ -333,11 +333,6 @@
   }
   .workspace-shell > .sidebar { grid-column:1; grid-row:1; }
   .workspace-shell > .content { grid-column:3; grid-row:1; }
-  .workspace-shell > .content > .topbar {
-    position:relative;
-    flex:0 0 auto;
-    height:clamp(48px, var(--workspace-topbar-height, 56px), min(120px, 18vh));
-  }
   .panel-resizer {
     display:block;
     position:relative;
@@ -373,10 +368,6 @@
   }
   .workspace-shell > .content > .workspace-content:has(> .chat-list) {
     max-width:none;
-  }
-  .content > .panel-resizer[data-panel="topbar"] {
-    flex:0 0 var(--workspace-resize-gutter);
-    width:100%;
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
     flex:0 0 var(--workspace-resize-gutter);
