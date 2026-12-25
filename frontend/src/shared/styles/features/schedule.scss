@@ -30,6 +30,32 @@
   cursor:pointer;
   user-select:none;
 }
+/* Keep the header surface stable while only the disclosure chevron rotates. */
+:root .schedule-section > .schedule-section-toggle {
+  transition:none;
+  box-shadow:none;
+  -webkit-tap-highlight-color:transparent;
+}
+:root .schedule-section > .schedule-section-toggle > .schedule-toggle-icon {
+  pointer-events:none;
+  transition:none;
+}
+:root .schedule-section-toggle .schedule-toggle-icon > svg {
+  transform:rotate(0deg);
+  transition:transform 180ms ease;
+}
+:root .schedule-section-toggle[aria-expanded="true"] .schedule-toggle-icon > svg {
+  transform:rotate(-90deg);
+}
+.schedule-section > .ui-disclosure-panel {
+  transition:grid-template-rows var(--disclosure-size-transition);
+  opacity:1;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root .schedule-section-toggle .schedule-toggle-icon > svg {
+    transition:none;
+  }
+}
 .schedule-section-title {
   font-size:var(--type-section);
   font-weight:750;
