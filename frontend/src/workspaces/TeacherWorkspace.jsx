@@ -10,6 +10,7 @@ import { IconGraduationCap as GraduationCap, IconSmile as Smile } from "../share
 const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantSchedule.jsx"));
 
 // Граф учеников занимает пространство кабинета и не прокручивается отдельно.
+const nameOrder = new Intl.Collator("ru", { sensitivity: "base" });
 const STUDENT_WIDTH = 170;
 const STUDENT_HEIGHT = 110;
 const ORBIT_STUDENT_LIMIT = 10;
@@ -64,9 +65,9 @@ function buildTeacherOrbit(count, availableWidth = 900) {
 
 function TeacherStructurePage(options) {
   // Показываем только назначения преподавателя.
-  const students = () => options.context.chatState.chats.filter(
+  const students = createMemo(() => options.context.chatState.chats.filter(
     (chat) => chat.student && chat.type !== "personal",
-  );
+  ).sort((a, b) => nameOrder.compare(a.student.full_name, b.student.full_name) || a.student.id - b.student.id));
   const [lessonTotals, setLessonTotals] = createSignal(new Map());
   createEffect(() => options.context.profile?.id, (teacherId) => {
     if (!teacherId) return;
