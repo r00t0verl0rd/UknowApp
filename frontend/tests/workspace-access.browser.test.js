@@ -23,6 +23,7 @@ test("workspace stays closed until the server confirms the role and redirects a 
         await profile;
         return route.fulfill({ json: { id: 12, role: "student", full_name: "Ученик", permissions: ["dialogs.own", "boards.view"] } });
       }
+      if (path === "/api/schedule") return route.fulfill({ json: { slots: [], queue: [], counters: {} } });
       return route.fulfill({ json: [] });
     });
     await page.goto("http://127.0.0.1:22223/users", { waitUntil: "domcontentloaded" });
@@ -34,7 +35,7 @@ test("workspace stays closed until the server confirms the role and redirects a 
     const beforeAuth = await stylesheetText();
     assert.doesNotMatch(beforeAuth, /\.data-stat-card\b|\.user-info-login\b|\.teacher-constellation-stage\b/);
     confirm();
-    await page.waitForURL("**/dialogs");
+    await page.waitForURL("**/schedule");
     await page.getByRole("button", { name: "Доски", exact: true }).click();
     await page.getByRole("heading", { name: "Раздел в разработке." }).waitFor();
     assert.equal(

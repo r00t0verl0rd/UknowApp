@@ -1701,7 +1701,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     const swipe = async direction => {
       const box = await stage.boundingBox();
       const x = box.x + box.width * (direction > 0 ? .8 : .2);
-      const y = box.y + box.height * .35;
+      const y = box.y + box.height * .15;
       await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
       for (let step = 1; step <= 6; step++) {
         await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{
@@ -2074,7 +2074,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await saveDialog.locator("h2").innerText(), "Скачивание");
     assert.equal(await saveDialog.locator(".modal-actions > .btn.ghost").innerText(), "Отмена");
     assert.equal(await saveDialog.evaluate(el => getComputedStyle(el).borderRadius), "12px");
-    assert.equal(await saveDialog.locator(".modal-head h2").evaluate(el => getComputedStyle(el).fontSize), "15px");
+    assert.ok(await saveDialog.locator(".modal-head h2").evaluate(el => {
+      const style = getComputedStyle(el);
+      return style.fontSize === style.getPropertyValue("--type-title").trim();
+    }), "download title uses the shared dialog typography");
     assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= 300));
     assert.equal(await saveDialog.evaluate(el => el.classList.contains("role-student")), true,
       "download palette follows the sender, not the viewing admin");
