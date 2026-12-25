@@ -44,7 +44,7 @@
     border-color:#514b6d;
     color:#c9c0ef;
   }
-  & .role-tag,
+  & .role-tag:where(:not(.success)),
   & .avatar,
   & .credential-field-code,
   & .invite-code {

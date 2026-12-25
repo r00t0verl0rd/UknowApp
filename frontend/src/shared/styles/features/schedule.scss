@@ -92,9 +92,9 @@
     background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 12%);
   }
 }
-.schedule-participant-option[aria-pressed="true"] {
-  border-color:color-mix(in srgb, var(--participant-border), var(--participant-tone) 35%);
-  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 22%);
+.schedule-participant-option.is-selected {
+  border-color:color-mix(in srgb, var(--participant-border), var(--participant-tone) 52%);
+  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 32%);
 }
 .schedule-participant-name {
   flex:1;

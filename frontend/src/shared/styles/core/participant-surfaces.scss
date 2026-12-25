@@ -124,8 +124,8 @@
   color:var(--role-teacher);
 }
 .role-tag.success {
-  background:color-mix(in srgb, var(--success) 18%, var(--surface));
-  color:var(--success);
+  background:color-mix(in srgb, var(--success) 30%, var(--surface));
+  color:color-mix(in srgb, var(--success) 55%, var(--ink));
 }
 .person-actions .danger-icon:hover {
   background:var(--red-soft);

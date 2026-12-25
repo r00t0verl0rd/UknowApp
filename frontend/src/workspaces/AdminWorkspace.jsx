@@ -283,7 +283,7 @@ function WeekCalendar(props) {
               return (
                 <button
                   type="button"
-                  class={`schedule-participant-option ${props.role}`}
+                  class={`schedule-participant-option ${props.role}${selected() ? " is-selected" : ""}`}
                   aria-pressed={selected()}
                   onClick={() => chooseParticipant(participant)}
                 >
