@@ -130,10 +130,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const student = await calendar("student");
     assert.equal(await student.getByRole("button", { name: /Свободное,.*12:00/ }).count(), 0);
     const teacher = await calendar("teacher");
-    await teacher.getByRole("button", { name: "Открыть слот", exact: true }).click();
+    assert.equal(await teacher.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
+    const expand = teacher.getByRole("button", { name: "Развернуть календарь" });
+    if (await expand.count()) await expand.click();
+    const track = teacher.locator(`[data-calendar-date="${localStart.slice(0, 10)}"]`);
+    await track.waitFor({ state: "visible" });
+    const bounds = await track.boundingBox();
+    await track.click({ position: { x: bounds.width / 2, y: bounds.height / 2 } });
     await checkLayout(teacher);
-    await teacher.getByLabel("Дата и местное время").fill(localStart);
-    await teacher.getByRole("button", { name: "Сохранить", exact: true }).click();
     await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
     await teacher.close();
 
