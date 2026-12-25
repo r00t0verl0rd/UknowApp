@@ -2,9 +2,9 @@ import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
 import {
-  IconArrowLeft as ArrowLeft,
   IconChevronLeft as ChevronLeft,
   IconGraduationCap as GraduationCap,
+  IconRotateCw as RotateCw,
   IconSettings as Settings,
   IconSmile as Smile,
 } from "../shared/components/Icons.jsx";
@@ -224,10 +224,10 @@ function WeekCalendar(props) {
       <div class="schedule-calendar-navigation" role="group" aria-label="Навигация по календарю">
         <IconButton
           class="schedule-calendar-nav-return"
-          tone="student"
+          tone="neutral"
           aria-label="Вернуться к текущей дате"
           onClick={goToToday}
-        ><ArrowLeft /></IconButton>
+        ><RotateCw /></IconButton>
         <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
       </div>
       <div
@@ -360,7 +360,7 @@ function AdminPage(options) {
                   <div class="avatar student-avatar"><Smile /></div>
                   <div class="person-info"><b>Ученики</b></div>
                 </div>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
               <WeekCalendar open={studentsScheduleOpen()} viewKey="students" />
             </details>

@@ -8,6 +8,7 @@ export default function IconButton(options) {
       "ui-icon-button",
       (options.tone ?? "neutral") === "danger" && "ui-icon-button--danger",
       (options.tone ?? "neutral") === "student" && "ui-icon-button--student",
+      (options.tone ?? "neutral") === "teacher" && "ui-icon-button--teacher",
       (options.size ?? "default") !== "default" && `ui-icon-button--${options.size ?? "default"}`,
       options.class ?? "",
     ]

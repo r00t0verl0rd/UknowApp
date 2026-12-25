@@ -102,6 +102,11 @@
   border-color:#c5aa7e;
   color:#80643c;
 }
+:root .ui-icon-button.ui-icon-button--teacher {
+  background:var(--role-teacher-soft);
+  border-color:var(--role-teacher-border);
+  color:var(--role-teacher);
+}
 :root[data-theme="dark-soft"] {
   .ui-icon-button.ui-icon-button--student {
     background:#40382d;
@@ -112,6 +117,11 @@
     background:#574a38;
     border-color:#927b55;
     color:#f3d9a8;
+  }
+  .ui-icon-button.ui-icon-button--teacher:hover:not(:disabled) {
+    background:var(--role-teacher-soft);
+    border-color:var(--role-teacher-border);
+    color:var(--role-teacher);
   }
 
 }
