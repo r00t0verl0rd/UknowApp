@@ -56,6 +56,12 @@ def upgrade_archived_at_timezone(connection):
         ))
 
 
+def remove_lesson_correction_reason(connection):
+    columns = {col["name"] for col in inspect(connection).get_columns("lesson_corrections")}
+    if "reason" in columns:
+        connection.execute(text("ALTER TABLE lesson_corrections DROP COLUMN reason"))
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -79,6 +85,7 @@ MIGRATIONS = (
     ("2026-12-25-lesson-schedule", upgrade_lesson_schedule),
     ("2026-12-25-schedule-accounting", upgrade_schedule_accounting),
     ("2026-12-26-archived-at-timezone", upgrade_archived_at_timezone),
+    ("2026-12-26-remove-lesson-correction-reason", remove_lesson_correction_reason),
 )
 
 
