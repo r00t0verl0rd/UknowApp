@@ -301,16 +301,9 @@
       var(--ui-border) 1px,
       transparent 1px,
       transparent var(--schedule-hour-height)
-    ),
-    repeating-linear-gradient(
-      to bottom,
-      color-mix(in srgb, var(--ui-border) 28%, transparent) 0,
-      color-mix(in srgb, var(--ui-border) 28%, transparent) 1px,
-      transparent 1px,
-      transparent var(--schedule-five-minute-height)
     );
   background-position:top left;
-  background-size:100% var(--schedule-hour-height), 100% var(--schedule-five-minute-height);
+  background-size:100% var(--schedule-hour-height);
   background-repeat:repeat-y;
   touch-action:pan-x pan-y;
 }
@@ -632,4 +625,13 @@ body.schedule-pointer-lock {
     transition:none;
     transform:none;
   }
+}
+
+.schedule-calendar-day-track::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+  background:repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px, transparent 1px var(--schedule-five-minute-height));
+  clip-path:inset(var(--schedule-past-height, 0%) 0 0 0);
 }
