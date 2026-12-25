@@ -54,7 +54,8 @@
   min-height:52px;
   font-size:16px;
   padding:12px 8px;
-  white-space:nowrap;
+  white-space:normal;
+  overflow-wrap:anywhere;
 
 }
 :root dialog.native-dialog .modal-actions > .btn svg {

@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { chromium } from "playwright";
 import { preview } from "vite";
 
-test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 45000 }, async () => {
+test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 60000 }, async () => {
   const port = 22274;
   const clients = new Set();
   const events = createServer((_request, response) => {
@@ -43,7 +43,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
             ...(role === "admin" ? ["school.manage", "users.manage"] : [])] } });
       }
       if (url.pathname === "/api/admin/users") {
-        return route.fulfill({ json: [{ id: 12, role: "student", full_name: "Тестовый ученик" }] });
+        return route.fulfill({ json: [
+          { id: 12, role: "student", full_name: "Тестовый ученик" },
+          { id: 11, role: "teacher", full_name: "Тестовый учитель" },
+        ] });
       }
       if (url.pathname === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });
       if (url.pathname === "/api/schedule/students/12/grants") {
@@ -125,6 +128,25 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 1);
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
+    await admin.getByRole("button", { name: "Учителя", exact: true }).click();
+    await admin.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
+    for (const width of [1500, 1800, 2100]) {
+      await admin.setViewportSize({ width, height: 900 });
+      await admin.waitForFunction(() => {
+        const calendars = [...document.querySelectorAll(".schedule-calendar-frame")];
+        if (calendars.length !== 2) return false;
+        return Math.abs(calendars[0].getBoundingClientRect().top - calendars[1].getBoundingClientRect().top) < 1;
+      });
+      assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
+        ["Открытые слоты", "Уроки в очереди", "Активные записи", "Проведённые уроки"]);
+      assert.ok(await admin.locator(".schedule-counter").evaluateAll(counters => counters.every(counter => {
+        const label = counter.querySelector("dt");
+        const count = counter.querySelector("dd");
+        return label.getBoundingClientRect().right <= count.getBoundingClientRect().left &&
+          getComputedStyle(label).whiteSpace === "nowrap";
+      })), `Counter text overlaps at ${width}px`);
+    }
+    await checkLayout(admin);
     await admin.close();
 
     const student = await calendar("student");
@@ -151,7 +173,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     await student.getByRole("button", { name: /Вы записаны,.*12:00/ }).click();
-    await student.getByRole("button", { name: "Отменить запись", exact: true }).click();
+    await student.setViewportSize({ width: 320, height: 800 });
+    const cancelBooking = student.getByRole("button", { name: "Отменить", exact: true });
+    assert.ok(await cancelBooking.evaluate(button => button.scrollWidth <= button.clientWidth + 1));
+    await cancelBooking.click();
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
     assert.deepEqual(actions, ["grant", "open", "book", "cancel"]);
     const days = student.locator("[data-calendar-date]");

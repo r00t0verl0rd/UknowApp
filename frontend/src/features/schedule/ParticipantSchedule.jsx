@@ -17,7 +17,7 @@ const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Проведённые уроки"],
 ];
-const teacherCounters = [["active", "Активные записи"], ["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["past", "Проведённые уроки"]];
+const teacherCounters = [["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
   const origin = dayStart(0);
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
@@ -166,26 +166,28 @@ export default function ParticipantSchedule(props) {
         chooseParticipant={chooseParticipant} />}
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class="participant-panel schedule-participant-detail">
-          <dl class="schedule-participant-counters" aria-label="Показатели расписания">
-            <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
-              <div class="schedule-counter">
-                <dt>{label}</dt>
-                <dd>
-                  <CountBadge as="b" value={key === "remaining"
-                    ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)
-                    : scheduleData()?.counters[key] ?? 0}
-                    label={label.toLocaleLowerCase("ru")} />
-                </dd>
+          <div class="schedule-summary">
+            <dl class={`schedule-participant-counters schedule-participant-counters--${props.role}`} aria-label="Показатели расписания">
+              <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
+                <div class="schedule-counter">
+                  <dt>{label}</dt>
+                  <dd>
+                    <CountBadge as="b" value={key === "remaining"
+                      ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)
+                      : scheduleData()?.counters[key] ?? 0}
+                      label={label.toLocaleLowerCase("ru")} />
+                  </dd>
+                </div>
+              }</For>
+            </dl>
+            {props.canGrantLessons && props.role === "student" && (
+              <div class="modal-actions">
+                <Button disabled={busy() || !scheduleData()} onClick={() => openGrant(false)}>Начислить занятия</Button>
+                <Button variant="outline" disabled={busy() || !scheduleData()?.counters.available}
+                  onClick={() => openGrant(true)}>Снять занятия</Button>
               </div>
-            }</For>
-          </dl>
-          {props.canGrantLessons && props.role === "student" && (
-            <div class="modal-actions">
-              <Button disabled={busy() || !scheduleData()} onClick={() => openGrant(false)}>Начислить занятия</Button>
-              <Button variant="outline" disabled={busy() || !scheduleData()?.counters.available}
-                onClick={() => openGrant(true)}>Снять занятия</Button>
-            </div>
-          )}
+            )}
+          </div>
           {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
           {loadError()?.participantId === selectedParticipantId() && <p class="schedule-calendar-notice" role="status">
