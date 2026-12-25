@@ -7,6 +7,7 @@ let closeGeneration = 0;
 let retryTimer = null;
 let watchdog = null;
 let lastActivity = 0;
+let retryDelay = 1500;
 const STALL_TIMEOUT = 40000;
 
 function notify(name, event) {
@@ -21,7 +22,7 @@ function notify(name, event) {
 }
 
 function openStream() {
-  if (source || !subscribers.size || typeof EventSource === "undefined") return;
+  if (source || retryTimer !== null || !subscribers.size || typeof EventSource === "undefined") return;
   const connection = new EventSource(apiUrl("/api/panel/events"), { withCredentials: true });
   source = connection;
   lastActivity = Date.now();
@@ -36,6 +37,7 @@ function openStream() {
   connection.onopen = () => {
     if (source !== connection) return;
     touch();
+    retryDelay = 1500;
     notify("onOpen");
   };
   connection.onerror = () => {
@@ -71,7 +73,8 @@ function restart(connection) {
     retryTimer = setTimeout(() => {
       retryTimer = null;
       openStream();
-    }, 1500);
+    }, retryDelay);
+    retryDelay = Math.min(retryDelay * 2, 30000);
   }
 }
 
@@ -94,6 +97,7 @@ export function subscribePanelEvents(onUpdate, onOpen, onError, { notifyIfConnec
         clearTimeout(retryTimer);
         clearTimeout(watchdog);
         retryTimer = null;
+        retryDelay = 1500;
         watchdog = null;
         source?.close();
         source = null;
