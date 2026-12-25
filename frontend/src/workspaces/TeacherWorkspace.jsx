@@ -8,7 +8,7 @@ import { IconGraduationCap as GraduationCap, IconSmile as Smile } from "../share
 
 // Граф учеников занимает пространство кабинета и не прокручивается отдельно.
 const STUDENT_WIDTH = 170;
-const STUDENT_HEIGHT = 76;
+const STUDENT_HEIGHT = 110;
 const ORBIT_STUDENT_LIMIT = 10;
 
 function buildTeacherOrbit(count, availableWidth = 900) {
@@ -46,7 +46,7 @@ function buildTeacherOrbit(count, availableWidth = 900) {
     if (!overlaps && !hitsTeacher) break;
     radiusY += 38;
   }
-  const centerY = radiusY + 80;
+  const centerY = radiusY + STUDENT_HEIGHT / 2 + 24;
   return {
     width, height:2*centerY, centerX, centerY,
     rings:[{radiusX,radiusY}],
@@ -135,10 +135,20 @@ function TeacherStructurePage(options) {
                   style={layout() ? { "--orbit-x": layout().nodes[index()].x + "px", "--orbit-y": layout().nodes[index()].y + "px" } : undefined}
                   title={chat.student.full_name}
                 >
-                  <span class="teacher-constellation-student-avatar"><Smile size={20} aria-hidden="true" /></span>
-                  <span class="teacher-constellation-student-name">
-                    {chat.student.full_name}
-                  </span>
+                  <div class="teacher-constellation-student-heading">
+                    <span class="teacher-constellation-student-avatar"><Smile size={20} aria-hidden="true" /></span>
+                    <strong class="teacher-constellation-student-name">{chat.student.full_name}</strong>
+                  </div>
+                  <dl class="teacher-constellation-student-lessons">
+                    <div>
+                      <dt>Прошло</dt>
+                      <dd aria-label="Нет данных">—</dd>
+                    </div>
+                    <div>
+                      <dt>Предстоит</dt>
+                      <dd aria-label="Нет данных">—</dd>
+                    </div>
+                  </dl>
                 </li>
               )}
             </For>
