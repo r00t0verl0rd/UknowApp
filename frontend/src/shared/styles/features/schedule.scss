@@ -42,11 +42,17 @@
   font-weight:750;
   line-height:1.3;
 }
-:root .schedule-section-toggle.student-card .schedule-toggle-icon.ui-icon-button--teacher,
-:root .schedule-section-toggle.student-card .schedule-toggle-icon.ui-icon-button--teacher:hover:not(:disabled) {
+:root .schedule-section-toggle.student-card .schedule-toggle-icon.ui-icon-button--teacher {
   background:var(--teacher-card-background);
   border-color:var(--teacher-card-border);
   color:var(--role-teacher);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root .schedule-section-toggle.student-card .schedule-toggle-icon.ui-icon-button--teacher:hover:not(:disabled) {
+    background:color-mix(in srgb, var(--teacher-card-background) 78%, var(--role-teacher) 22%);
+    border-color:var(--role-teacher);
+    color:var(--ink);
+  }
 }
 .schedule-toggle-icon:focus-visible {
   outline:2px solid var(--ui-focus-color);
