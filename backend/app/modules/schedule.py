@@ -119,6 +119,22 @@ def student_totals(db, student_ids, now, teacher_id=None):
                      "past": row.past, "active": row.active} for row in rows}
 
 
+@router.get("/student-past")
+def teacher_student_past(principal: PanelUser, db: Db):
+    teacher_id = require_role(principal, "teacher")
+    server_now = time()
+    now = int(server_now)
+    attached = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
+                          .where(Assignment.teacher_id == teacher_id).distinct()).all()
+    totals = student_totals(db, attached, now)
+    next_change = db.scalar(select(func.min(LessonSlot.ends_at)).where(
+        LessonSlot.student_id.in_(attached), LessonSlot.status == "booked",
+        LessonSlot.ends_at > now,
+    )) if attached else None
+    return {"past": {student_id: row["past"] for student_id, row in totals.items()},
+            "server_now": server_now, "next_counter_change_at": next_change}
+
+
 @router.get("")
 def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
              start: Annotated[AwareDatetime | None, Query()] = None,
