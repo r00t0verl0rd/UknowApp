@@ -33,6 +33,14 @@
   cursor:pointer;
   user-select:none;
 }
+.schedule-section-icon {
+  display:block;
+  flex:none;
+  width:16px;
+  height:16px;
+  margin-right:2px;
+  stroke-width:1.8;
+}
 .schedule-section > summary::-webkit-details-marker {
   display:none;
 }

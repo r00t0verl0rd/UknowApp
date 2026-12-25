@@ -101,6 +101,8 @@ export function clearViewState(userId) {
 const CONTAINERS = [
   [".workspace-content", "content"],
   [".structure-scroll", "structure"],
+  [".schedule-calendar-scroll[data-view-scroll-key=\"students\"]", "schedule"],
+  [".schedule-calendar-scroll[data-view-scroll-key=\"teachers\"]", "schedule"],
   [".user-list", "users"],
   [".chat-items", "chat-list"],
   [".sidebar nav", "navigation"],

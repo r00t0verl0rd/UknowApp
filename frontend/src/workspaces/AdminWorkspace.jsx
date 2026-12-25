@@ -1,7 +1,13 @@
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect } from "solid-js";
-import { IconArrowLeft as ArrowLeft, IconChevronLeft as ChevronLeft } from "../shared/components/Icons.jsx";
+import {
+  IconArrowLeft as ArrowLeft,
+  IconChevronLeft as ChevronLeft,
+  IconGraduationCap as GraduationCap,
+  IconSettings as Settings,
+  IconSmile as Smile,
+} from "../shared/components/Icons.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
@@ -226,6 +232,7 @@ function WeekCalendar(props) {
       </div>
       <div
         class="schedule-calendar-scroll"
+        data-view-scroll-key={props.viewKey}
         role="region"
         aria-label="Календарь по датам"
         tabindex="0"
@@ -276,6 +283,7 @@ function WeekCalendar(props) {
                     return (
                       <button
                         class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
+                        data-view-anchor={`schedule-free-time:${block.dayKey}:${block.startMinute}`}
                         type="button"
                         aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
                         style={{
@@ -348,23 +356,26 @@ function AdminPage(options) {
               onToggle={(event) => setStudentsScheduleOpen(event.currentTarget.open)}
             >
               <summary class="student-card">
+                <Smile class="schedule-section-icon" aria-hidden="true" />
                 <span>Ученики</span>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
-              <WeekCalendar open={studentsScheduleOpen()} />
+              <WeekCalendar open={studentsScheduleOpen()} viewKey="students" />
             </details>
             <details
               class="schedule-section"
               onToggle={(event) => setTeachersScheduleOpen(event.currentTarget.open)}
             >
               <summary class="teacher-card">
+                <GraduationCap class="schedule-section-icon" aria-hidden="true" />
                 <span>Учителя</span>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
-              <WeekCalendar open={teachersScheduleOpen()} />
+              <WeekCalendar open={teachersScheduleOpen()} viewKey="teachers" />
             </details>
             <details class="schedule-section">
               <summary class="setting-card">
+                <Settings class="schedule-section-icon" aria-hidden="true" />
                 <span>Настройки</span>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
               </summary>
