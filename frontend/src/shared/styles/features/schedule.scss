@@ -535,3 +535,95 @@ body.schedule-pointer-lock {
     color:var(--selection-grass-text);
   }
 }
+
+/* Lesson balance dialogs: scoped to the native dialog portal. */
+:root .schedule-balance-modal {
+  width:min(440px, calc(100% - 24px));
+  box-sizing:border-box;
+}
+:root .schedule-balance-modal form {
+  display:grid;
+  gap:16px;
+  min-width:0;
+}
+.schedule-balance-person,
+.schedule-balance-result {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:8px;
+  padding:12px 14px;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-sm);
+  background:var(--surface-soft);
+}
+.schedule-balance-person > strong {
+  flex-basis:100%;
+  overflow-wrap:anywhere;
+}
+.schedule-balance-person > span,
+.schedule-balance-result > span {
+  color:var(--muted);
+  font-size:var(--type-body);
+}
+:root .schedule-balance-modal .schedule-balance-field {
+  display:grid;
+  gap:8px;
+  min-width:0;
+  font-weight:600;
+}
+.schedule-balance-stepper {
+  display:grid;
+  grid-template-columns:48px minmax(0, 1fr) 48px;
+  gap:8px;
+}
+:root .schedule-balance-modal .schedule-balance-stepper > * {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:48px;
+  margin:0;
+  text-align:center;
+  font-size:20px;
+}
+.schedule-balance-stepper input {
+  appearance:textfield;
+  -moz-appearance:textfield;
+}
+.schedule-balance-stepper input::-webkit-inner-spin-button,
+.schedule-balance-stepper input::-webkit-outer-spin-button {
+  -webkit-appearance:none;
+  margin:0;
+}
+:root .schedule-balance-modal textarea {
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  min-height:88px;
+  resize:vertical;
+}
+.schedule-balance-result strong {
+  font-size:22px;
+  font-variant-numeric:tabular-nums;
+}
+:root .schedule-balance-modal .modal-actions {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:8px;
+  margin:0;
+}
+:root .schedule-balance-modal .modal-actions .btn {
+  min-height:48px;
+  white-space:normal;
+}
+:root .schedule-balance-modal .schedule-balance-grant:not(:disabled) {
+  background:var(--selection-grass-bg);
+  border-color:var(--selection-grass-border);
+  color:var(--selection-grass-text);
+}
+@media (hover:hover) and (pointer:fine) {
+  :root .schedule-balance-modal .schedule-balance-grant:hover:not(:disabled) {
+    background:color-mix(in srgb, var(--selection-grass-bg) 85%, var(--selection-grass-border));
+  }
+}
