@@ -35,13 +35,13 @@ function AdminPage(options) {
           <div class="schedule-sections">
             <section class="schedule-section participant-panel">
               <button type="button" class="student-card schedule-section-toggle"
-                aria-expanded={studentsScheduleOpen()}
+                aria-expanded={studentsScheduleOpen() ? "true" : "false"}
                 onClick={() => setStudentsScheduleOpen((open) => !open)}>
                 <span class="person-main">
                   <span class="avatar student-avatar" aria-hidden="true"><Smile /></span>
                   <strong class="schedule-section-title">Ученики</strong>
                 </span>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-expanded={studentsScheduleOpen()} aria-hidden="true"><ChevronLeft /></span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-expanded={studentsScheduleOpen() ? "true" : "false"} aria-hidden="true"><ChevronLeft /></span>
               </button>
               <DisclosurePanel open={studentsScheduleOpen()}>
                 <ParticipantSchedule
@@ -57,13 +57,13 @@ function AdminPage(options) {
             </section>
             <section class="schedule-section participant-panel">
               <button type="button" class="teacher-card schedule-section-toggle"
-                aria-expanded={teachersScheduleOpen()}
+                aria-expanded={teachersScheduleOpen() ? "true" : "false"}
                 onClick={() => setTeachersScheduleOpen((open) => !open)}>
                 <span class="person-main">
                   <span class="avatar teacher-avatar" aria-hidden="true"><GraduationCap /></span>
                   <strong class="schedule-section-title">Учителя</strong>
                 </span>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-expanded={teachersScheduleOpen()} aria-hidden="true"><ChevronLeft /></span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-expanded={teachersScheduleOpen() ? "true" : "false"} aria-hidden="true"><ChevronLeft /></span>
               </button>
               <DisclosurePanel open={teachersScheduleOpen()}>
                 <ParticipantSchedule
