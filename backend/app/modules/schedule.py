@@ -132,7 +132,8 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     participant = db.get(User, target_id)
     if participant is None or (participant.archived_at and role != "admin") or participant.role not in {"teacher", "student"}:
         raise HTTPException(404, "Участник не найден")
-    now = int(time())
+    server_now = time()
+    now = int(server_now)
     start = start or datetime.now(UTC) - timedelta(days=14)
     end = end or start + timedelta(days=42)
     if not timedelta(0) < end - start <= timedelta(days=100):
@@ -175,7 +176,8 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         upcoming = upcoming.where(LessonSlot.student_id == participant.id)
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
-    return {"counters": counters, "queue": queue, "next_counter_change_at": next_change, "slots": [{
+    return {"counters": counters, "queue": queue, "server_now": server_now,
+            "next_counter_change_at": next_change, "slots": [{
         "id": slot.id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
         "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
         "status": "past" if slot.student_id and slot.ends_at <= now else slot.status,

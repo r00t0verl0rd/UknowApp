@@ -51,7 +51,7 @@ def visible_payload(db, principal, payload):
     event = json.loads(payload)
     if event.get("resync"):
         return json.dumps({"resync": True})
-    if event.get("schedule_changed"):
+    if event.get("schedule_changed") or event.get("directory_changed"):
         return payload
     lookup = {"conversation": panel_visible_conversation, "personal": personal_conversation}.get(event.get("conversation_type"))
     if lookup:

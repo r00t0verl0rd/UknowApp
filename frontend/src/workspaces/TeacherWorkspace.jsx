@@ -79,7 +79,7 @@ function TeacherStructurePage(options) {
       request("/api/schedule?include_slots=false", { signal: requestController.signal }).then((data) => {
         if (!requestController.signal.aborted && Array.isArray(data.queue)) {
           clearTimeout(counterTimer);
-          counterTimer = scheduleCounterRefresh(data.next_counter_change_at, () => {
+          counterTimer = scheduleCounterRefresh(data.next_counter_change_at, data.server_now, () => {
             if (!document.hidden) loadTotals();
           });
           setLessonTotals(new Map(data.queue.map((student) => [student.id, student])));

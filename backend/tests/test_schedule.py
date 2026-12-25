@@ -16,7 +16,7 @@ from app.modules.auth.service import require_panel_user
 from app.modules.dependencies import get_db
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import Session
 from test_sqlite_to_postgres import target  # noqa: F401
 
@@ -53,6 +53,7 @@ def school(request, tmp_path):
                 "user_id": actor if actor != 1 else None, "admin_id": 1 if actor == 1 else None}
 
     app = FastAPI()
+    app.state.engine = engine
     app.include_router(schedule.router)
     app.include_router(routes.router)
     app.dependency_overrides = {get_db: db_dependency, require_panel_user: principal}
@@ -246,6 +247,8 @@ def test_assignment_cancellation_correction_and_archive(school, lesson_time):
     assert admin("DELETE", "/users/12").json()["archived_user_id"] == 12
     assert all(user["id"] != 12 for user in admin("GET", "/users").json())
     assert [user["id"] for user in admin("GET", "/users?archived=true").json()] == [12]
+    replacement = admin("POST", "/users", {"full_name": "Student A", "role": "student"})
+    assert replacement.status_code == 201
     assert send(school, "GET", 1, "?participant_id=12").json()["counters"] == {
         "purchased": 0, "available": 0, "active": 0, "past": 0,
     }
@@ -290,9 +293,27 @@ def test_counter_deadline_is_independent_of_visible_days(school, lesson_time, mo
     for actor in (11, 12):
         data = send(school, "GET", actor, "?include_slots=false").json()
         assert data["slots"] == []
+        assert abs(data["server_now"] - datetime.now(UTC).timestamp()) < 5
         assert data["next_counter_change_at"] == end
     monkeypatch.setattr("app.modules.schedule.time", lambda: end)
-    assert send(school, "GET", 12, "?include_slots=false").json()["next_counter_change_at"] is None
+    data = send(school, "GET", 12, "?include_slots=false").json()
+    assert data["server_now"] == end
+    assert data["next_counter_change_at"] is None
+
+
+def test_archived_at_column_uses_timezone_aware_postgres_type(school):
+    engine = school.state.engine
+    if engine.dialect.name == "postgresql":
+        from app.migrations import upgrade_archived_at_timezone
+
+        with engine.begin() as connection:
+            connection.execute(text(
+                "ALTER TABLE users ALTER COLUMN archived_at TYPE TIMESTAMP USING archived_at AT TIME ZONE 'UTC'"
+            ))
+            upgrade_archived_at_timezone(connection)
+        archived_at = next(column for column in inspect(engine).get_columns("users")
+                           if column["name"] == "archived_at")
+        assert archived_at["type"].timezone is True
 
 
 def test_directory_event_is_admin_only(school):

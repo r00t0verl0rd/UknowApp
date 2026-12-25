@@ -131,9 +131,9 @@ export default function ParticipantSchedule(props) {
       document.removeEventListener("visibilitychange", updateClock);
     };
   });
-  createEffect(() => [props.open, scheduleData()?.next_counter_change_at], ([open, timestamp]) => {
+  createEffect(() => [props.open, scheduleData()?.next_counter_change_at, scheduleData()?.server_now], ([open, timestamp, serverNow]) => {
     if (!open) return;
-    const timer = scheduleCounterRefresh(timestamp, () => subscription?.invalidate());
+    const timer = scheduleCounterRefresh(timestamp, serverNow, () => subscription?.invalidate());
     return () => clearTimeout(timer);
   });
   return (

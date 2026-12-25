@@ -246,3 +246,10 @@ def test_sse_personal_message_is_hydrated_only_for_participants(api):
         assert student["message"]["can_delete"] is False
         assert student["message"]["text"] == "Private SSE"
         assert outsider == {"resync": True}
+
+
+def test_sse_directory_change_is_forwarded_without_resync():
+    from app.modules.panel.session import visible_payload
+
+    payload = json.dumps({"directory_changed": True, "event_id": 123})
+    assert visible_payload(None, {"role": "admin", "admin_id": 1}, payload) == payload

@@ -40,7 +40,20 @@ def upgrade_lesson_schedule(connection):
 
 def upgrade_schedule_accounting(connection):
     if "archived_at" not in {col["name"] for col in inspect(connection).get_columns("users")}:
-        connection.execute(text("ALTER TABLE users ADD COLUMN archived_at TIMESTAMP"))
+        timestamp = "TIMESTAMP WITH TIME ZONE" if connection.dialect.name == "postgresql" else "TIMESTAMP"
+        connection.execute(text(f"ALTER TABLE users ADD COLUMN archived_at {timestamp}"))
+
+
+def upgrade_archived_at_timezone(connection):
+    if connection.dialect.name != "postgresql":
+        return
+    archived_at = next(col for col in inspect(connection).get_columns("users") if col["name"] == "archived_at")
+    if not getattr(archived_at["type"], "timezone", False):
+        # Older migration versions wrote naive values from UTC application time.
+        connection.execute(text(
+            "ALTER TABLE users ALTER COLUMN archived_at TYPE TIMESTAMP WITH TIME ZONE "
+            "USING archived_at AT TIME ZONE 'UTC'"
+        ))
 
 
 # Не меняйте старые ID миграций; новые добавляйте в конец.
@@ -65,6 +78,7 @@ MIGRATIONS = (
     ("2026-12-25-admin-message-keys", upgrade_admin_message_keys),
     ("2026-12-25-lesson-schedule", upgrade_lesson_schedule),
     ("2026-12-25-schedule-accounting", upgrade_schedule_accounting),
+    ("2026-12-26-archived-at-timezone", upgrade_archived_at_timezone),
 )
 
 

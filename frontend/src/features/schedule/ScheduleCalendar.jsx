@@ -191,19 +191,7 @@ export default function ScheduleCalendar(options) {
                         }}
                         onPointerDown={(event) => {
                           if (!canEdit() || options.busy()) return;
-                          event.preventDefault();
-                          event.stopPropagation();
-                          const lockPageScroll = event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches;
-                          setActiveDrag({
-                            id: block().id,
-                            block: block(),
-                            pointerOffsetY: lockPageScroll ? 0 : event.clientY - event.currentTarget.getBoundingClientRect().top,
-                            originX: event.clientX,
-                            originY: event.clientY,
-                            hasMoved: false,
-                            lockPageScroll,
-                          });
-                          event.currentTarget.parentElement.setPointerCapture(event.pointerId);
+                          startDrag(event, block());
                         }}
                         onClick={(event) => {
                           event.stopPropagation();

@@ -42,6 +42,7 @@ def validate_panel_username(db: Session, username: str, exclude_user_id: int | N
         raise HTTPException(status_code=409, detail="Этот логин зарезервирован для администратора")
     statement = select(User.id).where(
         User.role.in_(["teacher", "student"]),
+        User.archived_at.is_(None),
         User.web_login_key == normalize_login(cleaned),
     )
     if exclude_user_id is not None:
