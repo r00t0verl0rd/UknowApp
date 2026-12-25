@@ -1,6 +1,6 @@
 @use "../core/primitives";
 // Кнопка назначения остаётся компактной.
-:root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn {
+:root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student.btn {
   box-sizing:border-box;
   width:fit-content;
   max-width:100%;
@@ -16,30 +16,30 @@
   white-space:nowrap;
   transition:var(--control-transition);
 }
-:root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn svg {
+:root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student.btn svg {
   flex:0 0 13px;
   width:13px;
   height:13px;
 }
 @media (hover: hover) and (pointer: fine) {
-  :root[data-theme] .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn:hover:not(:disabled) {
+  :root[data-theme] .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student.btn:hover:not(:disabled) {
     background:var(--ui-control-hover);
     border-color:var(--ui-border-strong);
     color:var(--purple);
   }
 }
-:root[data-theme] .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn:focus-visible {
+:root[data-theme] .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student.btn:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }
 @media (max-width: 1024px) {
-  :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn {
+  :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student.btn {
     min-height:38px;
     height:38px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .add-student.btn {
+  :root .workspace-shell .workspace-content:has(.admin-card) .teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student.btn {
     transition:none;
   }
 }

@@ -1,0 +1,25 @@
+:root {
+  --disclosure-size-transition:220ms ease;
+  --disclosure-fade-transition:180ms ease;
+}
+.ui-disclosure-panel {
+  display:grid;
+  grid-template-rows:minmax(0, 0fr);
+  opacity:0;
+  transition:grid-template-rows var(--disclosure-size-transition), opacity var(--disclosure-fade-transition);
+}
+.ui-disclosure-panel[data-open="true"] {
+  grid-template-rows:minmax(0, 1fr);
+  opacity:1;
+}
+.ui-disclosure-content {
+  min-height:0;
+  min-width:0;
+  overflow:clip;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --disclosure-size-transition:0ms;
+    --disclosure-fade-transition:0ms;
+  }
+}

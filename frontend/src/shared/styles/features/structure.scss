@@ -500,7 +500,7 @@
 
 :root[data-theme] .workspace-shell {
   .workspace-content:has(.admin-card) {
-    :is(.teacher-branch > .add-student, .unassigned-student-actions > .btn.outline) {
+    :is(.teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student, .unassigned-student-actions > .btn.outline) {
       background:var(--ui-control-bg);
       border-color:var(--ui-border);
       color:var(--muted);

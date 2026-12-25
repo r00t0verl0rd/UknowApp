@@ -1,3 +1,4 @@
+import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
 import { lazy, Loading, Switch, Match, For, createSignal, createEffect, createMemo } from "solid-js";
@@ -300,130 +301,130 @@ function WeekCalendar(props) {
           )}
         </div>
       </div>
-      {selectedParticipantId() && (
+      <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class="teacher-branch schedule-participant-detail" />
-      )}
-      <div class="schedule-calendar-frame" hidden={!selectedParticipantId()}>
-        <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
-          <IconButton
-            class="schedule-calendar-nav-return"
-            tone="neutral"
-            aria-label="Вернуться к текущей дате"
-            onClick={goToToday}
-          ><RotateCw /></IconButton>
-          <span class="schedule-calendar-range" aria-live="polite">{calendarVisible() ? visibleRange() : "Календарь"}</span>
-          <IconButton
-            class="schedule-calendar-expand ui-expand-chevron"
-            tone="neutral"
-            aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
-            aria-expanded={calendarVisible()}
-            aria-controls={`schedule-calendar-${props.viewKey}`}
-            onClick={() => {
-              setCalendarMounted(true);
-              setCalendarVisible((visible) => !visible);
+        <div class="schedule-calendar-frame">
+          <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
+            <IconButton
+              class="schedule-calendar-nav-return"
+              tone="neutral"
+              aria-label="Вернуться к текущей дате"
+              onClick={goToToday}
+            ><RotateCw /></IconButton>
+            <span class="schedule-calendar-range" aria-live="polite">{calendarVisible() ? visibleRange() : "Календарь"}</span>
+            <IconButton
+              class="schedule-calendar-expand ui-expand-chevron"
+              tone="neutral"
+              aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
+              aria-expanded={calendarVisible()}
+              aria-controls={`schedule-calendar-${props.viewKey}`}
+              onClick={() => {
+                setCalendarMounted(true);
+                setCalendarVisible((visible) => !visible);
+              }}
+            ><ChevronDown /></IconButton>
+          </div>
+          <div
+            id={`schedule-calendar-${props.viewKey}`}
+            class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
+            data-view-scroll-key={props.viewKey}
+            role="region"
+            aria-label="Календарь по датам"
+            aria-hidden={!calendarVisible()}
+            inert={!calendarVisible()}
+            tabindex="0"
+            ref={(element) => {
+              calendarScroll = element;
             }}
-          ><ChevronDown /></IconButton>
-        </div>
-        <div
-          id={`schedule-calendar-${props.viewKey}`}
-          class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
-          data-view-scroll-key={props.viewKey}
-          role="region"
-          aria-label="Календарь по датам"
-          aria-hidden={!calendarVisible()}
-          inert={!calendarVisible()}
-          tabindex="0"
-          ref={(element) => {
-            calendarScroll = element;
-          }}
-          onScroll={handleCalendarScroll}
-        >
-          {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
-            <div class="schedule-calendar-corner" />
-            <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
-            <div class="schedule-calendar-time-track">
-              <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
-              <div
-                class="schedule-current-time-indicator"
-                style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
-                aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
-              ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
-            </div>
-            <For each={dates()}>
-              {(day) => (
+            onScroll={handleCalendarScroll}
+          >
+            {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
+              <div class="schedule-calendar-corner" />
+              <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
+              <div class="schedule-calendar-time-track">
+                <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
                 <div
-                  class={`schedule-calendar-day-track${day.isWeekend ? " is-weekend" : ""}`}
-                  data-calendar-date={day.key}
-                  aria-label={day.label}
-                  onClick={(event) => addFreeTime(event, day)}
-                  onPointerMove={(event) => {
-                    moveFreeTime(event);
-                    updateCursorPosition(event);
-                  }}
-                  onPointerLeave={() => {
-                    if (!activeDrag()) setCursorPosition(null);
-                  }}
-                  onPointerUp={finishFreeTimeDrag}
-                  onPointerCancel={() => setActiveDrag(null)}
-                >
-                  {cursorPosition()?.dayKey === day.key && (
-                    <div
-                      class="schedule-cursor-time-indicator"
-                      style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
-                      aria-hidden="true"
-                    ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
-                  )}
-                  <For each={blocksByDay().get(day.key) ?? []}>
-                    {(block) => {
-                      const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
-                      return (
-                        <button
-                          class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
-                          data-view-anchor={`schedule-free-time:${block.dayKey}:${block.startMinute}`}
-                          type="button"
-                          aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
-                          style={{
-                            top: `${block.startMinute / 60 * calendarHourHeight}px`,
-                            height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
-                          }}
-                          onPointerDown={(event) => {
-                            event.preventDefault();
-                            event.stopPropagation();
-                            const bounds = event.currentTarget.getBoundingClientRect();
-                            setActiveDrag({
-                              id: block.id,
-                              participantId: block.participantId,
-                              pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
-                                ? 0
-                                : event.clientY - bounds.top,
-                              originX: event.clientX,
-                              originY: event.clientY,
-                              hasMoved: false,
-                              lockPageScroll: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches,
-                            });
-                            event.currentTarget.parentElement.setPointerCapture(event.pointerId);
-                          }}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            if (event.detail === 0) {
-                              setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block.id));
-                            }
-                          }}
-                        >
-                          <span>Свободное</span>
-                          <span class="schedule-free-time-short">Своб.</span>
-                          <small>{timeLabel()}</small>
-                        </button>
-                      );
+                  class="schedule-current-time-indicator"
+                  style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+                  aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
+                ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
+              </div>
+              <For each={dates()}>
+                {(day) => (
+                  <div
+                    class={`schedule-calendar-day-track${day.isWeekend ? " is-weekend" : ""}`}
+                    data-calendar-date={day.key}
+                    aria-label={day.label}
+                    onClick={(event) => addFreeTime(event, day)}
+                    onPointerMove={(event) => {
+                      moveFreeTime(event);
+                      updateCursorPosition(event);
                     }}
-                  </For>
-                </div>
-              )}
-            </For>
-          </div>}
+                    onPointerLeave={() => {
+                      if (!activeDrag()) setCursorPosition(null);
+                    }}
+                    onPointerUp={finishFreeTimeDrag}
+                    onPointerCancel={() => setActiveDrag(null)}
+                  >
+                    {cursorPosition()?.dayKey === day.key && (
+                      <div
+                        class="schedule-cursor-time-indicator"
+                        style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
+                        aria-hidden="true"
+                      ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
+                    )}
+                    <For each={blocksByDay().get(day.key) ?? []}>
+                      {(block) => {
+                        const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
+                        return (
+                          <button
+                            class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
+                            data-view-anchor={`schedule-free-time:${block.dayKey}:${block.startMinute}`}
+                            type="button"
+                            aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
+                            style={{
+                              top: `${block.startMinute / 60 * calendarHourHeight}px`,
+                              height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
+                            }}
+                            onPointerDown={(event) => {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              const bounds = event.currentTarget.getBoundingClientRect();
+                              setActiveDrag({
+                                id: block.id,
+                                participantId: block.participantId,
+                                pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
+                                  ? 0
+                                  : event.clientY - bounds.top,
+                                originX: event.clientX,
+                                originY: event.clientY,
+                                hasMoved: false,
+                                lockPageScroll: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches,
+                              });
+                              event.currentTarget.parentElement.setPointerCapture(event.pointerId);
+                            }}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              if (event.detail === 0) {
+                                setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block.id));
+                              }
+                            }}
+                          >
+                            <span>Свободное</span>
+                            <span class="schedule-free-time-short">Своб.</span>
+                            <small>{timeLabel()}</small>
+                          </button>
+                        );
+                      }}
+                    </For>
+                  </div>
+                )}
+              </For>
+            </div>}
+          </div>
+          {calendarVisible() && scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
         </div>
-        {calendarVisible() && scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
-      </div>
+      </DisclosurePanel>
     </div>
   );
 }
@@ -449,44 +450,46 @@ function AdminPage(options) {
       <Match when={options.context.page === "schedule"}>
         <section class="schedule-page" aria-label="Расписание">
           <div class="schedule-sections">
-            <details
-              class="schedule-section teacher-branch"
-              onToggle={(event) => setStudentsScheduleOpen(event.currentTarget.open)}
-            >
-              <summary class="student-card">
-                <div class="person-main">
+            <section class="schedule-section teacher-branch">
+              <button type="button" class="student-card schedule-section-toggle"
+                aria-expanded={studentsScheduleOpen()}
+                onClick={() => setStudentsScheduleOpen((open) => !open)}>
+                <span class="person-main">
                   <span class="avatar student-avatar" aria-hidden="true"><Smile /></span>
                   <strong class="schedule-section-title">Ученики</strong>
-                </div>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
-              </summary>
-              <WeekCalendar
-                open={studentsScheduleOpen()}
-                viewKey="students"
-                role="student"
-                roleLabel="ученика"
-                people={() => options.context.directory.users.filter((user) => user.role === "student")}
-              />
-            </details>
-            <details
-              class="schedule-section teacher-branch"
-              onToggle={(event) => setTeachersScheduleOpen(event.currentTarget.open)}
-            >
-              <summary class="teacher-card">
-                <div class="person-main">
+                </span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-expanded={studentsScheduleOpen()} aria-hidden="true"><ChevronLeft /></span>
+              </button>
+              <DisclosurePanel open={studentsScheduleOpen()}>
+                <WeekCalendar
+                  open={studentsScheduleOpen()}
+                  viewKey="students"
+                  role="student"
+                  roleLabel="ученика"
+                  people={() => options.context.directory.users.filter((user) => user.role === "student")}
+                />
+              </DisclosurePanel>
+            </section>
+            <section class="schedule-section teacher-branch">
+              <button type="button" class="teacher-card schedule-section-toggle"
+                aria-expanded={teachersScheduleOpen()}
+                onClick={() => setTeachersScheduleOpen((open) => !open)}>
+                <span class="person-main">
                   <span class="avatar teacher-avatar" aria-hidden="true"><GraduationCap /></span>
                   <strong class="schedule-section-title">Учителя</strong>
-                </div>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
-              </summary>
-              <WeekCalendar
-                open={teachersScheduleOpen()}
-                viewKey="teachers"
-                role="teacher"
-                roleLabel="учителя"
-                people={() => options.context.directory.users.filter((user) => user.role === "teacher")}
-              />
-            </details>
+                </span>
+                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-expanded={teachersScheduleOpen()} aria-hidden="true"><ChevronLeft /></span>
+              </button>
+              <DisclosurePanel open={teachersScheduleOpen()}>
+                <WeekCalendar
+                  open={teachersScheduleOpen()}
+                  viewKey="teachers"
+                  role="teacher"
+                  roleLabel="учителя"
+                  people={() => options.context.directory.users.filter((user) => user.role === "teacher")}
+                />
+              </DisclosurePanel>
+            </section>
           </div>
         </section>
       </Match>

@@ -1,3 +1,4 @@
+import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import { For } from "solid-js";
 import { createSignal } from "solid-js";
 import {
@@ -131,7 +132,7 @@ export default function StructurePage(options) {
                       </IconButton>
                     </div>
                   </div>
-                  {!collapsed() && (
+                  <DisclosurePanel open={!collapsed()}>
                     <Button
                       type="button"
                       class="add-student"
@@ -148,8 +149,7 @@ export default function StructurePage(options) {
                       <Plus />
                       Назначить ученика
                     </Button>
-                  )}
-                  {!collapsed() && (
+
                     <div class="student-list">
                       <For each={students()}>
                         {(student) => (
@@ -169,7 +169,7 @@ export default function StructurePage(options) {
                       </For>
                       {!students().length && <div class="empty-students">Нет назначенных учеников</div>}
                     </div>
-                  )}
+                  </DisclosurePanel>
                 </section>
               );
             }}
