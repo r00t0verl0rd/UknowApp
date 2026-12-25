@@ -66,15 +66,21 @@ export default function ScheduleCalendar(options) {
     }
     return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
   };
+  const isPast = (dayKey, minute) => {
+    const date = options.now();
+    const today = calendarDateKey(date);
+    return dayKey < today || (dayKey === today && minute <= date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60);
+  };
   const addFreeTime = (event, day) => {
     if (consumeDragClick()) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
+    if (options.busy() || isPast(day.key, startMinute)) return;
     const participantId = options.selectedParticipantId();
     if (!participantId) {
       options.setScheduleNotice(`Сначала выберите ${props.roleLabel}.`);
       return;
     }
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
     const overlaps = blocksByDay().get(day.key)?.some((block) =>
       startMinute < block.startMinute + freeTimeDuration &&
       startMinute + freeTimeDuration > block.startMinute);
@@ -141,17 +147,19 @@ export default function ScheduleCalendar(options) {
             {(day) => (
               <div
                 class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
+                style={{ "--schedule-past-height": day().key < calendarDateKey(options.now()) ? "100%" : day().key === calendarDateKey(options.now()) ? `${currentMinute() / 1440 * 100}%` : "0%" }}
                 data-calendar-date={day().key}
                 aria-label={day().label}
                 onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
                 onPointerMove={(event) => {
                   const point = calendarPoint(event);
                   moveFreeTime(event, point);
-                  if (!point) {
+                  if (!point || isPast(point.dayKey, point.minute)) {
                     setCursorPosition(null);
                     return;
                   }
                   const minute = activeDrag()?.target?.startMinute ?? snapToCursorStep(point.minute);
+                  if (isPast(point.dayKey, minute)) { setCursorPosition(null); return; }
                   setCursorPosition((current) => current?.dayKey === point.dayKey && current.minute === minute
                     ? current : { dayKey: point.dayKey, minute });
                 }}
@@ -161,7 +169,7 @@ export default function ScheduleCalendar(options) {
                 onPointerUp={finishFreeTimeDrag}
                 onPointerCancel={() => setActiveDrag(null)}
               >
-                {cursorPosition()?.dayKey === day().key && (
+                {cursorPosition()?.dayKey === day().key && !isPast(day().key, cursorPosition().minute) && (
                   <div
                     class="schedule-cursor-time-indicator"
                     style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
