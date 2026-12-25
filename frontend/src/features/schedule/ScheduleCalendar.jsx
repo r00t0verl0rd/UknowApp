@@ -1,4 +1,4 @@
-import { timezone, wallDate } from "../../shared/services/timezone.js";
+import { effectiveTimezone, wallDate } from "../../shared/services/timezone.js";
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
@@ -30,7 +30,7 @@ export default function ScheduleCalendar(options) {
   createEffect(calendarActive, (active) => {
     if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag);
   });
-  createEffect(() => [options.selectedParticipantId(), timezone()], () => {
+  createEffect(() => [options.selectedParticipantId(), effectiveTimezone()], () => {
     setCursorPosition(null);
     setActiveDrag(null);
   });

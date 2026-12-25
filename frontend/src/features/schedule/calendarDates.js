@@ -1,4 +1,4 @@
-import { timezone, wallDate } from "../../shared/services/timezone.js";
+import { timezone, effectiveTimezone, wallDate } from "../../shared/services/timezone.js";
 export const weekDays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 export const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
 export const calendarHourHeight = 36;
@@ -15,6 +15,7 @@ export const calendarMinute = date => { const wall = wallDate(date); return wall
 export const dayStart = (offset, origin = new Date()) => {
   const value = timezone();
   if (value === "auto") {
+    effectiveTimezone();
     const date = new Date(origin);
     date.setHours(0, 0, 0, 0);
     date.setDate(date.getDate() + offset);

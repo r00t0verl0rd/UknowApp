@@ -28,6 +28,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   let releaseParticipantLoad;
   const participantLoad = new Promise(resolve => { releaseParticipantLoad = resolve; });
   const actions = [];
+  const timezonePreferences = new Map();
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(12, 0, 0, 0);
@@ -43,6 +44,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         return route.fulfill({ json: { id: role === "teacher" ? 11 : 12, role, full_name: "Пользователь",
           permissions: ["dialogs.own", "boards.view", "structure.view",
             ...(role === "admin" ? ["school.manage", "users.manage"] : [])] } });
+      }
+      if (url.pathname === "/api/view-preferences") {
+        const key = "value:settings.timezone";
+        const value = route.request().method() === "PATCH" ? route.request().postDataJSON().values[key] : undefined;
+        if (value !== undefined) timezonePreferences.set(role, value);
+        return route.fulfill({ json: { values: timezonePreferences.has(role) ? { [key]: timezonePreferences.get(role) } : {} } });
       }
       if (url.pathname === "/api/admin/users") {
         return route.fulfill({ json: [
@@ -307,7 +314,31 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.waitForFunction(() => document.documentElement.hasAttribute("data-workspace-installed"));
     for (const direction of [1, -1]) await checkScrollHandoff(true, true, direction);
     assert.equal(await admin.evaluate(() => window.scrollY), 0);
+    await admin.setViewportSize({ width: 1280, height: 900 });
+    const settings = () => admin.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
+    const timezoneSelect = admin.getByLabel("Часовой пояс");
+    await settings();
+    assert.equal(await timezoneSelect.inputValue(), "auto");
+    const savedTimezone = admin.waitForResponse(response => response.url().endsWith("/api/view-preferences") &&
+      response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "7");
+    await timezoneSelect.selectOption("7");
+    await savedTimezone;
+    await admin.reload();
+    await settings();
+    assert.equal(await timezoneSelect.inputValue(), "7");
     await admin.close();
+    // A fresh browser context has no local settings and restores the account value from the server.
+    const newDevice = await calendar("admin");
+    await newDevice.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
+    assert.equal(await newDevice.getByLabel("Часовой пояс").inputValue(), "7");
+    const savedAuto = newDevice.waitForResponse(response => response.url().endsWith("/api/view-preferences") &&
+      response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "auto");
+    await newDevice.getByLabel("Часовой пояс").selectOption("auto");
+    await savedAuto;
+    await newDevice.reload();
+    await newDevice.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
+    assert.equal(await newDevice.getByLabel("Часовой пояс").inputValue(), "auto");
+    await newDevice.close();
 
     const student = await calendar("student");
     assert.equal(await student.getByRole("button", { name: /Свободное,.*12:00/ }).count(), 0);

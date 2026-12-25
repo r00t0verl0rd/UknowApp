@@ -1,6 +1,8 @@
 import test from "node:test";
 import { readScrollPositions, saveScrollPositions, saveViewPreference, viewPreference } from "../src/shared/services/viewSession.js";
 import assert from "node:assert/strict";
+import { timezone, restoreTimezone, saveTimezone, wallDate } from "../src/shared/services/timezone.js";
+import { dayStart, slotStart } from "../src/features/schedule/calendarDates.js";
 import {
   activateViewPreferences, deactivateViewPreferences, queueViewValue, syncedViewValue,
 } from "../src/shared/services/viewPreferenceSync.js";
@@ -16,6 +18,7 @@ test("account preferences restore from the server and keep pending changes isola
   const calls = [];
   const server = {
     "value:navigation.page": "schedule",
+    "value:settings.timezone": "3",
     state: { preferences: { "chats.filter": "all", "users.sort": "teachers" } },
   };
   globalThis.fetch = async (_, options) => {
@@ -33,6 +36,14 @@ test("account preferences restore from the server and keep pending changes isola
   await activateViewPreferences("admin:1");
   assert.equal(syncedViewValue("admin:1", "value:navigation.page"), "schedule");
   assert.equal(viewPreference("admin:1", "users.sort"), "teachers");
+  restoreTimezone("admin:1");
+  assert.equal(timezone(), "3");
+  const instant = new Date("2026-12-26T21:30:00Z");
+  assert.equal(wallDate(instant).toISOString(), "2026-12-27T00:30:00.000Z");
+  saveTimezone("admin:1", "7");
+  assert.equal(timezone(), "7");
+  assert.equal(dayStart(0, instant).toISOString(), "2026-12-26T17:00:00.000Z");
+  assert.equal(slotStart("2026-12-27", 270), "2026-12-26T21:30:00.000Z");
   // A second device changes the filter while this device scrolls and changes the sort.
   server["preference:chats.filter"] = "unread";
   saveScrollPositions("admin:1", "users", { content: { top: 210, left: 0 } });
@@ -49,8 +60,33 @@ test("account preferences restore from the server and keep pending changes isola
   assert.equal(viewPreference("admin:1", "chats.filter"), "unread");
   assert.equal(viewPreference("admin:1", "users.sort"), "students");
   assert.equal(readScrollPositions("admin:1", "users").content.top, 210);
+  restoreTimezone("admin:1");
+  assert.equal(timezone(), "7");
+  assert.equal(server["value:settings.timezone"], "7");
+  saveTimezone("admin:1", "auto");
+  const previousZone = process.env.TZ;
+  try {
+    process.env.TZ = "America/New_York";
+    assert.equal(wallDate(instant).toISOString(), "2026-12-26T16:30:00.000Z");
+    process.env.TZ = "Asia/Novosibirsk";
+    assert.equal(wallDate(instant).toISOString(), "2026-12-27T04:30:00.000Z");
+    assert.equal(timezone(), "auto");
+  } finally {
+    if (previousZone === undefined) delete process.env.TZ;
+    else process.env.TZ = previousZone;
+  }
+  await new Promise(resolve => setTimeout(resolve, 650));
+  assert.equal(server["value:settings.timezone"], "auto");
   deactivateViewPreferences();
   server["value:navigation.page"] = "schedule";
+  delete server["value:settings.timezone"];
   await activateViewPreferences("teacher:1");
   assert.equal(syncedViewValue("teacher:1", "value:navigation.page"), "schedule");
+  restoreTimezone("teacher:1");
+  assert.equal(timezone(), "auto");
+  saveTimezone("teacher:1", "-5");
+  restoreTimezone("admin:1");
+  assert.equal(timezone(), "auto");
+  restoreTimezone("teacher:1");
+  assert.equal(timezone(), "-5");
 });

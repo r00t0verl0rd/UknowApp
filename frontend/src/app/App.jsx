@@ -12,6 +12,7 @@ import { createConversationSync } from "../features/conversations/state/createCo
 import AppToast from "../shared/components/AppToast.jsx";
 import { installViewportEnvironment } from "../shared/services/viewportEnvironment.js";
 import { viewAccountKey, readViewState, saveViewPreferences, persistentViewValue, savePersistentViewValue } from "../shared/services/viewSession.js";
+import { restoreTimezone, installBrowserTimezoneTracking } from "../shared/services/timezone.js";
 import { readUserSortPreference } from "../shared/services/userSortPreference.js";
 import Button from "../shared/components/Button.jsx";
 import LoginPage from "./authentication/LoginPage.jsx";
@@ -58,6 +59,7 @@ export default function App() {
 }
 function Application(options) {
   const authState = createAuthState();
+  createEffect(() => [], () => installBrowserTimezoneTracking());
   const restoreFlow = createRestoreFlow({
     get auth() { return authState.auth; },
   });
@@ -113,6 +115,7 @@ function Application(options) {
   function setProfile(profile) {
     const id = viewAccountKey(profile);
     if (id && id !== viewAccountKey(authState.profile)) {
+      restoreTimezone(id);
       const preferences = readViewState(id).preferences || {};
       previousValues = viewPreferences.map(([name, , setter], i) => {
         const value = preferences[name] ?? (name === "users.sort" && profile.role === "admin"

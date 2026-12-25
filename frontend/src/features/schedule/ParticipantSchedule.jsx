@@ -1,4 +1,4 @@
-import { timezone, formatZoned } from "../../shared/services/timezone.js";
+import { effectiveTimezone, formatZoned } from "../../shared/services/timezone.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
@@ -54,7 +54,7 @@ export default function ParticipantSchedule(props) {
   const [movingLesson, setMovingLesson] = createSignal(null);
   let subscription;
   const scheduleData = () => snapshot()?.participantId === selectedParticipantId() ? snapshot().data : null;
-  createEffect(() => [props.open, selectedParticipantId(), dayRangeStart(), calendarVisible(), refreshVersion(), timezone()], ([open, id, start, visible]) => {
+  createEffect(() => [props.open, selectedParticipantId(), dayRangeStart(), calendarVisible(), refreshVersion(), effectiveTimezone()], ([open, id, start, visible]) => {
     if (!open || !id) return;
     const controller = new AbortController();
     const params = new URLSearchParams({
