@@ -1,3 +1,4 @@
+import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../shared/services/viewSession.js";
 import IconButton from "../shared/components/IconButton.jsx";
 import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
 import "../shared/styles/workspace/boards.scss";
@@ -20,8 +21,18 @@ export default function AdminWorkspace(props) {
   );
 }
 function AdminPage(options) {
-  const [studentsScheduleOpen, setStudentsScheduleOpen] = createSignal(false);
-  const [teachersScheduleOpen, setTeachersScheduleOpen] = createSignal(false);
+  const accountKey = viewAccountKey(options.context.profile);
+  const sectionState = name => {
+    const key = "schedule." + name + ".open";
+    const [value, setValue] = createSignal(persistentViewValue(accountKey, key, false) === true);
+    return [value, update => setValue(previous => {
+      const next = typeof update === "function" ? update(previous) : update;
+      savePersistentViewValue(accountKey, key, next);
+      return next;
+    })];
+  };
+  const [studentsScheduleOpen, setStudentsScheduleOpen] = sectionState("students");
+  const [teachersScheduleOpen, setTeachersScheduleOpen] = sectionState("teachers");
   return (
     <Switch>
       <Match when={options.context.page === "boards"}>
@@ -47,6 +58,7 @@ function AdminPage(options) {
               <DisclosurePanel open={studentsScheduleOpen()}>
                 <ParticipantSchedule
                   open={studentsScheduleOpen()}
+                  viewAccountKey={accountKey}
                   viewKey="students"
                   role="student"
                   canGrantLessons
@@ -69,6 +81,7 @@ function AdminPage(options) {
               <DisclosurePanel open={teachersScheduleOpen()}>
                 <ParticipantSchedule
                   open={teachersScheduleOpen()}
+                  viewAccountKey={accountKey}
                   viewKey="teachers"
                   canCancelBookings
                   role="teacher"
