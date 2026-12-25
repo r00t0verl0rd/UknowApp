@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { chromium } from "playwright";
+import { preview } from "vite";
+
+test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 45000 }, async () => {
+  const port = 22274;
+  const clients = new Set();
+  const events = createServer((_request, response) => {
+    response.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store" });
+    response.write(": connected\n\n");
+    clients.add(response);
+    response.on("close", () => clients.delete(response));
+  });
+  events.listen(0, "127.0.0.1");
+  await once(events, "listening");
+  const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true,
+    proxy: { "/api/panel/events": `http://127.0.0.1:${events.address().port}` } }, logLevel: "error" });
+  const publish = () => {
+    for (const client of clients) client.write('event: update\ndata: {"schedule_changed":true}\n\n');
+  };
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+  let slot;
+  let credits = 0;
+  const actions = [];
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(12, 0, 0, 0);
+  const localStart = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+
+  async function calendar(role) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
+    await page.route("**/api/**", (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/panel/events") return route.fallback();
+      if (url.pathname === "/api/panel/me") {
+        return route.fulfill({ json: { id: role === "teacher" ? 11 : 12, role, full_name: "Пользователь",
+          permissions: ["dialogs.own", "boards.view", "structure.view",
+            ...(role === "admin" ? ["school.manage", "users.manage"] : [])] } });
+      }
+      if (url.pathname === "/api/admin/users") {
+        return route.fulfill({ json: [{ id: 12, role: "student", full_name: "Тестовый ученик" }] });
+      }
+      if (url.pathname === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });
+      if (url.pathname === "/api/schedule/students/12/grants") {
+        actions.push("grant");
+        credits += route.request().postDataJSON().quantity;
+        publish();
+        return route.fulfill({ json: { ok: true } });
+      }
+      if (url.pathname === "/api/schedule") {
+        const booked = slot?.status === "booked";
+        return route.fulfill({ json: { slots: slot ? [slot] : [], queue: [],
+          counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
+      }
+      if (url.pathname.startsWith("/api/schedule/slots")) {
+        const body = route.request().postDataJSON();
+        if (route.request().method() === "POST") {
+          actions.push("open");
+          slot = { ...body, status: "open", revision: 1, can_change: true };
+        } else {
+          assert.equal(body.revision, slot.revision);
+          actions.push(body.action);
+          slot = { ...slot, status: body.action === "book" ? "booked" : "open", revision: slot.revision + 1 };
+        }
+        publish();
+        return route.fulfill({ json: { ok: true } });
+      }
+      return route.fulfill({ json: [] });
+    });
+    const eventConnection = role === "student"
+      ? page.waitForResponse(response => response.url().endsWith("/api/panel/events") && response.ok()) : null;
+    await page.goto(`http://127.0.0.1:${port}/schedule`);
+    await eventConnection;
+    return page;
+  }
+
+  try {
+    const admin = await calendar("admin");
+    await admin.getByRole("button", { name: "Ученики", exact: true }).click();
+    await admin.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
+    await admin.getByRole("button", { name: "Начислить занятия", exact: true }).click();
+    await admin.getByLabel("Количество занятий").fill("1");
+    await admin.getByRole("button", { name: "Начислить", exact: true }).click();
+    await admin.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(credits, 1);
+    assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
+    await admin.close();
+
+    const student = await calendar("student");
+    assert.equal(await student.getByRole("button", { name: /Свободное,.*12:00/ }).count(), 0);
+    const teacher = await calendar("teacher");
+    await teacher.getByRole("button", { name: "Открыть слот", exact: true }).click();
+    await teacher.getByLabel("Дата и местное время").fill(localStart);
+    await teacher.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
+    await teacher.close();
+
+    await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor({ timeout: 5000 });
+    assert.equal(await student.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
+    await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+    await student.getByRole("button", { name: "Записаться", exact: true }).click();
+    await student.getByRole("button", { name: /Вы записаны,.*12:00/ }).click();
+    await student.getByRole("button", { name: "Отменить запись", exact: true }).click();
+    await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
+    assert.deepEqual(actions, ["grant", "open", "book", "cancel"]);
+  } finally {
+    await browser.close();
+    events.closeAllConnections();
+    events.close();
+    await new Promise((resolve, reject) => server.httpServer.close(error => error ? reject(error) : resolve()));
+  }
+});

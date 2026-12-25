@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
@@ -159,6 +160,38 @@ class Assignment(Base):
     teacher: Mapped[User] = relationship(foreign_keys=[teacher_id])
     student: Mapped[User] = relationship(foreign_keys=[student_id])
     conversation: Mapped["Conversation"] = relationship(back_populates="assignment", uselist=False)
+
+
+class LessonGrant(Base):
+    __tablename__ = "lesson_grants"
+    __table_args__ = (CheckConstraint("quantity BETWEEN 1 AND 1000", name="ck_lesson_grant_quantity"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id", ondelete="SET NULL"))
+    quantity: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LessonSlot(Base):
+    __tablename__ = "lesson_slots"
+    __table_args__ = (
+        Index("ix_lesson_slots_teacher_start", "teacher_id", "starts_at"),
+        Index("ix_lesson_slots_student_start", "student_id", "starts_at"),
+        CheckConstraint("ends_at = starts_at + 3000", name="ck_lesson_slot_duration"),
+        CheckConstraint("status IN ('open', 'booked', 'closed')", name="ck_lesson_slot_status"),
+        CheckConstraint("(status = 'booked' AND student_id IS NOT NULL) OR "
+                        "(status <> 'booked' AND student_id IS NULL)", name="ck_lesson_slot_booking"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    student_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Whole UTC seconds provide identical interval comparisons in SQLite and PostgreSQL.
+    starts_at: Mapped[int] = mapped_column(BigInteger)
+    ends_at: Mapped[int] = mapped_column(BigInteger)
+    status: Mapped[str] = mapped_column(String(12), default="open")
+    revision: Mapped[int] = mapped_column(Integer, default=1)
 
 
 class Conversation(Base):

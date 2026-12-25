@@ -48,9 +48,11 @@ def _can_receive(principal: dict | None, audience: dict | None) -> bool:
     if user_id is None:
         return False
     if role == "teacher":
-        return audience.get("teacher_id") == user_id or audience.get("participant_id") == user_id
+        return (audience.get("teacher_id") == user_id or audience.get("participant_id") == user_id
+                or user_id in audience.get("teacher_ids", ()))
     if role == "student":
-        return audience.get("student_id") == user_id or audience.get("participant_id") == user_id
+        return (audience.get("student_id") == user_id or audience.get("participant_id") == user_id
+                or user_id in audience.get("student_ids", ()))
     return False
 
 
@@ -147,13 +149,26 @@ def publish_chat_update(
         "summary_by_role": summary_by_role or {},
         "admin_message_status": admin_message_status,
     }
+    return _publish_update(payload)
+
+
+def publish_schedule_update(teacher_ids=(), student_ids=()):
+    # Audience is stripped before sending. Clients re-read data with current permissions.
+    return _publish_update({
+        "schedule_changed": True,
+        "audience": {"teacher_ids": tuple(teacher_ids), "student_ids": tuple(student_ids)},
+    })
+
+
+def _publish_update(payload):
+    audience = payload.get("audience")
     global _latest_id, _latest_payload
     # Ограниченная подсказка для восстановления; курсоры выдаются по порядку.
     with _event_lock:
         _latest_id += 1
         recovery = {"audience": audience, "resync": True}
         encoded = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-        _latest_payload = (recovery if len(payload["message_ids"]) > 512 or
+        _latest_payload = (recovery if len(payload.get("message_ids", ())) > 512 or
                            len(encoded.encode("utf-8")) > _MAX_REPLAY_PAYLOAD_BYTES
                            else json.loads(encoded))
         _dispatch(payload, _latest_id)

@@ -5,13 +5,12 @@ from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
-
 from app import models
 from app.migrations import upgrade_schema
 from app.migrations.runtime_split import migrate_transport_state
 from app.migrations.sqlite_to_postgres import migrate, snapshot
+from sqlalchemy import create_engine, select, text
+from sqlalchemy.engine import make_url
 
 STAMP = datetime(2026, 1, 2, 3, 4, 5, 123456, tzinfo=UTC)
 HIGH = 1_000_000_500
@@ -36,6 +35,13 @@ def source(tmp_path):
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
             {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
         ])
+        conn.execute(models.LessonGrant.__table__.insert().values(
+            id="00000000-0000-4000-8000-000000000001", student_id=12, admin_id=3,
+            quantity=5, created_at=STAMP))
+        start = int(STAMP.timestamp())
+        conn.execute(models.LessonSlot.__table__.insert().values(
+            id="00000000-0000-4000-8000-000000000002", teacher_id=11, student_id=12,
+            starts_at=start, ends_at=start + 3000, status="booked", revision=2))
         conn.execute(models.Assignment.__table__.insert().values(id=21, teacher_id=11, student_id=12))
         conn.execute(models.Conversation.__table__.insert().values(
             id=31, assignment_id=21, teacher_id=11, student_id=12))
@@ -99,6 +105,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     report = migrate(backup, target)
     assert report["users"] == 2 and report["messages"] == 1
     assert report["admins"] == 1
+    assert report["lesson_grants"] == report["lesson_slots"] == 1
     assert report["alembic_version"] == 1
     assert migrate(source, target, verify_only=True) == report
     assert hashlib.sha256(source.read_bytes()).digest() == before

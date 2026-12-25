@@ -30,6 +30,14 @@ from .volatile_events import retire_realtime_events
 
 logger = logging.getLogger(__name__)
 
+
+def upgrade_lesson_schedule(connection):
+    from app.models import LessonGrant, LessonSlot
+
+    for model in (LessonGrant, LessonSlot):
+        model.__table__.create(connection, checkfirst=True)
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -50,6 +58,7 @@ MIGRATIONS = (
     ("2026-11-30-messenger-binding-source", upgrade_messenger_binding_source),
     ("2026-12-24-multi-admin-accounts", upgrade_admin_accounts),
     ("2026-12-25-admin-message-keys", upgrade_admin_message_keys),
+    ("2026-12-25-lesson-schedule", upgrade_lesson_schedule),
 )
 
 

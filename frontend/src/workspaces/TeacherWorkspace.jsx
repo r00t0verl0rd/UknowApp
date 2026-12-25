@@ -1,3 +1,5 @@
+import { subscribeScheduleUpdates } from "../features/schedule/scheduleEvents.js";
+import { request } from "../shared/services/api.js";
 import ParticipantSchedule from "../features/schedule/ParticipantSchedule.jsx";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/teacher.scss";
@@ -64,6 +66,27 @@ function TeacherStructurePage(options) {
   const students = () => options.context.chatState.chats.filter(
     (chat) => chat.student && chat.type !== "personal",
   );
+  const [lessonTotals, setLessonTotals] = createSignal(new Map());
+  createEffect(() => options.context.profile?.id, (teacherId) => {
+    if (!teacherId) return;
+    let controller;
+    const loadTotals = () => {
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      request("/api/schedule?include_slots=false", { signal: requestController.signal }).then((data) => {
+        if (!requestController.signal.aborted && Array.isArray(data.queue)) {
+          setLessonTotals(new Map(data.queue.map((student) => [student.id, student])));
+        }
+      }).catch(() => {});
+    };
+    loadTotals();
+    const unsubscribe = subscribeScheduleUpdates(loadTotals);
+    return () => {
+      controller?.abort();
+      unsubscribe?.();
+    };
+  });
   const [availableWidth, setAvailableWidth] = createSignal(900);
   const useGrid = () => students().length > ORBIT_STUDENT_LIMIT || availableWidth() < 720;
   const layout = createMemo(() => useGrid() ? null : buildTeacherOrbit(students().length, availableWidth()));
@@ -142,11 +165,11 @@ function TeacherStructurePage(options) {
                   <dl class="teacher-constellation-student-lessons">
                     <div>
                       <dt>Прошло</dt>
-                      <dd aria-label="Нет данных">—</dd>
+                      <dd>{lessonTotals().get(chat.student.id)?.past ?? "—"}</dd>
                     </div>
                     <div>
                       <dt>Предстоит</dt>
-                      <dd aria-label="Нет данных">—</dd>
+                      <dd>{lessonTotals().get(chat.student.id)?.active ?? "—"}</dd>
                     </div>
                   </dl>
                 </li>

@@ -266,6 +266,7 @@ export function createConversationSync(options) {
           requestRecovery();
           return;
         }
+        if (payload.schedule_changed) return;
         if (!payload.conversation_id) {
           requestRecovery();
           return;

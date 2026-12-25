@@ -1,0 +1,150 @@
+"""Integration coverage for lesson balances, authorization and concurrent booking."""
+
+import json
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
+from threading import Barrier
+from uuid import uuid4
+
+import pytest
+from app.event_hub import current_event_id, replay_ram_updates
+from app.migrations import upgrade_schema
+from app.models import Admin, Assignment, User
+from app.modules import schedule
+from app.modules.auth.service import require_panel_user
+from app.modules.dependencies import get_db
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from test_sqlite_to_postgres import target  # noqa: F401
+
+
+@pytest.fixture(params=["sqlite", "postgresql"])
+def school(request, tmp_path):
+    url = ("sqlite:///" + str(tmp_path / "school.db")
+           if request.param == "sqlite" else request.getfixturevalue("target"))
+    engine = create_engine(url)
+    with engine.begin() as connection:
+        if engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("PRAGMA foreign_keys=ON")
+        upgrade_schema(connection)
+    with Session(engine) as db:
+        db.add_all([
+            User(id=11, role="teacher", full_name="Teacher"),
+            User(id=12, role="student", full_name="Student A"),
+            User(id=13, role="student", full_name="Student B"),
+            User(id=14, role="teacher", full_name="Other teacher"),
+            Admin(id=1, config_key="1", name="Admin", username="administrator",
+                  login_key="administrator", password_hash="fixture-only", is_active=True),
+        ])
+        db.flush()
+        db.add_all([Assignment(teacher_id=11, student_id=12), Assignment(teacher_id=11, student_id=13)])
+        db.commit()
+
+    def db_dependency():
+        with Session(engine) as db:
+            yield db
+
+    def principal(http: Request):
+        actor = int(http.headers["x-actor"])
+        return {"role": "admin" if actor == 1 else "teacher" if actor in (11, 14) else "student",
+                "user_id": actor if actor != 1 else None, "admin_id": 1 if actor == 1 else None}
+
+    app = FastAPI()
+    app.include_router(schedule.router)
+    app.dependency_overrides = {get_db: db_dependency, require_panel_user: principal}
+    try:
+        yield app
+    finally:
+        engine.dispose()
+
+
+def send(app, verb, actor, path="", payload=None):
+    with TestClient(app) as client:
+        return client.request(verb, "/api/schedule" + path, headers={"x-actor": str(actor)}, json=payload)
+
+
+def open_lesson(app, starts_at, teacher=11):
+    slot_id = str(uuid4())
+    data = {"id": slot_id, "starts_at": starts_at.isoformat()}
+    assert send(app, "POST", teacher, "/slots", data).status_code == 200
+    assert send(app, "POST", teacher, "/slots", data).status_code == 200
+    return slot_id
+
+
+@pytest.fixture
+def lesson_time():
+    return (datetime.now(UTC) + timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
+
+
+def test_schedule_event_is_scoped_and_only_sent_after_success(school, lesson_time):
+    cursor = current_event_id()
+    open_lesson(school, lesson_time)
+    event_id = current_event_id()
+    assert event_id == cursor + 1
+    for role, participant in [("admin", None), ("teacher", 11), ("student", 12), ("student", 13)]:
+        [(_, payload)] = replay_ram_updates({"role": role, "user_id": participant}, cursor)
+        assert json.loads(payload) == {"schedule_changed": True, "event_id": event_id}
+    assert not replay_ram_updates({"role": "teacher", "user_id": 14}, cursor)
+    denied = {"id": str(uuid4()), "starts_at": lesson_time.isoformat()}
+    assert send(school, "POST", 11, "/slots", denied).status_code == 409
+    assert current_event_id() == event_id
+
+
+def test_lesson_flow(school, lesson_time, monkeypatch):
+    slot = open_lesson(school, lesson_time)
+    other_slot = open_lesson(school, lesson_time, teacher=14)
+    action = lambda actor, operation, revision: send(
+        school, "PATCH", actor, "/slots/" + slot, {"action": operation, "revision": revision})
+    grant = {"id": str(uuid4()), "quantity": 2}
+    assert send(school, "POST", 11, "/students/12/grants", grant).status_code in (401, 403)
+    assert action(1, "close", 1).status_code == 403
+    assert action(14, "close", 1).status_code == 404
+    assert send(school, "GET", 13, "?participant_id=12").status_code == 403
+    assert [row["id"] for row in send(school, "GET", 12).json()["slots"]] == [slot]
+    assert send(school, "PATCH", 12, "/slots/" + other_slot, {"action": "book", "revision": 1}).status_code == 404
+    assert action(12, "book", 1).status_code == 409
+    for _ in range(2):
+        assert send(school, "POST", 1, "/students/12/grants", grant).status_code == 200
+    overlap = {"id": str(uuid4()), "starts_at": (lesson_time + timedelta(minutes=5)).isoformat()}
+    assert send(school, "POST", 11, "/slots", overlap).status_code == 409
+    assert action(12, "book", 1).status_code == 200
+    assert action(11, "close", 2).status_code == 409
+    assert send(school, "GET", 13).json()["slots"] == []
+    admin_view = send(school, "GET", 1, "?participant_id=11").json()
+    assert admin_view["slots"][0]["student_name"] == "Student A"
+    assert admin_view["queue"][0]["available"] == 1
+    assert send(school, "GET", 12).json()["counters"] == {
+        "purchased": 2, "available": 1, "past": 0, "active": 1,
+    }
+    assert action(12, "cancel", 2).status_code == 200
+    assert action(12, "book", 1).status_code == 409
+    moved = lesson_time + timedelta(hours=1)
+    assert send(school, "PATCH", 11, "/slots/" + slot, {
+        "action": "move", "revision": 3, "starts_at": moved.isoformat(),
+    }).status_code == 200
+    assert action(12, "book", 4).status_code == 200
+    monkeypatch.setattr(schedule, "time", lambda: (moved + timedelta(minutes=51)).timestamp())
+    assert action(12, "cancel", 5).status_code == 409
+    assert send(school, "GET", 12).json()["counters"]["past"] == 1
+
+
+@pytest.mark.parametrize("same_slot", [True, False])
+def test_concurrent_bookings_preserve_seats_and_credit(school, lesson_time, same_slot):
+    first = open_lesson(school, lesson_time)
+    second = first if same_slot else open_lesson(school, lesson_time + timedelta(hours=1))
+    other_student = 13 if same_slot else 12
+    for student in {12, other_student}:
+        assert send(school, "POST", 1, f"/students/{student}/grants",
+                    {"id": str(uuid4()), "quantity": 1}).status_code == 200
+    barrier = Barrier(2)
+
+    def book(actor_slot):
+        actor, slot = actor_slot
+        barrier.wait(timeout=10)
+        return send(school, "PATCH", actor, "/slots/" + slot, {"action": "book", "revision": 1}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(book, [(12, first), (other_student, second)])) == [200, 409]
+    assert send(school, "GET", 11).json()["counters"]["active"] == 1

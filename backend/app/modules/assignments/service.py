@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.event_hub import publish_chat_update
+from app.event_hub import publish_chat_update, publish_schedule_update
 from app.models import Assignment, Conversation, User
 from app.modules.conversations.service import conversation_dict
 
@@ -86,6 +86,7 @@ def assign_student(payload, db: Session) -> dict:
         if closed_id != conversation.id:
             publish_chat_update(closed_id, audience={"teacher_id": old_teacher_id, "student_id": student.id}, db=db)
     publish_chat_update(conversation.id, audience={"teacher_id": teacher.id, "student_id": student.id}, db=db)
+    publish_schedule_update({teacher.id, *(old_teacher for _, old_teacher in closed_conversation_ids)}, (student.id,))
     return conversation_dict(db, conversation)
 
 
@@ -117,4 +118,5 @@ def unassign_student(student_id: int, db: Session) -> dict:
     db.commit()
     for conversation_id, teacher_id in conversation_ids:
         publish_chat_update(conversation_id, audience={"teacher_id": teacher_id, "student_id": student.id}, db=db)
+    publish_schedule_update({assignment.teacher_id for assignment in assignments}, (student.id,))
     return {"ok": True, "student_id": student.id}

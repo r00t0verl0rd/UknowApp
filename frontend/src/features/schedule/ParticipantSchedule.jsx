@@ -1,3 +1,8 @@
+import { subscribeScheduleUpdates } from "./scheduleEvents.js";
+import Button from "../../shared/components/Button.jsx";
+import Modal from "../../shared/components/Modal.jsx";
+import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
+import { request } from "../../shared/services/api.js";
 import { For, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
@@ -22,14 +27,38 @@ const entryId = (entry) => entry.id;
 const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
 const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
 const calendarDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-const studentCounters = ["Купленные занятия", "Активные записи", "Без записи", "Прошедшие уроки"];
-const teacherCounters = ["Активные записи", "Открытые слоты", "Ученики в очереди"];
+const studentCounters = [
+  ["purchased", "Купленные занятия"], ["active", "Активные записи"],
+  ["available", "Без записи"], ["past", "Прошедшие уроки"],
+];
+const teacherCounters = [["active", "Активные записи"], ["open", "Открытые слоты"], ["queue", "Ученики в очереди"]];
+const dayStart = (offset) => {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  date.setDate(date.getDate() + offset);
+  return date;
+};
+function slotStart(day, minute) {
+  const localTime = `${day}T${formatCalendarTime(minute)}`;
+  const date = new Date(localTime);
+  if (calendarDateKey(date) !== day || date.getHours() * 60 + date.getMinutes() !== minute) {
+    throw new Error("Это местное время недоступно из-за перевода часов.");
+  }
+  return date.toISOString();
+}
 
 export default function ParticipantSchedule(props) {
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
   const [dayRangeEnd, setDayRangeEnd] = createSignal(21);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
-  const [freeTimeBlocks, setFreeTimeBlocks] = createSignal([]);
+  const [snapshot, setSnapshot] = createSignal(null);
+  const [refreshVersion, setRefreshVersion] = createSignal(0);
+  const [busy, setBusy] = createSignal(false);
+  const [slotForm, setSlotForm] = createSignal(null);
+  const [grant, setGrant] = createSignal(null);
+  const [confirmation, setConfirmation] = createSignal(null);
+  const [formError, setFormError] = createSignal("");
+  const refresh = () => setRefreshVersion((version) => version + 1);
   const [activeDrag, setActiveDrag] = createSignal(null);
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
@@ -43,11 +72,10 @@ export default function ParticipantSchedule(props) {
   let prependingDays = false;
   let appendingDays = false;
   let calendarInitialized = false;
-  let nextFreeTimeId = 1;
   let ignoreGridClick = false;
   let ignoreGridClickTimer;
   onCleanup(() => window.clearTimeout(ignoreGridClickTimer));
-  const participants = createMemo(() => props.people().slice().sort((a, b) =>
+  const participants = createMemo(() => (props.people?.() ?? []).slice().sort((a, b) =>
     participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
   const searchableParticipants = createMemo(() => participants().map((participant) => ({
     participant,
@@ -58,28 +86,65 @@ export default function ParticipantSchedule(props) {
     if (!query) return participants();
     return searchableParticipants().filter(({ name }) => name.includes(query)).map(({ participant }) => participant);
   });
+  const rangePage = createMemo(() => Math.floor(visibleDayOffset() / 14));
+  const scheduleData = () => snapshot()?.participantId === selectedParticipantId() ? snapshot().data : null;
+  createEffect(() => [props.open, selectedParticipantId(), rangePage(), refreshVersion()], ([open, id, page]) => {
+    if (!open || !id) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      start: dayStart(page * 14 - 14).toISOString(),
+      end: dayStart(page * 14 + 29).toISOString(),
+    });
+    if (!props.participant) params.set("participant_id", id);
+    request(`/api/schedule?${params}`, { signal: controller.signal }).then((data) => {
+      if (!controller.signal.aborted) setSnapshot({ participantId: id, data });
+    }).catch((error) => {
+      if (!controller.signal.aborted) setScheduleNotice(error.message);
+    });
+    return () => controller.abort();
+  });
   const blocksByDay = createMemo(() => {
     const byDay = new Map();
-    const participantId = selectedParticipantId();
-    for (const block of freeTimeBlocks()) {
-      if (block.participantId !== participantId) continue;
+    for (const slot of scheduleData()?.slots ?? []) {
+      const start = new Date(slot.starts_at);
+      const block = { ...slot, dayKey: calendarDateKey(start), startMinute: start.getHours() * 60 + start.getMinutes() };
+      const target = activeDrag()?.id === slot.id ? activeDrag().target : null;
+      if (target) Object.assign(block, target);
       if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
       byDay.get(block.dayKey).push(block);
     }
     return byDay;
   });
-  const openSlotCount = createMemo(() => {
-    if (props.role !== "teacher" || !props.open || !selectedParticipantId()) return 0;
-    const date = now();
-    const today = calendarDateKey(date);
-    const minute = date.getHours() * 60 + date.getMinutes();
-    let count = 0;
-    for (const [day, blocks] of blocksByDay()) {
-      if (day > today) count += blocks.length;
-      else if (day === today) count += blocks.filter((block) => block.startMinute >= minute).length;
+  async function save(path, method, body, modal = false) {
+    if (busy()) return false;
+    setBusy(true);
+    setFormError("");
+    setScheduleNotice("");
+    try {
+      await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
+      return true;
+    } catch (error) {
+      (modal ? setFormError : setScheduleNotice)(error.message);
+      return false;
+    } finally {
+      refresh();
+      setBusy(false);
     }
-    return count;
-  });
+  }
+  const changeSlot = (block, action, starts_at, modal) => save(`/slots/${block.id}`, "PATCH", {
+    revision: block.revision, action, starts_at,
+  }, modal);
+  const canBook = (block) => props.participant && props.role === "student" && block.can_change
+    && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
+  const openSlotForm = (block = null) => {
+    setFormError("");
+    setSlotForm({ id: crypto.randomUUID(), block });
+  };
+  const openAction = (block) => {
+    const action = props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
+    setFormError("");
+    setConfirmation({ block, action });
+  };
   const chooseParticipant = (participant) => {
     if (selectedParticipantId() !== String(participant.id)) setCalendarVisible(false);
     setSelectedParticipantId(String(participant.id));
@@ -87,11 +152,20 @@ export default function ParticipantSchedule(props) {
     setCursorPosition(null);
     setActiveDrag(null);
   };
-  createEffect(() => props.open && Boolean(selectedParticipantId()) && (props.role === "teacher" || calendarVisible()), (active) => {
+  createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
     if (!active) return;
     setNow(new Date());
-    const timer = window.setInterval(() => setNow(new Date()), 30_000);
-    return () => window.clearInterval(timer);
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+      if (!document.hidden && !busy() && !activeDrag() && !confirmation()) refresh();
+    }, 30_000);
+    const unsubscribe = subscribeScheduleUpdates(() => {
+      if (!busy()) refresh();
+    });
+    return () => {
+      window.clearInterval(timer);
+      unsubscribe?.();
+    };
   });
   createEffect(() => [activeDrag()?.id], ([dragId]) => {
     if (dragId == null) return;
@@ -133,14 +207,8 @@ export default function ParticipantSchedule(props) {
   });
   const dayWidth = () => calendarScroll?.querySelector(".schedule-calendar-day-track")?.getBoundingClientRect().width
     || (window.matchMedia("(max-width: 640px)").matches ? 96 : 120);
-  const dateAtOffset = (offset) => {
-    const date = new Date();
-    date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() + offset);
-    return date;
-  };
   const dates = createMemo(() => Array.from({ length: dayRangeEnd() - dayRangeStart() }, (_, index) => {
-    const date = dateAtOffset(dayRangeStart() + index);
+    const date = dayStart(dayRangeStart() + index);
     const key = calendarDateKey(date);
     return {
       key,
@@ -149,8 +217,8 @@ export default function ParticipantSchedule(props) {
     };
   }));
   const visibleRange = () => {
-    const start = dateAtOffset(visibleDayOffset());
-    const end = dateAtOffset(visibleDayOffset() + 6);
+    const start = dayStart(visibleDayOffset());
+    const end = dayStart(visibleDayOffset() + 6);
     if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
       return `${start.getDate()} — ${end.getDate()} ${formatMonthYear.format(end)}`;
     }
@@ -217,13 +285,11 @@ export default function ParticipantSchedule(props) {
       setScheduleNotice("Свободные окна не могут накладываться друг на друга.");
       return;
     }
-    setScheduleNotice("");
-    setFreeTimeBlocks((blocks) => [...blocks, {
-      id: nextFreeTimeId++,
-      participantId,
-      dayKey: day.key,
-      startMinute,
-    }]);
+    try {
+      void save("/slots", "POST", { id: crypto.randomUUID(), starts_at: slotStart(day.key, startMinute) });
+    } catch (error) {
+      setScheduleNotice(error.message);
+    }
   };
   const calendarPoint = (event) => {
     const track = activeDrag()
@@ -247,30 +313,25 @@ export default function ParticipantSchedule(props) {
     if (!point) return;
     const { dayKey, minute, pixelsToMinutes } = point;
     const startMinute = snapToCalendarStep(minute - drag.pointerOffsetY * pixelsToMinutes);
-    if (drag.participantId !== selectedParticipantId()) return;
-    const overlaps = blocksByDay().get(dayKey)?.some((block) =>
-      block.id !== drag.id &&
-      startMinute < block.startMinute + freeTimeDuration &&
-      startMinute + freeTimeDuration > block.startMinute);
-    if (overlaps) {
-      setScheduleNotice("Свободные окна не могут накладываться друг на друга.");
-      return;
-    }
-    setScheduleNotice("");
-    setFreeTimeBlocks((blocks) => {
-      const index = blocks.findIndex((block) => block.id === drag.id);
-      if (index < 0 || (blocks[index].dayKey === dayKey && blocks[index].startMinute === startMinute)) return blocks;
-      const next = blocks.slice();
-      next[index] = { ...blocks[index], dayKey, startMinute };
-      return next;
-    });
+    if (drag.target?.dayKey === dayKey && drag.target?.startMinute === startMinute) return;
+    setActiveDrag({ ...drag, hasMoved: true, target: { dayKey, startMinute } });
   };
   const finishFreeTimeDrag = (event) => {
     const drag = activeDrag();
     if (!drag) return;
     const hasMoved = drag.hasMoved || Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY) >= 4;
-    if (hasMoved) moveFreeTime(event, calendarPoint(event));
-    else setFreeTimeBlocks((blocks) => blocks.filter((block) => block.id !== drag.id));
+    if (hasMoved) {
+      const point = calendarPoint(event);
+      if (point) {
+        const minute = snapToCalendarStep(point.minute - drag.pointerOffsetY * point.pixelsToMinutes);
+        try {
+          const start = slotStart(point.dayKey, minute);
+          if (start !== new Date(drag.block.starts_at).toISOString()) void changeSlot(drag.block, "move", start);
+        } catch (error) {
+          setScheduleNotice(error.message);
+        }
+      }
+    } else openAction(drag.block);
     ignoreGridClick = true;
     window.clearTimeout(ignoreGridClickTimer);
     ignoreGridClickTimer = window.setTimeout(() => { ignoreGridClick = false; }, 100);
@@ -282,7 +343,7 @@ export default function ParticipantSchedule(props) {
   };
   return (
     <div class="schedule-calendar-panel">
-      {props.participant && <p class="schedule-calendar-notice" role="status">{props.canEditSlots ? "Слоты сохраняются до выхода из раздела." : "Запись на занятия пока недоступна."}</p>}
+
       {!props.participant && <div class="participant-panel schedule-participant-picker" data-view-anchor={`schedule-participant:${props.viewKey}`}>
         <label class="search">
           <Search aria-hidden="true" />
@@ -327,18 +388,35 @@ export default function ParticipantSchedule(props) {
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class="participant-panel schedule-participant-detail">
           <dl class="schedule-participant-counters">
-            <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{(label) =>
+            <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
               <div>
                 <dt>{label}</dt>
                 <dd class="ui-count-badge">
-                  {label === "Открытые слоты" && props.canEditSlots ? openSlotCount() : <span aria-label="Нет данных">—</span>}
+                  {scheduleData()?.counters[key] ?? "—"}
                 </dd>
               </div>
             }</For>
           </dl>
           {props.canGrantLessons && props.role === "student" && (
-            <button type="button" class="btn ui-menu-control" disabled title="Начисление занятий пока недоступно">Начислить занятия</button>
+            <Button onClick={() => {
+              setFormError("");
+              setGrant({ studentId: selectedParticipantId(), id: crypto.randomUUID() });
+            }}>Начислить занятия</Button>
           )}
+          {props.canEditSlots && <Button onClick={() => openSlotForm()}>Открыть слот</Button>}
+          {props.role === "teacher" && Boolean(scheduleData()?.queue.length) && (
+            <details>
+              <summary>Привязанные ученики</summary>
+              <ul>
+                <For each={scheduleData()?.queue}>{(student) =>
+                  <li>{student.name} · без записи {student.available} · предстоит {student.active} · прошло {student.past}</li>
+                }</For>
+              </ul>
+            </details>
+          )}
+          {scheduleNotice() && <p class="schedule-calendar-notice" role="status">
+            {scheduleNotice()} <Button variant="ghost" onClick={() => { setScheduleNotice(""); refresh(); }}>Обновить</Button>
+          </p>}
         </div>
         <div class="schedule-calendar-frame">
           <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
@@ -400,7 +478,7 @@ export default function ParticipantSchedule(props) {
                         setCursorPosition(null);
                         return;
                       }
-                      const minute = snapToCursorStep(point.minute);
+                      const minute = activeDrag()?.target?.startMinute ?? snapToCursorStep(point.minute);
                       setCursorPosition((current) => current?.dayKey === point.dayKey && current.minute === minute
                         ? current : { dayKey: point.dayKey, minute });
                     }}
@@ -419,25 +497,33 @@ export default function ParticipantSchedule(props) {
                     )}
                     <For each={blocksByDay().get(day().key)} keyed={entryId}>
                       {(block) => {
+                        const slotLabel = () => block().status === "open" ? "Свободное" : block().student_name ||
+                          (block().status === "past" ? "Прошло" : "Вы записаны");
+                        const canEdit = () => props.canEditSlots && block().status === "open" && block().can_change;
                         const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
                         return (
                           <button
-                            class={`schedule-free-time-block${activeDrag()?.id === block().id ? " is-dragging" : ""}`}
+                            class={[
+                              "schedule-free-time-block",
+                              { "is-dragging": activeDrag()?.id === block().id, "is-editable": canEdit(),
+                                "is-booked": block().status === "booked", "is-past": block().status === "past" },
+                            ]}
                             data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                             type="button"
-                            aria-label={`Свободное время, ${day().label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
+                            aria-label={`${slotLabel()}, ${day().label}, ${timeLabel()}`}
+                            aria-disabled={busy() || !(canEdit() || canBook(block()))}
                             style={{
                               top: `${block().startMinute / 60 * calendarHourHeight}px`,
                               height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
                             }}
                             onPointerDown={(event) => {
-                              if (!props.canEditSlots) return;
+                              if (!canEdit() || busy()) return;
                               event.preventDefault();
                               event.stopPropagation();
                               const lockPageScroll = event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches;
                               setActiveDrag({
                                 id: block().id,
-                                participantId: block().participantId,
+                                block: block(),
                                 pointerOffsetY: lockPageScroll ? 0 : event.clientY - event.currentTarget.getBoundingClientRect().top,
                                 originX: event.clientX,
                                 originY: event.clientY,
@@ -448,13 +534,11 @@ export default function ParticipantSchedule(props) {
                             }}
                             onClick={(event) => {
                               event.stopPropagation();
-                              if (props.canEditSlots && event.detail === 0) {
-                                setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block().id));
-                              }
+                              if (!busy() && (canBook(block()) || (canEdit() && event.detail === 0))) openAction(block());
                             }}
                           >
-                            <span>Свободное</span>
-                            <span class="schedule-free-time-short">Своб.</span>
+                            <span>{slotLabel()}</span>
+                            <span class="schedule-free-time-short">{block().status === "open" ? "Своб." : slotLabel()}</span>
                             <small>{timeLabel()}</small>
                           </button>
                         );
@@ -465,9 +549,72 @@ export default function ParticipantSchedule(props) {
               </For>
             </div>}
           </div>
-          {calendarVisible() && scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
         </div>
       </DisclosurePanel>
+      {slotForm() && <Modal onClose={() => setSlotForm(null)} closeOnBackdrop={!busy()}>
+        <div class="modal-head"><h2>{slotForm().block ? "Перенести слот" : "Открыть слот"}</h2></div>
+        <form onSubmit={async (event) => {
+          event.preventDefault();
+          const [day, localTime] = String(new FormData(event.currentTarget).get("start")).split("T");
+          const [hours, minutes] = localTime.split(":").map(Number);
+          if (hours * 60 + minutes + freeTimeDuration > 1440) {
+            setFormError("Слот должен завершиться до конца выбранного дня.");
+            return;
+          }
+          try {
+            const start = slotStart(day, hours * 60 + minutes);
+            const { id, block } = slotForm();
+            const saved = block ? await changeSlot(block, "move", start, true)
+              : await save("/slots", "POST", { id, starts_at: start }, true);
+            if (saved) setSlotForm(null);
+          } catch (error) {
+            setFormError(error.message);
+          }
+        }}>
+          <label>Дата и местное время <input type="datetime-local" name="start" step="300" required /></label>
+          {formError() && <p role="alert">{formError()}</p>}
+          <div class="modal-actions">
+            <Button variant="ghost" type="button" disabled={busy()} onClick={() => setSlotForm(null)}>Отмена</Button>
+            <Button type="submit" disabled={busy()}>Сохранить</Button>
+          </div>
+        </form>
+      </Modal>}
+      {grant() && <Modal onClose={() => setGrant(null)} closeOnBackdrop={!busy()}>
+        <div class="modal-head"><h2>Начислить занятия</h2></div>
+        <form onSubmit={async (event) => {
+          event.preventDefault();
+          const quantity = Number(new FormData(event.currentTarget).get("quantity"));
+          const { studentId, id } = grant();
+          if (await save(`/students/${studentId}/grants`, "POST", { id, quantity }, true)) setGrant(null);
+        }}>
+          <label>Количество занятий <input type="number" name="quantity" min="1" max="1000" step="1" required /></label>
+          {formError() && <p role="alert">{formError()}</p>}
+          <div class="modal-actions">
+            <Button variant="ghost" type="button" disabled={busy()} onClick={() => setGrant(null)}>Отмена</Button>
+            <Button type="submit" disabled={busy()}>Начислить</Button>
+          </div>
+        </form>
+      </Modal>}
+      {confirmation() && <ConfirmDialog
+        title={{ close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?" }[confirmation().action]}
+        confirmLabel={{ close: "Закрыть слот", book: "Записаться", cancel: "Отменить запись" }[confirmation().action]}
+        cancelLabel="Назад"
+        tone={confirmation().action === "book" ? "primary" : "danger"}
+        busy={busy()}
+        preview={confirmation().action === "close" && <Button disabled={busy()} onClick={() => {
+          const block = confirmation().block;
+          setConfirmation(null);
+          openSlotForm(block);
+        }}>Перенести слот</Button>}
+        onClose={() => setConfirmation(null)}
+        onConfirm={async () => {
+          const { block, action } = confirmation();
+          if (await changeSlot(block, action, undefined, true)) setConfirmation(null);
+        }}
+      >
+        {new Date(confirmation().block.starts_at).toLocaleString("ru-RU")}
+        {formError() && <span role="alert"> · {formError()}</span>}
+      </ConfirmDialog>}
     </div>
   );
 }

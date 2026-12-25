@@ -109,10 +109,14 @@
   font-size:13px;
 }
 .schedule-participant-detail {
+  display:grid;
+  gap:var(--workspace-control-gap);
+  justify-items:start;
   margin-bottom:8px;
 }
 .schedule-participant-counters {
   display:grid;
+  width:100%;
   grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr));
   gap:var(--workspace-control-gap);
   margin:0;
@@ -330,11 +334,30 @@
   color:var(--ink);
   box-shadow:0 2px 6px rgba(34, 28, 17, .12);
   text-align:left;
-  cursor:grab;
-  touch-action:none;
+  cursor:default;
+  touch-action:pan-x pan-y;
   user-select:none;
 }
+.schedule-free-time-block[aria-disabled="false"] {
+  cursor:pointer;
+}
+.schedule-free-time-block.is-editable {
+  cursor:grab;
+  touch-action:none;
+}
+.schedule-free-time-block.is-booked {
+  border-color:var(--role-teacher-border);
+  background:var(--role-teacher-soft);
+}
+.schedule-free-time-block.is-past {
+  border-color:var(--ui-border);
+  background:var(--surface-soft);
+}
 .schedule-free-time-block > span {
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
   font-size:11px;
   font-weight:750;
   line-height:1.1;
