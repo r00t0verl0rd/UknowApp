@@ -14,7 +14,7 @@ export default function ScheduleDialogs(options) {
     <>
       <Show when={options.slotForm()}>
         <Modal onClose={() => options.setSlotForm(null)} closeOnBackdrop={!options.busy()}>
-          <div class="modal-head"><h2>{options.slotForm().block ? "Перенести слот" : "Открыть слот"}</h2></div>
+          <div class="modal-head"><h2>Перенести слот</h2></div>
           <form onSubmit={async (event) => {
             event.preventDefault();
             const [day, localTime] = String(new FormData(event.currentTarget).get("start")).split("T");
@@ -25,16 +25,15 @@ export default function ScheduleDialogs(options) {
             }
             try {
               const start = slotStart(day, hours * 60 + minutes);
-              const { id, block } = options.slotForm();
-              const saved = block ? await options.changeSlot(block, "move", start, true)
-                : await options.save("/slots", "POST", { id, starts_at: start }, true);
+              const { block } = options.slotForm();
+              const saved = await options.changeSlot(block, "move", start, true);
               if (saved) options.setSlotForm(null);
             } catch (error) {
               options.setFormError(error.message);
             }
           }}>
             <label>Дата и местное время <input type="datetime-local" name="start" step="300" required
-              value={options.slotForm().block ? `${options.slotForm().block.dayKey}T${formatCalendarTime(options.slotForm().block.startMinute)}` : ""} /></label>
+              value={`${options.slotForm().block.dayKey}T${formatCalendarTime(options.slotForm().block.startMinute)}`} /></label>
             {options.formError() && <p role="alert">{options.formError()}</p>}
             <div class="modal-actions">
               <Button variant="ghost" type="button" disabled={options.busy()} onClick={() => options.setSlotForm(null)}>Отмена</Button>
