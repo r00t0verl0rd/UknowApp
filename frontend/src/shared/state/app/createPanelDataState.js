@@ -6,6 +6,7 @@ import { mergeInboxSnapshot } from "../../services/inboxState.js";
 export function createPanelDataState(options) {
   let refreshRevision = 0;
   let refreshTask = null;
+  let profileLoad = null;
   let retryTimer = null;
   const inboxRowRevision = new Map();
   const [inboxLoading, setInboxLoading] = createSignal(false);
@@ -19,11 +20,20 @@ export function createPanelDataState(options) {
     options.setAuth("");
     window.location.reload();
   }
+  function loadProfile() {
+    const auth = options.auth;
+    if (profileLoad && profileLoad.auth === auth) return profileLoad.task;
+    const task = getCurrentProfile(request).finally(() => {
+      if (profileLoad?.task === task) profileLoad = null;
+    });
+    profileLoad = { auth, task };
+    return task;
+  }
   async function verifySession() {
     const profile = options.profile;
     if (!profile) return;
     try {
-      const current = await getCurrentProfile(request);
+      const current = await loadProfile();
       if (profile !== options.profile) return;
       if (current.id === profile.id && current.role === profile.role &&
           JSON.stringify(current.permissions) === JSON.stringify(profile.permissions)) {
@@ -49,7 +59,7 @@ export function createPanelDataState(options) {
       const revisionsAtStart = new Map(inboxRowRevision);
       let who;
       try {
-        who = await getCurrentProfile(request);
+        who = await loadProfile();
         if (revision !== refreshRevision) return;
         if (!workspaceFor(who)) throw new Error("Не удалось подтвердить права доступа");
         if (options.profile && (options.profile.id !== who.id || options.profile.role !== who.role)) {
@@ -131,6 +141,7 @@ export function createPanelDataState(options) {
       if (!options.auth) {
         refreshRevision += 1;
         refreshTask = null;
+        profileLoad = null;
         if (retryTimer) window.clearTimeout(retryTimer);
         retryTimer = null;
         setInboxLoading(false);

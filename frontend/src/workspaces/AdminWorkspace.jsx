@@ -21,6 +21,9 @@ const freeTimeDuration = 50;
 const snapToCalendarStep = (minute) => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
 const snapToCursorStep = (minute) => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));
 const formatCalendarTime = (minute) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+const participantOrder = new Intl.Collator("ru", { sensitivity: "base" });
+const dayKey = (day) => day.key;
+const entryId = (entry) => entry.id;
 const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
 const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
 function WeekCalendar(props) {
@@ -46,15 +49,21 @@ function WeekCalendar(props) {
   let ignoreGridClickTimer;
   onCleanup(() => window.clearTimeout(ignoreGridClickTimer));
   const participants = createMemo(() => props.people().slice().sort((a, b) =>
-    a.full_name.localeCompare(b.full_name, "ru", { sensitivity: "base" }) || String(a.id).localeCompare(String(b.id))));
+    participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
+  const searchableParticipants = createMemo(() => participants().map((participant) => ({
+    participant,
+    name: String(participant.full_name || "").toLocaleLowerCase("ru"),
+  })));
   const visibleParticipants = createMemo(() => {
     const query = participantSearch().trim().toLocaleLowerCase("ru");
-    return participants().filter((participant) => String(participant.full_name || "").toLocaleLowerCase("ru").includes(query));
+    if (!query) return participants();
+    return searchableParticipants().filter(({ name }) => name.includes(query)).map(({ participant }) => participant);
   });
   const blocksByDay = createMemo(() => {
     const byDay = new Map();
+    const participantId = selectedParticipantId();
     for (const block of freeTimeBlocks()) {
-      if (block.participantId !== selectedParticipantId()) continue;
+      if (block.participantId !== participantId) continue;
       if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
       byDay.get(block.dayKey).push(block);
     }
@@ -190,9 +199,7 @@ function WeekCalendar(props) {
     }
     const bounds = event.currentTarget.getBoundingClientRect();
     const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
-    const overlaps = freeTimeBlocks().some((block) =>
-      block.participantId === participantId &&
-      block.dayKey === day.key &&
+    const overlaps = blocksByDay().get(day.key)?.some((block) =>
       startMinute < block.startMinute + freeTimeDuration &&
       startMinute + freeTimeDuration > block.startMinute);
     if (overlaps) {
@@ -229,10 +236,9 @@ function WeekCalendar(props) {
     if (!point) return;
     const { dayKey, minute, pixelsToMinutes } = point;
     const startMinute = snapToCalendarStep(minute - drag.pointerOffsetY * pixelsToMinutes);
-    const overlaps = freeTimeBlocks().some((block) =>
+    if (drag.participantId !== selectedParticipantId()) return;
+    const overlaps = blocksByDay().get(dayKey)?.some((block) =>
       block.id !== drag.id &&
-      block.participantId === drag.participantId &&
-      block.dayKey === dayKey &&
       startMinute < block.startMinute + freeTimeDuration &&
       startMinute + freeTimeDuration > block.startMinute);
     if (overlaps) {
@@ -283,17 +289,17 @@ function WeekCalendar(props) {
           role="group"
           aria-label={`Список: ${props.roleLabel}`}
         >
-          <For each={visibleParticipants()}>
+          <For each={visibleParticipants()} keyed={entryId}>
             {(participant) => {
-              const selected = () => selectedParticipantId() === String(participant.id);
+              const selected = () => selectedParticipantId() === String(participant().id);
               return (
                 <button
                   type="button"
                   class={`schedule-participant-option ${props.role}${selected() ? " is-selected" : ""}`}
                   aria-pressed={selected()}
-                  onClick={() => chooseParticipant(participant)}
+                  onClick={() => chooseParticipant(participant())}
                 >
-                  <span class="schedule-participant-name">{participant.full_name}</span>
+                  <span class="schedule-participant-name">{participant().full_name}</span>
                   {selected() && <span class="role-tag success" aria-hidden="true">Выбран</span>}
                 </button>
               );
@@ -345,7 +351,7 @@ function WeekCalendar(props) {
           >
             {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
               <div class="schedule-calendar-corner" />
-              <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
+              <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}>{date().label}</div>}</For>
               <div class="schedule-calendar-time-track">
                 <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
                 <div
@@ -354,13 +360,13 @@ function WeekCalendar(props) {
                   aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
                 ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
               </div>
-              <For each={dates()}>
+              <For each={dates()} keyed={dayKey}>
                 {(day) => (
                   <div
-                    class={`schedule-calendar-day-track${day.isWeekend ? " is-weekend" : ""}`}
-                    data-calendar-date={day.key}
-                    aria-label={day.label}
-                    onClick={(event) => addFreeTime(event, day)}
+                    class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
+                    data-calendar-date={day().key}
+                    aria-label={day().label}
+                    onClick={(event) => addFreeTime(event, day())}
                     onPointerMove={(event) => {
                       const point = calendarPoint(event);
                       moveFreeTime(event, point);
@@ -378,47 +384,45 @@ function WeekCalendar(props) {
                     onPointerUp={finishFreeTimeDrag}
                     onPointerCancel={() => setActiveDrag(null)}
                   >
-                    {cursorPosition()?.dayKey === day.key && (
+                    {cursorPosition()?.dayKey === day().key && (
                       <div
                         class="schedule-cursor-time-indicator"
                         style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
                         aria-hidden="true"
                       ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
                     )}
-                    <For each={blocksByDay().get(day.key) ?? []}>
+                    <For each={blocksByDay().get(day().key)} keyed={entryId}>
                       {(block) => {
-                        const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
+                        const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
                         return (
                           <button
-                            class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
-                            data-view-anchor={`schedule-free-time:${block.dayKey}:${block.startMinute}`}
+                            class={`schedule-free-time-block${activeDrag()?.id === block().id ? " is-dragging" : ""}`}
+                            data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                             type="button"
-                            aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
+                            aria-label={`Свободное время, ${day().label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
                             style={{
-                              top: `${block.startMinute / 60 * calendarHourHeight}px`,
+                              top: `${block().startMinute / 60 * calendarHourHeight}px`,
                               height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
                             }}
                             onPointerDown={(event) => {
                               event.preventDefault();
                               event.stopPropagation();
-                              const bounds = event.currentTarget.getBoundingClientRect();
+                              const lockPageScroll = event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches;
                               setActiveDrag({
-                                id: block.id,
-                                participantId: block.participantId,
-                                pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
-                                  ? 0
-                                  : event.clientY - bounds.top,
+                                id: block().id,
+                                participantId: block().participantId,
+                                pointerOffsetY: lockPageScroll ? 0 : event.clientY - event.currentTarget.getBoundingClientRect().top,
                                 originX: event.clientX,
                                 originY: event.clientY,
                                 hasMoved: false,
-                                lockPageScroll: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches,
+                                lockPageScroll,
                               });
                               event.currentTarget.parentElement.setPointerCapture(event.pointerId);
                             }}
                             onClick={(event) => {
                               event.stopPropagation();
                               if (event.detail === 0) {
-                                setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block.id));
+                                setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block().id));
                               }
                             }}
                           >
