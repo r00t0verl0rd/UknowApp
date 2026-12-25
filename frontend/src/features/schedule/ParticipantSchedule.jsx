@@ -167,26 +167,6 @@ export default function ParticipantSchedule(props) {
           {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
           {props.canEditSlots && <Button onClick={() => openSlotForm()}>Открыть слот</Button>}
-          {props.role === "teacher" && Boolean(scheduleData()?.queue.length) && (
-            <details class="schedule-linked-students" open>
-              <summary>
-                <span>Привязанные ученики</span>
-                <CountBadge as="b" value={scheduleData().queue.length} label="привязанных учеников" />
-              </summary>
-              <ul class="schedule-linked-students-grid">
-                <For each={scheduleData()?.queue}>{(student) =>
-                  <li class="schedule-linked-student">
-                    <strong class="schedule-linked-student-name" title={student.name}>{student.name}</strong>
-                    <dl class="schedule-linked-student-stats">
-                      <div><dt>Без записи</dt><dd>{student.available}</dd></div>
-                      <div><dt>Предстоит</dt><dd>{student.active}</dd></div>
-                      <div><dt>Прошло</dt><dd>{student.past}</dd></div>
-                    </dl>
-                  </li>
-                }</For>
-              </ul>
-            </details>
-          )}
           {loadError()?.participantId === selectedParticipantId() && <p class="schedule-calendar-notice" role="status">
             {loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
           </p>}
