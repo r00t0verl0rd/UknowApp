@@ -3,6 +3,7 @@ import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
 import { For, createSignal, createEffect } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
+import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
 import ScheduleDialogs from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
@@ -143,12 +144,13 @@ export default function ParticipantSchedule(props) {
         chooseParticipant={chooseParticipant} />}
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class="participant-panel schedule-participant-detail">
-          <dl class="schedule-participant-counters">
+          <dl class="schedule-participant-counters" aria-label="Показатели расписания">
             <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
-              <div>
+              <div class="schedule-counter">
                 <dt>{label}</dt>
-                <dd class="ui-count-badge">
-                  {scheduleData()?.counters[key] ?? "—"}
+                <dd>
+                  <CountBadge as="b" value={scheduleData()?.counters[key] ?? 0}
+                    label={label.toLocaleLowerCase("ru")} />
                 </dd>
               </div>
             }</For>
@@ -164,11 +166,21 @@ export default function ParticipantSchedule(props) {
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
           {props.canEditSlots && <Button onClick={() => openSlotForm()}>Открыть слот</Button>}
           {props.role === "teacher" && Boolean(scheduleData()?.queue.length) && (
-            <details>
-              <summary>Привязанные ученики</summary>
-              <ul>
+            <details class="schedule-linked-students" open>
+              <summary>
+                <span>Привязанные ученики</span>
+                <CountBadge as="b" value={scheduleData().queue.length} label="привязанных учеников" />
+              </summary>
+              <ul class="schedule-linked-students-grid">
                 <For each={scheduleData()?.queue}>{(student) =>
-                  <li>{student.name} · без записи {student.available} · предстоит {student.active} · прошло {student.past}</li>
+                  <li class="schedule-linked-student">
+                    <strong class="schedule-linked-student-name" title={student.name}>{student.name}</strong>
+                    <dl class="schedule-linked-student-stats">
+                      <div><dt>Без записи</dt><dd>{student.available}</dd></div>
+                      <div><dt>Предстоит</dt><dd>{student.active}</dd></div>
+                      <div><dt>Прошло</dt><dd>{student.past}</dd></div>
+                    </dl>
+                  </li>
                 }</For>
               </ul>
             </details>
