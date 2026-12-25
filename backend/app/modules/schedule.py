@@ -156,8 +156,12 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
             or_(and_(LessonSlot.status == "open", LessonSlot.starts_at > now),
                 and_(LessonSlot.status == "booked", LessonSlot.ends_at > now)),
         ).group_by(LessonSlot.status)).all())
+        past = db.scalar(select(func.count()).select_from(LessonSlot).where(
+            LessonSlot.teacher_id == participant.id, LessonSlot.status == "booked",
+            LessonSlot.ends_at <= now,
+        ))
         counters = {"active": counts.get("booked", 0), "open": counts.get("open", 0),
-                    "queue": sum(row["available"] > 0 for row in queue)}
+                    "queue": sum(row["available"] for row in queue), "past": past}
     else:
         teachers = active_assignments().with_only_columns(Assignment.teacher_id).where(
             Assignment.student_id == participant.id)
