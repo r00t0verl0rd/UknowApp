@@ -11,6 +11,7 @@ from app.event_hub import current_event_id, replay_ram_updates
 from app.migrations import upgrade_schema
 from app.models import Admin, Assignment, User
 from app.modules import schedule
+from app.modules.administration import routes
 from app.modules.auth.service import require_panel_user
 from app.modules.dependencies import get_db
 from fastapi import FastAPI, Request
@@ -53,6 +54,7 @@ def school(request, tmp_path):
 
     app = FastAPI()
     app.include_router(schedule.router)
+    app.include_router(routes.router)
     app.dependency_overrides = {get_db: db_dependency, require_panel_user: principal}
     try:
         yield app
@@ -148,3 +150,69 @@ def test_concurrent_bookings_preserve_seats_and_credit(school, lesson_time, same
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(book, [(12, first), (other_student, second)])) == [200, 409]
     assert send(school, "GET", 11).json()["counters"]["active"] == 1
+
+
+def test_eight_lessons(school, lesson_time, monkeypatch):
+    barrier = Barrier(2)
+
+    def race(pair):
+        def run(fn):
+            barrier.wait(timeout=10)
+            return fn().status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            return sorted(pool.map(run, pair))
+
+    def grant():
+        return send(school, "POST", 1, "/students/12/grants",
+                    {"id": str(uuid4()), "quantity": 8, "expected_purchased": 0})
+
+    assert race([grant, grant]) == [200, 409]
+    slots = [open_lesson(school, lesson_time + timedelta(days=i)) for i in range(9)]
+
+    def change(i, action="book", revision=1):
+        return send(school, "PATCH", 12, "/slots/" + slots[i], {"action": action, "revision": revision})
+
+    def check(available, active, past=0):
+        assert send(school, "GET", 12, "?include_slots=false").json()["counters"] == {
+            "purchased": 8, "available": available, "active": active, "past": past,
+        }
+
+    for i in range(7):
+        assert change(i).status_code == 200
+    assert race([lambda: change(7), lambda: change(8)]) == [200, 409]
+    check(0, 8)
+    assert race([lambda: change(1, "cancel", 2)] * 2) == [200, 404]
+    check(1, 7)
+    assert change(1, revision=3).status_code == 200
+    assert change(1, "cancel", 2).status_code == 409
+    monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() + schedule.DURATION)
+    assert change(0, "cancel", 2).status_code == 409
+    check(0, 7, 1)
+    with TestClient(school) as client:
+        for actor in (11, 12):
+            assert client.delete(f"/api/admin/users/{actor}", headers={"x-actor": "1"}).status_code == 409
+    check(0, 7, 1)
+
+
+def test_close_races_booking_and_grant_retry(school, lesson_time):
+    slot = open_lesson(school, lesson_time)
+    barrier = Barrier(2)
+    grant = {"id": str(uuid4()), "quantity": 8, "expected_purchased": 0}
+
+    def retry(_):
+        barrier.wait(timeout=10)
+        return send(school, "POST", 1, "/students/12/grants", grant).status_code
+
+    def change(actor):
+        barrier.wait(timeout=10)
+        return send(school, "PATCH", actor, "/slots/" + slot,
+                    {"action": "book" if actor == 12 else "close", "revision": 1}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(retry, range(2))) == [200, 200]
+        booking, closing = pool.map(change, [12, 11])
+    assert sorted([booking, closing]) == [200, 409]
+    used = int(booking == 200)
+    assert send(school, "GET", 12).json()["counters"] == {
+        "purchased": 8, "available": 8 - used, "active": used, "past": 0,
+    }

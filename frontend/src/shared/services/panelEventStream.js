@@ -75,13 +75,13 @@ function restart(connection) {
   }
 }
 
-export function subscribePanelEvents(onUpdate, onOpen, onError) {
+export function subscribePanelEvents(onUpdate, onOpen, onError, { notifyIfConnected = true } = {}) {
   if (typeof EventSource === "undefined") return null;
   closeGeneration += 1;
   const subscriber = { onUpdate, onOpen, onError };
   subscribers.add(subscriber);
   if (source?.readyState === 1) {
-    queueMicrotask(() => { if (subscribers.has(subscriber)) onOpen?.(); });
+    if (notifyIfConnected) queueMicrotask(() => { if (subscribers.has(subscriber)) onOpen?.(); });
   } else {
     openStream();
   }

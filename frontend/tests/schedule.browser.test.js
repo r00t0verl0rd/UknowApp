@@ -47,6 +47,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       if (url.pathname === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });
       if (url.pathname === "/api/schedule/students/12/grants") {
         actions.push("grant");
+        assert.equal(route.request().postDataJSON().expected_purchased, credits);
         credits += route.request().postDataJSON().quantity;
         publish();
         return route.fulfill({ json: { ok: true } });
@@ -78,13 +79,26 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     return page;
   }
 
+  async function checkLayout(page) {
+    for (const width of [320, 390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.waitForTimeout(300);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll("dialog[open], .schedule-calendar-frame, .schedule-participant-detail")].every(el => {
+          const rect = el.getBoundingClientRect();
+          return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
+        })), `Overflow at ${width}px`);
+    }
+  }
+
   try {
     const admin = await calendar("admin");
     await admin.getByRole("button", { name: "Ученики", exact: true }).click();
     await admin.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
     await admin.getByRole("button", { name: "Начислить занятия", exact: true }).click();
+    await checkLayout(admin);
     await admin.getByLabel("Количество занятий").fill("1");
-    await admin.getByRole("button", { name: "Начислить", exact: true }).click();
+    await admin.getByRole("button", { name: "Подтвердить начисление", exact: true }).click();
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 1);
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
@@ -94,6 +108,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await student.getByRole("button", { name: /Свободное,.*12:00/ }).count(), 0);
     const teacher = await calendar("teacher");
     await teacher.getByRole("button", { name: "Открыть слот", exact: true }).click();
+    await checkLayout(teacher);
     await teacher.getByLabel("Дата и местное время").fill(localStart);
     await teacher.getByRole("button", { name: "Сохранить", exact: true }).click();
     await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
@@ -101,6 +116,11 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
 
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor({ timeout: 5000 });
     assert.equal(await student.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
+    await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+    await checkLayout(student);
+    await student.setViewportSize({ width: 390, height: 844 });
+    await student.getByRole("button", { name: "Назад" }).click();
+    assert.deepEqual(actions, ["grant", "open"]);
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     await student.getByRole("button", { name: /Вы записаны,.*12:00/ }).click();

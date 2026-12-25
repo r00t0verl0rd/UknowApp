@@ -8,7 +8,6 @@ import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import {
   IconChevronDown as ChevronDown,
-  IconChevronLeft as ChevronLeft,
   IconRotateCw as RotateCw,
   IconSearch as Search,
 } from "../../shared/components/Icons.jsx";
@@ -25,7 +24,7 @@ const participantOrder = new Intl.Collator("ru", { sensitivity: "base" });
 const dayKey = (day) => day.key;
 const entryId = (entry) => entry.id;
 const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
-const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
+const formatMonth = new Intl.DateTimeFormat("ru", { month: "short" });
 const calendarDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const studentCounters = [
   ["purchased", "Купленные занятия"], ["active", "Активные записи"],
@@ -56,6 +55,7 @@ export default function ParticipantSchedule(props) {
   const [busy, setBusy] = createSignal(false);
   const [slotForm, setSlotForm] = createSignal(null);
   const [grant, setGrant] = createSignal(null);
+  const [grantAmount, setGrantAmount] = createSignal(0);
   const [confirmation, setConfirmation] = createSignal(null);
   const [formError, setFormError] = createSignal("");
   const refresh = () => setRefreshVersion((version) => version + 1);
@@ -68,6 +68,7 @@ export default function ParticipantSchedule(props) {
   const [selectedParticipantId, setSelectedParticipantId] = createSignal(String(props.participant?.id ?? ""));
   const [calendarMounted, setCalendarMounted] = createSignal(Boolean(props.participant));
   const calendarActive = () => props.open && calendarVisible();
+  let subscription;
   let calendarScroll;
   let prependingDays = false;
   let appendingDays = false;
@@ -88,13 +89,14 @@ export default function ParticipantSchedule(props) {
   });
   const rangePage = createMemo(() => Math.floor(visibleDayOffset() / 14));
   const scheduleData = () => snapshot()?.participantId === selectedParticipantId() ? snapshot().data : null;
-  createEffect(() => [props.open, selectedParticipantId(), rangePage(), refreshVersion()], ([open, id, page]) => {
+  createEffect(() => [props.open, selectedParticipantId(), rangePage(), calendarVisible(), refreshVersion()], ([open, id, page, visible]) => {
     if (!open || !id) return;
     const controller = new AbortController();
     const params = new URLSearchParams({
       start: dayStart(page * 14 - 14).toISOString(),
       end: dayStart(page * 14 + 29).toISOString(),
     });
+    if (!visible) params.set("include_slots", "false");
     if (!props.participant) params.set("participant_id", id);
     request(`/api/schedule?${params}`, { signal: controller.signal }).then((data) => {
       if (!controller.signal.aborted) setSnapshot({ participantId: id, data });
@@ -127,8 +129,8 @@ export default function ParticipantSchedule(props) {
       (modal ? setFormError : setScheduleNotice)(error.message);
       return false;
     } finally {
-      refresh();
       setBusy(false);
+      subscription?.invalidate();
     }
   }
   const changeSlot = (block, action, starts_at, modal) => save(`/slots/${block.id}`, "PATCH", {
@@ -156,15 +158,17 @@ export default function ParticipantSchedule(props) {
     if (!active) return;
     setNow(new Date());
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       setNow(new Date());
-      if (!document.hidden && !busy() && !activeDrag() && !confirmation()) refresh();
+      if (!busy() && !activeDrag() && !confirmation()) refresh();
     }, 30_000);
-    const unsubscribe = subscribeScheduleUpdates(() => {
+    subscription = subscribeScheduleUpdates(() => {
       if (!busy()) refresh();
     });
     return () => {
       window.clearInterval(timer);
-      unsubscribe?.();
+      subscription.dispose();
+      subscription = undefined;
     };
   });
   createEffect(() => [activeDrag()?.id], ([dragId]) => {
@@ -220,12 +224,12 @@ export default function ParticipantSchedule(props) {
     const start = dayStart(visibleDayOffset());
     const end = dayStart(visibleDayOffset() + 6);
     if (start.getFullYear() === end.getFullYear() && start.getMonth() === end.getMonth()) {
-      return `${start.getDate()} — ${end.getDate()} ${formatMonthYear.format(end)}`;
+      return `${start.getDate()} — ${end.getDate()} ${formatMonth.format(end)} ${end.getFullYear()}`;
     }
     if (start.getFullYear() === end.getFullYear()) {
-      return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
+      return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
     }
-    return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()} г.`;
+    return `${formatDayMonth.format(start)} ${start.getFullYear()} — ${formatDayMonth.format(end)} ${end.getFullYear()}`;
   };
   const goToToday = () => {
     if (!calendarScroll) return;
@@ -326,7 +330,10 @@ export default function ParticipantSchedule(props) {
         const minute = snapToCalendarStep(point.minute - drag.pointerOffsetY * point.pixelsToMinutes);
         try {
           const start = slotStart(point.dayKey, minute);
-          if (start !== new Date(drag.block.starts_at).toISOString()) void changeSlot(drag.block, "move", start);
+          if (start !== new Date(drag.block.starts_at).toISOString()) {
+            setFormError("");
+            setConfirmation({ block: drag.block, action: "move", start });
+          }
         } catch (error) {
           setScheduleNotice(error.message);
         }
@@ -398,11 +405,17 @@ export default function ParticipantSchedule(props) {
             }</For>
           </dl>
           {props.canGrantLessons && props.role === "student" && (
-            <Button onClick={() => {
+            <Button disabled={busy() || !scheduleData()} onClick={() => {
+              const studentId = selectedParticipantId();
+              const student = participants().find((person) => String(person.id) === studentId);
+              if (!student) return;
               setFormError("");
-              setGrant({ studentId: selectedParticipantId(), id: crypto.randomUUID() });
+              setGrantAmount(0);
+              setGrant({ studentId, name: student.full_name, id: crypto.randomUUID(), purchased: scheduleData().counters.purchased });
             }}>Начислить занятия</Button>
           )}
+          {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
+            <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
           {props.canEditSlots && <Button onClick={() => openSlotForm()}>Открыть слот</Button>}
           {props.role === "teacher" && Boolean(scheduleData()?.queue.length) && (
             <details>
@@ -571,7 +584,8 @@ export default function ParticipantSchedule(props) {
             setFormError(error.message);
           }
         }}>
-          <label>Дата и местное время <input type="datetime-local" name="start" step="300" required /></label>
+          <label>Дата и местное время <input type="datetime-local" name="start" step="300" required
+            value={slotForm().block ? `${slotForm().block.dayKey}T${formatCalendarTime(slotForm().block.startMinute)}` : ""} /></label>
           {formError() && <p role="alert">{formError()}</p>}
           <div class="modal-actions">
             <Button variant="ghost" type="button" disabled={busy()} onClick={() => setSlotForm(null)}>Отмена</Button>
@@ -584,22 +598,26 @@ export default function ParticipantSchedule(props) {
         <form onSubmit={async (event) => {
           event.preventDefault();
           const quantity = Number(new FormData(event.currentTarget).get("quantity"));
-          const { studentId, id } = grant();
-          if (await save(`/students/${studentId}/grants`, "POST", { id, quantity }, true)) setGrant(null);
+          const { studentId, id, purchased } = grant();
+          if (await save(`/students/${studentId}/grants`, "POST", { id, quantity, expected_purchased: purchased }, true)) setGrant(null);
         }}>
-          <label>Количество занятий <input type="number" name="quantity" min="1" max="1000" step="1" required /></label>
+          <p><strong>{grant().name}</strong></p>
+          <label>Количество занятий <input type="number" name="quantity" min="1" max="1000" step="1"
+            inputmode="numeric" required disabled={busy()}
+            onInput={(event) => setGrantAmount(event.currentTarget.validity.valid ? event.currentTarget.valueAsNumber : 0)} /></label>
+          <p class="hint" aria-live="polite">Всего куплено {grant().purchased} → {grant().purchased + grantAmount()}. Начисление нельзя отменить.</p>
           {formError() && <p role="alert">{formError()}</p>}
           <div class="modal-actions">
             <Button variant="ghost" type="button" disabled={busy()} onClick={() => setGrant(null)}>Отмена</Button>
-            <Button type="submit" disabled={busy()}>Начислить</Button>
+            <Button type="submit" disabled={busy() || !grantAmount()}>Подтвердить начисление</Button>
           </div>
         </form>
       </Modal>}
       {confirmation() && <ConfirmDialog
-        title={{ close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?" }[confirmation().action]}
-        confirmLabel={{ close: "Закрыть слот", book: "Записаться", cancel: "Отменить запись" }[confirmation().action]}
+        title={{ move: "Перенести слот?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?" }[confirmation().action]}
+        confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить запись" }[confirmation().action]}
         cancelLabel="Назад"
-        tone={confirmation().action === "book" ? "primary" : "danger"}
+        tone={["book", "move"].includes(confirmation().action) ? "primary" : "danger"}
         busy={busy()}
         preview={confirmation().action === "close" && <Button disabled={busy()} onClick={() => {
           const block = confirmation().block;
@@ -608,11 +626,14 @@ export default function ParticipantSchedule(props) {
         }}>Перенести слот</Button>}
         onClose={() => setConfirmation(null)}
         onConfirm={async () => {
-          const { block, action } = confirmation();
-          if (await changeSlot(block, action, undefined, true)) setConfirmation(null);
+          const { block, action, start } = confirmation();
+          if (await changeSlot(block, action, start, true)) setConfirmation(null);
         }}
       >
         {new Date(confirmation().block.starts_at).toLocaleString("ru-RU")}
+        {confirmation().action === "move" && ` → ${new Date(confirmation().start).toLocaleString("ru-RU")}`}
+        {confirmation().action === "book" && " · Будет использовано 1 занятие."}
+        {confirmation().action === "cancel" && " · На баланс вернётся 1 занятие."}
         {formError() && <span role="alert"> · {formError()}</span>}
       </ConfirmDialog>}
     </div>

@@ -8,6 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
+from app.core.database import begin_serialized_write
 from app.core.security import hash_web_password
 from app.infrastructure.storage.media import delete_message_media
 from app.models import (
@@ -16,6 +17,8 @@ from app.models import (
     ConnectionCode,
     Conversation,
     ExternalEndpoint,
+    LessonGrant,
+    LessonSlot,
     Message,
     MessengerAccount,
     PanelSession,
@@ -157,10 +160,23 @@ def create_user(payload: dict, _: UserManagement, db: Db):
     return result
 
 
+def protect_lesson_history(db, user_id):
+    # Deleting a teacher would cascade to past bookings and restore spent credits.
+    bookings = select(LessonSlot.id).where(
+        LessonSlot.status == "booked",
+        (LessonSlot.teacher_id == user_id) | (LessonSlot.student_id == user_id),
+    )
+    grants = select(LessonGrant.id).where(LessonGrant.student_id == user_id)
+    if db.scalar(select(bookings.exists() | grants.exists())):
+        raise HTTPException(409, "Нельзя удалить участника или сменить его роль при наличии начислений или записей на занятия.")
+
+
 @router.patch("/admin/users/{user_id}")
 def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
     payload = user_update_payload(payload)
-    user = db.get(User, user_id)
+    if "role" in payload:
+        begin_serialized_write(db)
+    user = db.get(User, user_id, with_for_update="role" in payload)
     if not user:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     changes = payload
@@ -169,6 +185,8 @@ def update_user(user_id: int, payload: dict, _: UserManagement, db: Db):
     requested_web_username = changes.pop("web_username", None)
     # Создаём коды на сервере, в БД храним хеши.
     target_role = changes.get("role", user.role)
+    if target_role != user.role:
+        protect_lesson_history(db, user_id)
     issued_access_code = None
 
     has_web_panel = target_role in {"teacher", "student"}
@@ -289,10 +307,12 @@ def reset_telegram_topic(user_id: int, _: UserManagement, db: Db):
 
 @router.delete("/admin/users/{user_id}")
 def delete_user(user_id: int, _: UserManagement, db: Db):
-    user = db.get(User, user_id)
+    begin_serialized_write(db)
+    user = db.get(User, user_id, with_for_update=True)
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
 
+    protect_lesson_history(db, user_id)
     assignments = db.scalars(
         select(Assignment).options(selectinload(Assignment.conversation)).where(
             (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id),

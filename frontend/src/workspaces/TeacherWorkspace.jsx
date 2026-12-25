@@ -81,10 +81,10 @@ function TeacherStructurePage(options) {
       }).catch(() => {});
     };
     loadTotals();
-    const unsubscribe = subscribeScheduleUpdates(loadTotals);
+    const subscription = subscribeScheduleUpdates(loadTotals);
     return () => {
       controller?.abort();
-      unsubscribe?.();
+      subscription.dispose();
     };
   });
   const [availableWidth, setAvailableWidth] = createSignal(900);

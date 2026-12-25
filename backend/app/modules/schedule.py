@@ -21,6 +21,7 @@ DURATION = 50 * 60
 
 class GrantInput(BaseModel):
     id: UUID
+    expected_purchased: Annotated[int, Field(strict=True, ge=0)] | None = None
     quantity: Annotated[int, Field(strict=True, ge=1, le=1000)]
 
 
@@ -178,6 +179,10 @@ def grant_lessons(student_id: int, payload: GrantInput, principal: SchoolStructu
         ):
             raise HTTPException(409, "Начисление с таким идентификатором уже существует")
         return {"ok": True}
+    if payload.expected_purchased is not None:
+        purchased = db.scalar(select(func.sum(LessonGrant.quantity)).where(LessonGrant.student_id == student_id)) or 0
+        if purchased != payload.expected_purchased:
+            raise HTTPException(409, "Начисления изменились. Закройте окно и проверьте баланс ученика.")
     db.add(LessonGrant(id=grant_id, student_id=student_id, quantity=payload.quantity, admin_id=principal["admin_id"]))
     commit(db, student_id=student_id)
     return {"ok": True}
