@@ -206,90 +206,39 @@
   font-size:13px;
   text-align:center;
 }
-@media (max-width:640px) {
-  /* На узком экране преподаватель и ученики отображаются одним списком. */
-  .teacher-constellation {
-    gap:12px;
-  }
-  .teacher-constellation-intro {
-    min-height:0;
-  }
-  .teacher-constellation-count {
-    padding:7px 11px;
-  }
-  .teacher-constellation-stage {
-    height:auto;
-    min-height:0;
-    overflow:visible;
-    border:0;
-    border-radius:0;
-    background:transparent;
-  }
-  .teacher-constellation-canvas {
-    @include primitives.stack;
-    align-items:center;
-    gap:0;
-    width:100%;
-    height:auto;
-    min-height:240px;
-    padding:25px 13px 20px;
-  }
-  .teacher-constellation-network {
-    display:none;
-  }
+.teacher-constellation-canvas.is-grid {
+  display:flex;
+  flex-direction:column;
+  gap:20px;
+  max-width:1100px;
+  height:auto;
+  padding:12px 0 24px;
+
   .teacher-constellation-center {
-    position:relative;
-    top:auto;
-    left:auto;
-    flex:none;
-    width:min(210px, 100%);
-    min-height:156px;
-    margin:0 auto 34px;
+    position:static;
+    width:min(240px, 100%);
+    min-height:0;
+    margin-inline:auto;
     transform:none;
   }
-  .teacher-constellation-center strong {
-    font-size:15px;
-  }
-  /* Не меняем масштаб карточек на сенсорных экранах. */
+
   .teacher-constellation-satellites {
     display:grid;
-    grid-template-columns:repeat(2, minmax(0, 1fr));
+    grid-template-columns:repeat(auto-fit, minmax(min(100%, 170px), 1fr));
     gap:12px;
-    width:100%;
   }
+
   .teacher-constellation-student {
     position:relative;
     top:auto;
     left:auto;
-    width:100%;
-    min-height:78px;
+    width:auto;
+    min-height:64px;
     transform:none;
   }
-  /* Стабильная область наведения убирает мерцание подсветки. */
-  .teacher-constellation-student:last-child:nth-child(odd) {
-    grid-column:1 / -1;
-    justify-self:center;
-    width:min(100%, 200px);
-  }
-  .teacher-constellation-student-name {
-    font-size:12px;
-  }
+
   .teacher-constellation-empty {
     position:static;
-    margin:0 auto 16px;
-  }
-}
-@media (max-width:360px) {
-  .teacher-constellation-satellites {
-    grid-template-columns:minmax(0, 1fr);
-  }
-  .teacher-constellation-student {
-    width:100%;
-    min-height:62px;
-  }
-  .teacher-constellation-student:last-child:nth-child(odd) {
-    grid-column:auto;
-    width:100%;
   }
 }
 @media (prefers-reduced-motion:reduce) {

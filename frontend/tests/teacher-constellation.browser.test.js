@@ -12,7 +12,7 @@ test("teacher graph grows around the center without extra lists and highlights i
   });
   const browser = await chromium.launch({ executablePath:process.env.CHROMIUM_PATH });
   try {
-    for (const [count, width] of [[1, 1280], [2, 1280], [9, 1280], [42, 1280], [2, 390], [42, 390]]) {
+    for (const [count, width] of [[1, 1280], [2, 1280], [9, 1280], [17, 1280], [42, 1280], [2, 390], [42, 390]]) {
       const page = await browser.newPage({ viewport:{ width, height:900 } });
       await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
       await page.route("**/api/**", route => {
@@ -88,9 +88,14 @@ test("teacher graph grows around the center without extra lists and highlights i
           }
           assert.equal(await page.locator(".teacher-constellation-orbit-ring").count(), 0,
             "small class uses a hierarchy rather than circular orbit");
-        } else {
+        } else if (count <= 10) {
           assert.ok(await page.locator(".teacher-constellation-orbit-ring").count() >= 1,
-            "three or more students form a circular orbit");
+            "medium groups use an orbit");
+        } else {
+          assert.equal(await page.locator(".teacher-constellation-network").count(), 0);
+          const teacher = await page.locator(".teacher-constellation-center").boundingBox();
+          assert.ok(geometry.every(student => student.y >= teacher.y + teacher.height + 12));
+          assert.ok(geometry.filter(student => student.y === geometry[0].y).length >= 3);
         }
         for (let i = 0; i < geometry.length; i++) {
           for (let j = i + 1; j < geometry.length; j++) {
