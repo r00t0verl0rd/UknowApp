@@ -13,9 +13,27 @@ export async function request(path, options = {}) {
   if (typeof options.body === "string" && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const response = await fetchApi(path, { ...options, headers });
-  const data = await response.json().catch(() => ({}));
-  return unwrapResponse(data, response.status, response.ok);
+  const controller = new AbortController();
+  const external = options.signal;
+  const abort = () => controller.abort(external.reason);
+  if (external?.aborted) abort();
+  else external?.addEventListener("abort", abort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; controller.abort(); }, 60_000);
+  try {
+    const response = await fetchApi(path, { ...options, headers, signal: controller.signal });
+    const data = await response.json().catch(error => {
+      if (controller.signal.aborted) throw error;
+      return {};
+    });
+    return unwrapResponse(data, response.status, response.ok);
+  } catch (error) {
+    if (timedOut) throw new Error("Сервер не ответил вовремя. Проверьте соединение и состояние операции.");
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    external?.removeEventListener("abort", abort);
+  }
 }
 
 function unwrapResponse(data, status, ok) {
@@ -88,6 +106,7 @@ export function uploadRequest(path, body, onProgress) {
     try {
       xhr.open("POST", apiUrl(path));
       xhr.withCredentials = true;
+      xhr.timeout = 30 * 60 * 1000;
       publish(snapshot);
       // A stalled connection must not keep showing an outdated speed or ETA.
       timer = setInterval(() => {
