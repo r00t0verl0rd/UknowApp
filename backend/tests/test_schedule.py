@@ -236,7 +236,7 @@ def test_assignment_cancellation_correction_and_archive(school, lesson_time):
     assert send(school, "PATCH", 12, slot_path, {"action": "book", "revision": 1}).status_code == 200
     assert admin("DELETE", "/assignments/12").status_code == 409
     assert admin("POST", "/assignments", {"teacher_id": 14, "student_id": 12}).status_code == 409
-    correction = {"id": str(uuid4()), "quantity": -2, "reason": "Повторное начисление", "expected_purchased": 2}
+    correction = {"id": str(uuid4()), "quantity": -2, "expected_purchased": 2}
     assert send(school, "POST", 1, correction_path, correction).status_code == 409
     cancel = {"action": "cancel_and_close", "revision": 2}
     assert send(school, "PATCH", 14, slot_path, cancel).status_code == 404
