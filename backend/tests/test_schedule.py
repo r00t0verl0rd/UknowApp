@@ -118,7 +118,7 @@ def test_lesson_flow(school, lesson_time, monkeypatch):
     assert send(school, "GET", 13).json()["slots"] == []
     admin_view = send(school, "GET", 1, "?participant_id=11").json()
     assert admin_view["slots"][0]["student_name"] == "Student A"
-    assert admin_view["queue"][0]["available"] == 1
+    assert "queue" not in admin_view
     assert admin_view["counters"]["queue"] == 1
     assert admin_view["counters"]["past"] == 0
     assert send(school, "GET", 12).json()["counters"] == {
