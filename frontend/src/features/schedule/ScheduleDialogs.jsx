@@ -6,7 +6,7 @@ import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates
 
 export default function ScheduleDialogs(options) {
   const [grantAmount, setGrantAmount] = createSignal(0);
-  createEffect(() => options.grant()?.id, () => { setGrantAmount(0); });
+  createEffect(() => { options.grant()?.id; setGrantAmount(0); });
   return (
     <>
       <Show when={options.slotForm()}>
@@ -42,7 +42,7 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.grant()}>
         <Modal onClose={() => options.setGrant(null)} closeOnBackdrop={!options.busy()}>
-          <div class="modal-head"><h2>{options.grant().correction ? "Скорректировать баланс" : "Начислить занятия"}</h2></div>
+          <div class="modal-head"><h2>{options.grant().correction ? "Снять занятия" : "Начислить занятия"}</h2></div>
           <form onSubmit={async (event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
@@ -51,20 +51,28 @@ export default function ScheduleDialogs(options) {
             const body = { id, quantity: correction ? -quantity : quantity, expected_purchased: purchased };
             if (correction) {
               body.reason = String(fields.get("reason")).trim();
-              if (!body.reason) { options.setFormError("Укажите причину коррекции."); return; }
+              if (!body.reason) { options.setFormError("Укажите причину списания."); return; }
             }
             if (await options.save(`/students/${studentId}/${correction ? "corrections" : "grants"}`, "POST", body, true)) options.setGrant(null);
           }}>
-            <p><strong>{options.grant().name}</strong></p>
+            <div style={{ border: "1px solid currentColor", "border-radius": "12px", padding: "14px", display: "grid", gap: "6px" }}>
+              <span class="hint">Ученик</span>
+              <strong>{options.grant().name}</strong>
+              <span>Доступно занятий: <strong>{options.grant().available}</strong></span>
+            </div>
             <label>Количество занятий <input type="number" name="quantity" min="1" max={options.grant().correction ? Math.min(options.grant().available, 1000) : 1000} step="1"
               inputmode="numeric" required disabled={options.busy()}
               onInput={(event) => setGrantAmount(event.currentTarget.validity.valid ? event.currentTarget.valueAsNumber : 0)} /></label>
-            {options.grant().correction && <label>Причина коррекции <textarea name="reason" maxlength="500" required disabled={options.busy()} /></label>}
-            <p class="hint" aria-live="polite">Всего куплено {options.grant().purchased} → {options.grant().purchased + (options.grant().correction ? -grantAmount() : grantAmount())}.</p>
+            {options.grant().correction && <label>Причина списания <textarea name="reason" maxlength="500" required disabled={options.busy()} /></label>}
+            <div aria-live="polite" style={{ display: "grid", gap: "8px", padding: "14px", "border-radius": "12px", border: "1px solid currentColor" }}>
+              <span class="hint">Доступно занятий после операции</span>
+              <strong>{options.grant().available} → {options.grant().available + (options.grant().correction ? -grantAmount() : grantAmount())}</strong>
+              <span class="hint">Всего куплено: {options.grant().purchased} → {options.grant().purchased + (options.grant().correction ? -grantAmount() : grantAmount())}</span>
+            </div>
             {options.formError() && <p role="alert">{options.formError()}</p>}
             <div class="modal-actions">
               <Button variant="ghost" type="button" disabled={options.busy()} onClick={() => options.setGrant(null)}>Отмена</Button>
-              <Button type="submit" disabled={options.busy() || !grantAmount()}>{options.grant().correction ? "Подтвердить списание" : "Подтвердить начисление"}</Button>
+              <Button type="submit" disabled={options.busy() || !grantAmount()}>{options.grant().correction ? "Снять занятия" : "Начислить занятия"}</Button>
             </div>
           </form>
         </Modal>
