@@ -73,11 +73,47 @@
 }
 .schedule-participant-results {
   display:grid;
-  grid-template-columns:repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns:repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap:8px;
   max-height:220px;
   overflow:auto;
   overscroll-behavior:contain;
+}
+@each $role in student, teacher {
+  .schedule-participant-option.#{$role} {
+    --participant-tone:var(--role-#{$role});
+    --participant-bg:var(--role-#{$role}-soft);
+    --participant-border:var(--role-#{$role}-border);
+  }
+}
+.schedule-participant-option {
+  display:flex;
+  align-items:center;
+  gap:var(--workspace-control-gap);
+  min-width:0;
+  height:48px;
+  padding-inline:var(--workspace-control-padding);
+  border:1px solid var(--participant-border);
+  border-radius:var(--ui-radius-sm);
+  background:var(--participant-bg);
+  color:var(--ink);
+  font-size:var(--workspace-control-font-size);
+  font-weight:700;
+  text-align:left;
+}
+.schedule-participant-option:is(:hover, [aria-pressed="true"]) {
+  border-color:color-mix(in srgb, var(--participant-border), var(--participant-tone) 35%);
+  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 12%);
+}
+.schedule-participant-option[aria-pressed="true"] {
+  background:color-mix(in srgb, var(--participant-bg), var(--participant-tone) 22%);
+}
+.schedule-participant-name {
+  flex:1;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
 }
 .schedule-participant-empty {
   grid-column:1 / -1;
@@ -87,6 +123,7 @@
 }
 .schedule-participant-detail {
   min-height:96px;
+  margin-bottom:8px;
 }
 .schedule-calendar-navigation {
   display:flex;
@@ -100,8 +137,11 @@
   border-radius:var(--ui-radius-lg) var(--ui-radius-lg) 0 0;
   background:var(--surface-soft);
 }
-.schedule-calendar-navigation.is-collapsed .schedule-calendar-nav-return,
-.schedule-calendar-navigation.is-collapsed .schedule-calendar-range {
+.schedule-calendar-navigation.is-collapsed {
+  border-bottom-width:1px;
+  border-radius:var(--ui-radius-lg);
+}
+.schedule-calendar-navigation.is-collapsed .schedule-calendar-nav-return {
   display:none;
 }
 .schedule-calendar-range {

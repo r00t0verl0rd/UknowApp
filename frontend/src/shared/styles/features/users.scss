@@ -324,15 +324,6 @@
   background:var(--role-student-soft);
   color:var(--role-student);
 }
-.user-row.student[aria-pressed="true"] {
-  border-color:color-mix(in srgb, var(--role-student-border) 68%, var(--role-student));
-  background:color-mix(in srgb, var(--role-student-soft) 84%, var(--role-student));
-}
-.user-row.teacher[aria-pressed="true"] {
-  border-color:color-mix(in srgb, var(--role-teacher-border) 68%, var(--role-teacher));
-  background:color-mix(in srgb, var(--role-teacher-soft) 84%, var(--role-teacher));
-}
-
 .user-messenger-btn > svg {
   width:17px;
   height:17px;

@@ -11,7 +11,6 @@ import {
   IconSmile as Smile,
 } from "../shared/components/Icons.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
-import Button from "../shared/components/Button.jsx";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
 const AdministrationModule = lazy(() => import("../features/administration/index.js"));
@@ -31,7 +30,7 @@ function WeekCalendar(props) {
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
   const [cursorPosition, setCursorPosition] = createSignal(null);
-  const [calendarVisible, setCalendarVisible] = createSignal(true);
+  const [calendarVisible, setCalendarVisible] = createSignal(false);
   const [participantSearch, setParticipantSearch] = createSignal("");
   const [selectedParticipantId, setSelectedParticipantId] = createSignal("");
   let calendarScroll;
@@ -49,6 +48,7 @@ function WeekCalendar(props) {
   };
   const visibleFreeTimeBlocks = () => freeTimeBlocks().filter((block) => block.participantId === selectedParticipantId());
   const chooseParticipant = (participant) => {
+    if (selectedParticipantId() !== String(participant.id)) setCalendarVisible(false);
     setSelectedParticipantId(String(participant.id));
     setScheduleNotice("");
     setCursorPosition(null);
@@ -154,14 +154,14 @@ function WeekCalendar(props) {
   };
   const initializeCalendarPosition = () => {
     requestAnimationFrame(() => {
-      if (!calendarScroll || !calendarScroll.clientWidth || !calendarScroll.clientHeight || calendarInitialized) return;
+      if (!calendarVisible() || !calendarScroll?.clientWidth || calendarInitialized) return;
       calendarInitialized = true;
       calendarScroll.scrollLeft = -dayRangeStart() * dayWidth();
       calendarScroll.scrollTop = 7 * calendarHourHeight;
       handleCalendarScroll();
     });
   };
-  createEffect(() => [props.open], ([isOpen]) => {
+  createEffect(() => [props.open && calendarVisible()], ([isOpen]) => {
     if (isOpen) initializeCalendarPosition();
   });
   const addFreeTime = (event, day) => {
@@ -262,7 +262,7 @@ function WeekCalendar(props) {
         </label>
         <div
           id={`schedule-participant-list-${props.viewKey}`}
-          class="user-list schedule-participant-results"
+          class="schedule-participant-results"
           role="group"
           aria-label={`Список: ${props.roleLabel}`}
         >
@@ -270,20 +270,15 @@ function WeekCalendar(props) {
             {(participant) => {
               const selected = () => selectedParticipantId() === String(participant.id);
               return (
-                <Button
-                  variant="ghost"
-                  class={`user-row ${props.role}`}
+                <button
+                  type="button"
+                  class={`schedule-participant-option ${props.role}`}
                   aria-pressed={selected()}
                   onClick={() => chooseParticipant(participant)}
                 >
-                  <div class={`avatar ${props.role}`}>
-                    {props.role === "teacher" ? <GraduationCap /> : <Smile />}
-                  </div>
-                  <b class="user-person-info">{participant.full_name}</b>
-                  <div class="user-actions">
-                    {selected() && <span class="role-tag success">Выбран</span>}
-                  </div>
-                </Button>
+                  <span class="schedule-participant-name">{participant.full_name}</span>
+                  {selected() && <span class="role-tag success" aria-hidden="true">Выбран</span>}
+                </button>
               );
             }}
           </For>
@@ -293,130 +288,129 @@ function WeekCalendar(props) {
             </p>
           )}
         </div>
-        {selectedParticipantId() && (
-          <div
-            class="teacher-branch schedule-participant-detail"
-            data-view-anchor={`schedule-participant-detail:${props.viewKey}:${selectedParticipantId()}`}
-          />
-        )}
       </div>
-      <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
-        <IconButton
-          class="schedule-calendar-nav-return"
-          tone="neutral"
-          aria-label="Вернуться к текущей дате"
-          onClick={goToToday}
-        ><RotateCw /></IconButton>
-        <span class="schedule-calendar-range" aria-live="polite">{visibleRange()}</span>
-        <IconButton
-          class="schedule-calendar-expand ui-expand-chevron"
-          tone="neutral"
-          aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
-          aria-expanded={calendarVisible()}
-          aria-controls={`schedule-calendar-${props.viewKey}`}
-          onClick={() => setCalendarVisible((visible) => !visible)}
-        ><ChevronDown /></IconButton>
-      </div>
-      <div
-        id={`schedule-calendar-${props.viewKey}`}
-        class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
-        data-view-scroll-key={props.viewKey}
-        role="region"
-        aria-label="Календарь по датам"
-        aria-hidden={!calendarVisible()}
-        inert={!calendarVisible()}
-        tabindex="0"
-        ref={(element) => {
-          calendarScroll = element;
-          initializeCalendarPosition();
-        }}
-        onScroll={handleCalendarScroll}
-      >
-        <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
-          <div class="schedule-calendar-corner" />
-          <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
-          <div class="schedule-calendar-time-track">
-            <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
-            <div
-              class="schedule-current-time-indicator"
-              style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
-              aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
-            ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
-          </div>
-          <For each={dates()}>
-            {(day) => (
-              <div
-                class={`schedule-calendar-day-track${day.isWeekend ? " is-weekend" : ""}`}
-                data-calendar-date={day.key}
-                aria-label={day.label}
-                onClick={(event) => addFreeTime(event, day)}
-                onPointerMove={(event) => {
-                  moveFreeTime(event);
-                  updateCursorPosition(event);
-                }}
-                onPointerLeave={() => {
-                  if (!activeDrag()) setCursorPosition(null);
-                }}
-                onPointerUp={finishFreeTimeDrag}
-                onPointerCancel={() => setActiveDrag(null)}
-              >
-                {cursorPosition()?.dayKey === day.key && (
-                  <div
-                    class="schedule-cursor-time-indicator"
-                    style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
-                    aria-hidden="true"
-                  ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
-                )}
-                <For each={visibleFreeTimeBlocks().filter((block) => block.dayKey === day.key)}>
-                  {(block) => {
-                    const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
-                    return (
-                      <button
-                        class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
-                        data-view-anchor={`schedule-free-time:${block.dayKey}:${block.startMinute}`}
-                        type="button"
-                        aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
-                        style={{
-                          top: `${block.startMinute / 60 * calendarHourHeight}px`,
-                          height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
-                        }}
-                        onPointerDown={(event) => {
-                          event.preventDefault();
-                          event.stopPropagation();
-                          const bounds = event.currentTarget.getBoundingClientRect();
-                          setActiveDrag({
-                            id: block.id,
-                            participantId: block.participantId,
-                            pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
-                              ? 0
-                              : event.clientY - bounds.top,
-                            originX: event.clientX,
-                            originY: event.clientY,
-                            hasMoved: false,
-                            lockPageScroll: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches,
-                          });
-                          event.currentTarget.parentElement.setPointerCapture(event.pointerId);
-                        }}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          if (event.detail === 0) {
-                            setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block.id));
-                          }
-                        }}
-                      >
-                        <span>Свободное</span>
-                        <span class="schedule-free-time-short">Своб.</span>
-                        <small>{timeLabel()}</small>
-                      </button>
-                    );
-                  }}
-                </For>
-              </div>
-            )}
-          </For>
+      {selectedParticipantId() && (
+        <div class="teacher-branch schedule-participant-detail" />
+      )}
+      <div hidden={!selectedParticipantId()}>
+        <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
+          <IconButton
+            class="schedule-calendar-nav-return"
+            tone="neutral"
+            aria-label="Вернуться к текущей дате"
+            onClick={goToToday}
+          ><RotateCw /></IconButton>
+          <span class="schedule-calendar-range" aria-live="polite">{calendarVisible() ? visibleRange() : "Календарь"}</span>
+          <IconButton
+            class="schedule-calendar-expand ui-expand-chevron"
+            tone="neutral"
+            aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
+            aria-expanded={calendarVisible()}
+            aria-controls={`schedule-calendar-${props.viewKey}`}
+            onClick={() => setCalendarVisible((visible) => !visible)}
+          ><ChevronDown /></IconButton>
         </div>
+        <div
+          id={`schedule-calendar-${props.viewKey}`}
+          class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
+          data-view-scroll-key={props.viewKey}
+          role="region"
+          aria-label="Календарь по датам"
+          aria-hidden={!calendarVisible()}
+          inert={!calendarVisible()}
+          tabindex="0"
+          ref={(element) => {
+            calendarScroll = element;
+            initializeCalendarPosition();
+          }}
+          onScroll={handleCalendarScroll}
+        >
+          <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
+            <div class="schedule-calendar-corner" />
+            <For each={dates()}>{(date) => <div class={`schedule-calendar-day${date.isWeekend ? " is-weekend" : ""}`}>{date.label}</div>}</For>
+            <div class="schedule-calendar-time-track">
+              <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
+              <div
+                class="schedule-current-time-indicator"
+                style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+                aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
+              ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
+            </div>
+            <For each={dates()}>
+              {(day) => (
+                <div
+                  class={`schedule-calendar-day-track${day.isWeekend ? " is-weekend" : ""}`}
+                  data-calendar-date={day.key}
+                  aria-label={day.label}
+                  onClick={(event) => addFreeTime(event, day)}
+                  onPointerMove={(event) => {
+                    moveFreeTime(event);
+                    updateCursorPosition(event);
+                  }}
+                  onPointerLeave={() => {
+                    if (!activeDrag()) setCursorPosition(null);
+                  }}
+                  onPointerUp={finishFreeTimeDrag}
+                  onPointerCancel={() => setActiveDrag(null)}
+                >
+                  {cursorPosition()?.dayKey === day.key && (
+                    <div
+                      class="schedule-cursor-time-indicator"
+                      style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
+                      aria-hidden="true"
+                    ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
+                  )}
+                  <For each={visibleFreeTimeBlocks().filter((block) => block.dayKey === day.key)}>
+                    {(block) => {
+                      const timeLabel = () => `${formatCalendarTime(block.startMinute)} — ${formatCalendarTime(block.startMinute + freeTimeDuration)}`;
+                      return (
+                        <button
+                          class={`schedule-free-time-block${activeDrag()?.id === block.id ? " is-dragging" : ""}`}
+                          data-view-anchor={`schedule-free-time:${block.dayKey}:${block.startMinute}`}
+                          type="button"
+                          aria-label={`Свободное время, ${day.label}, ${timeLabel()}. Нажмите, чтобы удалить, или перетащите для перемещения.`}
+                          style={{
+                            top: `${block.startMinute / 60 * calendarHourHeight}px`,
+                            height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
+                          }}
+                          onPointerDown={(event) => {
+                            event.preventDefault();
+                            event.stopPropagation();
+                            const bounds = event.currentTarget.getBoundingClientRect();
+                            setActiveDrag({
+                              id: block.id,
+                              participantId: block.participantId,
+                              pointerOffsetY: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches
+                                ? 0
+                                : event.clientY - bounds.top,
+                              originX: event.clientX,
+                              originY: event.clientY,
+                              hasMoved: false,
+                              lockPageScroll: event.pointerType === "touch" || window.matchMedia("(max-width: 640px)").matches,
+                            });
+                            event.currentTarget.parentElement.setPointerCapture(event.pointerId);
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (event.detail === 0) {
+                              setFreeTimeBlocks((blocks) => blocks.filter((item) => item.id !== block.id));
+                            }
+                          }}
+                        >
+                          <span>Свободное</span>
+                          <span class="schedule-free-time-short">Своб.</span>
+                          <small>{timeLabel()}</small>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+              )}
+            </For>
+          </div>
+        </div>
+        {scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
       </div>
-      {scheduleNotice() && <p class="schedule-calendar-notice" role="status">{scheduleNotice()}</p>}
     </div>
   );
 }
