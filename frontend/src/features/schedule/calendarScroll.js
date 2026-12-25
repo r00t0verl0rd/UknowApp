@@ -31,16 +31,28 @@ export function installCalendarScroll(calendar, activeDrag) {
   const win = doc.defaultView;
   let gesture = null;
   let frame = 0;
+  let touchFrame = 0;
+  let pendingDelta = 0;
+  function flushTouch() {
+    win.cancelAnimationFrame(touchFrame);
+    touchFrame = 0;
+    if (gesture?.chain && pendingDelta) scrollVertical(gesture.chain, pendingDelta);
+    pendingDelta = 0;
+  }
   function stopMomentum() {
     win.cancelAnimationFrame(frame);
     frame = 0;
   }
   function stop() {
     stopMomentum();
+    win.cancelAnimationFrame(touchFrame);
+    touchFrame = 0;
+    pendingDelta = 0;
     gesture = null;
   }
   function wheel(event) {
     stopMomentum();
+    flushTouch();
     // Keep horizontal/diagonal date swipes and browser zoom native.
     if (activeDrag() || event.ctrlKey || event.shiftKey || !event.cancelable ||
         Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
@@ -70,12 +82,15 @@ export function installCalendarScroll(calendar, activeDrag) {
     event.preventDefault();
     const now = performance.now();
     const delta = gesture.lastY - touch.clientY;
-    gesture.velocity = Math.max(-2.5, Math.min(2.5, delta / Math.max(8, now - gesture.lastTime)));
+    const sample = Math.max(-2.5, Math.min(2.5, delta / Math.max(8, now - gesture.lastTime)));
+    gesture.velocity = gesture.velocity * 0.35 + sample * 0.65;
     gesture.lastTime = now;
     gesture.lastY = touch.clientY;
-    scrollVertical(gesture.chain, delta);
+    pendingDelta += delta;
+    if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
   }
   function touchEnd() {
+    flushTouch();
     const ended = gesture;
     gesture = null;
     if (ended?.direction !== "vertical" || performance.now() - ended.lastTime > 90 ||
