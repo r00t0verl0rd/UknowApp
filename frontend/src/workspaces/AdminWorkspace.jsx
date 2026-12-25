@@ -1,3 +1,4 @@
+import IconButton from "../shared/components/IconButton.jsx";
 import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
@@ -34,15 +35,15 @@ function AdminPage(options) {
         <section class="schedule-page" aria-label="Расписание">
           <div class="schedule-sections">
             <section class="schedule-section participant-panel">
-              <button type="button" class="student-card schedule-section-toggle"
-                aria-expanded={studentsScheduleOpen() ? "true" : "false"}
-                onClick={() => setStudentsScheduleOpen((open) => !open)}>
+              <div class="student-card schedule-section-toggle">
                 <span class="person-main">
                   <span class="avatar student-avatar" aria-hidden="true"><Smile /></span>
                   <strong class="schedule-section-title">Ученики</strong>
                 </span>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-expanded={studentsScheduleOpen() ? "true" : "false"} aria-hidden="true"><ChevronLeft /></span>
-              </button>
+                <IconButton tone="teacher" class="schedule-toggle-icon ui-disclosure-icon"
+                  aria-label="Ученики" aria-expanded={studentsScheduleOpen() ? "true" : "false"}
+                  onClick={() => setStudentsScheduleOpen((open) => !open)}><ChevronLeft /></IconButton>
+              </div>
               <DisclosurePanel open={studentsScheduleOpen()}>
                 <ParticipantSchedule
                   open={studentsScheduleOpen()}
@@ -56,15 +57,15 @@ function AdminPage(options) {
               </DisclosurePanel>
             </section>
             <section class="schedule-section participant-panel">
-              <button type="button" class="teacher-card schedule-section-toggle"
-                aria-expanded={teachersScheduleOpen() ? "true" : "false"}
-                onClick={() => setTeachersScheduleOpen((open) => !open)}>
+              <div class="teacher-card schedule-section-toggle">
                 <span class="person-main">
                   <span class="avatar teacher-avatar" aria-hidden="true"><GraduationCap /></span>
                   <strong class="schedule-section-title">Учителя</strong>
                 </span>
-                <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-expanded={teachersScheduleOpen() ? "true" : "false"} aria-hidden="true"><ChevronLeft /></span>
-              </button>
+                <IconButton tone="student" class="schedule-toggle-icon ui-disclosure-icon"
+                  aria-label="Учителя" aria-expanded={teachersScheduleOpen() ? "true" : "false"}
+                  onClick={() => setTeachersScheduleOpen((open) => !open)}><ChevronLeft /></IconButton>
+              </div>
               <DisclosurePanel open={teachersScheduleOpen()}>
                 <ParticipantSchedule
                   open={teachersScheduleOpen()}
