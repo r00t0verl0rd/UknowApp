@@ -50,8 +50,8 @@ export default function ScheduleDialogs(options) {
         </Modal>
       </Show>
       <Show when={options.grant()}>
-        <Modal class="schedule-balance-modal" onClose={() => options.setGrant(null)} closeOnBackdrop={!options.busy()}>
-          <div class="modal-head"><h2>{options.grant().correction ? "Снять занятия" : "Начислить занятия"}</h2></div>
+        <Modal class={`schedule-balance-modal ${options.grant().correction ? "is-correction" : "is-grant"}`} onClose={() => options.setGrant(null)} closeOnBackdrop={!options.busy()}>
+          <div class="modal-head"><h2>{options.grant().correction ? "Снять занятия" : "Начислить занятия"} · {options.grant().name}</h2></div>
           <form onSubmit={async (event) => {
             event.preventDefault();
             const fields = new FormData(event.currentTarget);
@@ -73,7 +73,7 @@ export default function ScheduleDialogs(options) {
             {options.formError() && <p role="alert">{options.formError()}</p>}
             <div class="modal-actions">
               <Button variant="ghost" type="button" disabled={options.busy()} onClick={() => options.setGrant(null)}>Отмена</Button>
-              <Button type="submit" class={options.grant().correction ? "" : "schedule-balance-grant"} disabled={options.busy() || !validAmount()} aria-busy={options.busy() ? "true" : "false"}>{options.busy() ? "Применяем…" : "Применить"}</Button>
+              <Button type="submit" class="schedule-balance-apply" disabled={options.busy() || !validAmount()} aria-busy={options.busy() ? "true" : "false"}>{options.busy() ? "Применяем…" : "Применить"}</Button>
             </div>
           </form>
         </Modal>

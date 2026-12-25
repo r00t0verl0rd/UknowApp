@@ -1,5 +1,5 @@
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
-import { persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
+import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
 import { For, createSignal, createEffect } from "solid-js";
@@ -34,9 +34,9 @@ export default function ParticipantSchedule(props) {
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [now, setNow] = createSignal(new Date());
   const preferenceKey = "schedule." + props.viewKey + ".participant";
-  const accountKey = props.viewAccountKey;
+  const accountKey = props.viewAccountKey ?? viewAccountKey(props.participant);
   const restored = accountKey == null ? null : persistentViewValue(accountKey, preferenceKey, null);
-  const [calendarVisible, setCalendarVisibleState] = createSignal(props.participant ? true : restored?.calendarVisible === true && Boolean(restored?.id));
+  const [calendarVisible, setCalendarVisibleState] = createSignal(props.participant ? restored?.calendarVisible !== false : restored?.calendarVisible === true && Boolean(restored?.id));
   const [selectedParticipantId, setSelectedParticipantId] = createSignal(String(props.participant?.id ?? restored?.id ?? ""));
   const persistSelection = () => savePersistentViewValue(accountKey, preferenceKey, {
     id: selectedParticipantId(), calendarVisible: calendarVisible(),

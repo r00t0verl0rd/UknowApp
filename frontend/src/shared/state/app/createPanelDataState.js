@@ -1,5 +1,7 @@
 import { subscribePanelInvalidation } from "../../services/panelInvalidation.js";
 import { createSignal, createEffect } from "solid-js";
+import { activateViewPreferences } from "../../services/viewPreferenceSync.js";
+import { viewAccountKey } from "../../services/viewSession.js";
 import { workspaceFor } from "../../../workspaces/workspaceRegistry.js";
 import { request } from "../../services/api.js";
 import { getAdminBootstrap, getCurrentProfile } from "../../services/panelApi.js";
@@ -69,6 +71,8 @@ export function createPanelDataState(options) {
           window.location.reload();
           return;
         }
+        await activateViewPreferences(viewAccountKey(who));
+        if (revision !== refreshRevision || !options.auth) return;
         options.setProfile(who);
         setInboxLoading(true);
         setAdminDataLoading(who.permissions.includes("users.manage"));

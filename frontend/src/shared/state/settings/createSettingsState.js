@@ -5,8 +5,8 @@ export function createSettingsState() {
   const [theme, setTheme] = createSignal(root.dataset.theme === "light" ? "light" : "dark-soft");
   // Keep the canvas and its controls in the same palette on the first frame.
   let frame;
-  const toggleTheme = () => {
-    const next = theme() === "dark-soft" ? "light" : "dark-soft";
+  const applyTheme = next => {
+    if (!["light", "dark-soft"].includes(next) || theme() === next) return;
     // All three values change in the same event, before the next paint.
     cancelAnimationFrame(frame);
     root.setAttribute("data-theme-switch", "");
@@ -29,7 +29,9 @@ export function createSettingsState() {
       // The selected theme remains usable even with disabled storage.
     }
   };
+  const toggleTheme = () => applyTheme(theme() === "dark-soft" ? "light" : "dark-soft");
   return {
+    applyTheme,
     get theme() {
       return theme();
     },

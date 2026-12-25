@@ -1,3 +1,4 @@
+import { syncedViewValue, queueViewValue } from "./viewPreferenceSync.js";
 // Храним состояние интерфейса на время сессии, без личных данных.
 const VERSION = "uknowapp-view-v1";
 const MAX_STORED_PAGES = 12;
@@ -16,6 +17,8 @@ function key(userId) {
 // Настройки аккаунта хранятся отдельно от поиска и навигации вкладки.
 export function persistentViewValue(userId, name, fallback) {
   if (userId == null) return fallback;
+  const synced = syncedViewValue(userId, "value:" + name, undefined);
+  if (synced !== undefined) return synced;
   try {
     return JSON.parse(localStorage.getItem(key(userId) + ":" + name)) ?? fallback;
   } catch {
@@ -25,6 +28,7 @@ export function persistentViewValue(userId, name, fallback) {
 
 export function savePersistentViewValue(userId, name, value) {
   if (userId == null) return;
+  queueViewValue(userId, "value:" + name, value);
   try {
     localStorage.setItem(key(userId) + ":" + name, JSON.stringify(value));
   } catch {
@@ -34,8 +38,11 @@ export function savePersistentViewValue(userId, name, value) {
 
 export function readViewState(userId) {
   if (!key(userId)) return {};
+  const synced = syncedViewValue(userId, "state", undefined);
+  if (synced && typeof synced === "object" && !Array.isArray(synced)) return synced;
   try {
-    const value = JSON.parse(sessionStorage.getItem(key(userId)) || "{}");
+    const value = JSON.parse(localStorage.getItem(key(userId) + ":state") ||
+      sessionStorage.getItem(key(userId)) || "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   } catch {
     return {};
@@ -48,7 +55,8 @@ export function updateViewState(userId, updater) {
     const state = readViewState(userId);
     const next = updater(state);
     if (!next || next === state || typeof next !== "object") return;
-    sessionStorage.setItem(key(userId), JSON.stringify(next));
+    queueViewValue(userId, "state", next);
+    localStorage.setItem(key(userId) + ":state", JSON.stringify(next));
   } catch {
     // Ограничения хранилища не должны ломать приложение.
   }
@@ -90,19 +98,15 @@ export function saveScrollPositions(userId, page, patch) {
   });
 }
 
+// Выход завершает сессию, сохраняя настройки аккаунта.
 export function clearViewState(userId) {
-  try {
-    sessionStorage.removeItem(key(userId));
-  } catch {
-    // Хранилище может быть недоступно в приватном режиме.
-  }
+  if (!key(userId)) return;
+  try { sessionStorage.removeItem(key(userId)); } catch { /* Storage is optional. */ }
 }
 
 const CONTAINERS = [
   [".workspace-content", "content"],
   [".structure-scroll", "structure"],
-  [".schedule-calendar-scroll[data-view-scroll-key=\"students\"]", "schedule"],
-  [".schedule-calendar-scroll[data-view-scroll-key=\"teachers\"]", "schedule"],
   [".user-list", "users"],
   [".chat-items", "chat-list"],
   [".sidebar nav", "navigation"],
@@ -268,7 +272,7 @@ export function installViewRestoration({ root, userId, page }) {
     const details = [...root.querySelectorAll(".workspace-content details")];
     const index = details.indexOf(event.target);
     if (index < 0) return;
-    const id = `expanded:${index}`;
+    const id = `expanded:${event.target.dataset.viewKey || event.target.id || index}`;
     saveViewPreference(userId, `${activePage}:${id}`, event.target.open);
   };
   const restoreDetails = () => {
@@ -276,7 +280,7 @@ export function installViewRestoration({ root, userId, page }) {
     if (!details.length) return;
     const preferences = readViewState(userId).preferences;
     details.forEach((element, index) => {
-      const expected = preferences?.[`${activePage}:expanded:${index}`] ?? null;
+      const expected = preferences?.[`${activePage}:expanded:${element.dataset.viewKey || element.id || index}`] ?? null;
       if (expected !== null && element.open !== expected) element.open = expected;
     });
   };

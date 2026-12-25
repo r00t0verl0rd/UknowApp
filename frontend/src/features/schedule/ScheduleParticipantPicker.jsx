@@ -1,12 +1,14 @@
 import { For, createMemo, createSignal } from "solid-js";
 import { IconSearch as Search } from "../../shared/components/Icons.jsx";
+import { persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import { entryId } from "./calendarDates.js";
 
 const participantOrder = new Intl.Collator("ru", { sensitivity: "base" });
 
 export default function ScheduleParticipantPicker(options) {
   const props = options.config;
-  const [participantSearch, setParticipantSearch] = createSignal("");
+  const searchKey = "schedule." + props.viewKey + ".search";
+  const [participantSearch, setParticipantSearch] = createSignal(persistentViewValue(props.viewAccountKey, searchKey, ""));
   const participants = createMemo(() => (props.people?.() ?? []).slice().sort((a, b) =>
     participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
   const searchableParticipants = createMemo(() => participants().map((participant) => ({
@@ -28,7 +30,11 @@ export default function ScheduleParticipantPicker(options) {
           aria-controls={`schedule-participant-list-${props.viewKey}`}
           placeholder="Поиск по имени"
           value={participantSearch()}
-          onInput={(event) => setParticipantSearch(event.currentTarget.value)}
+          onInput={(event) => {
+            const value = event.currentTarget.value;
+            setParticipantSearch(value);
+            savePersistentViewValue(props.viewAccountKey, searchKey, value);
+          }}
         />
       </label>
       <div

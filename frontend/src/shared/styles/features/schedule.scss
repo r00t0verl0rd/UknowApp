@@ -585,31 +585,43 @@ body.schedule-pointer-lock {
   min-height:48px;
   white-space:normal;
 }
-:root .schedule-balance-modal .schedule-balance-grant:not(:disabled) {
-  background:var(--selection-grass-bg);
-  border-color:var(--selection-grass-border);
-  color:var(--selection-grass-text);
+:root .schedule-balance-modal.is-grant {
+  --balance-bg:var(--selection-grass-bg);
+  --balance-border:var(--selection-grass-border);
+  --balance-text:var(--selection-grass-text);
+}
+:root .schedule-balance-modal.is-correction {
+  --balance-bg:var(--button-danger-bg);
+  --balance-border:var(--button-danger-border);
+  --balance-text:var(--button-danger-text);
+}
+:root .schedule-balance-modal .schedule-balance-apply:not(:disabled),
+:root .schedule-balance-modal .schedule-balance-stepper > * {
+  background:var(--balance-bg);
+  border-color:var(--balance-border);
+  color:var(--balance-text);
 }
 @media (hover:hover) and (pointer:fine) {
-  :root .schedule-balance-modal .schedule-balance-grant:hover:not(:disabled) {
-    background:color-mix(in srgb, var(--selection-grass-bg) 85%, var(--selection-grass-border));
+  :root .schedule-balance-modal .schedule-balance-apply:hover:not(:disabled),
+  :root .schedule-balance-modal .schedule-balance-stepper .btn:hover:not(:disabled) {
+    background:color-mix(in srgb, var(--balance-bg) 85%, var(--balance-border));
   }
 }
 
 :root .schedule-balance-modal .schedule-balance-stepper input {
   appearance:none;
   -webkit-appearance:none;
-  border:1px solid var(--selection-grass-border);
+  border:1px solid var(--balance-border);
   border-radius:12px;
-  background:var(--selection-grass-bg);
-  color:var(--selection-grass-text);
+  background:var(--balance-bg);
+  color:var(--balance-text);
   box-shadow:none;
   font-size:26px;
   font-weight:700;
   font-variant-numeric:tabular-nums;
 }
 :root .schedule-balance-modal .schedule-balance-stepper input:focus {
-  outline:2px solid var(--selection-grass-border);
+  outline:2px solid var(--balance-border);
   outline-offset:2px;
   box-shadow:none;
 }

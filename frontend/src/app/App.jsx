@@ -11,7 +11,7 @@ import { createPersonalChatState } from "../features/conversations/state/createP
 import { createConversationSync } from "../features/conversations/state/createConversationSync.js";
 import AppToast from "../shared/components/AppToast.jsx";
 import { installViewportEnvironment } from "../shared/services/viewportEnvironment.js";
-import { viewAccountKey, readViewState, saveViewPreferences } from "../shared/services/viewSession.js";
+import { viewAccountKey, readViewState, saveViewPreferences, persistentViewValue, savePersistentViewValue } from "../shared/services/viewSession.js";
 import { readUserSortPreference, saveUserSortPreference } from "../shared/services/userSortPreference.js";
 import Button from "../shared/components/Button.jsx";
 import LoginPage from "./authentication/LoginPage.jsx";
@@ -73,6 +73,14 @@ function Application(options) {
     return () => window.removeEventListener("storage", onStorage);
   });
   const settings = createSettingsState();
+  createEffect(() => [viewAccountKey(authState.profile)], ([id]) => {
+    if (id) settings.applyTheme(persistentViewValue(id, "appearance.theme", settings.theme));
+  });
+  const toggleTheme = () => {
+    settings.toggleTheme();
+    const id = viewAccountKey(authState.profile);
+    if (id) savePersistentViewValue(id, "appearance.theme", settings.theme);
+  };
   const chatState = createChatState();
   const personalState = createPersonalChatState();
   // Кеш живёт на уровне приложения после входа.
@@ -125,6 +133,29 @@ function Application(options) {
       if (authState.profile?.role === "admin") saveUserSortPreference(id, patch["users.sort"]);
     },
   );
+  // При входе с главной страницы возвращаем последний раздел этого аккаунта.
+  let navigationAccount = null;
+  createEffect(() => [viewAccountKey(authState.profile)], ([id]) => {
+    if (id === navigationAccount) return;
+    navigationAccount = id;
+    if (!id) return;
+    if (window.location.pathname === "/") {
+      const saved = persistentViewValue(id, "navigation.page", null);
+      if (workspaceFor(authState.profile)?.pages.includes(saved)) navigation.setPage(saved, { replace: true });
+    }
+  });
+  const navigate = (page, options) => {
+    navigation.setPage(page, options);
+    const id = viewAccountKey(authState.profile);
+    if (id && workspaceFor(authState.profile)?.pages.includes(page)) {
+      savePersistentViewValue(id, "navigation.page", page);
+    }
+  };
+  createEffect(() => [viewAccountKey(authState.profile), navigation.page], ([id, page]) => {
+    if (id && workspaceFor(authState.profile)?.pages.includes(page)) {
+      savePersistentViewValue(id, "navigation.page", page);
+    }
+  });
   const workspace = createMemo(() => workspaceFor(authState.profile));
   const Workspace = dynamic(() => workspace()?.Component);
   const panel = createPanelDataState({
@@ -226,7 +257,7 @@ function Application(options) {
     get page() {
       return workspacePage();
     },
-    setPage: navigation.setPage,
+    setPage: navigate,
     request: panel.request,
     acknowledgeVisible,
     refresh: panel.refresh,
@@ -267,7 +298,7 @@ function Application(options) {
       fallback={
         <LoginPage
           theme={settings.theme}
-          toggleTheme={settings.toggleTheme}
+          toggleTheme={toggleTheme}
           signIn={session.signIn}
           restoreRelogin={restoreFlow.needsLogin}
           login={authState.login}
@@ -283,9 +314,9 @@ function Application(options) {
           profile={authState.profile}
           navigation={workspace().navigation}
           page={workspacePage()}
-          setPage={navigation.setPage}
+          setPage={navigate}
           theme={settings.theme}
-          toggleTheme={settings.toggleTheme}
+          toggleTheme={toggleTheme}
           pushToggle={pushToggle()}
           signOut={session.signOut}
         >

@@ -540,3 +540,17 @@ class TransportJob(RuntimeBase):
 event.listen(Message.__table__, "after_create", install_on_create)
 
 event.listen(PersonalMessage.__table__, "after_create", install_personal_on_create)
+
+
+class ViewPreference(Base):
+    """Настройки интерфейса конкретного аккаунта."""
+    __tablename__ = "view_preferences"
+
+    account_key: Mapped[str] = mapped_column(String(80), primary_key=True)
+    name: Mapped[str] = mapped_column(String(180), primary_key=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    admin_id: Mapped[int | None] = mapped_column(ForeignKey("admins.id", ondelete="CASCADE"))
+    value: Mapped[str] = mapped_column(Text, nullable=False)
+    __table_args__ = (
+        CheckConstraint("(user_id IS NULL) <> (admin_id IS NULL)", name="ck_view_preference_owner"),
+    )

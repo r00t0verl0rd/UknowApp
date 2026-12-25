@@ -62,6 +62,11 @@ def remove_lesson_correction_reason(connection):
         connection.execute(text("ALTER TABLE lesson_corrections DROP COLUMN reason"))
 
 
+def create_view_preferences(connection):
+    from app.models import ViewPreference
+    ViewPreference.__table__.create(connection, checkfirst=True)
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -86,6 +91,7 @@ MIGRATIONS = (
     ("2026-12-25-schedule-accounting", upgrade_schedule_accounting),
     ("2026-12-26-archived-at-timezone", upgrade_archived_at_timezone),
     ("2026-12-26-remove-lesson-correction-reason", remove_lesson_correction_reason),
+    ("2026-12-26-view-preferences", create_view_preferences),
 )
 
 

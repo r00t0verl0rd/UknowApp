@@ -1,4 +1,6 @@
 import { createEffect } from "solid-js";
+import { activeViewAccount } from "../services/viewPreferenceSync.js";
+import { persistentViewValue, savePersistentViewValue } from "../services/viewSession.js";
 
 const PREFIX = "uknowapp-panel-size:v1:";
 const DESKTOP = "(min-width:1025px)";
@@ -8,6 +10,7 @@ const DESKTOP = "(min-width:1025px)";
 export default function PanelResizer(options) {
   let handle, target, media, drag = null, guide = null, frame = 0, pending = null;
   const key = () => PREFIX + options.name;
+  const preference = () => "panel.size." + options.name;
   const axis = event => options.verticalSize ? event.clientY : event.clientX;
   const measuredPanel = () => options.measure ? target.querySelector(options.measure) : handle.parentElement;
   const bounds = () => {
@@ -36,7 +39,9 @@ export default function PanelResizer(options) {
     handle.setAttribute("aria-valuenow", String(value));
   };
   const save = value => {
-    try { localStorage.setItem(key(), String(value)); } catch { /* Storage may be disabled. */ }
+    const account = activeViewAccount();
+    if (account) savePersistentViewValue(account, preference(), value);
+    else try { localStorage.setItem(key(), String(value)); } catch { /* Storage may be disabled. */ }
   };
   const sizeAt = event => {
     const point = axis(event);
@@ -103,7 +108,8 @@ export default function PanelResizer(options) {
     if (!target) return;
     media = matchMedia(DESKTOP);
     try {
-      const stored = localStorage.getItem(key());
+      const account = activeViewAccount();
+      const stored = account ? persistentViewValue(account, preference(), null) : localStorage.getItem(key());
       if (stored !== null && Number.isFinite(Number(stored))) {
         target.style.setProperty(options.property, clamp(Number(stored), [options.min, options.max]) + "px");
       }
@@ -149,7 +155,9 @@ export default function PanelResizer(options) {
     onDblClick={() => {
       if (!target) return;
       target.style.removeProperty(options.property);
-      try { localStorage.removeItem(key()); } catch { /* Storage may be disabled. */ }
+      const account = activeViewAccount();
+      if (account) savePersistentViewValue(account, preference(), null);
+      else try { localStorage.removeItem(key()); } catch { /* Storage may be disabled. */ }
       syncAria();
     }}
     onKeyDown={event => {

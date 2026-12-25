@@ -40,7 +40,7 @@ def source(tmp_path):
             quantity=5, created_at=STAMP))
         conn.execute(models.LessonCorrection.__table__.insert().values(
             id="00000000-0000-4000-8000-000000000003", student_id=12, admin_id=3,
-            quantity=-1, reason="Duplicate grant", created_at=STAMP))
+            quantity=-1, created_at=STAMP))
         start = int(STAMP.timestamp())
         conn.execute(models.LessonSlot.__table__.insert().values(
             id="00000000-0000-4000-8000-000000000002", teacher_id=11, student_id=12,
@@ -65,6 +65,12 @@ def source(tmp_path):
             id=41, user_id=11, platform="telegram", external_user_id="123"))
         conn.execute(models.BotEventReceipt.__table__.insert().values(
             platform="telegram", event_id="event-1", created_at=STAMP))
+        conn.execute(models.ViewPreference.__table__.insert(), [
+            {"account_key": "admin:3", "name": "value:navigation.page", "admin_id": 3,
+             "user_id": None, "value": '"schedule"'},
+            {"account_key": "teacher:11", "name": "state", "admin_id": None,
+             "user_id": 11, "value": "{}"},
+        ])
         conn.exec_driver_sql("CREATE TABLE alembic_version (version_num VARCHAR(32) PRIMARY KEY)")
         conn.exec_driver_sql("INSERT INTO alembic_version VALUES ('legacy')")
     engine.dispose()

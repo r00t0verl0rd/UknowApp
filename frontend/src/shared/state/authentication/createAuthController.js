@@ -4,6 +4,7 @@ import {
   getPushNotificationState,
 } from "../../../features/notifications/pushNotifications.js";
 import { signInRequest, signOutRequest } from "../../../app/authentication/services/authApi.js";
+import { deactivateViewPreferences } from "../../services/viewPreferenceSync.js";
 import { viewAccountKey, clearViewState } from "../../services/viewSession.js";
 export function createAuthController(options) {
   const signIn = async (event) => {
@@ -58,6 +59,7 @@ export function createAuthController(options) {
     localStorage.removeItem("uknowapp-auth");
     sessionStorage.removeItem("uknowapp-auth");
     clearViewState(userId);
+    deactivateViewPreferences();
     options.authState.setAuth("");
     options.authState.setProfile(null);
     options.setUsers([]);
