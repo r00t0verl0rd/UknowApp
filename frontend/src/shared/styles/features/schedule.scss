@@ -107,8 +107,22 @@
   font-size:13px;
 }
 .schedule-participant-detail {
-  min-height:96px;
   margin-bottom:8px;
+}
+.schedule-participant-counters {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap:var(--workspace-control-gap);
+  margin:0;
+}
+.schedule-participant-counters > div {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:var(--workspace-control-gap);
+}
+.schedule-participant-counters dd {
+  margin:0;
 }
 .schedule-calendar-frame {
   border:1px solid var(--ui-border);

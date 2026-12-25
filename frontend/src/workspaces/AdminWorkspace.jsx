@@ -26,6 +26,10 @@ const dayKey = (day) => day.key;
 const entryId = (entry) => entry.id;
 const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
 const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
+const calendarDateKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const studentCounters = ["Купленные занятия", "Активные записи", "Без записи", "Прошедшие уроки"];
+const teacherCounters = ["Активные записи", "Открытые слоты", "Очередь"];
+
 function ParticipantSchedule(props) {
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
   const [dayRangeEnd, setDayRangeEnd] = createSignal(21);
@@ -69,6 +73,18 @@ function ParticipantSchedule(props) {
     }
     return byDay;
   });
+  const openSlotCount = createMemo(() => {
+    if (props.role !== "teacher" || !props.open || !selectedParticipantId()) return 0;
+    const date = now();
+    const today = calendarDateKey(date);
+    const minute = date.getHours() * 60 + date.getMinutes();
+    let count = 0;
+    for (const [day, blocks] of blocksByDay()) {
+      if (day > today) count += blocks.length;
+      else if (day === today) count += blocks.filter((block) => block.startMinute >= minute).length;
+    }
+    return count;
+  });
   const chooseParticipant = (participant) => {
     if (selectedParticipantId() !== String(participant.id)) setCalendarVisible(false);
     setSelectedParticipantId(String(participant.id));
@@ -76,7 +92,7 @@ function ParticipantSchedule(props) {
     setCursorPosition(null);
     setActiveDrag(null);
   };
-  createEffect(calendarActive, (active) => {
+  createEffect(() => props.open && Boolean(selectedParticipantId()) && (props.role === "teacher" || calendarVisible()), (active) => {
     if (!active) return;
     setNow(new Date());
     const timer = window.setInterval(() => setNow(new Date()), 30_000);
@@ -130,7 +146,7 @@ function ParticipantSchedule(props) {
   };
   const dates = createMemo(() => Array.from({ length: dayRangeEnd() - dayRangeStart() }, (_, index) => {
     const date = dateAtOffset(dayRangeStart() + index);
-    const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+    const key = calendarDateKey(date);
     return {
       key,
       label: `${weekDays[date.getDay()]} ${date.getDate()}`,
@@ -313,7 +329,18 @@ function ParticipantSchedule(props) {
         </div>
       </div>
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
-        <div class="participant-panel schedule-participant-detail" />
+        <div class="participant-panel schedule-participant-detail">
+          <dl class="schedule-participant-counters">
+            <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{(label) =>
+              <div>
+                <dt>{label}</dt>
+                <dd class="ui-count-badge">
+                  {label === "Открытые слоты" ? openSlotCount() : <span aria-label="Нет данных">—</span>}
+                </dd>
+              </div>
+            }</For>
+          </dl>
+        </div>
         <div class="schedule-calendar-frame">
           <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
             <IconButton
