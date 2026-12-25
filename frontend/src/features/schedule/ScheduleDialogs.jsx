@@ -12,6 +12,13 @@ export default function ScheduleDialogs(options) {
   const adjustAmount = delta => setGrantAmount(String(Math.max(1, Math.min(maxAmount(), (Number(grantAmount()) || 0) + delta))));
   return (
     <>
+      <Show when={options.restriction()}>
+        <Modal onClose={() => options.setRestriction(false)}>
+          <div class="modal-head"><h2>Изменение записи недоступно</h2></div>
+          <p>{options.restrictionMessage}</p>
+          <div class="modal-actions"><Button onClick={() => options.setRestriction(false)}>Понятно</Button></div>
+        </Modal>
+      </Show>
       <Show when={options.slotForm()}>
         <Modal onClose={() => options.setSlotForm(null)} closeOnBackdrop={!options.busy()}>
           <div class="modal-head"><h2>Перенести слот</h2></div>
