@@ -54,10 +54,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         return route.fulfill({ json: { ok: true } });
       }
       if (url.pathname === "/api/schedule/students/12/corrections") {
-        const { expected_purchased, quantity, reason } = route.request().postDataJSON();
+        const { expected_purchased, quantity } = route.request().postDataJSON();
         assert.equal(expected_purchased, credits);
         assert.equal(quantity, -1);
-        assert.equal(reason, "Дублирование начисления");
         credits += quantity;
         publish();
         return route.fulfill({ json: { ok: true } });
@@ -116,14 +115,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.getByRole("button", { name: "Начислить занятия", exact: true }).click();
     await checkLayout(admin);
     await admin.getByLabel("Количество занятий").fill("2");
-    await admin.getByRole("dialog").getByRole("button", { name: "Начислить занятия", exact: true }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 2);
     await admin.getByRole("button", { name: "Снять занятия", exact: true }).click();
     await checkLayout(admin);
     await admin.getByLabel("Количество занятий").fill("1");
-    await admin.getByLabel("Причина списания").fill("Дублирование начисления");
-    await admin.getByRole("dialog").getByRole("button", { name: "Снять занятия", exact: true }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 1);
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
