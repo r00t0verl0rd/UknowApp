@@ -860,7 +860,7 @@
     font-weight:650;
   }
 }
-.chat-tab-count {
+.ui-count-badge {
   display:inline-flex;
   box-sizing:border-box;
   flex:0 0 auto;
@@ -883,19 +883,19 @@
   line-height:1;
   white-space:nowrap;
 }
-.chat-tab-count--unread {
+.ui-count-badge--unread {
   border-color:#D4BF94;
   background:#E6D9B9;
   color:#86651e;
   box-shadow:0 0 6px rgba(226, 190, 102, 0.13);
 }
-:root[data-theme="dark-soft"] .chat-tab-count--unread {
+:root[data-theme="dark-soft"] .ui-count-badge--unread {
   border-color:#76633d;
   background:#3b3426;
   color:#f0d28a;
   box-shadow:0 0 6px rgba(224, 183, 91, 0.11);
 }
-.chat-item > .chat-tab-count + .chat-tab-count--unread {
+.chat-item > .ui-count-badge + .ui-count-badge--unread {
   margin-left:-6px;
 }
 .chat-filter {
@@ -1984,8 +1984,8 @@
 }
 
 
-/* Structure-graph hover palette, shared across all chat workspaces.
-   A typed percentage blends the existing role gradient into the graph color
+/* Card hover palette, shared across all chat workspaces.
+   A typed percentage blends the existing role gradient into the shared hover color
    without replacing a background image abruptly or touching layout. */
 @property --chat-bubble-hover {
   syntax:"<percentage>";
@@ -2021,38 +2021,38 @@
 .messages > .message {
   background-image:linear-gradient(
     110deg,
-    color-mix(in srgb, var(--chat-bubble-base), var(--graph-card-hover-bg) var(--chat-bubble-hover)),
-    color-mix(in srgb, var(--chat-bubble-end), var(--graph-card-hover-bg) var(--chat-bubble-hover))
+    color-mix(in srgb, var(--chat-bubble-base), var(--ui-card-hover-bg) var(--chat-bubble-hover)),
+    color-mix(in srgb, var(--chat-bubble-end), var(--ui-card-hover-bg) var(--chat-bubble-hover))
   );
 }
 @media (hover: hover) and (pointer: fine) {
   :root .workspace-shell .workspace-content > :is(.chat-list, .chat-detail).workspace-panel {
     transition:
-      background-color var(--graph-hover-transition),
-      border-color var(--graph-hover-transition);
+      background-color var(--ui-hover-transition),
+      border-color var(--ui-hover-transition);
   }
   :root .workspace-shell .workspace-content > :is(.chat-list, .chat-detail).workspace-panel:hover {
-    background-color:var(--graph-panel-hover-bg);
-    border-color:var(--graph-panel-hover-border);
+    background-color:var(--ui-panel-hover-bg);
+    border-color:var(--ui-panel-hover-border);
   }
   :root .workspace-shell .chat-items > .chat-item {
     transition:
-      background-color var(--graph-hover-transition),
-      border-color var(--graph-hover-transition);
+      background-color var(--ui-hover-transition),
+      border-color var(--ui-hover-transition);
   }
   :root .workspace-shell .chat-items > .chat-item:not(.selected):not([aria-pressed="true"]):hover {
-    background-color:var(--graph-card-hover-bg);
-    border-color:var(--graph-card-hover-border);
+    background-color:var(--ui-card-hover-bg);
+    border-color:var(--ui-card-hover-border);
     box-shadow:none;
   }
   .messages > .message {
     transition:
-      --chat-bubble-hover var(--graph-hover-transition),
-      border-color var(--graph-hover-transition);
+      --chat-bubble-hover var(--ui-hover-transition),
+      border-color var(--ui-hover-transition);
   }
   .messages > .message:hover {
     --chat-bubble-hover:100%;
-    border-color:var(--graph-card-hover-border);
+    border-color:var(--ui-card-hover-border);
   }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -32,9 +32,9 @@ test("teacher graph grows around the center without extra lists and highlights i
         return route.fulfill({ json:[] });
       });
       await page.goto(HOST + "/structure");
-      const islands = page.locator(".teacher-zen-student");
+      const islands = page.locator(".teacher-constellation-student");
       await islands.first().waitFor();
-      await page.waitForFunction(expected => document.querySelectorAll(".teacher-zen-student").length === expected, count);
+      await page.waitForFunction(expected => document.querySelectorAll(".teacher-constellation-student").length === expected, count);
       assert.equal(await islands.count(), count, "all students belong to the constellation");
       assert.equal(await page.getByText("Ещё ученики").count(), 0);
       assert.equal(await page.getByText("МОЙ УЧЕБНЫЙ КРУГ").count(), 0);
@@ -42,7 +42,7 @@ test("teacher graph grows around the center without extra lists and highlights i
       assert.equal(await page.getByText("ВАШ ЦЕНТР").count(), 0);
       assert.equal(await page.getByText(/Преподаватель · .* учен/).count(), 0);
       // Схема встроена в кабинет без отдельной рамки и прокрутки.
-      const graph = await page.locator(".teacher-zen-stage").evaluate(el => {
+      const graph = await page.locator(".teacher-constellation-stage").evaluate(el => {
         const styles = getComputedStyle(el);
         return {
           overflowX:styles.overflowX,
@@ -68,7 +68,7 @@ test("teacher graph grows around the center without extra lists and highlights i
           return { x:r.left, y:r.top, width:r.width, height:r.height };
         }));
         if (count <= 2) {
-          const teacher = await page.locator(".teacher-zen-center").boundingBox();
+          const teacher = await page.locator(".teacher-constellation-center").boundingBox();
           const teacherMiddleX = teacher.x + teacher.width / 2;
           for (const student of geometry) {
             assert.ok(student.y > teacher.y + teacher.height + 20,
@@ -86,10 +86,10 @@ test("teacher graph grows around the center without extra lists and highlights i
             assert.ok(Math.abs((leftX + rightX) / 2 - teacherMiddleX) < 2,
               "two students are symmetric around teacher");
           }
-          assert.equal(await page.locator(".teacher-zen-orbit-ring").count(), 0,
+          assert.equal(await page.locator(".teacher-constellation-orbit-ring").count(), 0,
             "small class uses a hierarchy rather than circular orbit");
         } else {
-          assert.ok(await page.locator(".teacher-zen-orbit-ring").count() >= 1,
+          assert.ok(await page.locator(".teacher-constellation-orbit-ring").count() >= 1,
             "three or more students form a circular orbit");
         }
         for (let i = 0; i < geometry.length; i++) {
@@ -128,7 +128,7 @@ test("teacher graph grows around the center without extra lists and highlights i
             studentBefore.transform, "pointer movement must not shift or rerasterize the island");
         }
 
-        const teacherIsland = page.locator(".teacher-zen-center");
+        const teacherIsland = page.locator(".teacher-constellation-center");
         const teacherBefore = await teacherIsland.evaluate(appearance);
         await teacherIsland.hover();
         await page.waitForTimeout(250);
@@ -137,7 +137,7 @@ test("teacher graph grows around the center without extra lists and highlights i
         assert.equal(teacherAfter.transform, teacherBefore.transform, "teacher island does not scale");
         assert.equal(teacherAfter.width, teacherBefore.width, "teacher hit area stays steady");
       } else {
-        const stage = page.locator(".teacher-zen-stage");
+        const stage = page.locator(".teacher-constellation-stage");
         assert.equal(await stage.evaluate(el => getComputedStyle(el).overflowX), "visible");
         assert.equal(await islands.last().isVisible(), true);
       }

@@ -33,7 +33,7 @@ function StudentPerson(options) {
 function EditStudentButton(options) {
   return (
     <IconButton
-      class="graph-person-action"
+      class="structure-person-action"
       title="Редактировать ученика"
       aria-label={`Редактировать ученика ${options.student.full_name}`}
       onClick={() => options.onEdit(options.student)}
@@ -54,30 +54,30 @@ export default function StructurePage(options) {
   });
   return (
     <>
-      <div class="graph-legend-row">
-        <div class="legend graph-legend">
-          <div class="graph-legend-item">
+      <div class="structure-legend-row">
+        <div class="legend structure-legend">
+          <div class="structure-legend-item">
             <span class="teacher-dot" />
-            <strong class="graph-legend-name">Учителя</strong>
-            <strong class="graph-legend-short" aria-hidden="true">Уч-ля</strong>
+            <strong class="structure-legend-name">Учителя</strong>
+            <strong class="structure-legend-short" aria-hidden="true">Уч-ля</strong>
             <CountBadge as="b" value={options.overview?.counts?.teachers || 0} label="учителей" />
           </div>
-          <div class="graph-legend-item">
+          <div class="structure-legend-item">
             <span class="student-dot" />
-            <strong class="graph-legend-name">Ученики</strong>
-            <strong class="graph-legend-short" aria-hidden="true">Уч-ки</strong>
+            <strong class="structure-legend-name">Ученики</strong>
+            <strong class="structure-legend-short" aria-hidden="true">Уч-ки</strong>
             <CountBadge as="b" value={options.overview?.counts?.students || 0} label="учеников" />
           </div>
         </div>
         <Button
           type="button"
-          class="graph-add-participant ui-menu-control"
+          class="structure-add-participant ui-menu-control"
           aria-label="Добавить участника"
           title="Добавить участника"
           onClick={() => options.openCreate()}
         >
           <Plus aria-hidden="true" />
-          <span class="graph-add-label">Добавить<span class="graph-add-detail"> участника</span></span>
+          <span class="structure-add-label">Добавить<span class="structure-add-detail"> участника</span></span>
         </Button>
       </div>
       <div class="structure-scroll" role="region" aria-label="Структура школы">
@@ -94,7 +94,7 @@ export default function StructurePage(options) {
               const students = () => (options.studentsByTeacherId ?? new Map()).get(teacher.id) || [];
               const collapsed = () => collapsedTeacherIds().has(teacher.id);
               return (
-                <section data-view-anchor={"teacher:" + teacher.id} class={`teacher-branch${collapsed() ? " is-collapsed" : ""}`}>
+                <section data-view-anchor={"teacher:" + teacher.id} class={`participant-panel${collapsed() ? " is-collapsed" : ""}`}>
                   <div class="teacher-card">
                     <div class="person-main">
                       <div class="avatar teacher-avatar">
@@ -157,7 +157,7 @@ export default function StructurePage(options) {
                             <StudentPerson student={student} />
                             <EditStudentButton student={student} onEdit={options.openEdit} />
                             <IconButton
-                              class="graph-person-action"
+                              class="structure-person-action"
                               title="Отвязать от учителя"
                               aria-label={"Отвязать ученика " + student.full_name + " от учителя"}
                               onClick={() => options.unassignStudent(student)}

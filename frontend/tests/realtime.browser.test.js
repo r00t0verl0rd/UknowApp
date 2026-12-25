@@ -292,7 +292,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
         .waitFor({ state: "visible" });
       assert.equal(await teacherPage.getByRole("button", { name: "Диалоги", exact: true }).count(), 1);
       await teacherPage.getByText("Мои ученики").waitFor({ state: "visible" });
-      const studentDot = await teacherPage.locator(".teacher-zen-count .student-dot").evaluate((dot) => {
+      const studentDot = await teacherPage.locator(".teacher-constellation-count .student-dot").evaluate((dot) => {
         const style = getComputedStyle(dot);
         return { radius: style.borderRadius, color: style.backgroundColor,
           dark: document.documentElement.dataset.theme === "dark-soft" };

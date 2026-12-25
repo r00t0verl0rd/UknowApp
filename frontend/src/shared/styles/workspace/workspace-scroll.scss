@@ -57,11 +57,11 @@
   }
 
 }
-.workspace-content:has(> .users-panel, > .structure-scroll, > .additional-panel, > .teacher-structure) {
+.workspace-content:has(> .users-panel, > .structure-scroll, > .additional-panel, > .teacher-constellation) {
   @include primitives.stack;
   gap:8px;
 }
-.workspace-content > :is(.users-panel, .structure-scroll, .additional-panel, .teacher-structure) {
+.workspace-content > :is(.users-panel, .structure-scroll, .additional-panel, .teacher-constellation) {
   flex:1 0 auto;
 }
 .chat-list > :is(.chat-list-actions, .chat-list-filters) {

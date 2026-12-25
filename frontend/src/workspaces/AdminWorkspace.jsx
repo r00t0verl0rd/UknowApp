@@ -26,7 +26,7 @@ const dayKey = (day) => day.key;
 const entryId = (entry) => entry.id;
 const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short" });
 const formatMonthYear = new Intl.DateTimeFormat("ru", { month: "short", year: "numeric" });
-function WeekCalendar(props) {
+function ParticipantSchedule(props) {
   const [dayRangeStart, setDayRangeStart] = createSignal(-14);
   const [dayRangeEnd, setDayRangeEnd] = createSignal(21);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
@@ -271,7 +271,7 @@ function WeekCalendar(props) {
   };
   return (
     <div class="schedule-calendar-panel">
-      <div class="teacher-branch schedule-participant-picker" data-view-anchor={`schedule-participant:${props.viewKey}`}>
+      <div class="participant-panel schedule-participant-picker" data-view-anchor={`schedule-participant:${props.viewKey}`}>
         <label class="search">
           <Search aria-hidden="true" />
           <input
@@ -313,7 +313,7 @@ function WeekCalendar(props) {
         </div>
       </div>
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
-        <div class="teacher-branch schedule-participant-detail" />
+        <div class="participant-panel schedule-participant-detail" />
         <div class="schedule-calendar-frame">
           <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
             <IconButton
@@ -466,7 +466,7 @@ function AdminPage(options) {
       <Match when={options.context.page === "schedule"}>
         <section class="schedule-page" aria-label="Расписание">
           <div class="schedule-sections">
-            <section class="schedule-section teacher-branch">
+            <section class="schedule-section participant-panel">
               <button type="button" class="student-card schedule-section-toggle"
                 aria-expanded={studentsScheduleOpen()}
                 onClick={() => setStudentsScheduleOpen((open) => !open)}>
@@ -477,7 +477,7 @@ function AdminPage(options) {
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-expanded={studentsScheduleOpen()} aria-hidden="true"><ChevronLeft /></span>
               </button>
               <DisclosurePanel open={studentsScheduleOpen()}>
-                <WeekCalendar
+                <ParticipantSchedule
                   open={studentsScheduleOpen()}
                   viewKey="students"
                   role="student"
@@ -486,7 +486,7 @@ function AdminPage(options) {
                 />
               </DisclosurePanel>
             </section>
-            <section class="schedule-section teacher-branch">
+            <section class="schedule-section participant-panel">
               <button type="button" class="teacher-card schedule-section-toggle"
                 aria-expanded={teachersScheduleOpen()}
                 onClick={() => setTeachersScheduleOpen((open) => !open)}>
@@ -497,7 +497,7 @@ function AdminPage(options) {
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-expanded={teachersScheduleOpen()} aria-hidden="true"><ChevronLeft /></span>
               </button>
               <DisclosurePanel open={teachersScheduleOpen()}>
-                <WeekCalendar
+                <ParticipantSchedule
                   open={teachersScheduleOpen()}
                   viewKey="teachers"
                   role="teacher"

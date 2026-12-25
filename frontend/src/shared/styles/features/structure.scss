@@ -15,7 +15,7 @@
   & .workspace-content:has(.admin-card) .admin-card small {
     color:#aab4c5;
   }
-  & .teacher-branch {
+  & .participant-panel {
     border:1px solid #374253;
     background:#242c38;
 
@@ -64,8 +64,8 @@
     color:#e5c995;
   }
   & .workspace-content:has(.admin-card) .unassigned-grid .unassigned-student-card:hover {
-    background:var(--graph-card-hover-bg);
-    border-color:var(--graph-card-hover-border);
+    background:var(--ui-card-hover-bg);
+    border-color:var(--ui-card-hover-border);
   }
   & .teacher-card .avatar {
     background:var(--teacher-avatar-background);
@@ -86,11 +86,11 @@
   & .teacher-card {
     border-color:var(--ui-border);
   }
-  & .workspace-content:has(.admin-card) .graph-legend-row > .graph-legend {
+  & .workspace-content:has(.admin-card) .structure-legend-row > .structure-legend {
     border:1px solid var(--ui-border);
     border-radius:12px;
   }
-  & .teacher-branch {
+  & .participant-panel {
     border:1px solid var(--ui-border);
     border-radius:16px;
     padding:12px;
@@ -240,7 +240,7 @@
   }
   .add-student:hover {
     border-color:#d2c6df;
-    background:var(--graph-card-hover-bg);
+    background:var(--ui-card-hover-bg);
   }
   .unassigned {
     margin-top:23px;
@@ -250,10 +250,10 @@
   .unassigned-title {
     margin-bottom:11px;
   }
-  & .graph-legend {
+  & .structure-legend {
     justify-content:flex-start;
   }
-  & .graph-legend-item {
+  & .structure-legend-item {
     display:inline-flex;
     align-items:center;
     color:var(--muted);
@@ -262,13 +262,13 @@
     font-weight:750;
     gap:9px;
   }
-  & .graph-legend-item > :is(.teacher-dot, .student-dot) {
+  & .structure-legend-item > :is(.teacher-dot, .student-dot) {
     flex:0 0 9px;
     width:9px;
     height:9px;
     margin:0;
   }
-  & .graph-legend-row {
+  & .structure-legend-row {
     margin:0 0 17px;
   }
   & .unassigned {
@@ -348,10 +348,10 @@
     white-space:nowrap;
   }
   & .unassigned-grid .unassigned-student-card:hover {
-    border-color:var(--graph-card-hover-border);
+    border-color:var(--ui-card-hover-border);
     box-shadow:0 5px 17px rgba(87, 62, 153, 0.08);
   }
-  & .unassigned-student-actions > .graph-person-action {
+  & .unassigned-student-actions > .structure-person-action {
     flex:0 0 34px;
     width:34px;
     height:34px;
@@ -360,7 +360,7 @@
     padding:0;
   }
 }
-.teacher-branch {
+.participant-panel {
   display:block;
   margin:0;
   padding:13px;
@@ -408,12 +408,12 @@
   padding:0;
   overflow:visible;
 }
-.student-card > .graph-person-action svg {
+.student-card > .structure-person-action svg {
   width:14px;
   height:14px;
 }
 .workspace-content:has(.admin-card) .grid,
-.teacher-branch,
+.participant-panel,
 .workspace-content:has(.admin-card) .student-list {
   min-width:0;
   max-width:100%;
@@ -458,10 +458,10 @@
   min-width:0;
   gap:1px;
 }
-:root[data-theme="dark-soft"] .workspace-content:has(.admin-card) .graph-legend-item {
+:root[data-theme="dark-soft"] .workspace-content:has(.admin-card) .structure-legend-item {
   color:var(--app-foreground);
 }
-.student-card > .graph-person-action {
+.student-card > .structure-person-action {
   flex:0 0 27px;
   width:27px;
   height:27px;
@@ -489,7 +489,7 @@
 .workspace-content:has(.admin-card) .student-list[hidden] {
   display:none;
 }
-.workspace-content:has(.admin-card) .teacher-branch > .teacher-card {
+.workspace-content:has(.admin-card) .participant-panel > .teacher-card {
   display:flex;
   align-items:center;
   gap:8px;
@@ -500,7 +500,7 @@
 
 :root[data-theme] .workspace-shell {
   .workspace-content:has(.admin-card) {
-    :is(.teacher-branch > .ui-disclosure-panel > .ui-disclosure-content > .add-student, .unassigned-student-actions > .btn.outline) {
+    :is(.participant-panel > .ui-disclosure-panel > .ui-disclosure-content > .add-student, .unassigned-student-actions > .btn.outline) {
       background:var(--ui-control-bg);
       border-color:var(--ui-border);
       color:var(--muted);
@@ -511,15 +511,15 @@
 
 
 @media (hover: hover) and (pointer: fine) {
-  .workspace-content:has(.admin-card) :is(.teacher-branch, .teacher-card, .student-card) {
+  .workspace-content:has(.admin-card) :is(.participant-panel, .teacher-card, .student-card) {
     transition:
-      background-color var(--graph-hover-transition),
-      border-color var(--graph-hover-transition),
-      box-shadow var(--graph-hover-transition);
+      background-color var(--ui-hover-transition),
+      border-color var(--ui-hover-transition),
+      box-shadow var(--ui-hover-transition);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .workspace-content:has(.admin-card) :is(.teacher-branch, .teacher-card, .student-card) {
+  .workspace-content:has(.admin-card) :is(.participant-panel, .teacher-card, .student-card) {
     transition:none;
   }
 }

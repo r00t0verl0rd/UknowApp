@@ -1,15 +1,15 @@
 .workspace-content:has(.admin-card) {
-  & .graph-legend-row {
+  & .structure-legend-row {
     display:flex;
     flex-flow:row nowrap;
-    container:graph-toolbar / inline-size;
+    container:structure-toolbar / inline-size;
     justify-content:space-between;
     gap:5px;
     min-width:0;
     width:100%;
     align-items:stretch;
   }
-  & .graph-legend-row > .graph-legend {
+  & .structure-legend-row > .structure-legend {
     display:flex;
     flex:0 0 auto;
     flex-wrap:nowrap;
@@ -21,15 +21,15 @@
     align-self:stretch;
     box-sizing:border-box;
   }
-  & .graph-legend-row .graph-legend-item {
+  & .structure-legend-row .structure-legend-item {
     flex:0 0 auto;
     white-space:nowrap;
   }
-  & .graph-legend-row .graph-legend-name,
-  & .graph-legend-row .graph-legend-short {
+  & .structure-legend-row .structure-legend-name,
+  & .structure-legend-row .structure-legend-short {
     font-weight:inherit;
   }
-  & .graph-legend-row .graph-legend-short {
+  & .structure-legend-row .structure-legend-short {
     display:none;
   }
 }
@@ -38,7 +38,7 @@
     column-gap:12px;
     row-gap:12px;
   }
-  .teacher-branch {
+  .participant-panel {
     padding:10px;
     border-radius:13px;
   }
@@ -123,7 +123,7 @@
     padding:8px 10px;
     line-height:1.3;
   }
-  .teacher-branch {
+  .participant-panel {
     min-width:0;
   }
   .teacher-card {
@@ -155,11 +155,11 @@
   }
   .user-row:hover,
   .teacher-card:hover,
-  .teacher-branch:hover {
+  .participant-panel:hover {
     transform:none;
   }
   .workspace-content:has(.admin-card) {
-    & .graph-legend {
+    & .structure-legend {
       padding:7px 9px;
       gap:8px;
     }
@@ -175,7 +175,7 @@
     padding:7px;
   }
   .workspace-content:has(.admin-card) {
-    & .graph-legend-item {
+    & .structure-legend-item {
       gap:6px;
       font-size:10px;
     }
@@ -223,7 +223,7 @@
   .user-list {
     padding:9px;
   }
-  .workspace-content:has(.admin-card) .graph-legend-row .legend {
+  .workspace-content:has(.admin-card) .structure-legend-row .legend {
     font-size:9px;
     gap:3px;
   }
@@ -250,7 +250,7 @@
       min-height:42px;
     }
   }
-  .teacher-branch {
+  .participant-panel {
     padding:clamp(7px, 1.8vw, 10px);
   }
   .teacher-card {
@@ -272,29 +272,29 @@
     gap:clamp(8px, 2vw, 10px);
   }
   .workspace-content:has(.admin-card) {
-    & .graph-legend-row {
+    & .structure-legend-row {
       margin-bottom:14px;
       display:flex;
       justify-content:space-between;
       align-items:stretch;
       gap:clamp(3px, 1vw, 8px);
     }
-    & .graph-legend-row > .graph-legend {
+    & .structure-legend-row > .structure-legend {
       padding:clamp(4px, 1.2vw, 7px) clamp(4px, 1.2vw, 9px);
       gap:clamp(2px, 0.8vw, 6px);
     }
-    & .graph-legend .graph-legend-item {
+    & .structure-legend .structure-legend-item {
       gap:clamp(2px, 0.8vw, 5px);
       font-size:11px;
       white-space:nowrap;
     }
-    & .graph-legend .graph-legend-item > :is(.teacher-dot, .student-dot) {
+    & .structure-legend .structure-legend-item > :is(.teacher-dot, .student-dot) {
       flex:0 0 7px;
       width:7px;
       height:7px;
     }
   }
-  .student-card > .graph-person-action {
+  .student-card > .structure-person-action {
     flex-basis:25px;
     width:25px;
     height:25px;
@@ -302,7 +302,7 @@
     min-height:25px;
   }
   .workspace-content:has(.admin-card) {
-    & .unassigned-student-actions > .graph-person-action {
+    & .unassigned-student-actions > .structure-person-action {
       flex-basis:32px;
       width:32px;
       height:32px;
@@ -313,15 +313,15 @@
 }
 
 /* Keep both full counts on one line even in a very narrow split panel. */
-@container graph-toolbar (max-width:250px) {
-  .workspace-content:has(.admin-card) .graph-legend-row > .graph-legend {
+@container structure-toolbar (max-width:250px) {
+  .workspace-content:has(.admin-card) .structure-legend-row > .structure-legend {
     padding:3px 4px;
     gap:4px;
-    .graph-legend-item { gap:2px; font-size:10px; }
-    .graph-legend-item > :is(.teacher-dot, .student-dot),
-    .graph-legend-name { display:none; }
-    .graph-legend-short { display:inline; }
-    .chat-tab-count {
+    .structure-legend-item { gap:2px; font-size:10px; }
+    .structure-legend-item > :is(.teacher-dot, .student-dot),
+    .structure-legend-name { display:none; }
+    .structure-legend-short { display:inline; }
+    .ui-count-badge {
       margin-left:0;
       min-width:18px;
       height:20px;

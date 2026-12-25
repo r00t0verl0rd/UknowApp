@@ -2299,7 +2299,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
 });
 
 
-test("graph-style chat hover keeps message and attachment geometry stable", { timeout: 30000 }, async () => {
+test("shared chat hover keeps message and attachment geometry stable", { timeout: 30000 }, async () => {
   const server = await preview({ plugins: [nativeDownloadFixture()], preview: { host: "127.0.0.1", port: PORT, strictPort: true }, logLevel: "error" });
   let browser;
   try {
@@ -2390,7 +2390,7 @@ test("graph-style chat hover keeps message and attachment geometry stable", { ti
       await panel.locator(".chat-head").hover();
       await page.waitForFunction(() => {
         const el = document.querySelector(".chat-detail"), probe = document.createElement("span");
-        probe.style.color = "var(--graph-panel-hover-bg)";
+        probe.style.color = "var(--ui-panel-hover-bg)";
         el.appendChild(probe);
         const expected = getComputedStyle(probe).color;
         probe.remove();

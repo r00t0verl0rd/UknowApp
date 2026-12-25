@@ -8,7 +8,7 @@ export default function CountBadge(props) {
   return (
     <Show when={!props.hideWhenZero || count() > 0}>
       <Badge
-        class={props.unread ? "chat-tab-count chat-tab-count--unread" : "chat-tab-count"}
+        class={props.unread ? "ui-count-badge ui-count-badge--unread" : "ui-count-badge"}
         title={props.title}
         aria-label={props.label ? `${count()} ${props.label}` : undefined}
       >

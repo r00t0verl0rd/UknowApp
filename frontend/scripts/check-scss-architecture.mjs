@@ -56,7 +56,7 @@ for (const [entry, jsOwners] of entries) {
 for (const file of ["features/structure.scss", "features/users.scss", "features/admin-tools.scss"]) {
   if (imported.get(file) !== "admin.scss") errors.push("Admin feature must stay lazy: " + file);
 }
-if (imported.get("features/teacher-zen.scss") !== "teacher.scss") {
+if (imported.get("features/teacher-constellation.scss") !== "teacher.scss") {
   errors.push("Teacher constellation must stay lazy");
 }
 for (const file of files) {

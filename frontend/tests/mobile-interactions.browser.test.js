@@ -250,7 +250,7 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
         if (width === 390 || width === 1280) await checkThemeSwitch(page);
         if (role === "teacher" && mobile) {
           await page.getByRole("button", { name: "Структура", exact: true }).click();
-          await page.locator(".teacher-zen-student").first().waitFor();
+          await page.locator(".teacher-constellation-student").first().waitFor();
           await page.evaluate(() => {
             // Смещение от старой прокрутки диалогов по странице.
             sessionStorage.setItem("uknowapp-view-v1:7", JSON.stringify({
@@ -323,14 +323,14 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
         }
         if (role === "admin") {
           await page.getByRole("button", { name: "Структура", exact: true }).click();
-          const legend = page.locator(".graph-legend-row");
+          const legend = page.locator(".structure-legend-row");
           await legend.waitFor();
           const checkGraph = () => legend.evaluate(el => {
-            const counter = el.querySelector(".graph-legend");
+            const counter = el.querySelector(".structure-legend");
             const a = counter.getBoundingClientRect();
-            const b = el.querySelector(".graph-add-participant").getBoundingClientRect();
+            const b = el.querySelector(".structure-add-participant").getBoundingClientRect();
             const r = el.getBoundingClientRect();
-            const items = [...counter.querySelectorAll(".graph-legend-item")];
+            const items = [...counter.querySelectorAll(".structure-legend-item")];
             const [teachers, students] = items.map(item => item.getBoundingClientRect());
             const centerY = box => (box.top + box.bottom) / 2;
             return Math.abs(a.top - b.top) < 1 && a.right <= b.left + 1 &&
@@ -339,7 +339,7 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
               Math.abs(centerY(teachers) - centerY(students)) < 1 &&
               teachers.right <= students.left + 1 &&
               students.right <= a.right + 1 && counter.scrollWidth <= counter.clientWidth + 1 &&
-              items.map(item => item.querySelector(".chat-tab-count").textContent.trim()).join(",") === "123,4567";
+              items.map(item => item.querySelector(".ui-count-badge").textContent.trim()).join(",") === "123,4567";
           });
           assert.ok(await checkGraph(), "both full counts and add button stay in one row at " + width + "px");
           if (width === 320) {
@@ -395,7 +395,7 @@ test("installed mobile header stays visible after portrait landscape portrait ro
     await page.goto(HOST+"/boards");
     await page.locator(".boards-placeholder").waitFor();
     await page.getByRole("button",{name:"Структура",exact:true}).click();
-    await page.locator(".graph-legend-row").waitFor();
+    await page.locator(".structure-legend-row").waitFor();
     await page.locator(".workspace-content").evaluate(el=>{
       const filler=document.createElement("div");
       filler.style.cssText="height:2200px;flex:none";
@@ -431,7 +431,7 @@ test("installed mobile header stays visible after portrait landscape portrait ro
       }),"installed workspace has one matching full-viewport surface without artificial blur");
       assert.equal(await page.locator(".sidebar").evaluate(el=>getComputedStyle(el).boxShadow),"none");
       assert.ok(await page.locator(".workspace-content").evaluate(el=>el.scrollTop>100),"content scroll survives rotation");
-      assert.ok(await page.locator(".mobile-quick-actions .theme-toggle").evaluate(el=>{
+      assert.ok(await page.locator(".mobile-quick-actions").getByRole("button", { name: "Настройки", exact: true }).evaluate(el=>{
         const r=el.getBoundingClientRect();
         return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
       }),"header buttons remain hit-testable");

@@ -1,7 +1,7 @@
 import { viewAccountKey } from "../../shared/services/viewSession.js";
 import UsersPage from "./UsersPage.jsx";
 import UserDialogs from "./components/UserDialogs.jsx";
-import StructurePage from "../graph/StructurePage.jsx";
+import StructurePage from "../structure/StructurePage.jsx";
 import { createUsersController } from "../../shared/state/users/createUsersController.js";
 export default function UsersModule(options) {
   const state = createUsersController({

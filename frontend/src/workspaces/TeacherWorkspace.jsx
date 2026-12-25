@@ -133,28 +133,28 @@ function TeacherStructurePage(options) {
   });
 
   return (
-    <section class="teacher-structure teacher-zen" aria-label="Структура преподавателя">
-      <header class="teacher-zen-intro">
-        <div class="teacher-zen-count">
+    <section class="teacher-constellation" aria-label="Структура преподавателя">
+      <header class="teacher-constellation-intro">
+        <div class="teacher-constellation-count">
           <span class="student-dot" aria-hidden="true" />
           <span>Мои ученики</span>
           <CountBadge as="b" value={students().length} label="учеников" />
         </div>
       </header>
 
-      <div class="teacher-zen-stage" ref={stage} role="group" aria-label="Граф учеников преподавателя">
+      <div class="teacher-constellation-stage" ref={stage} role="group" aria-label="Граф учеников преподавателя">
         <div
-          class={["teacher-zen-canvas", { "is-small-class": students().length > 0 && students().length <= 2 }]}
+          class={["teacher-constellation-canvas", { "is-small-class": students().length > 0 && students().length <= 2 }]}
           style={{
-            "--zen-canvas-height": layout().height + "px",
-            "--zen-center-y": layout().centerY + "px",
+            "--constellation-canvas-height": layout().height + "px",
+            "--constellation-center-y": layout().centerY + "px",
           }}
         >
-          <svg class="teacher-zen-network" viewBox={`0 0 ${layout().width} ${layout().height}`} aria-hidden="true">
+          <svg class="teacher-constellation-network" viewBox={`0 0 ${layout().width} ${layout().height}`} aria-hidden="true">
             <For each={layout().rings}>
               {(ring) => (
                 <ellipse
-                  class="teacher-zen-orbit-ring"
+                  class="teacher-constellation-orbit-ring"
                   cx={layout().centerX}
                   cy={layout().centerY}
                   rx={ring.radiusX}
@@ -164,27 +164,27 @@ function TeacherStructurePage(options) {
             </For>
             <For each={layout().links}>
               {(link) => (
-                <line class="teacher-zen-link" x1={link.x1} y1={link.y1} x2={link.x2} y2={link.y2} />
+                <line class="teacher-constellation-link" x1={link.x1} y1={link.y1} x2={link.x2} y2={link.y2} />
               )}
             </For>
           </svg>
 
-          <div class="teacher-zen-center" tabindex="0" aria-label={"Преподаватель " + teacherName()}>
-            <span class="teacher-zen-center-avatar"><GraduationCap size={30} aria-hidden="true" /></span>
+          <div class="teacher-constellation-center" tabindex="0" aria-label={"Преподаватель " + teacherName()}>
+            <span class="teacher-constellation-center-avatar"><GraduationCap size={30} aria-hidden="true" /></span>
             <strong title={teacherName()}>{teacherName()}</strong>
           </div>
 
-          <ul class="teacher-zen-satellites" aria-label="Ученики преподавателя">
+          <ul class="teacher-constellation-satellites" aria-label="Ученики преподавателя">
             <For each={layout().nodes}>
               {(node) => (
                 <li
-                  class="teacher-zen-student"
+                  class="teacher-constellation-student"
                   tabindex="0"
                   style={{ "--orbit-x": node.x + "px", "--orbit-y": node.y + "px" }}
                   title={students()[node.index]?.student?.full_name}
                 >
-                  <span class="teacher-zen-student-avatar"><Smile size={20} aria-hidden="true" /></span>
-                  <span class="teacher-zen-student-name">
+                  <span class="teacher-constellation-student-avatar"><Smile size={20} aria-hidden="true" /></span>
+                  <span class="teacher-constellation-student-name">
                     {students()[node.index]?.student?.full_name}
                   </span>
                 </li>
@@ -193,7 +193,7 @@ function TeacherStructurePage(options) {
           </ul>
 
           {!options.context.inboxLoading && !students().length && (
-            <p class="teacher-zen-empty">Ученики появятся здесь после назначения.</p>
+            <p class="teacher-constellation-empty">Ученики появятся здесь после назначения.</p>
           )}
         </div>
       </div>

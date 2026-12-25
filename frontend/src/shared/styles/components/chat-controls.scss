@@ -57,7 +57,7 @@
     outline-offset:1px;
     box-shadow:none;
   }
-  .chat-section-tab > .chat-tab-count {
+  .chat-section-tab > .ui-count-badge {
     flex:0 0 auto;
     min-width:19px;
     height:19px;
@@ -77,7 +77,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
     &:hover {
-      background-color:color-mix(in srgb, var(--ui-selected-bg) 55%, var(--graph-card-hover-bg));
+      background-color:color-mix(in srgb, var(--ui-selected-bg) 55%, var(--ui-card-hover-bg));
     }
   }
   &:focus-visible {

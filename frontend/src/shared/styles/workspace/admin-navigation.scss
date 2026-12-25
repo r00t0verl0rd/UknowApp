@@ -1,5 +1,5 @@
 :root .workspace-shell {
-  .workspace-content .graph-add-participant.ui-menu-control {
+  .workspace-content .structure-add-participant.ui-menu-control {
     box-sizing:border-box;
     display:inline-flex;
     align-items:center;
@@ -14,7 +14,7 @@
     text-align:left;
     transition:var(--control-transition);
   }
-  .workspace-content .graph-add-participant.ui-menu-control {
+  .workspace-content .structure-add-participant.ui-menu-control {
     justify-content:center;
     flex:0 1 auto;
     align-self:stretch;
@@ -24,34 +24,34 @@
     margin-left:0;
     white-space:nowrap;
   }
-  .workspace-content .graph-add-participant.ui-menu-control > .graph-add-label {
+  .workspace-content .structure-add-participant.ui-menu-control > .structure-add-label {
     min-width:0;
     overflow:hidden;
     text-overflow:ellipsis;
   }
-  .workspace-content .graph-add-participant.ui-menu-control > svg {
+  .workspace-content .structure-add-participant.ui-menu-control > svg {
     flex:0 0 18px;
     width:18px;
     height:18px;
     stroke-width:1.9;
   }
-  .workspace-content .graph-add-participant.ui-menu-control:focus-visible {
+  .workspace-content .structure-add-participant.ui-menu-control:focus-visible {
     outline:2px solid var(--ui-focus-color);
     outline-offset:2px;
   }
 }
 :root .workspace-shell {
-  .graph-legend {
+  .structure-legend {
     font-weight:600;
   }
 }
 @media (max-width: 1024px) {
   :root .workspace-shell {
-    .workspace-content .graph-add-participant.ui-menu-control {
+    .workspace-content .structure-add-participant.ui-menu-control {
       min-height:var(--workspace-control-height);
       text-align:center;
     }
-    .workspace-content .graph-add-participant.ui-menu-control > svg {
+    .workspace-content .structure-add-participant.ui-menu-control > svg {
       flex:0 0 15px;
       width:15px;
       height:15px;
@@ -59,7 +59,7 @@
 }
 }
 :root .workspace-shell {
-  .workspace-content .graph-add-participant.ui-menu-control {
+  .workspace-content .structure-add-participant.ui-menu-control {
     -webkit-appearance:none;
     appearance:none;
     padding:0 12px;
@@ -74,7 +74,7 @@
     font-size:13px;
     font-weight:600;
   }
-  .workspace-content .graph-add-participant.ui-menu-control:hover:not(:disabled) {
+  .workspace-content .structure-add-participant.ui-menu-control:hover:not(:disabled) {
     background:var(--menu-hover-bg);
     border-color:var(--menu-hover-border);
     color:var(--menu-text);
@@ -83,7 +83,7 @@
 }
 @media (max-width: 1024px) {
   :root .workspace-shell {
-    .workspace-content .graph-add-participant.ui-menu-control {
+    .workspace-content .structure-add-participant.ui-menu-control {
       padding:8px 10px;
       font-size:13px;
       gap:6px;
@@ -91,13 +91,13 @@
 }
 }
 :root[data-theme="dark-soft"] .workspace-shell .workspace-content:has(.admin-card) {
-  button.graph-add-participant.ui-menu-control {
+  button.structure-add-participant.ui-menu-control {
     background:var(--menu-bg);
     background-image:none;
     border-color:var(--menu-border);
     color:var(--menu-text);
   }
-  button.graph-add-participant.ui-menu-control:hover:not(:disabled) {
+  button.structure-add-participant.ui-menu-control:hover:not(:disabled) {
     background:var(--menu-hover-bg);
     border-color:var(--menu-hover-border);
     color:var(--menu-text);
@@ -105,19 +105,19 @@
 }
 
 /* Adapt the label to the actual panel width, not the device viewport. */
-@container graph-toolbar (max-width:440px) {
-  :root .workspace-shell .workspace-content .graph-add-participant.ui-menu-control {
+@container structure-toolbar (max-width:440px) {
+  :root .workspace-shell .workspace-content .structure-add-participant.ui-menu-control {
     padding-inline:8px;
     gap:4px;
-    .graph-add-detail { display:none; }
+    .structure-add-detail { display:none; }
   }
 }
-@container graph-toolbar (max-width:320px) {
-  :root .workspace-shell .workspace-content .graph-add-participant.ui-menu-control {
+@container structure-toolbar (max-width:320px) {
+  :root .workspace-shell .workspace-content .structure-add-participant.ui-menu-control {
     flex:0 0 44px;
     width:44px;
     min-width:44px;
     padding-inline:0;
-    .graph-add-label { display:none; }
+    .structure-add-label { display:none; }
   }
 }

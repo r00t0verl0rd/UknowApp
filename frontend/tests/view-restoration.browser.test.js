@@ -112,10 +112,14 @@ test("remembers current page, list filters and scroll after asynchronous reload"
       await page.reload();
       const showStudents = page.getByRole("button", { name: "Показать учеников", exact: true });
       await showStudents.waitFor();
-      assert.equal(await page.locator(".teacher-branch .student-card").count(), 0);
+      const studentList = page.locator(".participant-panel > .ui-disclosure-panel");
+      await studentList.waitFor({ state: "attached" });
+      assert.ok(await studentList.evaluate(panel => panel.inert && panel.getBoundingClientRect().height === 0));
       await showStudents.click();
       await page.reload();
-      await page.locator(".teacher-branch .student-card").getByText("Ученик 001", { exact: true }).waitFor();
+      await studentList.waitFor({ state: "visible" });
+      assert.equal(await studentList.evaluate(panel => panel.inert), false);
+      await studentList.locator(".student-card").getByText("Ученик 001", { exact: true }).waitFor();
       await page.close();
     }
   } finally {

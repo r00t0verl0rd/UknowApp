@@ -53,8 +53,8 @@
   & .teacher-card:hover,
   & .user-row:hover,
   & .unassigned-grid .student-card:hover {
-    background:var(--graph-card-hover-bg);
-    border-color:var(--graph-card-hover-border);
+    background:var(--ui-card-hover-bg);
+    border-color:var(--ui-card-hover-border);
     box-shadow:0 4px 13px rgba(0, 0, 0, 0.2);
   }
   & .toolbar .search,

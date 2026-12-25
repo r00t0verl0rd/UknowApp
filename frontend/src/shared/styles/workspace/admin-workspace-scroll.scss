@@ -1,10 +1,10 @@
-.workspace-content > .graph-legend-row {
+.workspace-content > .structure-legend-row {
   flex:none;
 }
 // Структура: стабильная построчная сетка. CSS columns балансировали
 // высоту колонок заново при сворачивании учеников и перемещали преподавателей.
 .workspace-content:has(.admin-card) {
-  > .graph-legend-row {
+  > .structure-legend-row {
     margin-bottom:8px;
   }
   > .structure-scroll {
@@ -27,7 +27,7 @@
       gap:12px;
       column-count:auto;
     }
-    > .grid > .teacher-branch {
+    > .grid > .participant-panel {
       width:100%;
       margin:0;
       break-inside:auto;
@@ -92,7 +92,7 @@
     min-width:0;
     flex-wrap:nowrap;
   }
-  .student-list > .student-card > .graph-person-action {
+  .student-list > .student-card > .structure-person-action {
     justify-self:end;
     flex-shrink:0;
   }

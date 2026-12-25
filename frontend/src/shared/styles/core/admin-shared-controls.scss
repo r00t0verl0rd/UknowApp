@@ -4,7 +4,7 @@
 .user-action-btn {
   transition:var(--control-transition);
 }
-button.graph-person-action {
+button.structure-person-action {
   appearance:none;
   @include primitives.center;
   border:1px solid transparent;
@@ -12,7 +12,7 @@ button.graph-person-action {
   box-shadow:none;
   cursor:pointer;
 }
-button.graph-person-action:focus-visible {
+button.structure-person-action:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
 }

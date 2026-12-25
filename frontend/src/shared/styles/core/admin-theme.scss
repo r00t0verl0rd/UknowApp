@@ -18,10 +18,10 @@
   box-shadow:var(--ui-shadow-soft);
 }
 :root[data-theme="dark-soft"] {
-  & .teacher-branch:hover {
+  & .participant-panel:hover {
     transform:inherit;
-    background:var(--graph-panel-hover-bg);
-    border-color:var(--graph-panel-hover-border);
+    background:var(--ui-panel-hover-bg);
+    border-color:var(--ui-panel-hover-border);
     box-shadow:none;
   }
   & .empty-students,
@@ -153,7 +153,7 @@
   & .user-list > .user-row {
     background-color:var(--surface);
   }
-  & .workspace-content:has(.admin-card) .graph-legend-row > .graph-legend {
+  & .workspace-content:has(.admin-card) .structure-legend-row > .structure-legend {
     background:var(--lavender-soft);
     border-color:var(--ui-border);
   }

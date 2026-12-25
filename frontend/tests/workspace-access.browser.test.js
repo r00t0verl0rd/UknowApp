@@ -32,7 +32,7 @@ test("workspace stays closed until the server confirms the role and redirects a 
     const stylesheetText = () => page.evaluate(() => [...document.styleSheets]
       .flatMap(sheet => [...sheet.cssRules].map(rule => rule.cssText)).join("\n"));
     const beforeAuth = await stylesheetText();
-    assert.doesNotMatch(beforeAuth, /\.data-stat-card\b|\.user-info-login\b|\.teacher-zen-stage\b/);
+    assert.doesNotMatch(beforeAuth, /\.data-stat-card\b|\.user-info-login\b|\.teacher-constellation-stage\b/);
     confirm();
     await page.waitForURL("**/dialogs");
     await page.getByRole("button", { name: "Доски", exact: true }).click();
@@ -45,7 +45,7 @@ test("workspace stays closed until the server confirms the role and redirects a 
     assert.ok(requests.every(path => !path.startsWith("/api/admin/")));
     const studentCss = await stylesheetText();
     assert.match(studentCss, /\.boards-placeholder\b/);
-    assert.doesNotMatch(studentCss, /\.data-stat-card\b|\.user-info-login\b|\.teacher-zen-stage\b|\.restore-flow-progress-bar\b/);
+    assert.doesNotMatch(studentCss, /\.data-stat-card\b|\.user-info-login\b|\.teacher-constellation-stage\b|\.restore-flow-progress-bar\b/);
     // Истёкшая сессия возвращает ко входу; временный сбой не сбрасывает экран.
     await page.route("**/api/panel/me", route => route.fulfill({ status: 401, json: {} }));
     await page.reload();
