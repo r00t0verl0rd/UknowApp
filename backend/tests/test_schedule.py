@@ -112,12 +112,15 @@ def test_lesson_flow(school, lesson_time, monkeypatch):
         assert send(school, "POST", 1, "/students/12/grants", grant).status_code == 200
     overlap = {"id": str(uuid4()), "starts_at": (lesson_time + timedelta(minutes=5)).isoformat()}
     assert send(school, "POST", 11, "/slots", overlap).status_code == 409
+    assert send(school, "GET", 11).json()["counters"]["queue"] == 2
     assert action(12, "book", 1).status_code == 200
     assert action(11, "close", 2).status_code == 409
     assert send(school, "GET", 13).json()["slots"] == []
     admin_view = send(school, "GET", 1, "?participant_id=11").json()
     assert admin_view["slots"][0]["student_name"] == "Student A"
     assert admin_view["queue"][0]["available"] == 1
+    assert admin_view["counters"]["queue"] == 1
+    assert admin_view["counters"]["past"] == 0
     assert send(school, "GET", 12).json()["counters"] == {
         "purchased": 2, "available": 1, "past": 0, "active": 1,
     }
@@ -131,6 +134,7 @@ def test_lesson_flow(school, lesson_time, monkeypatch):
     monkeypatch.setattr(schedule, "time", lambda: (moved + timedelta(minutes=51)).timestamp())
     assert action(12, "cancel", 5).status_code == 409
     assert send(school, "GET", 12).json()["counters"]["past"] == 1
+    assert send(school, "GET", 11).json()["counters"]["past"] == 1
 
 
 @pytest.mark.parametrize("same_slot", [True, False])
