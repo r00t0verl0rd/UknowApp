@@ -489,7 +489,7 @@
 .workspace-content:has(.admin-card) .student-list[hidden] {
   display:none;
 }
-.teacher-branch > .teacher-card {
+.workspace-content:has(.admin-card) .teacher-branch > .teacher-card {
   display:flex;
   align-items:center;
   gap:8px;
