@@ -116,14 +116,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.getByRole("button", { name: "Начислить занятия", exact: true }).click();
     await checkLayout(admin);
     await admin.getByLabel("Количество занятий").fill("2");
-    await admin.getByRole("button", { name: "Подтвердить начисление", exact: true }).click();
+    await admin.getByRole("dialog").getByRole("button", { name: "Начислить занятия", exact: true }).click();
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 2);
-    await admin.getByRole("button", { name: "Скорректировать баланс" }).click();
+    await admin.getByRole("button", { name: "Снять занятия", exact: true }).click();
     await checkLayout(admin);
     await admin.getByLabel("Количество занятий").fill("1");
-    await admin.getByLabel("Причина коррекции").fill("Дублирование начисления");
-    await admin.getByRole("button", { name: "Подтвердить списание" }).click();
+    await admin.getByLabel("Причина списания").fill("Дублирование начисления");
+    await admin.getByRole("dialog").getByRole("button", { name: "Снять занятия", exact: true }).click();
     await admin.getByRole("dialog").waitFor({ state: "hidden" });
     assert.equal(credits, 1);
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
