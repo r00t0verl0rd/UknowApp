@@ -11,6 +11,7 @@ import { dayStart } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
 import "../../shared/styles/features/schedule.scss";
 
+const CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала. Если случай исключительный, обратитесь к администратору.";
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Проведённые уроки"],
@@ -25,6 +26,7 @@ export default function ParticipantSchedule(props) {
   const [slotForm, setSlotForm] = createSignal(null);
   const [grant, setGrant] = createSignal(null);
   const [confirmation, setConfirmation] = createSignal(null);
+  const [restriction, setRestriction] = createSignal(false);
   const [formError, setFormError] = createSignal("");
   const refresh = () => setRefreshVersion((version) => version + 1);
   const [loadError, setLoadError] = createSignal(null);
@@ -62,7 +64,10 @@ export default function ParticipantSchedule(props) {
       await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
       return true;
     } catch (error) {
-      (modal ? setFormError : setScheduleNotice)(error.message);
+      if (error.message === CHANGE_NOTICE_MESSAGE) {
+        setConfirmation(null);
+        setRestriction(true);
+      } else (modal ? setFormError : setScheduleNotice)(error.message);
       return false;
     } finally {
       setBusy(false);
@@ -79,8 +84,12 @@ export default function ParticipantSchedule(props) {
     setSlotForm({ block });
   };
   const canCancelAsStaff = (block) => (props.canEditSlots || props.canCancelBookings)
-    && block.status === "booked" && block.can_change;
+    && block.status === "booked" && (block.can_change || (!props.participant && Date.parse(block.ends_at) > Date.now()));
   const openAction = (block) => {
+    if (props.participant && block.status === "booked" && Date.parse(block.starts_at) - Date.now() < 6 * 3600_000) {
+      setRestriction(true);
+      return;
+    }
     const action = canCancelAsStaff(block) ? "cancel_and_close" : props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
     setConfirmation({ block, action });
@@ -180,7 +189,7 @@ export default function ParticipantSchedule(props) {
           canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
-      <ScheduleDialogs slotForm={slotForm} setSlotForm={setSlotForm} grant={grant} setGrant={setGrant}
+      <ScheduleDialogs restriction={restriction} setRestriction={setRestriction} restrictionMessage={CHANGE_NOTICE_MESSAGE} slotForm={slotForm} setSlotForm={setSlotForm} grant={grant} setGrant={setGrant}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError} setFormError={setFormError}
         busy={busy} save={save} changeSlot={changeSlot} openSlotForm={openSlotForm} />
     </div>
