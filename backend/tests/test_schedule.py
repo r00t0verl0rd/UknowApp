@@ -328,3 +328,16 @@ def test_directory_event_is_admin_only(school):
     [(_, payload)] = replay_ram_updates({"role": "admin", "admin_id": 1}, cursor)
     assert json.loads(payload)["directory_changed"] is True
     assert not replay_ram_updates({"role": "student", "user_id": 12}, cursor)
+
+
+@pytest.mark.parametrize("actor, action", [(12, "cancel"), (11, "cancel_and_close")])
+def test_six_hour_booking_change_limit(school, lesson_time, monkeypatch, actor, action):
+    slot = open_lesson(school, lesson_time)
+    path = f"/slots/{slot}"
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).status_code == 200
+    assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).status_code == 200
+    monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - 6 * 3600 + 1)
+    denied = send(school, "PATCH", actor, path, {"action": action, "revision": 2})
+    assert denied.status_code == 409
+    assert denied.json()["detail"] == schedule.CHANGE_NOTICE_MESSAGE
+    assert send(school, "PATCH", 1, path, {"action": "cancel_and_close", "revision": 2}).status_code == 200
