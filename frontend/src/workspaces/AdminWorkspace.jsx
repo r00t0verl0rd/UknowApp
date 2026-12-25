@@ -303,7 +303,7 @@ function WeekCalendar(props) {
       {selectedParticipantId() && (
         <div class="teacher-branch schedule-participant-detail" />
       )}
-      <div hidden={!selectedParticipantId()}>
+      <div class="schedule-calendar-frame" hidden={!selectedParticipantId()}>
         <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
           <IconButton
             class="schedule-calendar-nav-return"
