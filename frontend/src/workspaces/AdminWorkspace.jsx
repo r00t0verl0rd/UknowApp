@@ -455,7 +455,7 @@ function AdminPage(options) {
             >
               <summary class="student-card">
                 <div class="person-main">
-                  <span class="icon-btn ui-icon-button ui-icon-button--student" aria-hidden="true"><Smile /></span>
+                  <span class="avatar student-avatar" aria-hidden="true"><Smile /></span>
                   <strong class="schedule-section-title">Ученики</strong>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--teacher ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
@@ -474,7 +474,7 @@ function AdminPage(options) {
             >
               <summary class="teacher-card">
                 <div class="person-main">
-                  <span class="icon-btn ui-icon-button ui-icon-button--teacher" aria-hidden="true"><GraduationCap /></span>
+                  <span class="avatar teacher-avatar" aria-hidden="true"><GraduationCap /></span>
                   <strong class="schedule-section-title">Учителя</strong>
                 </div>
                 <span class="schedule-toggle-icon icon-btn ui-icon-button ui-icon-button--student ui-disclosure-icon" aria-hidden="true"><ChevronLeft /></span>
