@@ -355,9 +355,21 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.ok(await balanceButton.isDisabled());
     await admin.getByRole("heading", { name: "Тестовый учитель", exact: true }).waitFor();
     await checkCounterPalette(admin);
-    for (const width of [1500, 1800, 2100]) {
+    const teacherColumnCounts = new Set();
+    for (const width of [320, 390, 540, 768, 1280, 1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });
+      await admin.waitForTimeout(150);
       assert.equal(await admin.locator(".schedule-calendar-frame").count(), 1);
+      const layout = await admin.locator(".schedule-participant-counters--teacher").evaluate(grid => ({
+        columns: getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+        order: Array.from(grid.children).map(el => {
+          const { top, left } = el.getBoundingClientRect();
+          return { key: el.dataset.counter, top, left };
+        }).sort((a, b) => a.top - b.top || a.left - b.left).map(el => el.key),
+      }));
+      teacherColumnCounts.add(layout.columns);
+      const expectedOrder = layout.columns === 2 ? ["open", "queue", "active", "past"] : ["open", "active", "queue", "past"];
+      assert.deepEqual(layout.order, expectedOrder, `Teacher statistic order at ${width}px`);
       assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
         ["Открытые слоты", "Уроки в очереди", "Активные записи", "Проведённые уроки"]);
       assert.ok(await admin.locator(".schedule-counter").evaluateAll(counters => counters.every(counter => {
@@ -366,6 +378,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         return label.getBoundingClientRect().right <= count.getBoundingClientRect().left;
       })), `Counter text overlaps at ${width}px`);
     }
+    assert.deepEqual([...teacherColumnCounts].sort(), [1, 2, 4], "All responsive teacher statistic layouts exercised");
     await checkLayout(admin);
     await studentRow.click();
     await admin.getByRole("heading", { name: "Тестовый ученик", exact: true }).waitFor();

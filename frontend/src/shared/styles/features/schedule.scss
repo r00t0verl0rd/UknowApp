@@ -464,7 +464,7 @@ body.schedule-pointer-lock {
   touch-action:none;
 }
 @container (min-width:800px) {
-  .schedule-participant-counters--student {
+  .schedule-participant-counters {
     grid-template-columns:repeat(4, minmax(0, 1fr));
   }
 }
@@ -474,13 +474,13 @@ body.schedule-pointer-lock {
   }
 }
 @container (max-width:379px) or (min-width:800px) {
-  .schedule-participant-counters--student [data-counter="active"] {
+  .schedule-participant-counters [data-counter="active"] {
     order:1;
   }
-  .schedule-participant-counters--student [data-counter="available"] {
+  .schedule-participant-counters :is([data-counter="available"], [data-counter="queue"]) {
     order:2;
   }
-  .schedule-participant-counters--student [data-counter="past"] {
+  .schedule-participant-counters [data-counter="past"] {
     order:3;
   }
 }
