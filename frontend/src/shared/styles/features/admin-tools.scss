@@ -356,17 +356,18 @@
   grid-template-columns:repeat(auto-fit, minmax(min(100%, 150px), 150px));
   justify-content:start;
 }
+:root .additional-panel .data-tool-actions .data-action-btn,
 .additional-panel .data-action-btn {
   @include primitives.center;
-  gap:9px;
+  gap:6px;
   min-width:0;
   box-sizing:border-box;
   min-height:44px;
   height:44px;
-  padding:0 12px;
+  padding:0 8px;
   border-radius:10px;
   font-family:var(--font-family-ui);
-  font-size:13px;
+  font-size:12px;
   font-weight:550;
   line-height:1.3;
   text-align:center;
