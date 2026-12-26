@@ -1,26 +1,12 @@
-import { For } from "solid-js";
-import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, searchTimezones } from "../shared/services/timezone.js";
+import { For, Show, createSignal, createEffect, lazy } from "solid-js";
 import { dynamic } from "@solidjs/web";
-import { createSignal, createEffect, createMemo } from "solid-js";
-import {
-  IconLogOut as LogOut,
-  IconMoon as Moon,
-  IconSun as Sun,
-  IconInfo as Info,
-  IconSettings as Settings,
-  IconX as X,
-  IconChevronDown as ChevronDown,
-  IconCheck as Check,
-  IconSearch as Search,
-} from "../shared/components/Icons.jsx";
-import Button from "../shared/components/Button.jsx";
-import NotificationPreferences from "../features/notifications/NotificationPreferences.jsx";
-import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
-import Modal from "../shared/components/Modal.jsx";
+import { IconLogOut as LogOut, IconInfo as Info, IconSettings as Settings } from "../shared/components/Icons.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
 import PanelResizer from "../shared/components/PanelResizer.jsx";
 import { viewAccountKey, installViewRestoration } from "../shared/services/viewSession.js";
+
+const SettingsPage = lazy(() => import("../features/settings/SettingsPage.jsx"));
 
 // Одна разметка и один источник состояния для всех пунктов меню.
 function SidebarControl(options) {
@@ -40,29 +26,6 @@ function SidebarControl(options) {
 export default function WorkspaceLayout(options) {
   const additionalItem = () =>
     options.role === "admin" ? options.navigation.find((item) => item.page === "additional") : null;
-  const [showSettings, setShowSettings] = createSignal(false);
-  const [timezoneSearch, setTimezoneSearch] = createSignal("");
-  const [showTimezoneChoices, setShowTimezoneChoices] = createSignal(false);
-  const filteredZones = createMemo(() => showTimezoneChoices() ? searchTimezones(timezoneSearch(), new Date(currentTimezoneClock())).slice(0, 100) : []);
-  const chooseTimezone = value => {
-    saveTimezone(viewAccountKey(options.profile), value);
-    setShowTimezoneChoices(false);
-    setTimezoneSearch("");
-  };
-  const closeSettings = () => {
-    setShowSettings(false);
-    setShowTimezoneChoices(false);
-    setTimezoneSearch("");
-  };
-  const zoneDetails = value => {
-    const label = timezoneLabel(value, new Date(currentTimezoneClock()));
-    const match = label.match(/^\(([^)]+)\) (.*) — (.*)$/);
-    return match ? { offset: match[1], city: match[2], time: match[3] } : { city: label };
-  };
-  const zoneContent = (value, automatic = false) => {
-    const details = createMemo(() => zoneDetails(value()));
-    return <><span class="workspace-timezone-copy"><strong>{automatic ? "Автоматически" : details().city}</strong><small>{automatic ? `${details().city} · ${details().offset}` : details().offset}</small></span><span class="workspace-timezone-clock">{details().time}</span></>;
-  };
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal(false);
   let sidebarRef = null;
@@ -142,17 +105,6 @@ export default function WorkspaceLayout(options) {
     setSigningOut(true);
     await options.signOut();
   };
-  const themeToggle = () => (
-    <Button
-      class="theme-toggle"
-      onClick={options.toggleTheme}
-      title={options.theme === "dark-soft" ? "Светлая тема" : "Тёмная soft-тема"}
-      aria-label={options.theme === "dark-soft" ? "Включить светлую тему" : "Включить тёмную soft-тему"}
-    >
-      {options.theme === "dark-soft" ? <Sun size={17} /> : <Moon size={17} />}
-      {options.theme === "dark-soft" ? "Тёмная" : "Светлая"}
-    </Button>
-  );
   return (
     <div ref={shellRef} class="shell workspace-shell" data-workspace-page={options.page}>
       <aside ref={sidebarRef} class="sidebar">
@@ -176,7 +128,7 @@ export default function WorkspaceLayout(options) {
           </For>
         </nav>
         <div class="sidebar-bottom">
-          <SidebarControl icon={Settings} class="desktop-sidebar-settings" onClick={() => setShowSettings(true)}>
+          <SidebarControl icon={Settings} class="desktop-sidebar-settings" current={options.page === "settings"} onClick={() => navigate("settings")}>
             Настройки
           </SidebarControl>
           {additionalItem() && (
@@ -197,7 +149,7 @@ export default function WorkspaceLayout(options) {
             Выход
           </SidebarControl>
           <div class="mobile-quick-actions">
-            <IconButton title="Настройки" aria-label="Настройки" onClick={() => setShowSettings(true)}>
+            <IconButton title="Настройки" aria-label="Настройки" aria-current={options.page === "settings" ? "page" : undefined} onClick={() => navigate("settings")}>
               <Settings />
             </IconButton>
             <IconButton onClick={() => setShowSignOutConfirm(true)} title="Выйти" aria-label="Выйти">
@@ -213,60 +165,12 @@ export default function WorkspaceLayout(options) {
           tabIndex={0}
           class={"workspace-content" + (options.page === "additional" ? " page-additional" : "")}
         >
-          {options.children}
+          <Show when={options.page === "settings"} fallback={options.children}>
+            <SettingsPage profile={options.profile} theme={options.theme}
+              toggleTheme={options.toggleTheme} pushToggle={options.pushToggle} />
+          </Show>
         </div>
       </main>
-      {showSettings() && (
-        <Modal class="workspace-settings-dialog" labelledBy="workspace-settings-title" closeOnBackdrop onClose={closeSettings}>
-          <div class="modal-head">
-            <h2 id="workspace-settings-title">Настройки</h2>
-            <IconButton aria-label="Закрыть" onClick={closeSettings}><X /></IconButton>
-          </div>
-          <div class="workspace-settings">
-            <div class="workspace-settings-row"><span>Push на этом устройстве</span>{options.pushToggle}</div>
-            <NotificationPreferences />
-            <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
-            <div class="workspace-settings-row workspace-settings-timezone">
-              <span id="workspace-timezone-label">Часовой пояс</span>
-              <div class="workspace-timezone-control">
-                <button type="button" class="workspace-timezone-trigger" aria-expanded={String(showTimezoneChoices())}
-                  aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
-                  onClick={() => setShowTimezoneChoices(value => !value)}>
-                  <span id="workspace-timezone-current" class="workspace-timezone-current">
-                    {zoneContent(timezone)}
-                    <small class="workspace-timezone-mode">{timezone() === "auto" ? "Определён автоматически" : "Выбран вручную"}</small>
-                  </span>
-                  <ChevronDown size={18} aria-hidden="true" />
-                </button>
-                <DisclosurePanel open={showTimezoneChoices()}>
-                  <div class="workspace-timezone-choices" id="workspace-timezone-choices">
-                    <label class="search workspace-search ui-toolbar-control">
-                      <Search aria-hidden="true" />
-                      <input id="workspace-timezone-search" type="search" value={timezoneSearch()}
-                        onInput={event => setTimezoneSearch(event.currentTarget.value)}
-                        placeholder="Город или UTC (+7)" aria-label="Поиск часового пояса" />
-                    </label>
-                    <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
-                      <button type="button" class="workspace-timezone-choice" role="option"
-                        aria-selected={String(timezone() === "auto")} onClick={() => chooseTimezone("auto")}>
-                        {zoneContent(() => "auto", true)}
-                        <Check size={16} aria-hidden="true" />
-                      </button>
-                      <For each={filteredZones()}>{value => <button type="button" role="option"
-                        class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
-                        onClick={() => chooseTimezone(value)}>
-                        {zoneContent(() => value)}
-                        <Check size={16} aria-hidden="true" />
-                      </button>}</For>
-                      {!filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
-                    </div>
-                  </div>
-                </DisclosurePanel>
-              </div>
-            </div>
-          </div>
-        </Modal>
-      )}
       {showSignOutConfirm() && (
         <ConfirmDialog
           eyebrow="ЗАВЕРШЕНИЕ СЕАНСА"

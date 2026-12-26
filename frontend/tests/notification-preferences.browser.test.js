@@ -50,6 +50,13 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     }, { day });
     assert.ok(queries.length > 0 && queries.every(id => id === "12"));
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    await page.waitForURL("**/settings");
+    await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
+    assert.equal(await page.getByRole("dialog", { name: "Настройки" }).count(), 0);
+    assert.equal(await page.locator(".desktop-sidebar-settings").getAttribute("aria-current"), "page");
+    assert.equal(await page.getByRole("region", { name: "Уведомления", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("region", { name: "Оформление", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
     const change = page.getByRole("button", { name: "Перенос или отмена урока" });
     await change.waitFor();
     assert.equal(await change.getAttribute("aria-pressed"), "false");
@@ -67,6 +74,12 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
     assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
+    await page.reload();
+    await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Перенос или отмена урока" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Перенос или отмена урока" }).getAttribute("aria-pressed"), "true");
+    await page.goBack();
+    await page.waitForURL("**/schedule");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.httpServer.close(resolve));

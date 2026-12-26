@@ -4,7 +4,7 @@ import { IconClock3 } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import Modal from "../../shared/components/Modal.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
-import { formatCalendarTime, freeTimeDuration, slotStart } from "./calendarDates.js";
+import { freeTimeDuration } from "./calendarDates.js";
 
 const lessonDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric",
@@ -116,50 +116,15 @@ export default function ScheduleDialogs(options) {
           <div class="modal-actions"><Button onClick={() => options.setRestriction(false)}>Понятно</Button></div>
         </Modal>
       </Show>
-      <Show when={options.slotForm()}>
-        <Modal onClose={() => options.setSlotForm(null)} closeOnBackdrop={!options.busy()}>
-          <div class="modal-head"><h2>Перенести занятие</h2></div>
-          <LessonTime start={options.slotForm().block.starts_at} end={options.slotForm().block.ends_at} />
-          <form onSubmit={async (event) => {
-            event.preventDefault();
-            const [day, localTime] = String(new FormData(event.currentTarget).get("start")).split("T");
-            const [hours, minutes] = localTime.split(":").map(Number);
-            if (hours * 60 + minutes + freeTimeDuration > 1440) {
-              options.setFormError("Слот должен завершиться до конца выбранного дня.");
-              return;
-            }
-            try {
-              const start = slotStart(day, hours * 60 + minutes);
-              const { block } = options.slotForm();
-              const saved = await options.changeSlot(block, "move", start, true);
-              if (saved) options.setSlotForm(null);
-            } catch (error) {
-              options.setFormError(error.message);
-            }
-          }}>
-            <label>Дата и местное время <input type="datetime-local" name="start" step="300" required
-              value={`${options.slotForm().block.dayKey}T${formatCalendarTime(options.slotForm().block.startMinute)}`} /></label>
-            {options.formError() && <p role="alert">{options.formError()}</p>}
-            <div class="modal-actions">
-              <Button variant="ghost" type="button" disabled={options.busy()} onClick={() => options.setSlotForm(null)}>Отмена</Button>
-              <Button type="submit" disabled={options.busy()}>Сохранить</Button>
-            </div>
-          </form>
-        </Modal>
-      </Show>
       <Show when={options.confirmation()}>
         <ConfirmDialog
+          titleId="schedule-confirmation-title"
+          describedBy="schedule-confirmation-description"
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
-          preview={options.personal && ["cancel", "cancel_and_close"].includes(options.confirmation().action) &&
-            <Button disabled={options.busy()} onClick={() => {
-              const block = options.confirmation().block;
-              options.setConfirmation(null);
-              options.openSlotForm(block);
-            }}>Перенести занятие</Button>}
           onClose={() => options.setConfirmation(null)}
           onConfirm={async () => {
             const { block, action, start, target } = options.confirmation();
@@ -170,7 +135,8 @@ export default function ScheduleDialogs(options) {
             label={options.confirmation().action === "move" ? "Было · " : ""} />
           {options.confirmation().action === "move" && <LessonTime start={options.confirmation().start} label="Станет · " />}
           {options.confirmation().action === "book" && "Будет использовано 1 занятие."}
-          {["cancel", "cancel_and_close"].includes(options.confirmation().action) && "На баланс ученику вернётся 1 занятие."}
+          {["cancel", "cancel_and_close"].includes(options.confirmation().action) &&
+            (options.role === "student" ? "На баланс вернётся 1 занятие." : "На баланс ученику вернётся 1 занятие.")}
           {options.formError() && <span role="alert">{options.formError()}</span>}
         </ConfirmDialog>
       </Show>

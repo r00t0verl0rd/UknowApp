@@ -36,9 +36,18 @@ async function assertThemeCanvas(page, surfaces) {
   assert.equal(result.edgeCount, 0, "The document owns both edges in every display mode");
 }
 async function checkThemeSwitch(page) {
+  const previous = await page.locator(".workspace-shell").getAttribute("data-workspace-page");
+  const hadComposer = await page.locator(".chat-composer textarea").isVisible();
   await page.getByRole("button", { name: "Настройки", exact: true }).click();
-  const settings = page.getByRole("dialog", { name: "Настройки" });
-  const toggle = page.locator(".theme-toggle:visible");
+  await page.waitForURL("**/settings");
+  const settings = page.getByRole("region", { name: "Настройки", exact: true });
+  await settings.waitFor();
+  assert.equal(await page.getByRole("dialog", { name: "Настройки" }).count(), 0);
+  const choices = settings.locator("#workspace-timezone-choices");
+  await choices.waitFor({ state: "attached" });
+  assert.equal(await choices.evaluate(el => el.closest(".ui-disclosure-panel").inert), true);
+  assert.equal(await choices.evaluate(el => el.closest(".ui-disclosure-panel").getBoundingClientRect().height), 0);
+  const toggle = settings.locator('.settings-theme-option[aria-pressed="false"]');
   for (let i = 0; i < 2; i++) {
     const before = await page.evaluate(() => ({
       theme:document.documentElement.dataset.theme,
@@ -70,7 +79,15 @@ async function checkThemeSwitch(page) {
       }
     }
   }
-  await settings.getByRole("button", { name: "Закрыть", exact: true }).click();
+  const destinations = {
+    chats: ["Диалоги", "dialogs", hadComposer ? ".chat-composer textarea" : ".chat-list"],
+    boards: ["Доски", "boards", ".boards-placeholder"],
+    users: ["Пользователи", "users", ".user-toolbar"],
+  };
+  const [label, path, selector] = destinations[previous];
+  await page.getByRole("button", { name: label, exact: true }).click();
+  await page.waitForURL("**/" + path);
+  await page.locator(selector).waitFor();
 }
 
 
@@ -239,6 +256,14 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
               ? ["structure.view", "dialogs.own", "dialogs.observe", "users.manage", "school.manage", "boards.view"]
               : role === "teacher" ? ["structure.view", "dialogs.own", "boards.view"] : ["dialogs.own", "boards.view"],
           } });
+          if (path === "/api/push/preferences") {
+            const categories = role === "admin"
+              ? { chat: { enabled: true }, booking: { enabled: false, participant_ids: null }, change: { enabled: false, participant_ids: null } }
+              : role === "teacher"
+                ? { chat: { enabled: true }, reminder: { enabled: false, minutes: 30 }, booking: { enabled: false }, change: { enabled: true } }
+                : { chat: { enabled: true }, reminder: { enabled: true, minutes: 30 }, change: { enabled: true }, balance: { enabled: true } };
+            return route.fulfill({ json: { categories, participants: [] } });
+          }
           if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: { teachers: 123, students: 4567 } } });
           if (path === "/api/panel/conversations" && role === "teacher") return route.fulfill({ json:
             Array.from({ length: 30 }, (_, i) => ({

@@ -201,7 +201,7 @@ export default function ScheduleCalendar(options) {
                       (props.role === "student" && props.canGrantLessons
                         ? props.people?.().find(person => String(person.id) === String(options.selectedParticipantId()))?.full_name || "Ученик"
                         : block().status === "past" ? "Прошло" : "Вы записаны");
-                    const canEdit = () => props.canEditSlots && block().status === "open" && block().can_change;
+                    const canEdit = () => options.canMove(block());
                     const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
                     return (
                       <button
@@ -225,6 +225,7 @@ export default function ScheduleCalendar(options) {
                         }}
                         onClick={(event) => {
                           event.stopPropagation();
+                          if (event.detail !== 0 && consumeDragClick()) return;
                           if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
                         }}
                       >

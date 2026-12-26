@@ -6,6 +6,7 @@ const PAGE_PATHS = Object.freeze({
   users: "/users",
   boards: "/boards",
   additional: "/additional",
+  settings: "/settings",
 });
 const PATH_PAGES = Object.freeze(
   Object.fromEntries(Object.entries(PAGE_PATHS).map(([page, path]) => [path, page])),

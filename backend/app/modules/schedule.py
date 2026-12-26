@@ -19,8 +19,8 @@ from app.modules.notifications.schedule import balance_push, lesson_push
 
 router = APIRouter(prefix="/api/schedule")
 DURATION = 50 * 60
-CHANGE_NOTICE = 6 * 3600
-CHANGE_NOTICE_MESSAGE = "Перенос занятий доступен за 6 часов до начала."
+CHANGE_NOTICE = 5 * 3600
+CHANGE_NOTICE_MESSAGE = "Изменить запись можно не позднее чем за 5 часов до начала."
 
 
 class GrantInput(BaseModel):
@@ -295,7 +295,7 @@ def create_slot(payload: SlotInput, principal: PanelUser, db: Db):
     return {"ok": True}
 
 
-def move_lesson(db, slot, payload, *, by_student):
+def move_lesson(db, slot, payload):
     start = new_start(payload.starts_at)
     if slot.status == "booked":
         ensure_no_overlap(db, LessonSlot.student_id, slot.student_id, start, slot.id)
@@ -303,8 +303,7 @@ def move_lesson(db, slot, payload, *, by_student):
             LessonSlot.teacher_id == slot.teacher_id, LessonSlot.starts_at == start,
             LessonSlot.status == "open",
         ).with_for_update())
-        if ((by_student and target is None)
-                or (payload.target_id is not None and (target is None or target.id != str(payload.target_id)))
+        if ((payload.target_id is not None and (target is None or target.id != str(payload.target_id)))
                 or (payload.target_revision is not None and (target is None or target.revision != payload.target_revision))):
             raise HTTPException(409, "Выберите свободный слот своего учителя")
         if target is not None:
@@ -312,9 +311,9 @@ def move_lesson(db, slot, payload, *, by_student):
             target.status = "booked"
             target.revision += 1
             slot.student_id = None
-            slot.status = "open" if by_student else "closed"
+            slot.status = "closed"
             return
-    elif slot.status != "open" or by_student:
+    elif slot.status != "open":
         raise HTTPException(409, "Слот уже закрыт или запись отменена")
     ensure_no_overlap(db, LessonSlot.teacher_id, slot.teacher_id, start, slot.id)
     slot.starts_at, slot.ends_at = start, start + DURATION
@@ -324,9 +323,9 @@ def move_lesson(db, slot, payload, *, by_student):
 def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db):
     staff_cancel = payload.action == "cancel_and_close"
     moving = payload.action == "move"
-    student_move = moving and principal["role"] == "student"
-    teacher_action = staff_cancel or payload.action == "close" or (moving and not student_move)
-    if staff_cancel and principal["role"] == "admin":
+    teacher_action = staff_cancel or payload.action == "close" or moving
+    admin_override = (staff_cancel or moving) and principal["role"] == "admin"
+    if admin_override:
         if not permits(principal, "school.manage"):
             raise HTTPException(403, "Недостаточно прав")
         actor = None
@@ -338,8 +337,6 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     if booking is None or (teacher_action and actor is not None and booking.teacher_id != actor):
         raise HTTPException(404, "Слот не найден")
     teacher_id = booking.teacher_id
-    if student_move and booking.student_id != actor:
-        raise HTTPException(404, "Слот не найден")
     student_id = booking.student_id if staff_cancel or moving else None if teacher_action else actor
     lock_participants(db, *(participant for participant in (teacher_id, actor, student_id)
                             if participant is not None))
@@ -357,11 +354,12 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         if not allowed:
             raise HTTPException(404, "Слот не найден")
     now = time()
-    admin_cancel = staff_cancel and principal["role"] == "admin"
-    if (slot.revision != payload.revision or (slot.ends_at <= now if admin_cancel else slot.starts_at <= now)
+    if (slot.revision != payload.revision or slot.starts_at <= now
             or ((staff_cancel or moving) and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
-    if not admin_cancel and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"} and slot.starts_at - now < CHANGE_NOTICE:
+    if admin_override and slot.status != "booked":
+        raise HTTPException(409, "Запись уже отменена")
+    if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"} and slot.starts_at - now < CHANGE_NOTICE:
         raise HTTPException(409, CHANGE_NOTICE_MESSAGE)
     if payload.action in {"cancel", "cancel_and_close"}:
         if slot.status != "booked":
@@ -369,7 +367,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         slot.student_id = None
         slot.status = "closed" if staff_cancel else "open"
     elif moving:
-        move_lesson(db, slot, payload, by_student=student_move)
+        move_lesson(db, slot, payload)
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже занят или закрыт")
     elif payload.action == "close":
@@ -386,5 +384,5 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     if student_id is not None and payload.action in {"book", "move", "cancel", "cancel_and_close"}:
         lesson_push(db, "booking" if payload.action == "book" else "change", payload.action,
                     teacher_id, student_id, notification_start,
-                    (principal["role"], principal["admin_id"] if admin_cancel else actor))
+                    (principal["role"], principal["admin_id"] if admin_override else actor))
     return {"ok": True}

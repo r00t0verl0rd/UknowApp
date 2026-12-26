@@ -10,7 +10,7 @@ const StudentWorkspace = lazy(() => import("./StudentWorkspace.jsx"));
 export const workspaceRegistry = Object.freeze({
   admin: {
     Component: AdminWorkspace,
-    pages: ["graph", "schedule", "chats", "users", "boards", "additional"],
+    pages: ["graph", "schedule", "chats", "users", "boards", "additional", "settings"],
     navigation: [{
       page: "graph",
       label: "Структура",
@@ -39,7 +39,7 @@ export const workspaceRegistry = Object.freeze({
   },
   teacher: {
     Component: TeacherWorkspace,
-    pages: ["graph", "schedule", "chats", "boards"],
+    pages: ["graph", "schedule", "chats", "boards", "settings"],
     navigation: [{
       page: "graph",
       label: "Структура",
@@ -56,7 +56,7 @@ export const workspaceRegistry = Object.freeze({
   },
   student: {
     Component: StudentWorkspace,
-    pages: ["schedule", "chats", "boards"],
+    pages: ["schedule", "chats", "boards", "settings"],
     navigation: [{
       page: "schedule",
       label: "Расписание",
@@ -84,5 +84,5 @@ export function workspaceFor(profile) {
   const navigation = config.navigation.filter(({ page }) => profile.permissions.includes(
     page === "schedule" && profile.role !== "admin" ? "dialogs.own" : pagePermission[page],
   ));
-  return navigation.length ? { ...config, navigation, pages: navigation.map(({ page }) => page) } : null;
+  return navigation.length ? { ...config, navigation, pages: [...navigation.map(({ page }) => page), "settings"] } : null;
 }

@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { chromium } from "playwright";
 import { preview } from "vite";
 
-test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 90000 }, async () => {
+test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 120000 }, async () => {
   const port = 22274;
   const clients = new Set();
   const events = createServer((_request, response) => {
@@ -22,7 +22,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     for (const client of clients) client.write('event: update\ndata: {"schedule_changed":true}\n\n');
   };
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-  let slot, destination;
+  let slot;
   let credits = 0;
   let rejectLoad = true;
   let releaseParticipantLoad;
@@ -104,7 +104,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           return route.fulfill({ json: { slots: [], counters: { purchased: 0, active: 0, available: 0, past: 0 } } });
         }
         const booked = slot?.status === "booked";
-        return route.fulfill({ json: { slots: [slot, destination].filter(Boolean), queue: [],
+        return route.fulfill({ json: { slots: [slot].filter(item => item && item.status !== "closed"), queue: [],
           counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {
@@ -116,14 +116,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           assert.equal(body.revision, slot.revision);
           actions.push(body.action);
           if (body.action === "move") {
-            assert.equal(body.target_id, destination.id);
-            assert.equal(body.target_revision, destination.revision);
-            assert.equal(body.starts_at, destination.starts_at);
-            const previous = slot;
-            slot = { ...destination, status: "booked", revision: destination.revision + 1 };
-            destination = { ...previous, status: "open", revision: previous.revision + 1 };
+            assert.ok(["teacher", "admin"].includes(role), "Only staff can move a booking");
+            assert.equal(slot.status, "booked");
+            assert.equal(Date.parse(body.starts_at), tomorrow.getTime() + (role === "admin" ? 2 : 1) * 3600000);
+            slot = { ...slot, starts_at: body.starts_at, ends_at: new Date(Date.parse(body.starts_at) + 3000000).toISOString(),
+              revision: slot.revision + 1 };
           } else {
-            slot = { ...slot, status: body.action === "book" ? "booked" : "open", revision: slot.revision + 1 };
+            slot = { ...slot, status: body.action === "book" ? "booked" : body.action === "cancel_and_close" ? "closed" : "open", revision: slot.revision + 1 };
           }
         }
         publish();
@@ -166,6 +165,30 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       }
     }
     assert.notDeepEqual(palettes[0], palettes[1], "Colors adapt to the selected theme");
+    return palettes;
+  }
+
+  async function checkPersonalCounters(page, role, adminPalette) {
+    const grid = page.locator(".schedule-participant-counters--" + role);
+    await grid.waitFor();
+    assert.deepEqual(await checkCounterPalette(page), adminPalette, role + " uses the administrator palette in both themes");
+    const keys = role === "teacher" ? ["open", "queue", "active", "past"] : ["remaining", "available", "active", "past"];
+    const columnsSeen = new Set();
+    for (const width of [320, 540, 1280, 1800]) {
+      await page.setViewportSize({ width, height: 900 });
+      const layout = await grid.evaluate(el => ({
+        columns: getComputedStyle(el).gridTemplateColumns.split(" ").length,
+        order: Array.from(el.children).map(item => {
+          const { top, left } = item.getBoundingClientRect();
+          return { key: item.dataset.counter, top, left };
+        }).sort((a, b) => a.top - b.top || a.left - b.left).map(item => item.key),
+      }));
+      columnsSeen.add(layout.columns);
+      const expectedOrder = layout.columns === 2 ? keys : [keys[0], keys[2], keys[1], keys[3]];
+      assert.deepEqual(layout.order, expectedOrder, role + " uses administrator counter order at " + width + "px");
+    }
+    assert.deepEqual([...columnsSeen].sort(), [1, 2, 4], role + " uses all responsive layouts");
+    await page.setViewportSize({ width: 1280, height: 900 });
   }
 
   async function checkLayout(page) {
@@ -218,7 +241,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     rejectLoad = false;
     await retry.click();
     await retry.waitFor({ state: "hidden" });
-    await checkCounterPalette(admin);
+    const adminStudentPalette = await checkCounterPalette(admin);
     // The full day remains scrollable, but the default viewport is 10:00–24:00.
     async function checkDefaultCalendarHours(page) {
       await page.waitForFunction(() => {
@@ -360,7 +383,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await picker.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
     assert.ok(await balanceButton.isDisabled());
     await admin.getByRole("heading", { name: "Тестовый учитель", exact: true }).waitFor();
-    await checkCounterPalette(admin);
+    const adminTeacherPalette = await checkCounterPalette(admin);
     const teacherColumnCounts = new Set();
     for (const width of [320, 390, 540, 768, 1280, 1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });
@@ -582,22 +605,20 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     };
     await settings();
     assert.match(await timezoneTrigger(admin).textContent(), /Определён автоматически/);
-    const settingsDialog = admin.getByRole("dialog", { name: "Настройки" });
-    for (const width of [320, 390, 540]) {
+    const settingsPage = admin.getByRole("region", { name: "Настройки", exact: true });
+    await admin.waitForURL("**/settings");
+    assert.equal(await admin.getByRole("dialog", { name: "Настройки" }).count(), 0);
+    for (const width of [320, 390, 768, 1280]) {
       await admin.setViewportSize({ width, height: 800 });
-      await settingsDialog.waitFor();
-      await admin.waitForTimeout(250);
-      let bounds = await settingsDialog.boundingBox();
-      assert.ok(Math.abs(bounds.y + bounds.height / 2 - 400) < 3, "Settings are vertically centered");
-      // Notification categories add rows even with the timezone choices collapsed.
-      assert.ok(bounds.height <= 772 && bounds.width <= width - 20, "Collapsed settings keep viewport margins");
+      await settingsPage.waitFor();
+      await admin.waitForTimeout(200);
+      const bounds = await settingsPage.boundingBox();
+      assert.ok(bounds.width <= width - 16, "Settings keep viewport margins");
+      assert.ok(await settingsPage.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Settings do not overflow horizontally");
       assert.equal(await timezoneTrigger(admin).getAttribute("aria-expanded"), "false");
       await timezoneTrigger(admin).click();
       await admin.getByRole("searchbox", { name: "Поиск часового пояса" }).waitFor();
-      await admin.waitForTimeout(250);
-      bounds = await settingsDialog.boundingBox();
-      assert.ok(Math.abs(bounds.y + bounds.height / 2 - 400) < 3, "Expanded settings remain centered");
-      assert.ok(bounds.height <= 772, "Settings have viewport margins");
+      assert.ok(await settingsPage.evaluate(el => el.scrollWidth <= el.clientWidth + 1), "Expanded settings fit the viewport");
       assert.ok(await admin.getByRole("searchbox", { name: "Поиск часового пояса" }).evaluate(input =>
         input.closest(".search.workspace-search") && getComputedStyle(input).borderTopWidth === "0px"));
       await timezoneTrigger(admin).click();
@@ -627,6 +648,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const student = await calendar("student");
     assert.equal(await student.getByRole("button", { name: /Свободное,.*12:00/ }).count(), 0);
     const teacher = await calendar("teacher");
+    await checkPersonalCounters(student, "student", adminStudentPalette);
+    await checkPersonalCounters(teacher, "teacher", adminTeacherPalette);
     assert.equal(await teacher.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
     const expand = teacher.getByRole("button", { name: "Развернуть календарь" });
     if (await expand.count()) await expand.click();
@@ -646,7 +669,6 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.ok(await closeSlot.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await closeSlot.getByRole("button", { name: "Отмена", exact: true }).click();
     await closeSlot.waitFor({ state: "hidden" });
-    await teacher.close();
 
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor({ timeout: 5000 });
     assert.equal(await student.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
@@ -656,18 +678,45 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Назад" }).click();
     assert.deepEqual(actions, ["grant", "open"]);
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
-    destination = { ...slot, id: "another-slot", starts_at: new Date(tomorrow.getTime() + 3600000).toISOString() };
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
-    await student.getByRole("button", { name: /Вы записаны,.*12:00/ }).click();
-    await student.getByRole("button", { name: "Перенести занятие", exact: true }).click();
-    await student.getByRole("button", { name: /Свободное,.*13:00/ }).click();
-    await student.getByRole("button", { name: "Перенести", exact: true }).click();
-    await student.getByRole("button", { name: /Вы записаны,.*13:00/ }).click();
+    const teacherBooked = teacher.locator(".schedule-free-time-block.is-booked");
+    await teacherBooked.waitFor();
+    await teacherBooked.click();
+    const teacherCancel = teacher.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
+    await teacherCancel.waitFor();
+    assert.match(await teacherCancel.locator(".hint").textContent(), /На баланс ученику вернётся 1 занятие\./);
+    assert.equal(await teacherCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
+    await teacherCancel.getByRole("button", { name: "Назад" }).click();
+    await teacher.setViewportSize({ width: 1280, height: 900 });
+    await teacherBooked.scrollIntoViewIfNeeded();
+    assert.ok(await teacherBooked.evaluate(el => el.classList.contains("is-editable")));
+    const dragPoint = await teacherBooked.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+        hour: el.parentElement.getBoundingClientRect().height / 24 };
+    });
+    await teacher.mouse.move(dragPoint.x, dragPoint.y);
+    await teacher.mouse.down();
+    await teacher.mouse.move(dragPoint.x, dragPoint.y + dragPoint.hour, { steps: 10 });
+    await teacher.mouse.up();
+    const moveBooking = teacher.getByRole("alertdialog", { name: "Перенести занятие?" });
+    await moveBooking.waitFor();
+    assert.deepEqual(await moveBooking.locator(".schedule-lesson-range").allTextContents(), ["12:00 – 12:50", "13:00 – 13:50"]);
+    await moveBooking.getByRole("button", { name: "Перенести", exact: true }).click();
+    await moveBooking.waitFor({ state: "hidden" });
+    await teacher.close();
+    const studentBooked = student.getByRole("button", { name: /Вы записаны,.*13:00/ });
+    await studentBooked.waitFor();
+    assert.equal(await studentBooked.evaluate(el => el.classList.contains("is-editable")), false);
+    await studentBooked.click();
+    const studentCancel = student.getByRole("alertdialog", { name: "Отменить запись?" });
+    await studentCancel.waitFor();
+    assert.match(await studentCancel.locator(".hint").textContent(), /На баланс вернётся 1 занятие\./);
+    assert.equal(await studentCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
     await student.setViewportSize({ width: 320, height: 800 });
-    const cancelBooking = student.getByRole("button", { name: "Отменить", exact: true });
+    const cancelBooking = studentCancel.getByRole("button", { name: "Отменить", exact: true });
     assert.ok(await cancelBooking.evaluate(button => button.scrollWidth <= button.clientWidth + 1));
     await cancelBooking.click();
-    await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
     await student.getByRole("button", { name: /Свободное,.*13:00/ }).waitFor();
     assert.deepEqual(actions, ["grant", "open", "book", "move", "cancel"]);
     const days = student.locator("[data-calendar-date]");
@@ -729,7 +778,48 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       assert.equal(keys.length, 42);
     }
     await student.getByRole("button", { name: "Вернуться к текущей дате" }).click();
-    await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
+    await student.getByRole("button", { name: /Свободное,.*13:00/ }).waitFor();
+    await student.getByRole("button", { name: /Свободное,.*13:00/ }).click();
+    await student.getByRole("button", { name: "Записаться", exact: true }).click();
+    const adminEditor = await calendar("admin");
+    await adminEditor.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
+    const adminBooked = adminEditor.locator(".schedule-free-time-block.is-booked");
+    await adminBooked.waitFor();
+    await adminBooked.scrollIntoViewIfNeeded();
+    assert.ok(await adminBooked.evaluate(el => el.classList.contains("is-editable")));
+    await adminBooked.click();
+    const adminCancel = adminEditor.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
+    await adminCancel.waitFor();
+    await adminCancel.getByRole("button", { name: "Назад" }).click();
+    const adminDrag = await adminBooked.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,
+        hour: el.parentElement.getBoundingClientRect().height / 24 };
+    });
+    await adminEditor.mouse.move(adminDrag.x, adminDrag.y);
+    await adminEditor.mouse.down();
+    await adminEditor.mouse.move(adminDrag.x, adminDrag.y + adminDrag.hour, { steps: 10 });
+    await adminEditor.mouse.up();
+    const adminMove = adminEditor.getByRole("alertdialog", { name: "Перенести занятие?" });
+    await adminMove.waitFor();
+    assert.deepEqual(await adminMove.locator(".schedule-lesson-range").allTextContents(), ["13:00 – 13:50", "14:00 – 14:50"]);
+    await adminMove.getByRole("button", { name: "Перенести", exact: true }).click();
+    await adminEditor.getByRole("button", { name: /Вы записаны,.*14:00/ }).click();
+    await adminCancel.getByRole("button", { name: "Отменить", exact: true }).click();
+    await adminBooked.waitFor({ state: "hidden" });
+    assert.deepEqual(actions, ["grant", "open", "book", "move", "cancel", "book", "move", "cancel_and_close"]);
+    for (const [minutesAgo, cssClass] of [[10, "is-booked"], [60, "is-past"]]) {
+      const startsAt = new Date(Date.now() - minutesAgo * 60_000);
+      slot = { ...slot, status: "booked", can_change: false, starts_at: startsAt.toISOString(),
+        ends_at: new Date(startsAt.getTime() + 50 * 60_000).toISOString() };
+      publish();
+      const elapsedSlot = adminEditor.locator(".schedule-free-time-block." + cssClass);
+      await elapsedSlot.waitFor();
+      assert.equal(await elapsedSlot.getAttribute("aria-disabled"), "true");
+      assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-editable")), false);
+      await elapsedSlot.click({ force: true });
+      assert.equal(await adminEditor.getByRole("alertdialog").count(), 0);
+    }
 
   } finally {
     releaseParticipantLoad();
