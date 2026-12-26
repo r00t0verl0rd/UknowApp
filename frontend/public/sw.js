@@ -49,7 +49,45 @@ async function reportReceipt(token, status) {
   }
 }
 
+async function displaySchedulePush(payload) {
+  if (typeof payload.receipt_token !== "string" || !/^[0-9a-f]{64}$/.test(payload.receipt_token)) return "invalid_payload";
+  const target = new URL(payload.url || "/", self.location.origin);
+  if (target.origin !== self.location.origin || target.pathname !== "/schedule") return "invalid_payload";
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 5000);
+  let access;
+  try {
+    access = await fetch("/api/push/preferences/access", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: payload.receipt_token, category: payload.category,
+        participants: payload.participants || [], reminder: payload.reminder || null }),
+      credentials: "same-origin", cache: "no-store", signal: controller.signal,
+    });
+  } catch {
+    // Don't reveal names or balances on an unverified device/account.
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (!access?.ok || !access.headers.get("content-type")?.includes("application/json")) {
+    if (access && access.status < 500 && access.status !== 429) return "access_denied";
+    await self.registration.showNotification("UknowSchool", {
+      body: "Проверьте расписание.", icon: "/logo-big.png", badge: "/logo-192.png",
+      tag: "uknowapp-schedule-generic", data: { url: "/" },
+    });
+    return "generic";
+  }
+  await self.registration.showNotification("UknowSchool", {
+    body: typeof payload.body === "string" ? payload.body.trim() : "",
+    icon: "/logo-big.png", badge: "/logo-192.png",
+    tag: payload.tag || "uknowapp-schedule", data: { url: target.pathname + target.search },
+  });
+  return "displayed";
+}
+
 async function displayPush(payload) {
+  if (["reminder", "booking", "change", "balance"].includes(payload.category)) {
+    return displaySchedulePush(payload);
+  }
   const collection = payload.conversation_type === "personal" ? "personal-conversations"
     : payload.conversation_type === "conversation" ? "conversations" : null;
   if (!collection || !Number.isSafeInteger(payload.conversation_id) || payload.conversation_id <= 0) {

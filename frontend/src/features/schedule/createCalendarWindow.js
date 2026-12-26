@@ -9,6 +9,7 @@ export function createCalendarWindow(options) {
   let dayWidth = 0;
   let maxScroll = 0;
   let initialized = false;
+  let initializedLink = false;
   let adjusting = false;
   let frame;
 
@@ -16,7 +17,7 @@ export function createCalendarWindow(options) {
     const { minDayOffset, maxDayOffset } = options.navigationBounds();
     return { minStart: minDayOffset, maxStart: maxDayOffset - windowDays + 1 };
   };
-  function position(start, left, resetTime = false) {
+  function position(start, left, resetTime = null) {
     const { minStart, maxStart } = windowBounds();
     const clampedStart = Math.max(minStart, Math.min(maxStart, start));
     // Preserve the visible date if the final virtual window shifts by fewer
@@ -28,7 +29,12 @@ export function createCalendarWindow(options) {
     frame = requestAnimationFrame(() => {
       const element = options.scrollElement();
       element.scrollLeft = clampedLeft;
-      if (resetTime) element.scrollTop = calendarDefaultHour * calendarHourHeight;
+      if (resetTime !== null) element.scrollTop = resetTime;
+      if (options.initialOffset != null && !initializedLink) {
+        initializedLink = true;
+        element.scrollIntoView({ block: "nearest", inline: "nearest" });
+        options.onInitialDate?.();
+      }
       adjusting = false;
       options.setVisibleDayOffset(clampedStart + Math.floor(element.scrollLeft / dayWidth));
     });
@@ -37,7 +43,7 @@ export function createCalendarWindow(options) {
   function goToToday() {
     if (!dayWidth) return;
     const today = options.navigationBounds().todayOffset;
-    position(today - shiftDays, shiftDays * dayWidth, true);
+    position(today - shiftDays, shiftDays * dayWidth, calendarDefaultHour * calendarHourHeight);
   }
 
   function handleCalendarScroll() {
@@ -73,7 +79,12 @@ export function createCalendarWindow(options) {
       maxScroll = element.scrollWidth - element.clientWidth;
       if (!initialized) {
         initialized = true;
-        goToToday();
+        if (options.initialOffset != null) {
+          const { minDayOffset, maxDayOffset } = options.navigationBounds();
+          const offset = Math.max(minDayOffset, Math.min(maxDayOffset, options.initialOffset));
+          position(offset - shiftDays, shiftDays * dayWidth,
+            Math.max(0, options.initialMinute / 60 - 1) * calendarHourHeight);
+        } else goToToday();
       } else if (!adjusting && previous && previous !== width) {
         element.scrollLeft *= width / previous;
         handleCalendarScroll();

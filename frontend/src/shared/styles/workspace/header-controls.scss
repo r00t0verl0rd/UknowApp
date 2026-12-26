@@ -40,6 +40,24 @@
   }
 }
 
+.workspace-notification-options {
+  width:100%;
+  min-width:0;
+}
+.workspace-notification-person {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  padding:6px 10px;
+  cursor:pointer;
+  overflow-wrap:anywhere;
+}
+.workspace-notification-person small {
+  display:block;
+  color:var(--muted);
+  font-weight:400;
+}
 .workspace-settings-timezone {
   display:grid;
   grid-template-columns:minmax(0, 1fr);

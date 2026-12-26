@@ -9,7 +9,7 @@ import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
 import ScheduleDialogs, { ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
-import { dayStart } from "./calendarDates.js";
+import { calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
 import "../../shared/styles/features/schedule.scss";
 
@@ -21,7 +21,18 @@ const studentCounters = [
 const teacherCounters = [["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
   const origin = new Date();
-  const [dayRangeStart, setDayRangeStart] = createSignal(-14);
+  const link = readScheduleLink(window.location.search);
+  const bounds = calendarNavigationBounds(origin);
+  const initialOffset = link.instant ? Math.max(bounds.minDayOffset, Math.min(bounds.maxDayOffset,
+    calendarDayOffset(link.instant, origin))) : 0;
+  const [dayRangeStart, setDayRangeStart] = createSignal(Math.max(bounds.minDayOffset,
+    Math.min(bounds.maxDayOffset - windowDays + 1, initialOffset - 14)));
+  function consumeLink() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("lessonAt");
+    url.searchParams.delete("participant");
+    history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+  }
   const [refreshVersion, setRefreshVersion] = createSignal(0);
   const [busy, setBusy] = createSignal(false);
   const [balanceRefreshing, setBalanceRefreshing] = createSignal(false);
@@ -38,8 +49,8 @@ export default function ParticipantSchedule(props) {
   const accountKey = props.viewAccountKey ?? viewAccountKey(props.participant);
   const restored = accountKey == null ? null : persistentViewValue(accountKey, preferenceKey, null);
   const [selection, setSelection] = createSignal({
-    id: String(props.participant?.id ?? restored?.id ?? ""),
-    calendarVisible: restored?.calendarVisible !== false,
+    id: String(props.participant?.id ?? link.participant ?? restored?.id ?? ""),
+    calendarVisible: link.instant ? true : restored?.calendarVisible !== false,
     pendingId: "", snapshot: null,
   });
   const selectedParticipant = createMemo(() => props.participant ?? props.people?.().find(person => String(person.id) === selection().id));
@@ -264,6 +275,7 @@ export default function ParticipantSchedule(props) {
         </div>}
         <ScheduleCalendar config={calendarConfig} scheduleData={scheduleData} now={now} origin={origin}
           dayRangeStart={dayRangeStart} setDayRangeStart={setDayRangeStart}
+          initialDate={link.instant} onInitialDate={consumeLink}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}
           selectedParticipantId={selectedParticipantId} busy={() => busy() || switchingParticipant()} save={save} canBook={canBook}
           canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}

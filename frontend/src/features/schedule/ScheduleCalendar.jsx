@@ -3,7 +3,7 @@ import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
 import {
-  calendarDateKey, calendarMinute, calendarDefaultHour, calendarHourHeight, calendarNavigationBounds, dayKey, dayStart, entryId, formatCalendarTime,
+  calendarDateKey, calendarDayOffset, calendarMinute, calendarDefaultHour, calendarHourHeight, calendarNavigationBounds, dayKey, dayStart, entryId, formatCalendarTime,
   formatDayMonth, formatMonth, freeTimeDuration, hours, slotStart,
   snapToCalendarStep, snapToCursorStep, weekDays,
 } from "./calendarDates.js";
@@ -28,6 +28,9 @@ export default function ScheduleCalendar(options) {
   const { goToToday, handleCalendarScroll } = createCalendarWindow({
     calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
     navigationBounds, scrollElement: () => calendarScroll, activeDrag,
+    initialOffset: options.initialDate ? calendarDayOffset(options.initialDate, options.origin) : null,
+    initialMinute: options.initialDate ? calendarMinute(options.initialDate) : null,
+    onInitialDate: options.onInitialDate,
   });
   createEffect(calendarActive, (active) => {
     if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag);

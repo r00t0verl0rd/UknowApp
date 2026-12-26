@@ -12,6 +12,7 @@ from app.models import ViewPreference
 from app.modules.dependencies import Db, PanelUser
 
 router = APIRouter(prefix="/api/view-preferences", tags=["view preferences"])
+PUSH_CATEGORY_PREFIX = "push.category."
 
 
 class PreferencePatch(BaseModel):
@@ -28,7 +29,7 @@ def owner(principal):
 def get_preferences(principal: PanelUser, db: Db):
     key, _, _ = owner(principal)
     rows = db.execute(select(ViewPreference.name, ViewPreference.value)
-                      .where(ViewPreference.account_key == key)).all()
+                      .where(ViewPreference.account_key == key, ~ViewPreference.name.startswith(PUSH_CATEGORY_PREFIX))).all()
     return {"values": {name: json.loads(value) for name, value in rows}}
 
 
@@ -37,6 +38,8 @@ def patch_preferences(payload: PreferencePatch, principal: PanelUser, db: Db):
     key, user_id, admin_id = owner(principal)
     rows = []
     for name, value in payload.values.items():
+        if name.startswith(PUSH_CATEGORY_PREFIX):
+            raise HTTPException(422, "Используйте настройки уведомлений")
         try:
             encoded = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
         except (ValueError, TypeError) as error:

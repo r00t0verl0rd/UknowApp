@@ -287,7 +287,8 @@ export function installViewRestoration({ root, userId, page }) {
   };
   const startRestore = () => {
     userInteracted = new Set();
-    const saved = readScrollPositions(userId, activePage);
+    const fromLessonPush = activePage === "schedule" && new URLSearchParams(win.location.search).has("lessonAt");
+    const saved = fromLessonPush ? {} : readScrollPositions(userId, activePage);
     // Историю чата восстанавливает контроллер после загрузки строк.
     const relevant = Object.fromEntries(Object.entries(saved).filter(([name]) =>
       !name.startsWith("messages:"),

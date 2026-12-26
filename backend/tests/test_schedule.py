@@ -388,3 +388,60 @@ def test_move_rejects_student_conflict_with_other_teacher(school, lesson_time):
         move = {"action": "move", "revision": 2, "starts_at": later.isoformat()}
         assert send(school, "PATCH", actor, f"/slots/{source}", move).status_code == 409
     assert send(school, "GET", 12).json()["counters"]["active"] == 2
+
+
+def test_push_preferences_are_portable(school):
+    from app.modules.notifications.preferences import router
+
+    school.include_router(router)
+    with TestClient(school) as client:
+        teacher = {"x-actor": "11"}
+        student = {"x-actor": "12"}
+        admin = {"x-actor": "1"}
+        endpoint = "/api/push/preferences"
+        assert client.get(endpoint, headers=teacher).json()["categories"]["reminder"] == {
+            "enabled": False, "minutes": 30}
+        for minutes in (10, 60):
+            assert client.put(endpoint + "/reminder", headers=teacher,
+                json={"enabled": True, "minutes": minutes}).status_code == 200
+        assert client.get(endpoint, headers=teacher).json()["categories"]["reminder"] == {
+            "enabled": True, "minutes": 60}
+        assert client.get(endpoint, headers=student).json()["categories"]["reminder"] == {
+            "enabled": True, "minutes": 30}
+        assert client.put(endpoint + "/booking", headers=admin, json={
+            "enabled": True, "participant_ids": [11, 12]}).status_code == 200
+        assert client.get(endpoint, headers=admin).json()["categories"]["booking"] == {
+            "enabled": True, "participant_ids": [11, 12]}
+
+
+def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson_time):
+    from app.core import runtime_database
+    from app.models import PushJob, PushSubscription
+    from app.modules.notifications import vapid
+    from app.modules.notifications.preferences import router
+    from sqlalchemy.orm import sessionmaker
+
+    school.include_router(router)
+    runtime = create_engine("sqlite:///" + str(tmp_path / "push-runtime.db"))
+    runtime_database.RuntimeBase.metadata.create_all(runtime)
+    sessions = sessionmaker(bind=runtime, autoflush=False, expire_on_commit=False)
+    monkeypatch.setattr(runtime_database, "RuntimeSessionLocal", sessions)
+    monkeypatch.setattr(vapid, "VAPID_PRIVATE_KEY", "fake-private-key")
+    try:
+        with sessions() as db:
+            for role, uid in (("admin", 1), ("teacher", 11), ("student", 12)):
+                db.add(PushSubscription(role=role, user_id=uid, endpoint=f"https://web.push.apple.com/{uid}",
+                    auth="a"*16, p256dh="k"*30, session_hash=uuid4().hex, revision=uuid4().hex))
+            db.commit()
+        with TestClient(school) as client:
+            for actor in ("1", "11"):
+                assert client.put("/api/push/preferences/booking", headers={"x-actor": actor},
+                    json={"enabled": True}).status_code == 200
+        assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 3}).status_code == 200
+        slot = open_lesson(school, lesson_time)
+        assert send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).status_code == 200
+        with sessions() as db:
+            results = {(job.recipient_role, json.loads(job.payload)["category"]) for job in db.query(PushJob)}
+        assert results == {("student", "balance"), ("teacher", "booking"), ("admin", "booking")}
+    finally:
+        runtime.dispose()

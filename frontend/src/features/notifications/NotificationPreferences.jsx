@@ -1,0 +1,123 @@
+import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
+import { request } from "../../shared/services/api.js";
+import Button from "../../shared/components/Button.jsx";
+import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
+import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
+import { IconSearch as Search } from "../../shared/components/Icons.jsx";
+
+const labels = {
+  chat: "Сообщения в чатах",
+  reminder: "Напоминания об уроках",
+  booking: "Запись на урок",
+  change: "Перенос или отмена урока",
+  balance: "Изменение баланса занятий",
+};
+const minutes = [5, 10, 15, 30, 60, 120];
+const endpoint = "/api/push/preferences";
+
+function ParticipantFilter(props) {
+  const [query, setQuery] = createSignal("");
+  const filtered = createMemo(() => props.people.filter(person =>
+    person.full_name.toLocaleLowerCase("ru").includes(query().trim().toLocaleLowerCase("ru"))));
+  const selected = () => props.value.participant_ids;
+  const choose = id => {
+    const ids = selected() || [];
+    props.save({ participant_ids: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id] });
+  };
+  return <div class="workspace-notification-options">
+    <ToolbarSelect aria-label={"Участники: " + props.label} disabled={props.busy}
+      value={selected() === null ? "all" : "selected"} onChange={event => {
+        props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] });
+      }}>
+      <option value="all">Все участники</option>
+      <option value="selected">Выбранные участники ({selected()?.length || 0})</option>
+    </ToolbarSelect>
+    <DisclosurePanel open={selected() !== null}>
+      <div class="workspace-timezone-choices">
+        <label class="search workspace-search ui-toolbar-control">
+          <Search aria-hidden="true" />
+          <input type="search" value={query()} onInput={event => setQuery(event.currentTarget.value)}
+            placeholder="Имя участника" aria-label={"Поиск: " + props.label} />
+        </label>
+        <div class="workspace-timezone-results" role="group" aria-label={"Выбор участников: " + props.label}>
+          <For each={filtered()}>{person => <label class="workspace-notification-person">
+            <input type="checkbox" checked={selected()?.includes(person.id) || false}
+              disabled={props.busy} onChange={() => choose(person.id)} />
+            <span>{person.full_name}<small>{person.role === "teacher" ? "Преподаватель" : "Ученик"}</small></span>
+          </label>}</For>
+          <Show when={!filtered().length}><p class="workspace-timezone-empty">Ничего не найдено</p></Show>
+        </div>
+      </div>
+    </DisclosurePanel>
+  </div>;
+}
+
+export default function NotificationPreferences() {
+  const [data, setData] = createSignal(null);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const [retry, setRetry] = createSignal(0);
+  createEffect(retry, () => {
+    const controller = new AbortController();
+    setError("");
+    request(endpoint, { signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setData(value);
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(err.message);
+    });
+    return () => controller.abort();
+  });
+  const save = async (category, patch) => {
+    if (busy() || !data()) return;
+    const previous = data().categories[category];
+    const next = { ...previous, ...patch };
+    const update = value => setData(current => ({ ...current, categories: { ...current.categories, [category]: value } }));
+    setBusy(true);
+    setError("");
+    update(next);
+    try {
+      const value = await request(endpoint + "/" + category, {
+        method: "PUT", body: JSON.stringify(next),
+      });
+      update(value);
+    } catch (err) {
+      update(previous);
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <>
+    <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
+      <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
+        const value = () => data().categories[category];
+        return <div class="workspace-settings-row">
+          <span>{labels[category]}</span>
+          <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(value().enabled)}
+            disabled={busy()} onClick={() => save(category, { enabled: !value().enabled })}>
+            {value().enabled ? "Включено" : "Выключено"}
+          </Button>
+          <Show when={Object.hasOwn(value(), "minutes")}>
+            <div class="workspace-notification-options">
+              <DisclosurePanel open={value().enabled}>
+                <ToolbarSelect aria-label="За сколько напоминать" disabled={busy() || !value().enabled}
+                  value={String(value().minutes)} onChange={event => save(category, { minutes: Number(event.currentTarget.value) })}>
+                  <For each={minutes}>{minute => <option value={minute}>За {minute} мин.</option>}</For>
+                </ToolbarSelect>
+              </DisclosurePanel>
+            </div>
+          </Show>
+          <Show when={Object.hasOwn(value(), "participant_ids")}>
+            <div class="workspace-notification-options">
+              <DisclosurePanel open={value().enabled}>
+                <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={busy() || !value().enabled}
+                  save={patch => save(category, patch)} />
+              </DisclosurePanel>
+            </div>
+          </Show>
+        </div>;
+      }}</For>
+    </Show>
+    <Show when={error()}><p role="alert">{error()} <Button size="small" onClick={() => setRetry(value => value + 1)}>Обновить</Button></p></Show>
+  </>;
+}

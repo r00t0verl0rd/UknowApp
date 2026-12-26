@@ -38,3 +38,18 @@ export function calendarNavigationBounds(origin, now = new Date()) {
   };
 }
 export const slotStart = (day, minute) => zonedSlotStart(day, minute);
+
+// The push carries the UTC instant; calendar days are compared in the account timezone.
+export function readScheduleLink(search) {
+  const params = new URLSearchParams(search);
+  const raw = params.get("lessonAt");
+  const instant = raw ? new Date(raw) : null;
+  const participant = Number(params.get("participant"));
+  return {
+    instant: instant && Number.isFinite(instant.getTime()) ? instant : null,
+    participant: Number.isSafeInteger(participant) && participant > 0 ? String(participant) : null,
+  };
+}
+export function calendarDayOffset(date, origin) {
+  return (Date.parse(calendarDateKey(date)) - Date.parse(calendarDateKey(origin))) / 86_400_000;
+}

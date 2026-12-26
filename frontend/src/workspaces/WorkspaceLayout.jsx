@@ -14,6 +14,7 @@ import {
   IconSearch as Search,
 } from "../shared/components/Icons.jsx";
 import Button from "../shared/components/Button.jsx";
+import NotificationPreferences from "../features/notifications/NotificationPreferences.jsx";
 import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
 import Modal from "../shared/components/Modal.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
@@ -222,7 +223,8 @@ export default function WorkspaceLayout(options) {
             <IconButton aria-label="Закрыть" onClick={closeSettings}><X /></IconButton>
           </div>
           <div class="workspace-settings">
-            <div class="workspace-settings-row"><span>Уведомления</span>{options.pushToggle}</div>
+            <div class="workspace-settings-row"><span>Push на этом устройстве</span>{options.pushToggle}</div>
+            <NotificationPreferences />
             <div class="workspace-settings-row"><span>Тема оформления</span>{themeToggle()}</div>
             <div class="workspace-settings-row workspace-settings-timezone">
               <span id="workspace-timezone-label">Часовой пояс</span>

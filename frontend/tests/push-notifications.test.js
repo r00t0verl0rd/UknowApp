@@ -376,3 +376,25 @@ test("a shared browser retains separate acknowledgements after manual enable", a
   await d.module.syncPushNotifications();
   assert.equal((await d.module.getPushNotificationState()).enabled, true);
 });
+
+test("schedule push displays compact text and opens the lesson date", async () => {
+  const worker = createWorker();
+  const url = "/schedule?lessonAt=2026-12-27T12%3A00%3A00Z&participant=12";
+  const notification = await worker.push({
+    category: "change", title: "UknowSchool", body: "Урок отменён", url,
+    receipt_token: "a".repeat(64),
+  });
+  assert.equal(notification.title, "UknowSchool");
+  assert.equal(notification.options.body, "Урок отменён");
+  assert.equal(notification.options.data.url, url);
+  assert.deepEqual(await worker.click(url), [
+    ["close"], ["navigate", "https://uknowschool.ru" + url], ["focus"],
+  ]);
+});
+
+test("schedule push is not shown to an account without access", async () => {
+  const worker = createWorker({ accessStatus: 403 });
+  assert.equal(await worker.push({ category: "balance", body: "Начислено 5 уроков",
+    url: "/schedule", receipt_token: "a".repeat(64) }), undefined);
+  assert.ok(worker.receipts.some(receipt => receipt.status === "access_denied"));
+});

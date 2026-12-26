@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chromium } from "playwright";
+import { preview } from "vite";
+
+test("admin opens a lesson date and saves a participant push filter", { timeout: 60000 }, async () => {
+  const port = 22286;
+  const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
+    await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
+    const participants = [{ id: 12, role: "student", full_name: "Анна" }, { id: 11, role: "teacher", full_name: "Виктория" }];
+    const categories = { chat: { enabled: true }, booking: { enabled: false, participant_ids: null },
+      change: { enabled: false, participant_ids: null } };
+    const queries = [];
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url());
+      const path = url.pathname;
+      if (path === "/api/panel/me") return route.fulfill({ json: { id: 1, role: "admin", full_name: "Администратор",
+        permissions: ["dialogs.own", "boards.view", "structure.view", "school.manage", "users.manage"] } });
+      if (path === "/api/view-preferences") return route.fulfill({ json: { values: {} } });
+      if (path === "/api/admin/users") return route.fulfill({ json: participants });
+      if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });
+      if (path === "/api/schedule") {
+        queries.push(url.searchParams.get("participant_id"));
+        return route.fulfill({ json: { counters: { purchased: 5, active: 0, available: 5, past: 0 }, slots: [] } });
+      }
+      if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants } });
+      if (path.startsWith("/api/push/preferences/")) {
+        const name = path.split("/").at(-1);
+        categories[name] = route.request().postDataJSON();
+        return route.fulfill({ json: categories[name] });
+      }
+      return route.fulfill({ json: [] });
+    });
+    const date = new Date(Date.now() + 21 * 86400000);
+    date.setUTCHours(15, 0, 0, 0);
+    const day = date.toISOString().slice(0, 10);
+    await page.goto(`http://127.0.0.1:${port}/schedule?lessonAt=${encodeURIComponent(date.toISOString())}&participant=12`);
+    await page.waitForFunction(({ day }) => {
+      const target = document.querySelector(`[data-calendar-date="${day}"]`);
+      const scroll = document.querySelector(".schedule-calendar-scroll");
+      if (!target || !scroll) return false;
+      const rect = target.getBoundingClientRect();
+      const bounds = scroll.getBoundingClientRect();
+      return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
+        !new URLSearchParams(location.search).has("lessonAt");
+    }, { day });
+    assert.ok(queries.length > 0 && queries.every(id => id === "12"));
+    await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    const change = page.getByRole("button", { name: "Перенос или отмена урока" });
+    await change.waitFor();
+    assert.equal(await change.getAttribute("aria-pressed"), "false");
+    await change.click();
+    await page.waitForFunction(() => document.querySelector('[aria-label="Перенос или отмена урока"]')?.getAttribute("aria-pressed") === "true");
+    const selection = page.getByRole("combobox", { name: "Участники: Перенос или отмена урока" });
+    await selection.selectOption("selected");
+    const anna = page.getByRole("group", { name: "Выбор участников: Перенос или отмена урока" }).getByRole("checkbox", { name: /Анна/ });
+    await anna.check();
+    await page.waitForFunction(() => {
+      const filter = document.querySelector('[aria-label="Участники: Перенос или отмена урока"]');
+      return !filter?.disabled && filter?.selectedOptions[0]?.textContent.includes("(1)");
+    });
+    assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
+    assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
+    assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.httpServer.close(resolve));
+  }
+});

@@ -9,6 +9,7 @@ from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from hashlib import sha256
 from secrets import token_hex
 from urllib.parse import parse_qs, urlsplit
 
@@ -20,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core import config, database, runtime_database
 from app.models import PanelSession, PushJob, PushSubscription
+from app.modules.notifications.preferences import enabled, reminder_is_current, settings_for
 from app.modules.notifications import vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
 from app.modules.notifications.reset import (
@@ -51,6 +53,12 @@ def schedule_push(
     include_admin: bool = False,
     admin_body: str | None = None,
     admin_id: int | None = None,
+    *,
+    category: str = "chat",
+    role_bodies: dict[str, str] | None = None,
+    participants: tuple[int, ...] = (),
+    reminder: dict | None = None,
+    admin_url: str | None = None,
 ) -> None:
     """Commit the delivery intent before returning. Main message data is separate."""
     if not vapid.VAPID_PRIVATE_KEY:
@@ -74,7 +82,11 @@ def schedule_push(
             "tag": url if url.startswith("/") else "uknowapp-message",
             "conversation_id": conversation_id,
             "conversation_type": query.get("type", ["conversation"])[0]}
+    data.update(category=category, participants=list(participants))
+    if reminder:
+        data["reminder"] = reminder
     now = datetime.now(UTC)
+    expires = datetime.fromtimestamp(reminder["starts_at"], UTC) if reminder else now+TTL
     for retry in range(3):
         try:
             # A brief write transaction also serializes enqueue with subscription edits.
@@ -83,15 +95,38 @@ def schedule_push(
                 targets = runtime.scalars(select(PushSubscription).where(or_(*conditions),
                     PushSubscription.session_hash.is_not(None), PushSubscription.revision.is_not(None),
                     or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state.not_in(("expired", "reset"))))).all()
+                settings = settings_for(db, [(item.role, item.user_id) for item in targets], category)
                 for item in targets:
+                    setting = settings[(item.role, item.user_id)]
+                    if not enabled(setting, participants):
+                        continue
+                    if reminder and setting.get("minutes") != reminder["minutes"]:
+                        continue
+                    # The device revision is random and private. The derived token
+                    # deduplicates a reminder across worker restarts and scans.
                     token = token_hex(32)
+                    if reminder:
+                        identity = (item.auth, item.revision, item.id, reminder["id"],
+                                    reminder["revision"], reminder["minutes"])
+                        token = sha256(":".join(map(str, identity)).encode()).hexdigest()
+                    if reminder and runtime.get(PushJob, token) is not None:
+                        continue
                     payload = {**data, "receipt_token": token}
+                    if role_bodies is not None:
+                        if item.role not in role_bodies:
+                            continue
+                        payload["body"] = role_bodies[item.role][:160]
+                    if item.role == "admin" and admin_url:
+                        payload["url"] = admin_url
+                    if category != "chat":
+                        payload["tag"] = "uknowapp-" + sha256(token.encode()).hexdigest()[:32]
+
                     if item.role == "admin" and admin_body is not None:
                         payload["body"] = admin_body[:160]
                     runtime.add(PushJob(token=token, subscription_id=item.id, revision=item.revision,
                         recipient_role=item.role, recipient_user_id=item.user_id,
                         payload=json.dumps(payload, ensure_ascii=False), state="queued", attempts=0,
-                        created_at=now, expires_at=now+TTL, next_attempt_at=now))
+                        created_at=now, expires_at=expires, next_attempt_at=now))
                 runtime.commit()
                 return
         except OperationalError as exc:
@@ -145,6 +180,15 @@ def _target(job):
             PanelSession.expires_at > datetime.now(UTC)))
         owner_id = active.admin_id if active and active.role == "admin" else active.user_id if active else None
         if not active or (active.role, owner_id) != (target["role"], target["user_id"]):
+            return None
+        payload = json.loads(job.payload or "{}")
+        category = payload.get("category", "chat")
+        account = (active.role, owner_id)
+        setting = settings_for(main, [account], category)[account]
+        if not enabled(setting, payload.get("participants", ())):
+            return None
+        reminder = payload.get("reminder")
+        if reminder and not reminder_is_current(main, account, setting, reminder):
             return None
     return target
 
@@ -282,7 +326,10 @@ def process_queue():
 
 
 async def run_push_queue(stop):
+    from app.modules.notifications.schedule import enqueue_due_reminders
+
     next_cleanup = 0.0
+    next_reminders = 0.0
     while not stop.is_set():
         try:
             if time.monotonic() >= next_cleanup:
@@ -291,6 +338,9 @@ async def run_push_queue(stop):
                 except (SQLAlchemyError, OSError):
                     logger.warning("Push subscription cleanup will retry")
                 next_cleanup = time.monotonic() + 60
+            if time.monotonic() >= next_reminders:
+                next_reminders = time.monotonic() + 20
+                await asyncio.to_thread(enqueue_due_reminders)
             count = await asyncio.to_thread(process_queue)
         except (SQLAlchemyError, OSError, RuntimeError) as exc:  # recover after temporary infrastructure failures
             logger.warning("Push queue will retry (%s)", type(exc).__name__)

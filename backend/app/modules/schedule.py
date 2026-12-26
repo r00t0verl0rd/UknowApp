@@ -15,6 +15,7 @@ from app.event_hub import publish_schedule_update
 from app.models import Assignment, LessonCorrection, LessonGrant, LessonSlot, User
 from app.modules.auth.permissions import permits
 from app.modules.dependencies import Db, PanelUser, SchoolStructure
+from app.modules.notifications.schedule import balance_push, lesson_push
 
 router = APIRouter(prefix="/api/schedule")
 DURATION = 50 * 60
@@ -226,6 +227,7 @@ def grant_lessons(student_id: int, payload: GrantInput, principal: SchoolStructu
             raise HTTPException(409, "Начисления изменились. Закройте окно и проверьте баланс ученика.")
     db.add(LessonGrant(id=grant_id, student_id=student_id, quantity=payload.quantity, admin_id=principal["admin_id"]))
     commit(db, student_id=student_id)
+    balance_push(db, student_id, payload.quantity)
     return {"ok": True}
 
 
@@ -251,6 +253,7 @@ def correct_lessons(student_id: int, payload: CorrectionInput, principal: School
     db.add(LessonCorrection(id=entry_id, student_id=student_id, admin_id=principal["admin_id"],
                             quantity=payload.quantity))
     commit(db, student_id=student_id)
+    balance_push(db, student_id, payload.quantity)
     return {"ok": True}
 
 
@@ -378,5 +381,9 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         slot.student_id = actor
         slot.status = "booked"
     slot.revision += 1
+    notification_start = int(payload.starts_at.timestamp()) if moving else slot.starts_at
     commit(db, teacher_id=teacher_id, student_id=student_id)
+    if student_id is not None and payload.action in {"book", "move", "cancel", "cancel_and_close"}:
+        lesson_push(db, "booking" if payload.action == "book" else "change", payload.action,
+                    teacher_id, student_id, notification_start)
     return {"ok": True}
