@@ -17,7 +17,7 @@
   border-radius:var(--ui-radius-md);
   background:var(--surface-soft);
   font-size:var(--type-body);
-  font-weight:650;
+  font-weight:var(--type-control-weight);
 }
 .workspace-settings-row > .btn {
   min-inline-size:8.5rem;
@@ -84,7 +84,7 @@
   overflow-wrap:anywhere;
 }
 .workspace-timezone-copy strong {
-  font-weight:650;
+  font-weight:var(--type-control-weight);
   line-height:1.35;
 }
 .workspace-timezone-copy small,
@@ -99,7 +99,7 @@
 .workspace-timezone-clock {
   flex:none;
   font-variant-numeric:tabular-nums;
-  font-weight:650;
+  font-weight:var(--type-control-weight);
 }
 .workspace-timezone-trigger > svg {
   flex:none;

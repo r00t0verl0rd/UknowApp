@@ -11,7 +11,7 @@
   gap:6px;
   border-radius:var(--ui-radius-sm);
   font-size:12px;
-  font-weight:650;
+  font-weight:var(--type-control-weight);
   line-height:1.2;
   white-space:nowrap;
   transition:var(--control-transition);
@@ -52,7 +52,7 @@
   gap:5px;
   color:var(--muted);
   font-size:12px;
-  font-weight:650;
+  font-weight:var(--type-control-weight);
 }
 :root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal)
   :is(form.stack input, form.stack select, .panel-login-edit-row > input) {
@@ -79,7 +79,7 @@
 :root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal)
   .panel-credential-row > :is(label, span) {
   font-size:12px;
-  font-weight:650;
+  font-weight:var(--type-control-weight);
 }
 :root dialog.native-dialog:is(.create-participant-modal, .participant-profile-modal)
   .panel-credential-row + .panel-credential-row {
@@ -131,7 +131,7 @@
   padding:0 16px;
   border-radius:11px;
   font-size:14px;
-  font-weight:700;
+  font-weight:var(--type-heading-weight);
   white-space:nowrap;
 }
 :root dialog.native-dialog.create-participant-modal .modal-actions.participant-form-actions > .btn.primary {

@@ -63,8 +63,11 @@ export function ScheduleBalancePopover(options) {
   const balanceTitle = () => quantity() > 0 ? "Начислить уроки" : quantity() < 0 ? "Списать уроки" : "Изменить баланс";
   return (
     <div id="schedule-balance-popover" class="schedule-balance-popover" role="dialog"
-      aria-labelledby="schedule-balance-title" tabindex="-1" ref={element => { panel = element; }}>
-      <h2 id="schedule-balance-title">{balanceTitle()} · {options.grant.name}</h2>
+      aria-labelledby="schedule-balance-title schedule-balance-name" tabindex="-1" ref={element => { panel = element; }}>
+      <header class="schedule-balance-heading">
+        <h2 id="schedule-balance-title">{balanceTitle()}</h2>
+        <p id="schedule-balance-name">{options.grant.name}</p>
+      </header>
       <form onSubmit={async event => {
         event.preventDefault();
         const amount = quantity();

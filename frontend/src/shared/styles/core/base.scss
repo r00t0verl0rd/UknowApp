@@ -211,7 +211,7 @@ button:not(.chat-item):disabled {
 .stack label {
   display:grid;
   gap:7px;
-  font-weight:700;
+  font-weight:var(--type-control-weight);
   font-size:13px;
   color:#6d657d;
 }

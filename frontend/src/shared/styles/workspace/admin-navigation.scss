@@ -42,7 +42,7 @@
 }
 :root .workspace-shell {
   .structure-legend {
-    font-weight:600;
+    font-weight:var(--type-control-weight);
   }
 }
 @media (max-width: 1024px) {
@@ -72,7 +72,7 @@
     box-shadow:none;
     font-family:var(--font-family-ui);
     font-size:13px;
-    font-weight:600;
+    font-weight:var(--type-control-weight);
   }
   .workspace-content .structure-add-participant.ui-menu-control:hover:not(:disabled) {
     background:var(--menu-hover-bg);

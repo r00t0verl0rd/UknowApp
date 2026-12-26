@@ -236,7 +236,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.setViewportSize({ width: 390, height: 900 });
     await checkDefaultCalendarHours(admin);
     await admin.setViewportSize({ width: 1280, height: 900 });
-    const statisticsTitle = admin.getByRole("heading", { name: "Тестовый ученик · Статистика" });
+    const statisticsTitle = admin.getByRole("heading", { name: "Тестовый ученик" });
     await statisticsTitle.waitFor();
     assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).textAlign), "center");
     assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).fontSize), "14px");
@@ -250,7 +250,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const lessonLabel = popover.locator(".schedule-balance-lessons > span");
     assert.equal(await lessonCount.textContent(), "0");
     assert.equal(await lessonLabel.textContent(), "уроков");
-    await popover.getByRole("heading", { name: "Изменить баланс · Тестовый ученик" }).waitFor();
+    await popover.getByRole("heading", { name: "Изменить баланс", exact: true }).waitFor();
+    assert.equal(await popover.locator("#schedule-balance-name").textContent(), "Тестовый ученик");
+    assert.equal(await popover.getAttribute("aria-labelledby"), "schedule-balance-title schedule-balance-name");
     assert.ok(await apply.isDisabled());
     assert.ok(await minus.isDisabled());
     await checkLayout(admin);
@@ -275,18 +277,23 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           listVisibility: getComputedStyle(list).visibility,
           panelWidth: rect.width, bodyWidth: parentRect.width,
           leftGap: rect.left - parentRect.left, rightGap: parentRect.right - rect.right,
-          topGap: rect.top - parentRect.top, belowToolbar: rect.top >= toolbarRect.bottom };
+          topGap: rect.top - parentRect.top, bottomGap: parentRect.bottom - rect.bottom,
+          listBottomGap: parentRect.bottom - list.getBoundingClientRect().bottom,
+          belowToolbar: rect.top >= toolbarRect.bottom,
+          titleSingleLine: body.querySelector("#schedule-balance-title").getBoundingClientRect().height <= 21,
+          nameSeparate: body.querySelector("#schedule-balance-name").getBoundingClientRect().top >= body.querySelector("#schedule-balance-title").getBoundingClientRect().bottom };
       });
       columnCounts.add(layout.columns);
       const expectedOrder = layout.columns === 2 ? ["remaining", "available", "active", "past"] : ["remaining", "active", "available", "past"];
       assert.deepEqual(layout.order, expectedOrder, `Statistic order at ${width}px`);
-      assert.ok(layout.belowToolbar && Math.abs(layout.topGap) < 1 && Math.abs(layout.rightGap) < 1);
+      assert.ok(layout.belowToolbar && Math.abs(layout.topGap) < 1 && Math.abs(layout.rightGap) < 1 && Math.abs(layout.bottomGap) < 1 && Math.abs(layout.listBottomGap) < 1);
+      assert.ok(layout.titleSingleLine && layout.nameSeparate);
       if (width <= 640) {
         assert.equal(layout.position, "static");
         assert.equal(layout.listVisibility, "hidden");
         assert.ok(Math.abs(layout.panelWidth - layout.bodyWidth) < 1 && Math.abs(layout.leftGap) < 1);
       } else {
-        assert.equal(layout.position, "absolute");
+        assert.equal(layout.position, "static");
         assert.equal(layout.listVisibility, "visible");
         assert.ok(layout.panelWidth <= 340);
       }
@@ -306,7 +313,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         assert.equal(await lessonLabel.textContent(), forms[count]);
       }
     }
-    await popover.getByRole("heading", { name: "Начислить уроки · Тестовый ученик" }).waitFor();
+    await popover.getByRole("heading", { name: "Начислить уроки" }).waitFor();
     await checkLayout(admin);
     for (let count = 25; count > 2; count--) await minus.click();
     assert.equal(await popover.locator(".schedule-balance-minutes strong").textContent(), "+100");
@@ -319,10 +326,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await popover.locator(".schedule-balance-minutes strong").textContent(), "−50");
     assert.equal(await lessonCount.textContent(), "−1");
     assert.equal(await lessonLabel.textContent(), "урок");
-    await popover.getByRole("heading", { name: "Списать уроки · Тестовый ученик" }).waitFor();
+    await popover.getByRole("heading", { name: "Списать уроки" }).waitFor();
     assert.ok(await apply.evaluate(button => button.classList.contains("danger")));
     await plus.click();
-    await popover.getByRole("heading", { name: "Изменить баланс · Тестовый ученик" }).waitFor();
+    await popover.getByRole("heading", { name: "Изменить баланс" }).waitFor();
     assert.equal(await lessonLabel.textContent(), "уроков");
     assert.ok(await apply.isDisabled());
     await minus.click();
@@ -390,12 +397,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         document.elementFromPoint(x, y)?.closest(".schedule-calendar-day") === header;
     }), "The sticky date header must cover overlapping lesson blocks");
     await balanceButton.click();
-    await admin.getByRole("heading", { name: "Изменить баланс · Другой ученик" }).waitFor();
+    await admin.getByRole("heading", { name: "Изменить баланс" }).waitFor();
+    assert.equal(await popover.locator("#schedule-balance-name").textContent(), "Другой ученик");
     await admin.getByRole("dialog").getByRole("button", { name: "Отмена", exact: true }).click();
     await picker.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
     await balanceButton.click();
     const emptyPopover = admin.locator("#schedule-balance-popover");
-    await emptyPopover.getByRole("heading", { name: "Изменить баланс · Ученик без занятий" }).waitFor();
+    await emptyPopover.getByRole("heading", { name: "Изменить баланс" }).waitFor();
+    assert.equal(await emptyPopover.locator("#schedule-balance-name").textContent(), "Ученик без занятий");
     assert.ok(await emptyPopover.getByRole("button", { name: "Снять 50 минут" }).isDisabled());
     await emptyPopover.getByRole("button", { name: "Добавить 50 минут" }).click();
     assert.ok(await emptyPopover.getByRole("button", { name: "Применить" }).isEnabled());

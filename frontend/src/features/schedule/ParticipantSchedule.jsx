@@ -215,7 +215,7 @@ export default function ParticipantSchedule(props) {
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary">
-            {!props.participant && <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name} · Статистика</h2>}
+            {!props.participant && <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>}
             <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания">
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter" data-counter={!props.participant ? key : undefined}>

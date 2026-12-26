@@ -26,7 +26,7 @@
   }
   > .hint b {
     color:var(--ink);
-    font-weight:800;
+    font-weight:var(--type-heading-weight);
   }
   .modal-actions {
     justify-content:flex-end;
@@ -373,13 +373,13 @@
 }
 :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head .eyebrow {
   font-size:10px;
-  font-weight:650;
+  font-weight:var(--type-control-weight);
   letter-spacing:0.075em;
 }
 :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head h2 {
   margin:3px 0 0;
   font-size:20px;
-  font-weight:750;
+  font-weight:var(--type-heading-weight);
   line-height:1.25;
 }
 :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head > .ui-icon-button {
@@ -458,7 +458,7 @@
   background:var(--surface);
   color:var(--ink);
   font-size:16px;
-  font-weight:650;
+  font-weight:var(--type-control-weight);
 }
 :root dialog.native-dialog.create-participant-modal .participant-selection:not(.has-selection) {
   color:var(--muted);
@@ -494,7 +494,7 @@
     margin:0;
     font-size:var(--type-title);
     line-height:1.25;
-    font-weight:700;
+    font-weight:var(--type-heading-weight);
     color:var(--chat-bubble-accent, var(--ink));
   }
   .modal-head > .ui-icon-button {

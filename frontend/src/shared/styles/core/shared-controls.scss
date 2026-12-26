@@ -297,7 +297,7 @@ textarea::placeholder {
   box-shadow:none;
   font-family:var(--font-family-ui);
   font-size:var(--workspace-control-font-size);
-  font-weight:600;
+  font-weight:var(--type-control-weight);
   white-space:nowrap;
 
 }
