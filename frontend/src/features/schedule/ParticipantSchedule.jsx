@@ -172,8 +172,8 @@ export default function ParticipantSchedule(props) {
   };
   const chooseParticipant = (participant) => {
     const id = String(participant.id);
-    if (busy() || (id === pendingParticipantId()) ||
-        (id === selectedParticipantId() && !switchingParticipant())) return;
+    if (busy()) return;
+    const deselect = id === requestedParticipantId();
     setGrant(null);
     setConfirmation(null);
     setSlotForm(null);
@@ -182,6 +182,7 @@ export default function ParticipantSchedule(props) {
     setLoadError(null);
     setScheduleNotice("");
     updateSelection(previous => {
+      if (deselect) return { ...previous, id: "", pendingId: "", snapshot: null };
       if (id === previous.id) return { ...previous, pendingId: "" };
       if (scheduleData()) return { ...previous, pendingId: id };
       return { ...previous, id, pendingId: "", snapshot: null };
@@ -227,7 +228,7 @@ export default function ParticipantSchedule(props) {
   return (
     <div class="schedule-calendar-panel">
 
-      {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={selectedParticipantId}
+      {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={requestedParticipantId}
         chooseParticipant={chooseParticipant} busy={busy} pendingParticipantId={pendingParticipantId} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
             <Button variant="primary" disabled={balanceDisabled()}
