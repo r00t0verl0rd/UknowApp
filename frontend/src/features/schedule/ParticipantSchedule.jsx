@@ -3,7 +3,7 @@ import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEven
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
-import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
@@ -146,6 +146,18 @@ export default function ParticipantSchedule(props) {
     setConfirmation({ block, action });
   };
   const balanceDisabled = () => busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
+  const [counterPopup, setCounterPopup] = createSignal(null);
+  let counterList;
+  const closeCounterPopup = event => {
+    if (event.type === "keydown" ? event.key === "Escape" : !counterList?.contains(event.target) || !event.target.closest(".schedule-counter-trigger, .schedule-counter-popover")) setCounterPopup(null);
+  };
+  document.addEventListener("pointerdown", closeCounterPopup);
+  document.addEventListener("keydown", closeCounterPopup);
+  onCleanup(() => {
+    document.removeEventListener("pointerdown", closeCounterPopup);
+    document.removeEventListener("keydown", closeCounterPopup);
+  });
+  createEffect(() => { if (!props.open) setCounterPopup(null); });
   let balanceAnchor;
   const openGrant = () => {
     if (balanceDisabled()) return;
@@ -162,6 +174,7 @@ export default function ParticipantSchedule(props) {
     if (busy()) return;
     const deselect = id === requestedParticipantId();
     setGrant(null);
+    setCounterPopup(null);
     setConfirmation(null);
     setBalanceRefreshing(false);
     setLoadError(null);
@@ -232,7 +245,7 @@ export default function ParticipantSchedule(props) {
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
             {!props.participant && <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>}
-            <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания">
+            <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания" ref={element => { counterList = element; }}>
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter" data-counter={key}>
                   <dt>{label}</dt>
@@ -242,6 +255,20 @@ export default function ParticipantSchedule(props) {
                       : scheduleData()?.counters[key] ?? 0}
                       label={label.toLocaleLowerCase("ru")} />}
                   </dd>
+                  <Show when={selectedRole() === "teacher" && (key === "active" || key === "queue")}>
+                    <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
+                      aria-expanded={String(counterPopup() === key)} disabled={!scheduleData() || switchingParticipant()}
+                      onClick={() => setCounterPopup(previous => previous === key ? null : key)} />
+                    <Show when={counterPopup() === key}>
+                      <div class="schedule-counter-popover" role="region" aria-label={label}>
+                        <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
+                          <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет занятий</td></tr>}>
+                            {row => <tr><td>{row.name}</td><td>{row.count}</td></tr>}
+                          </For>
+                        </tbody></table>
+                      </div>
+                    </Show>
+                  </Show>
                 </div>
               }</For>
             </dl>
