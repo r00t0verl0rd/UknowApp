@@ -153,6 +153,11 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       assert.equal(palette.length, 4);
       assert.equal(new Set(palette.map(colors => colors[0])).size, 4, "Each statistic has its own background");
       assert.equal(new Set(palette.map(colors => colors[2])).size, 4, "Each statistic has its own label tone");
+      for (let channel = 0; channel < 3; channel++) {
+        const lightness = palette.map(colors => Number(colors[channel].match(/^okl(?:ab|ch)\(([-.\d]+)/)?.[1] ?? NaN));
+        assert.ok(lightness.every(Number.isFinite), `Palette uses perceptual colors: ${JSON.stringify(palette)}`);
+        assert.ok(Math.max(...lightness) - Math.min(...lightness) < 0.005, "Statistics have equal perceptual lightness");
+      }
     }
     assert.notDeepEqual(palettes[0], palettes[1], "Colors adapt to the selected theme");
   }
@@ -208,7 +213,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await retry.click();
     await retry.waitFor({ state: "hidden" });
     await checkCounterPalette(admin);
-    await admin.getByRole("heading", { name: "Тестовый ученик · Статистика" }).waitFor();
+    const statisticsTitle = admin.getByRole("heading", { name: "Тестовый ученик · Статистика" });
+    await statisticsTitle.waitFor();
+    assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).textAlign), "center");
+    assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).fontSize), "14px");
     await balanceButton.click();
     const popover = admin.locator("#schedule-balance-popover");
     const apply = popover.getByRole("button", { name: "Применить", exact: true });

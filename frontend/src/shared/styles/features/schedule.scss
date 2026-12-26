@@ -91,7 +91,8 @@
 }
 .schedule-statistics-title {
   margin:0;
-  font-size:var(--type-section);
+  font-size:var(--type-body);
+  text-align:center;
   line-height:1.3;
   overflow-wrap:anywhere;
 }
@@ -127,28 +128,30 @@
   border-radius:999px;
   background:var(--schedule-counter-bg, var(--ui-control-bg));
 }
+.schedule-counter[data-counter] {
+  --schedule-counter-lightness:0.47;
+  --schedule-counter-accent:oklch(var(--schedule-counter-lightness) 0.095 var(--schedule-counter-hue));
+  --schedule-counter-border:color-mix(in oklab, var(--surface) 56%, var(--schedule-counter-accent));
+  --schedule-counter-bg:color-mix(in oklab, var(--surface) 80%, var(--schedule-counter-accent));
+}
+:root[data-theme="dark-soft"] .schedule-counter {
+  --schedule-counter-lightness:0.76;
+}
 .schedule-counter:is([data-counter="remaining"], [data-counter="queue"]) {
-  --schedule-counter-bg:var(--role-teacher-soft);
-  --schedule-counter-border:var(--role-teacher-border);
-  --schedule-counter-text:var(--role-teacher);
+  --schedule-counter-hue:305;
 }
 .schedule-counter:is([data-counter="available"], [data-counter="open"]) {
-  --schedule-counter-bg:color-mix(in srgb, var(--surface) 85%, var(--info));
-  --schedule-counter-border:color-mix(in srgb, var(--ui-border) 72%, var(--info));
-  --schedule-counter-text:color-mix(in srgb, var(--info) 70%, var(--ink));
+  --schedule-counter-hue:247;
 }
 .schedule-counter[data-counter="active"] {
-  --schedule-counter-bg:var(--selection-grass-bg);
-  --schedule-counter-border:var(--selection-grass-border);
-  --schedule-counter-text:var(--selection-grass-text);
+  --schedule-counter-hue:145;
 }
 .schedule-counter[data-counter="past"] {
-  --schedule-counter-bg:var(--red-soft);
-  --schedule-counter-border:var(--red-border);
-  --schedule-counter-text:color-mix(in srgb, var(--red) 55%, var(--ink));
+  /* Rose hue of the brand's burgundy accent, normalized with the other statistics. */
+  --schedule-counter-hue:8;
 }
 .schedule-counter dt {
-  color:var(--schedule-counter-text, var(--muted));
+  color:var(--schedule-counter-accent, var(--muted));
   font-size:12px;
   font-weight:750;
   line-height:1.3;
