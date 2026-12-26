@@ -84,20 +84,6 @@
     line-height:1.5;
   }
 }
-.settings-account-heading {
-  margin-top:2px;
-  h3 {
-    margin:0;
-    font-size:var(--type-body);
-    font-weight:var(--type-heading-weight);
-  }
-  p {
-    margin:4px 0 0;
-    font-size:var(--type-caption);
-    color:var(--muted);
-    line-height:1.5;
-  }
-}
 .settings-notification-list {
   display:grid;
   margin-top:-10px;
@@ -341,10 +327,7 @@
 }
 .settings-page .btn.push-toggle[aria-pressed="true"]::after { transform:translateX(20px); }
 .settings-page .btn.push-toggle:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:3px; }
-.settings-notification-list.is-device-off { opacity:.58; }
-.settings-notification-list.is-device-off .btn.push-toggle[aria-pressed="true"] {
-  background:color-mix(in srgb, #329b60 45%, var(--surface));
-}
+.settings-notification-list[hidden] { display:none; }
 @media (prefers-reduced-motion: reduce) {
   .settings-page .btn.push-toggle, .settings-page .btn.push-toggle::after { transition:none; }
 }
