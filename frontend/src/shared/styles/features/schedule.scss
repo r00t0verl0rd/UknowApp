@@ -576,7 +576,14 @@ body.schedule-pointer-lock {
   white-space:nowrap;
 }
 
-/* Keep the balance card aligned to the participant list's grid area. */
+/* Keep both grid items aligned when the balance form needs extra height. */
+.schedule-participant-body:has(> .schedule-balance-popover) > .schedule-participant-results {
+  max-height:none;
+  min-height:0;
+  align-self:stretch;
+  contain:size;
+}
+
 .schedule-balance-popover {
   display:grid;
   align-content:center;
