@@ -130,7 +130,7 @@ export default function ScheduleCalendar(options) {
         id={`schedule-calendar-${props.viewKey}`}
         class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
         data-view-scroll-key={props.viewKey}
-        style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour }}
+        style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour, "--schedule-hour-height": `${calendarHourHeight}px` }}
         role="region"
         aria-label="Календарь по датам"
         aria-hidden={String(!calendarVisible())}
@@ -201,6 +201,7 @@ export default function ScheduleCalendar(options) {
                         ]}
                         data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                         type="button"
+                        title={slotLabel()}
                         aria-label={`${slotLabel()}, ${day().label}, ${timeLabel()}`}
                         aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block())))}
                         style={{
@@ -217,7 +218,6 @@ export default function ScheduleCalendar(options) {
                         }}
                       >
                         <span>{slotLabel()}</span>
-                        <span class="schedule-free-time-short">{block().status === "open" ? "Своб." : slotLabel()}</span>
                         <small>{timeLabel()}</small>
                       </button>
                     );

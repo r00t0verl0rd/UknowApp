@@ -83,7 +83,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           await participantLoad;
           return route.fulfill({ json: {
             slots: url.searchParams.get("include_slots") === "false" ? [] : [{
-              id: "other-student-slot", teacher_id: 11, status: "booked", revision: 1, can_change: true,
+              id: "other-student-slot", teacher_id: 11, status: "booked", revision: 1, can_change: true, student_name: "Александрова Александра",
               starts_at: new Date(tomorrow.getTime() + 7200000).toISOString(),
               ends_at: new Date(tomorrow.getTime() + 10200000).toISOString(),
             }, {
@@ -222,7 +222,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         if (!hour) return false;
         const hourHeight = hour.getBoundingClientRect().height;
         return Math.abs(region.scrollTop - 10 * hourHeight) < 1 &&
-          Math.abs(region.clientHeight - 15 * hourHeight) <= 1 &&
+          Math.abs(region.clientHeight - (14 * hourHeight + region.querySelector(".schedule-calendar-day").getBoundingClientRect().height)) <= 1 &&
           region.scrollHeight - region.scrollTop - region.clientHeight <= 1;
       });
       const region = page.locator(".schedule-calendar-scroll");
@@ -230,7 +230,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       await region.evaluate(el => { el.scrollTop = 0; });
       assert.equal(await region.evaluate(el => el.scrollTop), 0);
       await page.getByRole("button", { name: "Вернуться к текущей дате" }).click();
-      await page.waitForFunction(() => Math.abs(document.querySelector(".schedule-calendar-scroll").scrollTop - 360) < 1);
+      await page.waitForFunction(() => Math.abs(document.querySelector(".schedule-calendar-scroll").scrollTop - 10 * document.querySelector(".schedule-calendar-time").getBoundingClientRect().height) < 1);
     }
     await checkDefaultCalendarHours(admin);
     await admin.setViewportSize({ width: 390, height: 900 });
@@ -355,14 +355,28 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await admin.locator(".schedule-balance-popover").count(), 0);
     releaseParticipantLoad();
     const adminCalendar = admin.locator("#schedule-calendar-participants");
-    await adminCalendar.getByRole("button", { name: /14:00/ }).waitFor();
+    const namedSlot = adminCalendar.getByRole("button", { name: /Александрова Александра.*14:00/ });
+    await namedSlot.waitFor();
+    for (const width of [320, 390, 430, 768, 1280]) {
+      await admin.setViewportSize({ width, height: 900 });
+      await admin.waitForTimeout(100);
+      assert.ok(await namedSlot.evaluate(block => {
+        const name = block.querySelector("span");
+        const time = block.querySelector("small");
+        return block.getBoundingClientRect().width >= 116 &&
+          name.scrollHeight <= name.clientHeight + 1 && name.scrollWidth <= name.clientWidth + 1 &&
+          time.getBoundingClientRect().bottom <= block.getBoundingClientRect().bottom &&
+          getComputedStyle(block).fontFamily.includes("system-ui") &&
+          parseFloat(getComputedStyle(name).fontSize) >= 11;
+      }), `Full name and time fit at ${width}px`);
+    }
     const earlySlot = adminCalendar.getByRole("button", { name: /05:00/ });
     await earlySlot.waitFor();
     await earlySlot.scrollIntoViewIfNeeded();
     assert.ok(await earlySlot.evaluate(block => {
       const region = block.closest(".schedule-calendar-scroll");
       region.scrollIntoView({ block: "start", inline: "nearest" });
-      region.scrollTop = 5 * 36 + 12;
+      region.scrollTop = 5 * region.querySelector(".schedule-calendar-time").getBoundingClientRect().height + 12;
       const slotRect = block.getBoundingClientRect();
       const headers = [...region.querySelectorAll(".schedule-calendar-day")];
       const header = headers.find(day => {

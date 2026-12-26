@@ -1,7 +1,7 @@
 import { wallDate, zonedSlotStart, startOfZonedDay } from "../../shared/services/timezone.js";
 export const weekDays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 export const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
-export const calendarHourHeight = 36;
+export const calendarHourHeight = 48;
 export const calendarDefaultHour = 10;
 export const freeTimeDuration = 50;
 export const snapToCalendarStep = minute => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
