@@ -2,7 +2,7 @@
 // excess to the nearest scrolling section (or the document in mobile Safari).
 // Horizontal touch swipes use controlled travel on phones and tablets;
 // mouse/trackpad scrolling and the existing slot drag remain independent.
-const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.45, Math.min(0.85, width / 1350));
+const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.60, Math.min(0.94, width / 1150));
 function scrollChain(calendar) {
   const { ownerDocument: doc } = calendar;
   const chain = [calendar];

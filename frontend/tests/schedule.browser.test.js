@@ -522,7 +522,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await admin.waitForTimeout(150);
         const after = await adminCalendar.evaluate(region => ({ left: region.scrollLeft, top: region.scrollTop }));
-        const expected = Math.max(0.45, Math.min(0.85, width / 1350)) * 100;
+        const expected = ({ 390: 60, 768: 66.8, 1024: 89 })[width];
         assert.ok(Math.abs((after.left - point.left) * direction - expected) <= 3,
           `Touch swipe at ${width}px moves ${after.left - point.left}px, expected ${direction * expected}px`);
         assert.equal(after.top, point.top, "Horizontal swipes do not scroll the calendar vertically");
