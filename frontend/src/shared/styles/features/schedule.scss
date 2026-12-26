@@ -124,12 +124,32 @@
   padding:6px 9px;
   min-height:36px;
   box-sizing:border-box;
-  border:1px solid var(--ui-border);
+  border:1px solid var(--schedule-counter-border, var(--ui-border));
   border-radius:999px;
-  background:var(--ui-control-bg);
+  background:var(--schedule-counter-bg, var(--ui-control-bg));
+}
+.schedule-counter:is([data-counter="remaining"], [data-counter="queue"]) {
+  --schedule-counter-bg:var(--role-teacher-soft);
+  --schedule-counter-border:var(--role-teacher-border);
+  --schedule-counter-text:var(--role-teacher);
+}
+.schedule-counter:is([data-counter="available"], [data-counter="open"]) {
+  --schedule-counter-bg:var(--selection-grass-bg);
+  --schedule-counter-border:var(--selection-grass-border);
+  --schedule-counter-text:var(--selection-grass-text);
+}
+.schedule-counter[data-counter="active"] {
+  --schedule-counter-bg:color-mix(in srgb, var(--surface) 85%, var(--info));
+  --schedule-counter-border:color-mix(in srgb, var(--ui-border) 72%, var(--info));
+  --schedule-counter-text:color-mix(in srgb, var(--info) 70%, var(--ink));
+}
+.schedule-counter[data-counter="past"] {
+  --schedule-counter-bg:var(--role-student-soft);
+  --schedule-counter-border:var(--role-student-border);
+  --schedule-counter-text:var(--role-student);
 }
 .schedule-counter dt {
-  color:var(--muted);
+  color:var(--schedule-counter-text, var(--muted));
   font-size:12px;
   font-weight:750;
   line-height:1.3;

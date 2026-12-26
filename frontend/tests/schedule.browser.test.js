@@ -132,6 +132,31 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     return page;
   }
 
+  async function checkCounterPalette(page) {
+    const palettes = await page.locator(".schedule-counter").evaluateAll(counters => {
+      const root = document.documentElement;
+      const previous = root.getAttribute("data-theme");
+      try {
+        return ["light", "dark-soft"].map(theme => {
+          root.setAttribute("data-theme", theme);
+          return counters.map(counter => {
+            const style = getComputedStyle(counter);
+            return [style.backgroundColor, style.borderColor, getComputedStyle(counter.querySelector("dt")).color];
+          });
+        });
+      } finally {
+        if (previous === null) root.removeAttribute("data-theme");
+        else root.setAttribute("data-theme", previous);
+      }
+    });
+    for (const palette of palettes) {
+      assert.equal(palette.length, 4);
+      assert.equal(new Set(palette.map(colors => colors[0])).size, 4, "Each statistic has its own background");
+      assert.equal(new Set(palette.map(colors => colors[2])).size, 4, "Each statistic has its own label tone");
+    }
+    assert.notDeepEqual(palettes[0], palettes[1], "Colors adapt to the selected theme");
+  }
+
   async function checkLayout(page) {
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 800 });
@@ -166,6 +191,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     rejectLoad = false;
     await retry.click();
     await retry.waitFor({ state: "hidden" });
+    await checkCounterPalette(admin);
+    await admin.getByRole("heading", { name: "Тестовый ученик · Статистика" }).waitFor();
     await balanceButton.click();
     const popover = admin.locator("#schedule-balance-popover");
     const apply = popover.getByRole("button", { name: "Применить", exact: true });
@@ -214,6 +241,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
     await picker.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
     assert.ok(await balanceButton.isDisabled());
+    await checkCounterPalette(admin);
     for (const width of [1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });
       assert.equal(await admin.locator(".schedule-calendar-frame").count(), 1);
