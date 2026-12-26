@@ -59,6 +59,7 @@
   position:fixed;
   inset:0;
   width:min(520px, calc(100vw - 28px));
+  height:fit-content;
   min-width:0;
   max-width:calc(100vw - 28px);
   max-height:calc(100dvh - max(32px, var(--safe-top) + var(--safe-bottom)));
@@ -300,10 +301,9 @@
 }
 @media (max-width: 480px) {
   :root dialog.native-dialog.modal[open] {
-    width:calc(100vw - 20px);
-    max-width:calc(100vw - 20px);
-    max-height:calc(100dvh - max(20px, var(--safe-top) + var(--safe-bottom)));
-    --dialog-edge:10px;
+    width:min(440px, calc(100vw - 28px));
+    max-width:calc(100vw - 28px);
+    --dialog-edge:12px;
   }
   :root dialog.native-dialog {
     .modal-actions {
@@ -465,8 +465,8 @@
 }
 @media (max-width: 480px) {
   :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal)[open] {
-    width:calc(100vw - 20px);
-    max-width:calc(100vw - 20px);
+    width:min(430px, calc(100vw - 28px));
+    max-width:calc(100vw - 28px);
     padding:14px 12px;
   }
 }

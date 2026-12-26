@@ -21,6 +21,7 @@
   min-width:0;
 }
 .schedule-balance-anchor > .btn {
+  min-inline-size:clamp(128px, 42vw, 168px);
   white-space:nowrap;
 }
 .schedule-participant-results {
@@ -44,12 +45,6 @@
   --participant-accent:var(--role-teacher);
   --participant-soft:var(--role-teacher-soft);
   --participant-border:var(--role-teacher-border);
-}
-.schedule-participant-group-label {
-  padding:7px 12px 4px;
-  font-size:12px;
-  font-weight:750;
-  color:var(--participant-accent);
 }
 .schedule-participant-option {
   display:flex;

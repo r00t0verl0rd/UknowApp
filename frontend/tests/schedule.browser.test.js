@@ -178,7 +178,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.ok(await balanceButton.isDisabled());
     assert.deepEqual(await picker.getByRole("button").allTextContents(),
       ["Другой ученик", "Тестовый ученик", "Ученик без занятий", "Тестовый учитель"]);
-    assert.deepEqual(await picker.locator(".schedule-participant-group-label").allTextContents(), ["Учителя"]);
+    assert.equal(await picker.locator(".schedule-participant-group-label").count(), 0);
+    assert.deepEqual(await picker.locator(".schedule-participant-group").evaluateAll(groups => groups.map(group => group.dataset.role)), ["student", "teacher"]);
+    assert.ok((await balanceButton.boundingBox()).width >= 160, "Balance button has a wider touch target");
     const studentRow = picker.getByRole("button", { name: "Тестовый ученик", exact: true });
     const teacherRow = picker.getByRole("button", { name: "Тестовый учитель", exact: true });
     const rowColor = row => row.evaluate(el => getComputedStyle(el).color);
@@ -387,6 +389,25 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     };
     await settings();
     assert.match(await timezoneTrigger(admin).textContent(), /Определён автоматически/);
+    const settingsDialog = admin.getByRole("dialog", { name: "Настройки" });
+    for (const width of [320, 390, 540]) {
+      await admin.setViewportSize({ width, height: 800 });
+      await settingsDialog.waitFor();
+      await admin.waitForTimeout(250);
+      let bounds = await settingsDialog.boundingBox();
+      assert.ok(Math.abs(bounds.y + bounds.height / 2 - 400) < 3, "Settings are vertically centered");
+      assert.ok(bounds.height < 500 && bounds.width <= width - 20, "Collapsed settings remain compact");
+      await timezoneTrigger(admin).click();
+      await admin.getByRole("searchbox", { name: "Поиск часового пояса" }).waitFor();
+      await admin.waitForTimeout(250);
+      bounds = await settingsDialog.boundingBox();
+      assert.ok(Math.abs(bounds.y + bounds.height / 2 - 400) < 3, "Expanded settings remain centered");
+      assert.ok(bounds.height <= 772, "Settings have viewport margins");
+      assert.ok(await admin.getByRole("searchbox", { name: "Поиск часового пояса" }).evaluate(input =>
+        input.closest(".search.workspace-search") && getComputedStyle(input).borderTopWidth === "0px"));
+      await timezoneTrigger(admin).click();
+    }
+    await admin.setViewportSize({ width: 1280, height: 900 });
     const savedTimezone = admin.waitForResponse(response => response.url().endsWith("/api/view-preferences") &&
       response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "Asia/Novosibirsk");
     await chooseZone(admin, "Новосибирск");

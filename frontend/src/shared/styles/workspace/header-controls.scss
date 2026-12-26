@@ -2,23 +2,22 @@
 
 :root dialog.native-dialog.workspace-settings-dialog[open] {
   width:min(440px, calc(100vw - 28px));
+  padding:clamp(14px, 3vw, 20px);
 }
 .workspace-settings {
   display:grid;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-md);
-  background:var(--surface-soft);
+  gap:8px;
 }
 .workspace-settings-row {
   @include primitives.spread;
   flex-wrap:wrap;
   gap:var(--workspace-control-gap);
   padding:10px var(--workspace-control-padding);
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  background:var(--surface-soft);
   font-size:var(--type-body);
   font-weight:650;
-}
-.workspace-settings-row + .workspace-settings-row {
-  border-top:1px solid var(--ui-border);
 }
 .workspace-settings-row > .btn {
   min-inline-size:8.5rem;
@@ -67,7 +66,7 @@
   min-height:56px;
   border:1px solid var(--ui-border);
   border-radius:var(--ui-radius-md);
-  background:var(--surface);
+  background:var(--surface-input);
 }
 .workspace-timezone-current {
   display:grid;
@@ -106,6 +105,9 @@
   flex:none;
   color:var(--muted);
 }
+.workspace-timezone-trigger[aria-expanded="true"] {
+  @include primitives.selected;
+}
 .workspace-timezone-trigger[aria-expanded="true"] > svg {
   transform:rotate(180deg);
 }
@@ -115,13 +117,8 @@
   padding-top:8px;
   min-width:0;
 }
-.workspace-timezone-choices input {
-  box-sizing:border-box;
+.workspace-timezone-choices > .workspace-search {
   width:100%;
-  min-width:0;
-  min-height:42px;
-  padding:8px 12px;
-  font-size:16px;
 }
 .workspace-timezone-results {
   max-height:240px;
@@ -153,7 +150,8 @@
   background:var(--ui-control-hover);
 }
 .workspace-timezone-choice[aria-selected="true"] {
-  background:color-mix(in srgb, var(--purple) 12%, var(--surface));
+  background:var(--ui-selected-bg);
+  color:var(--ui-selected-text);
 }
 .workspace-timezone-choice:focus-visible,
 .workspace-timezone-trigger:focus-visible {

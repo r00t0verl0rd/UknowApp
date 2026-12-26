@@ -202,6 +202,11 @@ test("keyboard-aware login, workspace dialogs and consistent touch buttons", { t
     await signOut.click();
     const confirm = page.getByRole("alertdialog", { name: "Выйти из аккаунта?" });
     await confirm.waitFor({ state: "visible" });
+    const confirmationBounds = await confirm.boundingBox();
+    const viewportHeight = await page.evaluate(() => innerHeight);
+    assert.ok(Math.abs(confirmationBounds.y + confirmationBounds.height / 2 - viewportHeight / 2) < 3,
+      "Short confirmation dialogs are centered");
+    assert.ok(confirmationBounds.height < viewportHeight - 80, "Confirmation does not stretch to full screen");
     const dimensions = await confirm.getByRole("button", { name: "Нет" }).evaluate(el => {
       const b = el.getBoundingClientRect();
       return { width: b.width, height: b.height, fontSize: parseFloat(getComputedStyle(el).fontSize) };

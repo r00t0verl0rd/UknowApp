@@ -11,6 +11,7 @@ import {
   IconX as X,
   IconChevronDown as ChevronDown,
   IconCheck as Check,
+  IconSearch as Search,
 } from "../shared/components/Icons.jsx";
 import Button from "../shared/components/Button.jsx";
 import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
@@ -237,9 +238,12 @@ export default function WorkspaceLayout(options) {
                 </button>
                 <DisclosurePanel open={showTimezoneChoices()}>
                   <div class="workspace-timezone-choices" id="workspace-timezone-choices">
-                    <input id="workspace-timezone-search" type="search" value={timezoneSearch()}
-                      onInput={event => setTimezoneSearch(event.currentTarget.value)}
-                      placeholder="Город или UTC (например, +7)" aria-label="Поиск часового пояса" />
+                    <label class="search workspace-search ui-toolbar-control">
+                      <Search aria-hidden="true" />
+                      <input id="workspace-timezone-search" type="search" value={timezoneSearch()}
+                        onInput={event => setTimezoneSearch(event.currentTarget.value)}
+                        placeholder="Город или UTC (+7)" aria-label="Поиск часового пояса" />
+                    </label>
                     <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
                       <button type="button" class="workspace-timezone-choice" role="option"
                         aria-selected={String(timezone() === "auto")} onClick={() => chooseTimezone("auto")}>

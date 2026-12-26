@@ -307,13 +307,6 @@
       position:static;
       bottom:auto;
     }
-    /* Нативные dialog размещаются в видимой части экрана, а не за клавиатурой. */
-    & dialog.native-dialog.modal[open] {
-      inset:var(--workspace-viewport-top, 0px) 0 auto;
-      max-height:calc(var(--workspace-viewport-height, 100dvh) - 12px);
-      margin:6px auto;
-      overflow-y:auto;
-    }
   
 }
 
