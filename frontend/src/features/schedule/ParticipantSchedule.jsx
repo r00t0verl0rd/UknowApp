@@ -3,7 +3,7 @@ import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEven
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
-import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
@@ -151,13 +151,15 @@ export default function ParticipantSchedule(props) {
   const closeCounterPopup = event => {
     if (event.type === "keydown" ? event.key === "Escape" : !counterList?.contains(event.target) || !event.target.closest(".schedule-counter-trigger, .schedule-counter-popover")) setCounterPopup(null);
   };
-  document.addEventListener("pointerdown", closeCounterPopup);
-  document.addEventListener("keydown", closeCounterPopup);
-  onCleanup(() => {
-    document.removeEventListener("pointerdown", closeCounterPopup);
-    document.removeEventListener("keydown", closeCounterPopup);
+  createEffect(() => props.open, (open) => {
+    if (!open) { setCounterPopup(null); return; }
+    document.addEventListener("pointerdown", closeCounterPopup);
+    document.addEventListener("keydown", closeCounterPopup);
+    return () => {
+      document.removeEventListener("pointerdown", closeCounterPopup);
+      document.removeEventListener("keydown", closeCounterPopup);
+    };
   });
-  createEffect(() => { if (!props.open) setCounterPopup(null); });
   let balanceAnchor;
   const openGrant = () => {
     if (balanceDisabled()) return;
