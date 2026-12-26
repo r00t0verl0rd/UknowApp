@@ -29,6 +29,11 @@
   min-inline-size:clamp(128px, 42vw, 168px);
   white-space:nowrap;
 }
+.schedule-balance-anchor > .btn.is-switching-participant:disabled {
+  opacity:1;
+  cursor:progress;
+  transition:none;
+}
 .schedule-participant-results {
   max-height:196px;
   min-width:0;
@@ -76,6 +81,15 @@
 .schedule-participant-option.is-selected {
   background:color-mix(in srgb, var(--participant-soft) 82%, var(--participant-border));
   box-shadow:inset 3px 0 0 var(--participant-accent);
+}
+.schedule-participant-option.is-pending {
+  background:color-mix(in srgb, var(--surface-input) 75%, var(--participant-soft));
+}
+.schedule-participant-pending {
+  flex:0 0 8px;
+  height:8px;
+  border:1px solid currentColor;
+  border-radius:50%;
 }
 .schedule-participant-name {
   flex:1;
@@ -175,6 +189,14 @@
   font-size:12px;
   font-weight:var(--type-control-weight);
   margin-left:0;
+}
+.schedule-counter-placeholder:empty::after {
+  content:"";
+  display:block;
+  width:9px;
+  height:5px;
+  border-radius:5px;
+  background:var(--ui-border-strong);
 }
 .schedule-calendar-frame {
   font-family:var(--font-family-data);

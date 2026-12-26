@@ -339,6 +339,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
     await picker.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
     assert.ok(await balanceButton.isDisabled());
+    await admin.getByRole("heading", { name: "Тестовый учитель", exact: true }).waitFor();
     await checkCounterPalette(admin);
     for (const width of [1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });
@@ -352,18 +353,36 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       })), `Counter text overlaps at ${width}px`);
     }
     await checkLayout(admin);
+    await studentRow.click();
+    await admin.getByRole("heading", { name: "Тестовый ученик", exact: true }).waitFor();
+    const valuesBeforeSwitch = await admin.locator(".schedule-counter dd").allTextContents();
     const switching = admin.waitForRequest(request =>
       new URL(request.url()).searchParams.get("participant_id") === "13");
     await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
     const request = await switching;
     assert.notEqual(new URL(request.url()).searchParams.get("include_slots"), "false");
     assert.ok(await balanceButton.isDisabled());
+    assert.equal(await balanceButton.evaluate(el => getComputedStyle(el).opacity), "1", "Pending balance button retains appearance");
+    assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Тестовый ученик");
+    assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), valuesBeforeSwitch);
+    assert.equal(await picker.getByRole("button", { name: "Другой ученик", exact: true }).getAttribute("aria-busy"), "true");
     await balanceButton.evaluate(button => button.click());
     assert.equal(await admin.locator(".schedule-balance-popover").count(), 0);
+    // Selecting a third participant cancels the pending response for the second.
+    await picker.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
+    await admin.getByRole("heading", { name: "Ученик без занятий", exact: true }).waitFor();
+    assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), ["0", "0", "0", "0"]);
     releaseParticipantLoad();
+    await admin.waitForTimeout(150);
+    assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Ученик без занятий");
+    assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), ["0", "0", "0", "0"]);
+    await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
     const adminCalendar = admin.locator("#schedule-calendar-participants");
     const namedSlot = adminCalendar.getByRole("button", { name: /Александрова Александра.*14:00/ });
     await namedSlot.waitFor();
+    assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Другой ученик");
+    assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), ["5", "3", "2", "0"]);
+    assert.ok(await balanceButton.isEnabled());
     for (const width of [320, 390, 430, 768, 1280]) {
       await admin.setViewportSize({ width, height: 900 });
       await admin.waitForTimeout(100);
@@ -401,6 +420,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await popover.locator("#schedule-balance-name").textContent(), "Другой ученик");
     await admin.getByRole("dialog").getByRole("button", { name: "Отмена", exact: true }).click();
     await picker.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
+    await admin.getByRole("heading", { name: "Ученик без занятий", exact: true }).waitFor();
     await balanceButton.click();
     const emptyPopover = admin.locator("#schedule-balance-popover");
     await emptyPopover.getByRole("heading", { name: "Изменить баланс" }).waitFor();
@@ -411,6 +431,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.keyboard.press("Escape");
     await emptyPopover.waitFor({ state:"hidden" });
     await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
+    await admin.getByRole("heading", { name: "Тестовый ученик", exact: true }).waitFor();
     await adminCalendar.waitFor({ state: "visible" });
     await admin.reload();
     await admin.locator("#schedule-calendar-participants[aria-hidden=false]").waitFor();

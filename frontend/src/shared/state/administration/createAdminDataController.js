@@ -38,7 +38,8 @@ export function createAdminDataController(options) {
       setRestore(stats.restore);
     } catch (error) {
       if (revision !== statsRequestRevision) return;
-      setDataStats(null);
+      // A transient refresh failure must not discard the last successful metrics.
+      if (error.status === 401 || error.status === 403) setDataStats(null);
       setStatsError({
         message: error.message || "Не удалось получить статистику.",
         needsLogin: error.status === 401 || error.status === 403,

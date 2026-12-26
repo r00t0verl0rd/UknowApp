@@ -105,7 +105,7 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
       if (path === "/api/admin/data/stats") {
         statsRequests += 1;
         if (statsGate) await statsGate;
-        return statsRequests === 1
+        return statsRequests === 1 || statsRequests === 6
           ? route.fulfill({ status: 500, json: { detail: "Internal Server Error" } })
           : route.fulfill({ json: {
               restore: null, database_bytes: 8192, media_bytes: 0,
@@ -172,6 +172,15 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
     }
     await page.getByText("6 пользователей", { exact: false }).waitFor();
     assert.equal(statsRequests, 5);
+    // A transient failure after a successful refresh preserves the displayed metrics.
+    await refresh.click();
+    await page.getByText("Не удалось загрузить статистику").waitFor();
+    assert.ok(await page.getByText("6 пользователей", { exact: false }).isVisible());
+    assert.match(await page.locator(".data-stat-card").first().locator(".data-stat-value").innerText(), /^8\s*КБ$/);
+    await page.getByRole("button", { name: "Повторить загрузку" }).click();
+    await page.getByText("Не удалось загрузить статистику").waitFor({ state: "hidden" });
+    await status.waitFor({ state: "hidden" });
+    assert.equal(statsRequests, 7);
     const databaseCard = page.locator(".data-stat-card").first();
     assert.match(await databaseCard.locator(".data-stat-value").innerText(), /^8\s*КБ$/);
     assert.equal(await databaseCard.getByText("Свободно внутри базы", { exact: false }).count(), 0);

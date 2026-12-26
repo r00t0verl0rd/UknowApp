@@ -43,12 +43,14 @@ export default function ScheduleParticipantPicker(options) {
                 <For each={group().people} keyed={entryId}>
                   {participant => {
                     const selected = () => options.selectedParticipantId() === String(participant().id);
+                    const pending = () => options.pendingParticipantId?.() === String(participant().id);
                     return (
-                      <button type="button" class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
-                        aria-pressed={String(selected())} disabled={options.busy()}
+                      <button type="button" class={`schedule-participant-option${selected() ? " is-selected" : ""}${pending() ? " is-pending" : ""}`}
+                        aria-pressed={String(selected())} aria-busy={pending() ? "true" : undefined} disabled={options.busy()}
                         onClick={() => options.chooseParticipant(participant())}>
                         <span class="schedule-participant-name">{participant().full_name}</span>
                         {selected() && <span class="schedule-participant-check" aria-hidden="true">✓</span>}
+                        {pending() && <span class="schedule-participant-pending" aria-hidden="true" />}
                       </button>
                     );
                   }}
