@@ -162,6 +162,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         LessonSlot.status != "closed", LessonSlot.starts_at >= int(start.timestamp()),
         LessonSlot.starts_at < int(end.timestamp()),
     )
+    counter_details = {}
     if participant.role == "teacher":
         slots = slots.where(LessonSlot.teacher_id == participant.id)
         attached = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
@@ -178,6 +179,17 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         ))
         counters = {"active": counts.get("booked", 0), "open": counts.get("open", 0),
                     "queue": sum(row["available"] for row in totals.values()), "past": past}
+        active_rows = db.execute(select(User.full_name, func.count()).join(
+            LessonSlot, LessonSlot.student_id == User.id).where(
+            LessonSlot.teacher_id == participant.id, LessonSlot.status == "booked", LessonSlot.ends_at > now,
+        ).group_by(User.id, User.full_name).order_by(User.full_name, User.id)).all()
+        queue_rows = db.execute(select(User.id, User.full_name).where(User.id.in_(attached))
+                                .order_by(User.full_name, User.id)).all()
+        counter_details = {
+            "active": [{"name": name, "count": count} for name, count in active_rows],
+            "queue": [{"name": name, "count": totals[user_id]["available"]}
+                      for user_id, name in queue_rows if totals[user_id]["available"] != 0],
+        }
     else:
         teachers = active_assignments().with_only_columns(Assignment.teacher_id).where(
             Assignment.student_id == participant.id)
@@ -196,7 +208,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         upcoming = upcoming.where(LessonSlot.student_id == participant.id)
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
-    return {"counters": counters, "server_now": server_now,
+    return {"counters": counters, "counter_details": counter_details, "server_now": server_now,
             "next_counter_change_at": next_change, "slots": [{
         "id": slot.id, "teacher_id": slot.teacher_id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
         "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
