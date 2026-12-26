@@ -1,14 +1,7 @@
-import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../shared/services/viewSession.js";
-import IconButton from "../shared/components/IconButton.jsx";
-import DisclosurePanel from "../shared/components/DisclosurePanel.jsx";
+import { viewAccountKey } from "../shared/services/viewSession.js";
 import "../shared/styles/workspace/boards.scss";
 import "../shared/styles/admin.scss";
-import { lazy, Loading, Switch, Match, createSignal } from "solid-js";
-import {
-  IconChevronLeft as ChevronLeft,
-  IconGraduationCap as GraduationCap,
-  IconSmile as Smile,
-} from "../shared/components/Icons.jsx";
+import { lazy, Loading, Switch, Match } from "solid-js";
 const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantSchedule.jsx"));
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 const UsersModule = lazy(() => import("../features/users/index.js"));
@@ -22,17 +15,6 @@ export default function AdminWorkspace(props) {
 }
 function AdminPage(options) {
   const accountKey = viewAccountKey(options.context.profile);
-  const sectionState = name => {
-    const key = "schedule." + name + ".open";
-    const [value, setValue] = createSignal(persistentViewValue(accountKey, key, false) === true);
-    return [value, update => setValue(previous => {
-      const next = typeof update === "function" ? update(previous) : update;
-      savePersistentViewValue(accountKey, key, next);
-      return next;
-    })];
-  };
-  const [studentsScheduleOpen, setStudentsScheduleOpen] = sectionState("students");
-  const [teachersScheduleOpen, setTeachersScheduleOpen] = sectionState("teachers");
   return (
     <Switch>
       <Match when={options.context.page === "boards"}>
@@ -44,53 +26,14 @@ function AdminPage(options) {
       </Match>
       <Match when={options.context.page === "schedule"}>
         <section class="schedule-page" aria-label="Расписание">
-          <div class="schedule-sections">
-            <section class="schedule-section participant-panel">
-              <div class="student-card schedule-section-toggle">
-                <span class="person-main">
-                  <span class="avatar student-avatar" aria-hidden="true"><Smile /></span>
-                  <strong class="schedule-section-title">Ученики</strong>
-                </span>
-                <IconButton tone="teacher" class="schedule-toggle-icon ui-disclosure-icon"
-                  aria-label="Ученики" aria-expanded={studentsScheduleOpen() ? "true" : "false"}
-                  onClick={() => setStudentsScheduleOpen((open) => !open)}><ChevronLeft /></IconButton>
-              </div>
-              <DisclosurePanel open={studentsScheduleOpen()}>
-                <ParticipantSchedule
-                  open={studentsScheduleOpen()}
-                  viewAccountKey={accountKey}
-                  viewKey="students"
-                  role="student"
-                  canGrantLessons
-                  canCancelBookings
-                  roleLabel="ученика"
-                  people={() => options.context.directory.users.filter((user) => user.role === "student")}
-                />
-              </DisclosurePanel>
-            </section>
-            <section class="schedule-section participant-panel">
-              <div class="teacher-card schedule-section-toggle">
-                <span class="person-main">
-                  <span class="avatar teacher-avatar" aria-hidden="true"><GraduationCap /></span>
-                  <strong class="schedule-section-title">Учителя</strong>
-                </span>
-                <IconButton tone="student" class="schedule-toggle-icon ui-disclosure-icon"
-                  aria-label="Учителя" aria-expanded={teachersScheduleOpen() ? "true" : "false"}
-                  onClick={() => setTeachersScheduleOpen((open) => !open)}><ChevronLeft /></IconButton>
-              </div>
-              <DisclosurePanel open={teachersScheduleOpen()}>
-                <ParticipantSchedule
-                  open={teachersScheduleOpen()}
-                  viewAccountKey={accountKey}
-                  viewKey="teachers"
-                  canCancelBookings
-                  role="teacher"
-                  roleLabel="учителя"
-                  people={() => options.context.directory.users.filter((user) => user.role === "teacher")}
-                />
-              </DisclosurePanel>
-            </section>
-          </div>
+          <ParticipantSchedule
+            open
+            viewAccountKey={accountKey}
+            viewKey="participants"
+            canGrantLessons
+            canCancelBookings
+            people={() => options.context.directory.users.filter(user => user.role === "student" || user.role === "teacher")}
+          />
         </section>
       </Match>
       <Match when={["graph", "users"].includes(options.context.page)}>

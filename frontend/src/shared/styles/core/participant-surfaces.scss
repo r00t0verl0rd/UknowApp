@@ -83,7 +83,7 @@
   border:1px solid var(--button-border);
   border-radius:11px;
 }
-.btn:not(.primary):not(.danger):hover:not(:disabled) {
+.btn:not(.primary):not(.danger):not(.success):hover:not(:disabled) {
   background:var(--button-bg-hover);
   border-color:#cdb9eb;
 }

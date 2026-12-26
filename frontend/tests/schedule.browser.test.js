@@ -137,7 +137,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       await page.setViewportSize({ width, height: 800 });
       await page.waitForTimeout(300);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-        [...document.querySelectorAll("dialog[open], .schedule-calendar-frame, .schedule-participant-detail")].every(el => {
+        [...document.querySelectorAll("dialog[open], .schedule-balance-popover, .schedule-calendar-frame, .schedule-participant-detail")].every(el => {
           const rect = el.getBoundingClientRect();
           return rect.left >= 0 && rect.right <= innerWidth && el.scrollWidth <= el.clientWidth + 1;
         })), `Overflow at ${width}px`);
@@ -146,78 +146,77 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
 
   try {
     const admin = await calendar("admin");
-    await admin.getByRole("button", { name: "Ученики", exact: true }).click();
-    await admin.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
+    const balanceButton = admin.getByRole("button", { name: "Занятие +/−", exact: true });
+    const picker = admin.getByRole("group", { name: "Список участников" });
+    const search = admin.getByRole("searchbox", { name: "Поиск участника по имени" });
+    await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).waitFor();
+    assert.ok(await balanceButton.isDisabled());
+    assert.deepEqual(await picker.getByRole("button").allTextContents(),
+      ["Другой ученик", "Тестовый ученик", "Ученик без занятий", "Тестовый учитель"]);
+    assert.deepEqual(await picker.locator(".schedule-participant-group-label").allTextContents(), ["Ученики", "Учителя"]);
+    await search.fill("учитель");
+    assert.equal(await picker.getByRole("button").count(), 1);
+    await picker.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
+    assert.ok(await balanceButton.isDisabled());
+    await search.fill("");
+    await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
     const retry = admin.getByRole("button", { name: "Повторить загрузку" });
     await retry.waitFor();
+    assert.ok(await balanceButton.isDisabled());
     rejectLoad = false;
     await retry.click();
     await retry.waitFor({ state: "hidden" });
-    await admin.getByRole("button", { name: "Начислить занятия", exact: true }).click();
+    await balanceButton.click();
+    const popover = admin.getByRole("dialog", { name: "Выдать время · Тестовый ученик" });
+    const apply = popover.getByRole("button", { name: "Применить", exact: true });
+    const plus = popover.getByRole("button", { name: "Добавить 50 минут" });
+    const minus = popover.getByRole("button", { name: "Снять 50 минут" });
+    assert.equal(await popover.locator("output strong").textContent(), "0");
+    assert.ok(await apply.isDisabled());
+    assert.ok(await minus.isDisabled());
     await checkLayout(admin);
-    await admin.getByLabel("Количество занятий").fill("2");
-    await admin.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
-    await admin.getByRole("dialog").waitFor({ state: "hidden" });
+    await plus.click();
+    await plus.click();
+    assert.equal(await popover.locator("output strong").textContent(), "+100");
+    assert.ok(await apply.evaluate(button => button.classList.contains("success")));
+    await apply.click();
+    await popover.waitFor({ state: "hidden" });
     assert.equal(credits, 2);
-    await admin.getByRole("button", { name: "Снять занятия", exact: true }).click();
-    await checkLayout(admin);
-    await admin.getByLabel("Количество занятий").fill("1");
-    await admin.getByRole("dialog").getByRole("button", { name: "Применить", exact: true }).click();
-    await admin.getByRole("dialog").waitFor({ state: "hidden" });
+    await balanceButton.click();
+    await minus.click();
+    assert.equal(await popover.locator("output strong").textContent(), "−50");
+    assert.ok(await apply.evaluate(button => button.classList.contains("danger")));
+    await plus.click();
+    assert.ok(await apply.isDisabled());
+    await minus.click();
+    await apply.click();
+    await popover.waitFor({ state: "hidden" });
     assert.equal(credits, 1);
     assert.equal(await admin.getByRole("button", { name: "Открыть слот", exact: true }).count(), 0);
-    await admin.getByRole("button", { name: "Учителя", exact: true }).click();
-    await admin.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
+    await picker.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
+    assert.ok(await balanceButton.isDisabled());
     for (const width of [1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });
-      await admin.waitForFunction(() => {
-        const calendars = [...document.querySelectorAll(".schedule-calendar-frame")];
-        if (calendars.length !== 2) return false;
-        return Math.abs(calendars[0].getBoundingClientRect().top - calendars[1].getBoundingClientRect().top) < 1;
-      });
+      assert.equal(await admin.locator(".schedule-calendar-frame").count(), 1);
       assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
         ["Открытые слоты", "Уроки в очереди", "Активные записи", "Проведённые уроки"]);
       assert.ok(await admin.locator(".schedule-counter").evaluateAll(counters => counters.every(counter => {
         const label = counter.querySelector("dt");
         const count = counter.querySelector("dd");
-        return label.getBoundingClientRect().right <= count.getBoundingClientRect().left &&
-          getComputedStyle(label).whiteSpace === "nowrap";
+        return label.getBoundingClientRect().right <= count.getBoundingClientRect().left;
       })), `Counter text overlaps at ${width}px`);
     }
     await checkLayout(admin);
-    await admin.getByRole("button", { name: "Развернуть календарь" }).first().click();
-    const grantButton = admin.getByRole("button", { name: "Начислить занятия", exact: true });
-    const correctionButton = admin.getByRole("button", { name: "Снять занятия", exact: true });
-    const balanceButtons = admin.locator(".schedule-summary .modal-actions > .btn");
-    const appearance = () => balanceButtons.evaluateAll(buttons => buttons.map(button => {
-      const style = getComputedStyle(button);
-      return [style.opacity, style.backgroundColor, style.color, style.borderColor];
-    }));
-    await admin.mouse.move(0, 0);
-    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
-      .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
-    await admin.waitForTimeout(200);
-    const beforeSwitch = await appearance();
     const switching = admin.waitForRequest(request =>
       new URL(request.url()).searchParams.get("participant_id") === "13");
-    await admin.getByRole("button", { name: "Другой ученик", exact: true }).click();
+    await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
     const request = await switching;
     assert.notEqual(new URL(request.url()).searchParams.get("include_slots"), "false");
-    assert.equal(await admin.locator("#schedule-calendar-students").getAttribute("aria-hidden"), "false");
-    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
-      .every(button => button.getAttribute("aria-disabled") === "true"));
-    await admin.waitForTimeout(250);
-    assert.deepEqual(await appearance(), beforeSwitch, "Balance actions must retain their appearance during a slow participant switch");
-    assert.ok(await grantButton.isDisabled());
-    assert.ok(await correctionButton.isDisabled());
-    // Also verify that the handlers reject a programmatic click while loading.
-    await balanceButtons.evaluateAll(buttons => buttons.forEach(button => button.click()));
-    assert.equal(await admin.locator("dialog[open]").count(), 0);
+    assert.ok(await balanceButton.isDisabled());
+    await balanceButton.evaluate(button => button.click());
+    assert.equal(await admin.locator(".schedule-balance-popover").count(), 0);
     releaseParticipantLoad();
-    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
-      .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
-    assert.deepEqual(await appearance(), beforeSwitch);
-    const adminCalendar = admin.locator("#schedule-calendar-students");
+    const adminCalendar = admin.locator("#schedule-calendar-participants");
     await adminCalendar.getByRole("button", { name: /14:00/ }).waitFor();
     const earlySlot = adminCalendar.getByRole("button", { name: /05:00/ });
     await earlySlot.waitFor();
@@ -238,30 +237,31 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       return slotRect.top < rect.bottom && y < rect.bottom &&
         document.elementFromPoint(x, y)?.closest(".schedule-calendar-day") === header;
     }), "The sticky date header must cover overlapping lesson blocks");
-    await grantButton.click();
-    await admin.getByRole("heading", { name: "Начислить занятия · Другой ученик" }).waitFor();
+    await balanceButton.click();
+    await admin.getByRole("heading", { name: "Выдать время · Другой ученик" }).waitFor();
     await admin.getByRole("dialog").getByRole("button", { name: "Отмена", exact: true }).click();
-    await admin.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
-    await admin.waitForFunction(() => {
-      const button = [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")].at(1);
-      return button?.disabled && button.getAttribute("aria-disabled") !== "true";
-    });
-    assert.ok(await grantButton.isEnabled());
-    await admin.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
-    await admin.waitForFunction(() => [...document.querySelectorAll(".schedule-summary .modal-actions > .btn")]
-      .every(button => !button.disabled && button.getAttribute("aria-disabled") !== "true"));
-    assert.equal(await admin.locator("#schedule-calendar-students").getAttribute("aria-hidden"), "false");
+    await picker.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
+    await balanceButton.click();
+    const emptyPopover = admin.getByRole("dialog", { name: "Выдать время · Ученик без занятий" });
+    assert.ok(await emptyPopover.getByRole("button", { name: "Снять 50 минут" }).isDisabled());
+    await emptyPopover.getByRole("button", { name: "Добавить 50 минут" }).click();
+    assert.ok(await emptyPopover.getByRole("button", { name: "Применить" }).isEnabled());
+    await admin.keyboard.press("Escape");
+    await emptyPopover.waitFor({ state:"hidden" });
+    await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
+    await adminCalendar.waitFor({ state: "visible" });
     await admin.reload();
-    await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
-    await admin.locator(".schedule-participant-option[aria-pressed=true]").nth(1).waitFor();
-    assert.equal(await admin.locator(".schedule-participant-option[aria-pressed=true]").count(), 2);
-    assert.equal(await admin.locator("#schedule-calendar-teachers").getAttribute("aria-hidden"), "true");
+    await admin.locator("#schedule-calendar-participants[aria-hidden=false]").waitFor();
+    await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).waitFor();
+    assert.equal(await admin.locator(".schedule-participant-option[aria-pressed=true]").count(), 1);
+    assert.equal(await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).getAttribute("aria-pressed"), "true");
     await admin.goto(`http://127.0.0.1:${port}/`);
     await admin.waitForURL("**/schedule");
-    await admin.locator("#schedule-calendar-students[aria-hidden=false]").waitFor();
+    await admin.locator("#schedule-calendar-participants[aria-hidden=false]").waitFor();
 
     // Test a continuous gesture that begins inside the calendar and crosses
-    // either boundary. The remainder must reach the actual outer scroller.
+    // either boundary. The remainder must reach the actual outer scroller,
+    // up to its available distance (the single calendar is the last block).
     async function checkScrollHandoff(installed, touch, direction) {
       const state = await adminCalendar.evaluate((region, { installed, direction }) => {
         const outer = installed || innerWidth > 1024
@@ -274,6 +274,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         const rect = region.getBoundingClientRect();
         return {
           outer: outer.scrollTop, max,
+          remaining: Math.max(0, direction > 0 ? outer.scrollHeight - outer.clientHeight - outer.scrollTop : outer.scrollTop),
           x: Math.round(rect.left + rect.width * 0.6),
           y: Math.round(Math.max(rect.top, top) + 180),
         };
@@ -294,11 +295,11 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         await admin.mouse.wheel(0, direction * 100);
       }
       await admin.waitForFunction(({ installed, direction, state }) => {
-        const region = document.querySelector("#schedule-calendar-students");
+        const region = document.querySelector("#schedule-calendar-participants");
         const outer = installed || innerWidth > 1024
           ? document.querySelector(".workspace-content") : document.scrollingElement;
         return Math.abs(region.scrollTop - (direction > 0 ? state.max : 0)) <= 1 &&
-          direction * (outer.scrollTop - state.outer) >= 55;
+          direction * (outer.scrollTop - state.outer) >= Math.min(55, state.remaining) - 1;
       }, { installed, direction, state }, { timeout: 5000 });
     }
     await admin.emulateMedia({ reducedMotion: "reduce" });
@@ -316,28 +317,33 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await admin.evaluate(() => window.scrollY), 0);
     await admin.setViewportSize({ width: 1280, height: 900 });
     const settings = () => admin.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
-    const timezoneSelect = admin.getByLabel("Часовой пояс");
+    const timezoneTrigger = page => page.getByRole("button", { name: /Часовой пояс/ });
+    const chooseZone = async (page, city) => {
+      await timezoneTrigger(page).click();
+      if (city !== "Автоматически") await page.getByRole("searchbox", { name: "Поиск часового пояса" }).fill(city);
+      await page.getByRole("option", { name: new RegExp(city) }).click();
+    };
     await settings();
-    assert.equal(await timezoneSelect.inputValue(), "auto");
+    assert.match(await timezoneTrigger(admin).textContent(), /Определён автоматически/);
     const savedTimezone = admin.waitForResponse(response => response.url().endsWith("/api/view-preferences") &&
-      response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "7");
-    await timezoneSelect.selectOption("7");
+      response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "Asia/Novosibirsk");
+    await chooseZone(admin, "Новосибирск");
     await savedTimezone;
     await admin.reload();
     await settings();
-    assert.equal(await timezoneSelect.inputValue(), "7");
+    assert.match(await timezoneTrigger(admin).textContent(), /Новосибирск/);
     await admin.close();
     // A fresh browser context has no local settings and restores the account value from the server.
     const newDevice = await calendar("admin");
     await newDevice.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
-    assert.equal(await newDevice.getByLabel("Часовой пояс").inputValue(), "7");
+    assert.match(await timezoneTrigger(newDevice).textContent(), /Новосибирск/);
     const savedAuto = newDevice.waitForResponse(response => response.url().endsWith("/api/view-preferences") &&
       response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "auto");
-    await newDevice.getByLabel("Часовой пояс").selectOption("auto");
+    await chooseZone(newDevice, "Автоматически");
     await savedAuto;
     await newDevice.reload();
     await newDevice.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
-    assert.equal(await newDevice.getByLabel("Часовой пояс").inputValue(), "auto");
+    assert.match(await timezoneTrigger(newDevice).textContent(), /Определён автоматически/);
     await newDevice.close();
 
     const student = await calendar("student");

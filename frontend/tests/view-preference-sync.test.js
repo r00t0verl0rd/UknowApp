@@ -18,7 +18,7 @@ test("account preferences restore from the server and keep pending changes isola
   const calls = [];
   const server = {
     "value:navigation.page": "schedule",
-    "value:settings.timezone": "3",
+    "value:settings.timezone": "Europe/Moscow",
     state: { preferences: { "chats.filter": "all", "users.sort": "teachers" } },
   };
   globalThis.fetch = async (_, options) => {
@@ -37,11 +37,11 @@ test("account preferences restore from the server and keep pending changes isola
   assert.equal(syncedViewValue("admin:1", "value:navigation.page"), "schedule");
   assert.equal(viewPreference("admin:1", "users.sort"), "teachers");
   restoreTimezone("admin:1");
-  assert.equal(timezone(), "3");
+  assert.equal(timezone(), "Europe/Moscow");
   const instant = new Date("2026-12-26T21:30:00Z");
   assert.equal(wallDate(instant).toISOString(), "2026-12-27T00:30:00.000Z");
-  saveTimezone("admin:1", "7");
-  assert.equal(timezone(), "7");
+  saveTimezone("admin:1", "Asia/Novosibirsk");
+  assert.equal(timezone(), "Asia/Novosibirsk");
   assert.equal(dayStart(0, instant).toISOString(), "2026-12-26T17:00:00.000Z");
   assert.equal(slotStart("2026-12-27", 270), "2026-12-26T21:30:00.000Z");
   // A second device changes the filter while this device scrolls and changes the sort.
@@ -61,14 +61,16 @@ test("account preferences restore from the server and keep pending changes isola
   assert.equal(viewPreference("admin:1", "users.sort"), "students");
   assert.equal(readScrollPositions("admin:1", "users").content.top, 210);
   restoreTimezone("admin:1");
-  assert.equal(timezone(), "7");
-  assert.equal(server["value:settings.timezone"], "7");
+  assert.equal(timezone(), "Asia/Novosibirsk");
+  assert.equal(server["value:settings.timezone"], "Asia/Novosibirsk");
   saveTimezone("admin:1", "auto");
   const previousZone = process.env.TZ;
   try {
     process.env.TZ = "America/New_York";
+    restoreTimezone("admin:1");
     assert.equal(wallDate(instant).toISOString(), "2026-12-26T16:30:00.000Z");
     process.env.TZ = "Asia/Novosibirsk";
+    restoreTimezone("admin:1");
     assert.equal(wallDate(instant).toISOString(), "2026-12-27T04:30:00.000Z");
     assert.equal(timezone(), "auto");
   } finally {
@@ -84,9 +86,9 @@ test("account preferences restore from the server and keep pending changes isola
   assert.equal(syncedViewValue("teacher:1", "value:navigation.page"), "schedule");
   restoreTimezone("teacher:1");
   assert.equal(timezone(), "auto");
-  saveTimezone("teacher:1", "-5");
+  saveTimezone("teacher:1", "America/New_York");
   restoreTimezone("admin:1");
   assert.equal(timezone(), "auto");
   restoreTimezone("teacher:1");
-  assert.equal(timezone(), "-5");
+  assert.equal(timezone(), "America/New_York");
 });

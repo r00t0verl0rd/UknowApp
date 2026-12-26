@@ -4,6 +4,7 @@ import { persistentViewValue, savePersistentViewValue } from "../../shared/servi
 import { entryId } from "./calendarDates.js";
 
 const participantOrder = new Intl.Collator("ru", { sensitivity: "base" });
+const roles = [["student", "Ученики"], ["teacher", "Учителя"]];
 
 export default function ScheduleParticipantPicker(options) {
   const props = options.config;
@@ -11,54 +12,51 @@ export default function ScheduleParticipantPicker(options) {
   const [participantSearch, setParticipantSearch] = createSignal(persistentViewValue(props.viewAccountKey, searchKey, ""));
   const participants = createMemo(() => (props.people?.() ?? []).slice().sort((a, b) =>
     participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
-  const searchableParticipants = createMemo(() => participants().map((participant) => ({
-    participant,
-    name: String(participant.full_name || "").toLocaleLowerCase("ru"),
-  })));
-  const visibleParticipants = createMemo(() => {
+  const groups = createMemo(() => {
     const query = participantSearch().trim().toLocaleLowerCase("ru");
-    if (!query) return participants();
-    return searchableParticipants().filter(({ name }) => name.includes(query)).map(({ participant }) => participant);
+    const visible = participants().filter(person => String(person.full_name || "").toLocaleLowerCase("ru").includes(query));
+    return roles.map(([role, label]) => ({ role, label, people: visible.filter(person => person.role === role) }))
+      .filter(group => group.people.length);
   });
   return (
-    <div class="participant-panel schedule-participant-picker" data-view-anchor={`schedule-participant:${props.viewKey}`}>
-      <label class="search">
-        <Search aria-hidden="true" />
-        <input
-          type="search"
-          aria-label={`Поиск ${props.roleLabel} по имени`}
-          aria-controls={`schedule-participant-list-${props.viewKey}`}
-          placeholder="Поиск по имени"
-          value={participantSearch()}
-          onInput={(event) => {
-            const value = event.currentTarget.value;
-            setParticipantSearch(value);
-            savePersistentViewValue(props.viewAccountKey, searchKey, value);
-          }}
-        />
-      </label>
-      <div
-        id={`schedule-participant-list-${props.viewKey}`}
-        class="schedule-participant-results"
-        role="group"
-        aria-label={`Список: ${props.roleLabel}`}
-      >
-        <For each={visibleParticipants()} keyed={entryId}>
-          {(participant) => {
-            const selected = () => options.selectedParticipantId() === String(participant().id);
-            return (
-              <button
-                type="button"
-                class={`schedule-participant-option ${props.role}${selected() ? " is-selected" : ""}`}
-                aria-pressed={String(selected())}
-                onClick={() => options.chooseParticipant(participant())}
-              >
-                <span class="schedule-participant-name">{participant().full_name}</span>
-              </button>
-            );
-          }}
+    <div class="workspace-panel schedule-participant-picker" data-view-anchor={`schedule-participant:${props.viewKey}`}>
+      <div class="workspace-control-row schedule-participant-toolbar">
+        <label class="search workspace-search ui-toolbar-control">
+          <Search aria-hidden="true" />
+          <input type="search" aria-label="Поиск участника по имени"
+            aria-controls={`schedule-participant-list-${props.viewKey}`}
+            placeholder="Поиск по имени" value={participantSearch()}
+            onInput={event => {
+              const value = event.currentTarget.value;
+              setParticipantSearch(value);
+              savePersistentViewValue(props.viewAccountKey, searchKey, value);
+            }} />
+        </label>
+        {options.action}
+      </div>
+      <div id={`schedule-participant-list-${props.viewKey}`} class="schedule-participant-results"
+        role="group" aria-label="Список участников">
+        <For each={groups()} keyed={group => group.role}>
+          {group => (
+            <div class="schedule-participant-group" role="group" aria-label={group().label}>
+              <div class={`schedule-participant-group-label ${group().role}`}>{group().label}</div>
+              <For each={group().people} keyed={entryId}>
+                {participant => {
+                  const selected = () => options.selectedParticipantId() === String(participant().id);
+                  return (
+                    <button type="button" class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
+                      aria-pressed={String(selected())} disabled={options.busy()}
+                      onClick={() => options.chooseParticipant(participant())}>
+                      <span class="schedule-participant-name">{participant().full_name}</span>
+                      {selected() && <span class="schedule-participant-check" aria-hidden="true">✓</span>}
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
+          )}
         </For>
-        {visibleParticipants().length === 0 && (
+        {groups().length === 0 && (
           <p class="schedule-participant-empty" role="status">
             {participants().length === 0 ? "Участников пока нет." : "Ничего не найдено."}
           </p>

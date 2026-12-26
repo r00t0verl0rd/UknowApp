@@ -10,7 +10,7 @@
 .modal {
   box-shadow:var(--ui-shadow-card);
 }
-.btn:not(.primary):not(.danger),
+.btn:not(.primary):not(.danger):not(.success),
 .person-actions button:not(.danger-icon),
 .attach-control,
 .selected-file button {
@@ -105,7 +105,7 @@ a:focus-visible {
 .btn.primary:active:not(:disabled) {
   background-color:var(--button-primary-hover);
 }
-.btn:not(.primary):not(.danger):hover:not(:disabled),
+.btn:not(.primary):not(.danger):not(.success):hover:not(:disabled),
 .icon-btn:not(.danger-icon):hover:not(:disabled),
 .person-actions button:not(.danger-icon):hover,
 .attach-control:hover {
@@ -113,6 +113,16 @@ a:focus-visible {
   border-color:var(--button-border-hover);
   color:var(--purple);
   box-shadow:var(--ui-shadow-soft);
+}
+.btn.success {
+  background:var(--selection-grass-bg);
+  border-color:var(--selection-grass-border);
+  color:var(--selection-grass-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn.success:hover:not(:disabled) {
+    background:color-mix(in srgb, var(--selection-grass-bg) 85%, var(--selection-grass-border));
+  }
 }
 .btn.danger,
 .person-actions button.danger-icon,

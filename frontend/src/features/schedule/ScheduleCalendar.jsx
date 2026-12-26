@@ -15,9 +15,10 @@ export default function ScheduleCalendar(options) {
   const props = options.config;
   const { calendarVisible, setCalendarVisible, dayRangeStart } = options;
   const [calendarMounted, setCalendarMounted] = createSignal(calendarVisible());
+  createEffect(calendarVisible, visible => { if (visible) setCalendarMounted(true); });
   const [cursorPosition, setCursorPosition] = createSignal(null);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
-  const calendarActive = () => props.open && calendarVisible();
+  const calendarActive = () => props.open && calendarVisible() && calendarMounted();
   let calendarScroll;
   const {
     activeDrag, setActiveDrag, startDrag, calendarPoint,
@@ -121,7 +122,6 @@ export default function ScheduleCalendar(options) {
           aria-expanded={String(calendarVisible())}
           aria-controls={`schedule-calendar-${props.viewKey}`}
           onClick={() => {
-            setCalendarMounted(true);
             setCalendarVisible((visible) => !visible);
           }}
         ><ChevronDown /></IconButton>

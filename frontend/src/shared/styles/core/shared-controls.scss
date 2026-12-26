@@ -41,12 +41,12 @@ button:not(.chat-item),
   border-color:var(--ui-border);
   box-shadow:var(--ui-shadow-soft);
 }
-.btn:not(.primary):not(.danger),
+.btn:not(.primary):not(.danger):not(.success),
 .icon-btn,
 .person-actions button {
   @include primitives.control;
 }
-.btn:not(.primary):not(.danger):hover,
+.btn:not(.primary):not(.danger):not(.success):hover,
 .person-actions button:hover {
   background:var(--ui-control-hover);
   border-color:var(--ui-border-strong);
@@ -247,7 +247,7 @@ textarea::placeholder {
 
 }
 :root[data-theme="dark-soft"] {
-  & .btn:not(.primary):not(.danger):hover {
+  & .btn:not(.primary):not(.danger):not(.success):hover {
     background:var(--ui-control-hover);
     border-color:var(--ui-border-strong);
   }

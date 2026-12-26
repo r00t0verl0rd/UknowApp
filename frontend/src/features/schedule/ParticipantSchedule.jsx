@@ -3,11 +3,11 @@ import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEven
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
-import { For, createSignal, createEffect } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
-import ScheduleDialogs from "./ScheduleDialogs.jsx";
+import ScheduleDialogs, { ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
 import { dayStart } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
@@ -25,6 +25,7 @@ export default function ParticipantSchedule(props) {
   const [snapshot, setSnapshot] = createSignal(null);
   const [refreshVersion, setRefreshVersion] = createSignal(0);
   const [busy, setBusy] = createSignal(false);
+  const [balanceRefreshing, setBalanceRefreshing] = createSignal(false);
   const [slotForm, setSlotForm] = createSignal(null);
   const [grant, setGrant] = createSignal(null);
   const [confirmation, setConfirmation] = createSignal(null);
@@ -39,10 +40,20 @@ export default function ParticipantSchedule(props) {
   const restored = accountKey == null ? null : persistentViewValue(accountKey, preferenceKey, null);
   const [selection, setSelection] = createSignal({
     id: String(props.participant?.id ?? restored?.id ?? ""),
-    calendarVisible: props.participant ? restored?.calendarVisible !== false : restored?.calendarVisible === true && Boolean(restored?.id),
+    calendarVisible: restored?.calendarVisible !== false,
   });
-  const selectedParticipantId = () => selection().id;
-  const calendarVisible = () => selection().calendarVisible;
+  const selectedParticipant = createMemo(() => props.participant ?? props.people?.().find(person => String(person.id) === selection().id));
+  const selectedParticipantId = () => selectedParticipant() ? selection().id : "";
+  const selectedRole = () => selectedParticipant()?.role ?? props.role;
+  const calendarVisible = () => Boolean(selectedParticipantId()) && selection().calendarVisible;
+  const calendarConfig = {
+    get open() { return props.open && Boolean(selectedParticipantId()); },
+    get role() { return selectedRole(); },
+    get canGrantLessons() { return props.canGrantLessons; },
+    get canEditSlots() { return props.canEditSlots; },
+    get people() { return props.people; },
+    get viewKey() { return props.viewKey; },
+  };
   const updateSelection = update => setSelection(previous => {
     const next = update(previous);
     savePersistentViewValue(accountKey, preferenceKey, next);
@@ -67,9 +78,13 @@ export default function ParticipantSchedule(props) {
       if (!controller.signal.aborted) {
         setSnapshot({ participantId: id, data });
         setLoadError(null);
+        setBalanceRefreshing(false);
       }
     }).catch((error) => {
-      if (!controller.signal.aborted) setLoadError({ participantId: id, message: error.message });
+      if (!controller.signal.aborted) {
+        setLoadError({ participantId: id, message: error.message });
+        setBalanceRefreshing(false);
+      }
     });
     return () => controller.abort();
   });
@@ -80,6 +95,7 @@ export default function ParticipantSchedule(props) {
     setScheduleNotice("");
     try {
       await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
+      if (path.startsWith("/students/")) setBalanceRefreshing(true);
       return true;
     } catch (error) {
       if (error.message === CHANGE_NOTICE_MESSAGE) {
@@ -122,25 +138,24 @@ export default function ParticipantSchedule(props) {
       setMovingLesson(null);
     } else setConfirmation({ block, action });
   };
-  // Loading another participant must not briefly dim the balance actions.
-  // Keep the last known appearance, but only allow actions on the selected participant’s data.
-  const balancePending = () => !scheduleData() && loadError()?.participantId !== selectedParticipantId();
-  const balanceDisabled = () => busy() || (!scheduleData() && !balancePending());
-  const openGrant = (correction) => {
-    const counters = scheduleData()?.counters;
-    if (busy() || !counters || (correction && counters.available <= 0)) return;
-    const studentId = selectedParticipantId();
-    const student = props.people?.().find((person) => String(person.id) === studentId);
-    if (!student) return;
+  const balanceDisabled = () => busy() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
+  let balanceAnchor;
+  const openGrant = () => {
+    if (balanceDisabled()) return;
+    if (grant()) { setGrant(null); return; }
+    const counters = scheduleData().counters;
     setFormError("");
     setGrant({
-      studentId, name: student.full_name, id: crypto.randomUUID(), correction,
-      ...counters,
+      studentId: selectedParticipantId(), name: selectedParticipant().full_name,
+      id: crypto.randomUUID(), ...counters,
     });
   };
   const chooseParticipant = (participant) => {
-    const id = String(participant.id);
-    updateSelection(previous => ({ id, calendarVisible: previous.calendarVisible }));
+    if (busy() || String(participant.id) === selectedParticipantId()) return;
+    setGrant(null);
+    setSnapshot(null);
+    setBalanceRefreshing(false);
+    updateSelection(previous => ({ id: String(participant.id), calendarVisible: previous.calendarVisible }));
     setLoadError(null);
     setScheduleNotice("");
   };
@@ -185,31 +200,34 @@ export default function ParticipantSchedule(props) {
     <div class="schedule-calendar-panel">
 
       {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={selectedParticipantId}
-        chooseParticipant={chooseParticipant} />}
+        chooseParticipant={chooseParticipant} busy={busy} action={
+          <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
+            <Button variant="primary" disabled={balanceDisabled()} aria-haspopup="dialog"
+              aria-expanded={String(Boolean(grant()))} aria-controls={grant() ? "schedule-balance-popover" : undefined}
+              onClick={openGrant}>Занятие +/−</Button>
+            <Show when={grant()}>
+              <ScheduleBalancePopover grant={grant()} anchor={() => balanceAnchor} onClose={() => setGrant(null)}
+                busy={busy} save={save} formError={formError} />
+            </Show>
+          </div>
+        } />}
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
-        <div class="participant-panel schedule-participant-detail">
+        <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary">
-            <dl class={`schedule-participant-counters schedule-participant-counters--${props.role}`} aria-label="Показатели расписания">
-              <For each={props.role === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
+            {!props.participant && <h2 class="schedule-statistics-title">Статистика · {selectedParticipant()?.full_name}</h2>}
+            <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания">
+              <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter">
                   <dt>{label}</dt>
                   <dd>
-                    <CountBadge as="b" value={key === "remaining"
+                    {!props.participant && !scheduleData() ? <span aria-label="Нет данных">—</span> : <CountBadge as="b" value={key === "remaining"
                       ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)
                       : scheduleData()?.counters[key] ?? 0}
-                      label={label.toLocaleLowerCase("ru")} />
+                      label={label.toLocaleLowerCase("ru")} />}
                   </dd>
                 </div>
               }</For>
             </dl>
-            {props.canGrantLessons && props.role === "student" && (
-              <div class="modal-actions">
-                <Button disabled={balanceDisabled()} aria-disabled={balancePending() ? "true" : undefined}
-                  onClick={() => openGrant(false)}>Начислить занятия</Button>
-                <Button variant="outline" disabled={balanceDisabled() || !(snapshot()?.data.counters.available > 0)}
-                  aria-disabled={balancePending() ? "true" : undefined} onClick={() => openGrant(true)}>Снять занятия</Button>
-              </div>
-            )}
           </div>
           {props.participant && props.role === "student" && !movingLesson() && scheduleData()?.counters.available === 0 &&
             <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
@@ -224,14 +242,14 @@ export default function ParticipantSchedule(props) {
           Выберите свободное время своего учителя для переноса занятия {formatZoned(movingLesson().starts_at, { dateStyle: "short", timeStyle: "short" })}.
           <Button variant="ghost" onClick={() => setMovingLesson(null)}>Отменить перенос</Button>
         </div>}
-        <ScheduleCalendar config={props} scheduleData={scheduleData} now={now} origin={origin}
+        <ScheduleCalendar config={calendarConfig} scheduleData={scheduleData} now={now} origin={origin}
           dayRangeStart={dayRangeStart} setDayRangeStart={setDayRangeStart}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}
           selectedParticipantId={selectedParticipantId} busy={busy} save={save} canBook={canBook}
           canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
-      <ScheduleDialogs personal={Boolean(props.participant)} restriction={restriction} setRestriction={setRestriction} restrictionMessage={CHANGE_NOTICE_MESSAGE} slotForm={slotForm} setSlotForm={setSlotForm} grant={grant} setGrant={setGrant}
+      <ScheduleDialogs personal={Boolean(props.participant)} restriction={restriction} setRestriction={setRestriction} restrictionMessage={CHANGE_NOTICE_MESSAGE} slotForm={slotForm} setSlotForm={setSlotForm}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError} setFormError={setFormError}
         busy={busy} save={save} changeSlot={changeSlot} openSlotForm={openSlotForm} />
     </div>

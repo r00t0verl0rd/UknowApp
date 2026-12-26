@@ -4,6 +4,7 @@ const VARIANT_CLASSES = Object.freeze({
   outline: "outline",
   ghost: "ghost",
   danger: "danger",
+  success: "success",
 });
 const SIZE_CLASSES = Object.freeze({
   small: "small",
