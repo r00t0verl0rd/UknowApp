@@ -2,6 +2,7 @@ import { wallDate, zonedSlotStart, startOfZonedDay } from "../../shared/services
 export const weekDays = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
 export const hours = Array.from({ length: 24 }, (_, index) => `${String(index).padStart(2, "0")}:00`);
 export const calendarHourHeight = 36;
+export const calendarDefaultHour = 10;
 export const freeTimeDuration = 50;
 export const snapToCalendarStep = minute => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
 export const snapToCursorStep = minute => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));

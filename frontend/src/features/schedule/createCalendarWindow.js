@@ -1,6 +1,6 @@
 import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, onCleanup } from "solid-js";
-import { calendarHourHeight } from "./calendarDates.js";
+import { calendarDefaultHour, calendarHourHeight } from "./calendarDates.js";
 
 export const windowDays = 42;
 const shiftDays = 14;
@@ -21,7 +21,7 @@ export function createCalendarWindow(options) {
     frame = requestAnimationFrame(() => {
       const element = options.scrollElement();
       element.scrollLeft = left;
-      if (resetTime) element.scrollTop = 7 * calendarHourHeight;
+      if (resetTime) element.scrollTop = calendarDefaultHour * calendarHourHeight;
       adjusting = false;
       options.setVisibleDayOffset(start + Math.floor(element.scrollLeft / dayWidth));
     });
@@ -54,6 +54,12 @@ export function createCalendarWindow(options) {
     const measure = () => {
       const width = firstDay.getBoundingClientRect().width;
       if (!width || !element.clientWidth) return;
+      // Classic scrollbars take up space; account for the horizontal one so
+      // the last hour is visible without moving the default starting hour.
+      const scrollbarHeight = `${Math.max(0, element.offsetHeight - element.clientHeight - element.clientTop)}px`;
+      if (element.style.getPropertyValue("--schedule-horizontal-scrollbar-height") !== scrollbarHeight) {
+        element.style.setProperty("--schedule-horizontal-scrollbar-height", scrollbarHeight);
+      }
       const previous = dayWidth;
       dayWidth = width;
       maxScroll = element.scrollWidth - element.clientWidth;

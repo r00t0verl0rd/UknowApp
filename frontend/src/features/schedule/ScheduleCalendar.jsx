@@ -3,7 +3,7 @@ import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
 import {
-  calendarDateKey, calendarMinute, calendarHourHeight, dayKey, dayStart, entryId, formatCalendarTime,
+  calendarDateKey, calendarMinute, calendarDefaultHour, calendarHourHeight, dayKey, dayStart, entryId, formatCalendarTime,
   formatDayMonth, formatMonth, freeTimeDuration, hours, slotStart,
   snapToCalendarStep, snapToCursorStep, weekDays,
 } from "./calendarDates.js";
@@ -130,6 +130,7 @@ export default function ScheduleCalendar(options) {
         id={`schedule-calendar-${props.viewKey}`}
         class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
         data-view-scroll-key={props.viewKey}
+        style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour }}
         role="region"
         aria-label="Календарь по датам"
         aria-hidden={String(!calendarVisible())}

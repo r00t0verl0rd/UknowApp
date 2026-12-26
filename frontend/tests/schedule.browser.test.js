@@ -213,6 +213,29 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await retry.click();
     await retry.waitFor({ state: "hidden" });
     await checkCounterPalette(admin);
+    // The full day remains scrollable, but the default viewport is 10:00–24:00.
+    async function checkDefaultCalendarHours(page) {
+      await page.waitForFunction(() => {
+        const region = document.querySelector(".schedule-calendar-scroll");
+        if (!region) return false;
+        const hour = region.querySelector(".schedule-calendar-time");
+        if (!hour) return false;
+        const hourHeight = hour.getBoundingClientRect().height;
+        return Math.abs(region.scrollTop - 10 * hourHeight) < 1 &&
+          Math.abs(region.clientHeight - 15 * hourHeight) <= 1 &&
+          region.scrollHeight - region.scrollTop - region.clientHeight <= 1;
+      });
+      const region = page.locator(".schedule-calendar-scroll");
+      assert.equal(await region.locator(".schedule-calendar-time").count(), 24);
+      await region.evaluate(el => { el.scrollTop = 0; });
+      assert.equal(await region.evaluate(el => el.scrollTop), 0);
+      await page.getByRole("button", { name: "Вернуться к текущей дате" }).click();
+      await page.waitForFunction(() => Math.abs(document.querySelector(".schedule-calendar-scroll").scrollTop - 360) < 1);
+    }
+    await checkDefaultCalendarHours(admin);
+    await admin.setViewportSize({ width: 390, height: 900 });
+    await checkDefaultCalendarHours(admin);
+    await admin.setViewportSize({ width: 1280, height: 900 });
     const statisticsTitle = admin.getByRole("heading", { name: "Тестовый ученик · Статистика" });
     await statisticsTitle.waitFor();
     assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).textAlign), "center");

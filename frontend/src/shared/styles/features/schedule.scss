@@ -195,7 +195,8 @@
   --schedule-hour-height:36px;
   --schedule-five-minute-height:3px;
   --schedule-day-height:864px;
-  height:566px;
+  /* Visible hours plus the sticky date row, border and horizontal scrollbar. */
+  height:calc((var(--schedule-visible-hour-count) + 1) * var(--schedule-hour-height) + 1px + var(--schedule-horizontal-scrollbar-height, 0px));
   overflow-anchor:none;
   max-width:100%;
   overflow:auto;
