@@ -10,7 +10,27 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, timezoneId: "UTC" });
-    await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
+    await page.addInitScript(() => {
+      localStorage.setItem("uknowapp-auth", "1");
+      if (!localStorage.getItem("test-push-initialized")) {
+        localStorage.setItem("uknowapp-push-disabled", "1");
+        localStorage.setItem("test-push-initialized", "1");
+      }
+      Object.defineProperty(Notification, "permission", { get: () => "granted" });
+      let subscription = null;
+      const registration = { active: true, pushManager: {
+        getSubscription: async () => subscription,
+        subscribe: async () => {
+          subscription = {
+            endpoint: "https://push.example.test/device",
+            toJSON: () => ({ endpoint: "https://push.example.test/device", keys: { p256dh: "test", auth: "test" } }),
+            unsubscribe: async () => { subscription = null; return true; },
+          };
+          return subscription;
+        },
+      } };
+      Object.defineProperty(navigator.serviceWorker, "getRegistration", { value: async () => registration });
+    });
     const participants = [{ id: 12, role: "student", full_name: "Анна" }, { id: 11, role: "teacher", full_name: "Виктория" }];
     const categories = { chat: { enabled: true }, booking: { enabled: false, participant_ids: null },
       change: { enabled: false, participant_ids: null } };
@@ -27,6 +47,8 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
         queries.push(url.searchParams.get("participant_id"));
         return route.fulfill({ json: { counters: { purchased: 5, active: 0, available: 5, past: 0 }, slots: [] } });
       }
+      if (path === "/api/push/public-key") return route.fulfill({ json: { enabled: true, public_key: "AQ" } });
+      if (path === "/api/push/subscribe") return route.fulfill({ json: { ok: true } });
       if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants } });
       if (path.startsWith("/api/push/preferences/")) {
         const name = path.split("/").at(-1);
@@ -58,6 +80,10 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("region", { name: "Оформление", exact: true }).count(), 1);
     assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
     const change = page.getByRole("button", { name: "Перенос или отмена урока" });
+    const master = page.locator(".settings-device .push-toggle");
+    await page.locator(".settings-notification-list").waitFor({ state: "hidden" });
+    assert.equal(await master.getAttribute("aria-pressed"), "false");
+    await master.click();
     await change.waitFor();
     assert.equal(await change.getAttribute("aria-pressed"), "false");
     await change.click();
@@ -74,6 +100,11 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
     assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
+    await master.click();
+    await page.locator(".settings-notification-list").waitFor({ state: "hidden" });
+    assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
+    await master.click();
+    await change.waitFor();
     await page.reload();
     await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
     await page.getByRole("button", { name: "Перенос или отмена урока" }).waitFor();
