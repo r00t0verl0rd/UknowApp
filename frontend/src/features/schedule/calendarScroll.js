@@ -2,7 +2,7 @@
 // excess to the nearest scrolling section (or the document in mobile Safari).
 // Horizontal touch swipes use controlled travel on phones and tablets;
 // mouse/trackpad scrolling and the existing slot drag remain independent.
-const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.60, Math.min(0.94, width / 1150));
+const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.78, Math.min(1.15, width / 950));
 function scrollChain(calendar) {
   const { ownerDocument: doc } = calendar;
   const chain = [calendar];
@@ -88,7 +88,7 @@ export function installCalendarScroll(calendar, activeDrag) {
     if (!event.cancelable) return;
     if (gesture.direction === "horizontal") {
       // Larger touch screens travel further per swipe; no uncontrolled fling.
-      if (gesture.horizontalScale === 1) return;
+      if (win.innerWidth > 1366) return;
       event.preventDefault();
       pendingDelta += (gesture.lastX - touch.clientX) * gesture.horizontalScale;
       gesture.lastX = touch.clientX;
