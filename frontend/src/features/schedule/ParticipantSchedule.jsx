@@ -136,7 +136,7 @@ export default function ParticipantSchedule(props) {
     && (block.status === "open" || (block.status === "booked" && Date.parse(block.starts_at) - now().getTime() >= CHANGE_NOTICE_MS)));
   const canCancelAsStaff = block => isAdminBooking(block) || (props.canEditSlots && block.status === "booked" && block.can_change);
   const openAction = (block) => {
-    if (switchingParticipant()) return;
+    if (switchingParticipant() || !block.can_change) return;
     if (props.participant && block.status === "booked" && Date.parse(block.starts_at) - Date.now() < CHANGE_NOTICE_MS) {
       setRestriction(true);
       return;

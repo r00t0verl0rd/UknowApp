@@ -422,6 +422,11 @@
   border-color:var(--ui-border);
   background:var(--surface-soft);
 }
+.schedule-free-time-block.is-live {
+  border-color:var(--selection-grass-border);
+  background:var(--selection-grass-bg);
+  color:var(--selection-grass-text);
+}
 .schedule-free-time-block > span {
   display:-webkit-box;
   -webkit-box-orient:vertical;

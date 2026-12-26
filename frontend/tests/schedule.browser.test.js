@@ -817,6 +817,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       publish();
       const elapsedSlot = adminEditor.locator(".schedule-free-time-block." + cssClass);
       await elapsedSlot.waitFor();
+      assert.equal(await elapsedSlot.locator("small").textContent() === "идёт урок", minutesAgo === 10);
+      assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-live")), minutesAgo === 10);
       assert.equal(await elapsedSlot.getAttribute("aria-disabled"), "true");
       assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-editable")), false);
       await elapsedSlot.click({ force: true });

@@ -49,7 +49,7 @@ export default function ScheduleCalendar(options) {
     const timestamp = options.now().getTime();
     for (const slot of options.scheduleData()?.slots ?? []) {
       const start = new Date(slot.starts_at);
-      const canChange = start.getTime() > timestamp;
+      const canChange = slot.can_change !== false && start.getTime() > timestamp;
       if (slot.status === "open" && props.role === "student" && !props.canGrantLessons && !canChange) continue;
       const end = slot.ends_at ? Date.parse(slot.ends_at) : start.getTime() + freeTimeDuration * 60_000;
       const status = slot.status === "booked" && end <= timestamp ? "past" : slot.status;
@@ -202,18 +202,25 @@ export default function ScheduleCalendar(options) {
                         ? props.people?.().find(person => String(person.id) === String(options.selectedParticipantId()))?.full_name || "Ученик"
                         : block().status === "past" ? "Прошло" : "Вы записаны");
                     const canEdit = () => options.canMove(block());
+                    const isLive = () => {
+                      if (block().status !== "booked") return false;
+                      const start = Date.parse(block().starts_at);
+                      const end = block().ends_at ? Date.parse(block().ends_at) : start + freeTimeDuration * 60_000;
+                      const now = options.now().getTime();
+                      return start <= now && now < end;
+                    };
                     const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
                     return (
                       <button
                         class={[
                           "schedule-free-time-block",
                           { "is-dragging": activeDrag()?.id === block().id, "is-editable": canEdit(),
-                            "is-booked": block().status === "booked", "is-past": block().status === "past" },
+                            "is-booked": block().status === "booked", "is-past": block().status === "past", "is-live": isLive() },
                         ]}
                         data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                         type="button"
                         title={slotLabel()}
-                        aria-label={`${slotLabel()}, ${day().label}, ${timeLabel()}`}
+                        aria-label={`${slotLabel()}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
                         aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block())))}
                         style={{
                           top: `${block().startMinute / 60 * calendarHourHeight}px`,
@@ -230,7 +237,7 @@ export default function ScheduleCalendar(options) {
                         }}
                       >
                         <span>{slotLabel()}</span>
-                        <small>{timeLabel()}</small>
+                        <small>{isLive() ? "идёт урок" : timeLabel()}</small>
                       </button>
                     );
                   }}

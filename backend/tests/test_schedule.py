@@ -9,7 +9,7 @@ from uuid import uuid4
 import pytest
 from app.event_hub import current_event_id, replay_ram_updates
 from app.migrations import upgrade_schema
-from app.models import Admin, Assignment, User
+from app.models import Admin, Assignment, LessonSlot, User
 from app.modules import schedule
 from app.modules.administration import routes
 from app.modules.auth.service import require_panel_user
@@ -267,7 +267,7 @@ def test_admin_can_cancel_booking(school, lesson_time):
     assert send(school, "GET", 12).json()["counters"]["available"] == 1
 
 
-def test_admin_can_move_and_cancel_without_time_limit(school, lesson_time, monkeypatch):
+def test_admin_can_move_and_cancel_before_start_without_notice_limit(school, lesson_time, monkeypatch):
     slot = open_lesson(school, lesson_time)
     path = f"/slots/{slot}"
     assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
@@ -287,6 +287,27 @@ def test_admin_can_move_and_cancel_without_time_limit(school, lesson_time, monke
     assert send(school, "GET", 12).json()["counters"] == {
         "purchased": 1, "available": 1, "active": 0, "past": 0,
     }
+
+
+@pytest.mark.parametrize("elapsed", [0, 1, schedule.DURATION, schedule.DURATION + 1])
+def test_started_and_finished_lessons_cannot_be_changed(school, lesson_time, monkeypatch, elapsed):
+    slot = open_lesson(school, lesson_time)
+    path = f"/slots/{slot}"
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
+    monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() + elapsed)
+
+    for actor, action in ((12, "cancel"), (11, "cancel_and_close"), (1, "cancel_and_close"),
+                          (11, "move"), (1, "move")):
+        payload = {"action": action, "revision": 2}
+        if action == "move":
+            payload["starts_at"] = (lesson_time + timedelta(days=1)).isoformat()
+        assert send(school, "PATCH", actor, path, payload).status_code == 409
+    assert send(school, "PATCH", 12, path, {"action": "move", "revision": 2,
+                "starts_at": (lesson_time + timedelta(days=1)).isoformat()}).status_code == 403
+    with Session(school.state.engine) as db:
+        unchanged = db.get(LessonSlot, slot)
+        assert (unchanged.status, unchanged.student_id, unchanged.revision) == ("booked", 12, 2)
 
 
 def test_unassign_races_booking(school, lesson_time):
