@@ -39,6 +39,11 @@ export default function ScheduleCalendar(options) {
     setCursorPosition(null);
     setActiveDrag(null);
   });
+  let previousParticipant = options.selectedParticipantId();
+  createEffect(() => [options.selectedParticipantId(), calendarActive()], ([id, active]) => {
+    if (id !== previousParticipant && id && active) goToToday();
+    if (active || !id) previousParticipant = id;
+  });
   const blocksByDay = createMemo(() => {
     const byDay = new Map();
     const timestamp = options.now().getTime();
