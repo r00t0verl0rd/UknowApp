@@ -697,3 +697,61 @@ body.schedule-pointer-lock {
   background-image:repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px, transparent 1px var(--schedule-five-minute-height));
   clip-path:inset(var(--schedule-past-height, 0%) 0 0 0);
 }
+
+
+.schedule-counter {
+  position:relative;
+}
+.schedule-counter-trigger {
+  position:absolute;
+  inset:0;
+  width:100%;
+  border:0;
+  border-radius:inherit;
+  background:transparent;
+  cursor:pointer;
+}
+.schedule-counter-trigger:disabled {
+  cursor:default;
+}
+.schedule-counter-trigger:not(:disabled):hover,
+.schedule-counter-trigger[aria-expanded="true"] {
+  box-shadow:inset 0 0 0 1px var(--schedule-counter-accent);
+}
+.schedule-counter-trigger:focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:2px;
+}
+.schedule-counter-popover {
+  position:absolute;
+  z-index:20;
+  top:calc(100% + 6px);
+  inset-inline-start:0;
+  width:100%;
+  min-width:0;
+  max-height:260px;
+  overflow:auto;
+  box-sizing:border-box;
+  padding:8px;
+  border:1px solid var(--schedule-counter-border);
+  border-radius:var(--ui-radius-lg);
+  background:var(--surface);
+  color:var(--ink);
+  box-shadow:0 6px 20px rgb(0 0 0 / 15%);
+}
+.schedule-counter-popover table {
+  width:100%;
+  border-collapse:collapse;
+  font-size:12px;
+}
+.schedule-counter-popover :is(th, td) {
+  padding:6px 4px;
+  text-align:left;
+  overflow-wrap:anywhere;
+}
+.schedule-counter-popover :is(th, td):last-child {
+  text-align:right;
+}
+.schedule-counter-popover tbody tr {
+  border-top:1px solid var(--ui-border);
+}
