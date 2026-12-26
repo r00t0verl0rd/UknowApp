@@ -142,9 +142,9 @@
   }
   .legend {
     padding:8px 11px;
-    border:1px solid rgba(226, 218, 239, 0.9);
+    border:1px solid var(--ui-border);
     border-radius:999px;
-    background:rgba(255, 255, 255, 0.76);
+    background:var(--surface-input);
   }
   .legend span {
     width:9px;
@@ -227,10 +227,10 @@
     min-height:30px;
     margin:0 0 8px auto;
     padding:5px 9px;
-    border:1px solid #e5dfeb;
+    border:1px solid var(--ui-border);
     border-radius:8px;
-    background:rgba(255, 255, 255, 0.76);
-    color:#78698d;
+    background:var(--surface-input);
+    color:var(--purple);
     font-size:11px;
     font-weight:700;
     line-height:1;
@@ -239,7 +239,7 @@
       border-color var(--ui-transition-fast);
   }
   .add-student:hover {
-    border-color:#d2c6df;
+    border-color:var(--ui-card-hover-border);
     background:var(--ui-card-hover-bg);
   }
   .unassigned {
@@ -296,8 +296,8 @@
     padding:10px 12px;
     box-sizing:border-box;
     overflow:hidden;
-    background:#f3e8d4;
-    border-color:#ddc69d;
+    background:var(--role-student-soft);
+    border-color:var(--role-student-border);
   }
   & .unassigned-student-card > .person-main {
     display:flex;
@@ -369,9 +369,8 @@
 }
 .teacher-card {
   padding:12px 13px;
-  border:1px solid #e3d8f1;
+  border:1px solid var(--teacher-card-border);
   border-radius:13px;
-  background:linear-gradient(110deg, #f0e9fb, #fff 78%);
   display:flex;
   width:100%;
   box-sizing:border-box;

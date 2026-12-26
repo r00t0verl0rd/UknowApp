@@ -151,7 +151,7 @@
   background:var(--schedule-counter-bg, var(--ui-control-bg));
 }
 .schedule-counter[data-counter] {
-  --schedule-counter-lightness:0.47;
+  --schedule-counter-lightness:0.40;
   --schedule-counter-accent:oklch(var(--schedule-counter-lightness) 0.115 var(--schedule-counter-hue));
   --schedule-counter-border:color-mix(in oklab, var(--surface) 54%, var(--schedule-counter-accent));
   --schedule-counter-bg:color-mix(in oklab, var(--surface) 77%, var(--schedule-counter-accent));

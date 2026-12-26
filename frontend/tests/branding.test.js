@@ -44,3 +44,33 @@ test("login and workspace share the original theme colors and local brand typogr
     assert.match(style, /letter-spacing:var\(--brand-tracking\);/);
   }
 });
+
+test("light theme uses tinted slate surfaces and readable brand accents", () => {
+  const tokens = readFileSync(new URL("../src/shared/styles/core/tokens.scss", import.meta.url), "utf8");
+  const light = tokens.split(':root[data-theme="dark-soft"]')[0];
+  const rgb = name => {
+    const color = light.match(new RegExp(`--${name}:\\s*#([0-9a-f]{6});`, "i"))?.[1];
+    assert.ok(color, name);
+    return color.match(/../g).map(value => parseInt(value, 16));
+  };
+  const luminance = name => rgb(name).map(value => value / 255)
+    .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+    .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
+  for (const name of ["surface", "surface-input", "surface-soft", "canvas", "panel", "ui-control-bg", "workspace-chat-surface"]) {
+    const [r, g, b] = rgb(name);
+    assert.ok(b > g && g > r && b - r >= 12 && b <= 238, `${name} must remain visibly tinted slate, not white`);
+  }
+  assert.ok(luminance("surface-input") > luminance("surface"));
+  assert.ok(luminance("surface") > luminance("surface-soft"));
+  assert.ok(luminance("surface-soft") > luminance("canvas"));
+  for (const [fg, bg] of [
+    ["ink", "surface"], ["muted", "surface-soft"], ["placeholder", "surface-input"],
+    ["purple", "surface"], ["red", "surface"], ["button-text", "button-bg"],
+    ["ui-selected-text", "ui-selected-bg"], ["role-student", "role-student-soft"],
+    ["role-teacher", "role-teacher-soft"], ["role-admin", "role-admin-soft"],
+    ["button-danger-text", "button-danger-bg"], ["selection-grass-text", "selection-grass-bg"],
+  ]) {
+    const colors = [luminance(fg), luminance(bg)].sort((a, b) => b - a);
+    assert.ok((colors[0] + .05) / (colors[1] + .05) >= 4.5, `${fg} on ${bg} has insufficient contrast`);
+  }
+});

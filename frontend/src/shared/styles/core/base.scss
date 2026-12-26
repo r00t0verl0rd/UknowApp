@@ -117,11 +117,11 @@ button:not(.chat-item):disabled {
   display:grid;
   place-items:center;
   flex:none;
-  background:#f0eafa;
+  background:var(--lavender-soft);
   color:var(--purple);
 }
 .teacher-avatar {
-  background:#eee8f8;
+  background:var(--teacher-avatar-background);
 }
 .person-info b,
 .person-info small:not(.student-additional-info) {
