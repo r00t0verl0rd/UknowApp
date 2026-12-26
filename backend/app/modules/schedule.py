@@ -10,7 +10,7 @@ from pydantic import AwareDatetime, BaseModel, Field
 from sqlalchemy import and_, case, func, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 
-from app.core.database import begin_serialized_write
+from app.core.database import SessionLocal, begin_serialized_write
 from app.event_hub import publish_schedule_update
 from app.models import Assignment, LessonCorrection, LessonGrant, LessonSlot, User
 from app.modules.auth.permissions import permits
@@ -80,6 +80,27 @@ def commit(db, *, teacher_id=None, student_id=None):
         db.rollback()
         raise HTTPException(409, "Данные изменились. Обновите расписание.") from error
     publish_schedule_update(teachers, students)
+
+
+def expire_open_slots():
+    """Close unused slots without touching booked lessons or balances."""
+    with SessionLocal() as db:
+        begin_serialized_write(db)
+        now = int(time())
+        expired = and_(LessonSlot.status == "open", LessonSlot.starts_at <= now)
+        teachers = db.scalars(select(LessonSlot.teacher_id).where(expired).distinct()).all()
+        for teacher_id in sorted(teachers):
+            db.scalar(select(User.id).where(User.id == teacher_id).with_for_update())
+        slots = db.scalars(select(LessonSlot).where(expired).with_for_update()).all()
+        affected = {slot.teacher_id for slot in slots}
+        for slot in slots:
+            slot.status = "closed"
+            slot.revision += 1
+        students = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
+                              .where(Assignment.teacher_id.in_(affected))).all() if affected else []
+        db.commit()
+        if affected:
+            publish_schedule_update(affected, students)
 
 
 def active_assignments():
@@ -159,7 +180,8 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     if not timedelta(0) < end - start <= timedelta(days=100):
         raise HTTPException(422, "Можно запросить расписание максимум на 100 дней")
     slots = select(LessonSlot, User.full_name).outerjoin(User, User.id == LessonSlot.student_id).where(
-        LessonSlot.status != "closed", LessonSlot.starts_at >= int(start.timestamp()),
+        or_(LessonSlot.status == "booked", and_(LessonSlot.status == "open", LessonSlot.starts_at > now)),
+        LessonSlot.starts_at >= int(start.timestamp()),
         LessonSlot.starts_at < int(end.timestamp()),
     )
     counter_details = {}
@@ -280,7 +302,8 @@ def new_start(value):
 
 def ensure_no_overlap(db, column, participant_id, start, excluded=None):
     query = select(LessonSlot.id).where(
-        column == participant_id, LessonSlot.status != "closed",
+        column == participant_id,
+        or_(LessonSlot.status == "booked", and_(LessonSlot.status == "open", LessonSlot.starts_at > time())),
         LessonSlot.starts_at < start + DURATION, LessonSlot.ends_at > start,
     )
     if excluded is not None:
@@ -366,7 +389,8 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         if not allowed:
             raise HTTPException(404, "Слот не найден")
     now = time()
-    if (slot.revision != payload.revision or slot.starts_at <= now
+    if (slot.revision != payload.revision or (slot.starts_at <= now and not (
+                slot.status == "open" and teacher_action and not admin_override and not staff_cancel))
             or ((staff_cancel or moving) and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
     if admin_override and slot.status != "booked":

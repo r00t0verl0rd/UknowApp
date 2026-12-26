@@ -50,7 +50,7 @@ export default function ScheduleCalendar(options) {
     for (const slot of options.scheduleData()?.slots ?? []) {
       const start = new Date(slot.starts_at);
       const canChange = slot.can_change !== false && start.getTime() > timestamp;
-      if (slot.status === "open" && props.role === "student" && !props.canGrantLessons && !canChange) continue;
+      if (slot.status === "open" && start.getTime() <= timestamp) continue;
       const end = slot.ends_at ? Date.parse(slot.ends_at) : start.getTime() + freeTimeDuration * 60_000;
       const status = slot.status === "booked" && end <= timestamp ? "past" : slot.status;
       const block = { ...slot, status, can_change: canChange, dayKey: calendarDateKey(start), startMinute: Math.floor(calendarMinute(start)) };

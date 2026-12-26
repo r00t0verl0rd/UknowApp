@@ -28,6 +28,7 @@ from .modules.administration.restore import (
 from .modules.administration.views import router as admin_views_router
 from .modules.dependencies import Admin
 from .modules.notifications.service import run_push_queue
+from .modules.schedule import expire_open_slots
 from .modules.notifications.vapid import reload_vapid_keys
 from .modules.personal_chat.operations import retry_personal_media_cleanup
 
@@ -76,6 +77,15 @@ async def _retry_media_cleanup():
         await asyncio.sleep(30)
 
 
+async def _expire_schedule_slots():
+    while True:
+        try:
+            await asyncio.to_thread(expire_open_slots)
+        except (SQLAlchemyError, OSError):
+            logger.exception("Schedule slot cleanup worker will retry")
+        await asyncio.sleep(1)
+
+
 def _initialize_core(restoring):
     reload_vapid_keys()
     initialize_database()
@@ -122,6 +132,7 @@ async def _start_services(app: FastAPI, restoring: bool):
     app.state.bots_gateway = gateway
     cleanup_task = asyncio.create_task(_retry_media_cleanup())
     runtime_task = asyncio.create_task(_monitor_runtime(app))
+    schedule_task = asyncio.create_task(_expire_schedule_slots())
     push_stop = asyncio.Event()
     push_task = asyncio.create_task(run_push_queue(push_stop))
     try:
@@ -131,8 +142,9 @@ async def _start_services(app: FastAPI, restoring: bool):
         await gateway.close()
         cleanup_task.cancel()
         runtime_task.cancel()
+        schedule_task.cancel()
         push_stop.set()
-        await asyncio.gather(cleanup_task, runtime_task, push_task, return_exceptions=True)
+        await asyncio.gather(cleanup_task, runtime_task, schedule_task, push_task, return_exceptions=True)
 
 
 app = FastAPI(
