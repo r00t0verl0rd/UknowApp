@@ -4,6 +4,7 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import closing
 from pathlib import Path
 
 
@@ -79,7 +80,7 @@ def exercise_transfer():
         assert (data.DATA_DIR / "keep-during-db-restore").exists()
         # Целостность SQLite не гарантирует совместимость схемы приложения.
         broken = Path("incompatible.db")
-        with sqlite3.connect(broken) as connection:
+        with closing(sqlite3.connect(broken)) as connection, connection:
             connection.executescript("CREATE TABLE users(id INTEGER); CREATE TABLE messages(id INTEGER); CREATE TABLE conversations(id INTEGER);")
         assert client.post("/api/admin/data/database", files={"file": ("old.db", broken.read_bytes())}).status_code == 202
     with TestClient(app) as client:

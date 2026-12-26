@@ -1,9 +1,9 @@
 from app.migrations.delivery_routes import upgrade_delivery_routes
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import inspect, text
 
 
-def test_upgrade_old_delivery_schema(tmp_path):
-    engine = create_engine("sqlite:///" + str(tmp_path / "old.sqlite3"))
+def test_upgrade_old_delivery_schema(sqlite_engine):
+    engine = sqlite_engine
     with engine.begin() as c:
         c.execute(text("CREATE TABLE connector_deliveries (id VARCHAR(64) PRIMARY KEY, message_id INTEGER NOT NULL, platform VARCHAR(32) NOT NULL, recipient_id INTEGER NOT NULL, chat_id VARCHAR(255) NOT NULL, thread_id VARCHAR(255), UNIQUE(message_id,platform,recipient_id))"))
         c.execute(text("INSERT INTO connector_deliveries VALUES ('a',1,'alpha',2,'private',NULL)"))

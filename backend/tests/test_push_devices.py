@@ -11,7 +11,7 @@ from app.models import PushJob, PushSubscription
 from app.modules.notifications import service as push
 from app.modules.notifications import vapid
 from app.modules.system import routes
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import inspect, text
 
 
 def login(client, username="test-admin", password="a-long-test-password-123"):  # pragma: allowlist secret
@@ -136,8 +136,8 @@ def test_push_diagnostics_requires_admin(api, provider):
     assert client.get("/api/admin/push/diagnostics").status_code == 401
 
 
-def test_migration_preserves_legacy_subscriptions(tmp_path):
-    engine = create_engine("sqlite:///" + str(tmp_path / "old.sqlite"))
+def test_migration_preserves_legacy_subscriptions(sqlite_engine):
+    engine = sqlite_engine
     with engine.begin() as c:
         c.execute(text("CREATE TABLE push_subscriptions(id INTEGER PRIMARY KEY, endpoint VARCHAR(2048))"))
         c.execute(text("INSERT INTO push_subscriptions VALUES (1,'legacy')"))

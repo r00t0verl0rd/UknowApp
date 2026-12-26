@@ -6,6 +6,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path, PurePosixPath
 from typing import Annotated
 
@@ -132,7 +133,7 @@ def media_reference_issues(database: Path, data_root: Path, failures: dict | Non
     failures = failures or {}
     issues = []
     media_root = (data_root / "media").resolve()
-    with sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True) as connection:
+    with closing(sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)) as connection:
         connection.row_factory = sqlite3.Row
         for table, schema_query in (
             ("messages", "PRAGMA table_info(messages)"),
@@ -224,7 +225,7 @@ def count_missing_media_references(database: Path, data_root: Path) -> int:
 
 def validate_database(path: Path) -> None:
     try:
-        with sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True) as uploaded:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as uploaded:
             integrity = uploaded.execute("PRAGMA integrity_check").fetchone()
             foreign_key_error = uploaded.execute("PRAGMA foreign_key_check").fetchone()
             tables = {

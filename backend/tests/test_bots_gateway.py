@@ -347,11 +347,11 @@ def test_batch_claim_retry_and_route_order(api):
         assert authorize(db, "beta", {"id":second_private.id,"claim":"c"*32})["id"] == second_private.id
 
 
-def test_additive_recovery_migration(tmp_path):
+def test_additive_recovery_migration(sqlite_engine):
     from app.migrations.delivery_recovery import upgrade_delivery_recovery
-    from sqlalchemy import create_engine, inspect, text
+    from sqlalchemy import inspect, text
 
-    engine = create_engine("sqlite:///" + str(tmp_path / "legacy.sqlite"))
+    engine = sqlite_engine
     with engine.begin() as c:
         for table in ("connector_deliveries", "connector_deletions"):
             c.execute(text("CREATE TABLE " + table + " (id VARCHAR(64) PRIMARY KEY)"))

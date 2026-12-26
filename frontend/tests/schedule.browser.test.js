@@ -601,7 +601,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const chooseZone = async (page, city) => {
       await timezoneTrigger(page).click();
       if (city !== "Автоматически") await page.getByRole("searchbox", { name: "Поиск часового пояса" }).fill(city);
-      await page.getByRole("option", { name: new RegExp(city) }).click();
+      await page.getByRole("option", { name: new RegExp(`^${city}`) }).click();
     };
     await settings();
     assert.match(await timezoneTrigger(admin).textContent(), /Определён автоматически/);

@@ -25,6 +25,15 @@ def _shared_fixture_password_hash(password: str) -> str:
 
 
 @pytest.fixture
+def sqlite_engine(tmp_path):
+    engine = create_engine("sqlite:///" + str(tmp_path / "test.sqlite3"))
+    try:
+        yield engine
+    finally:
+        engine.dispose()
+
+
+@pytest.fixture
 def api(request, monkeypatch, tmp_path):
     if getattr(request, "param", "sqlite") == "postgresql":
         engine = create_engine(request.getfixturevalue("target"))

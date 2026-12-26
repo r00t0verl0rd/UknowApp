@@ -5,6 +5,7 @@ import io
 import json
 import sqlite3
 import zipfile
+from contextlib import closing
 
 from app.modules.administration import common as admin_data
 from app.modules.administration import restore
@@ -21,7 +22,7 @@ def login_admin(client):
 
 def create_database(path, media_path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.executescript(
             """
             CREATE TABLE users (id INTEGER PRIMARY KEY, role TEXT NOT NULL);
@@ -118,7 +119,7 @@ def test_full_backup_and_restore_allow_missing_media_references(api, monkeypatch
     available = data_root / "media" / "available.bin"
     available.parent.mkdir()
     available.write_bytes(b"available")
-    with sqlite3.connect(data_root / "uknowapp.db") as db:
+    with closing(sqlite3.connect(data_root / "uknowapp.db")) as db, db:
         db.execute("INSERT INTO messages (id, metadata_json) VALUES (2, ?)", (json.dumps({
             "media": {"local_path": "available.bin", "archive_status": "stored"},
         }),))
@@ -153,7 +154,7 @@ def test_full_backup_and_restore_allow_missing_media_references(api, monkeypatch
     assert result["status"] == "completed"
     assert available.read_bytes() == b"available"
     assert recovered.read_bytes() == b"recovered locally"
-    with sqlite3.connect(data_root / "uknowapp.db") as db:
+    with closing(sqlite3.connect(data_root / "uknowapp.db")) as db, db:
         assert db.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 2
 
 
@@ -163,20 +164,20 @@ def test_backup_accepts_legacy_metadata(api, monkeypatch, tmp_path):
     setup_data_root(monkeypatch, root)
     database = root / "uknowapp.db"
     create_database(database)
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("ALTER TABLE messages ADD COLUMN content_type TEXT DEFAULT 'text'")
 
     client = api[0]()
     login_admin(client)
     for legacy_json in ("null", "[]", '"old-value"', "not valid JSON"):
-        with sqlite3.connect(database) as connection:
+        with closing(sqlite3.connect(database)) as connection, connection:
             connection.execute(
                 "UPDATE messages SET metadata_json = ?, content_type = 'text'",
                 (legacy_json,),
             )
         assert client.get("/api/admin/data/full").status_code == 200
 
-    with sqlite3.connect(database) as connection:
+    with closing(sqlite3.connect(database)) as connection, connection:
         connection.execute("UPDATE messages SET metadata_json = 'null', content_type = 'voice'")
     assert client.get("/api/admin/data/full").status_code == 200
 
@@ -236,7 +237,7 @@ def test_full_restore_is_staged_then_applied_before_app_start(api, monkeypatch, 
     downloaded = admin.get("/api/admin/data/full")
     assert downloaded.status_code == status.HTTP_200_OK
 
-    with sqlite3.connect(data_root / "uknowapp.db") as connection:
+    with closing(sqlite3.connect(data_root / "uknowapp.db")) as connection, connection:
         connection.execute("UPDATE users SET role = 'changed'")
         connection.commit()
     media.write_bytes(b"changed-media")
@@ -264,14 +265,14 @@ def test_full_restore_is_staged_then_applied_before_app_start(api, monkeypatch, 
 
     # Рабочие данные не меняются до запуска процедуры восстановления.
     assert (data_root / "obsolete.txt").is_file()
-    with sqlite3.connect(data_root / "uknowapp.db") as connection:
+    with closing(sqlite3.connect(data_root / "uknowapp.db")) as connection, connection:
         assert connection.execute("SELECT role FROM users WHERE id = 1").fetchone()[0] == "changed"
 
     assert restore.apply_pending_data_restore() is True
     assert admin.get("/api/admin/data/restore-status").json()["restore"]["status"] == "pending"
     restore.finish_startup_restore(True)
 
-    with sqlite3.connect(data_root / "uknowapp.db") as connection:
+    with closing(sqlite3.connect(data_root / "uknowapp.db")) as connection, connection:
         assert connection.execute("SELECT role FROM users WHERE id = 1").fetchone()[0] == "admin"
     result = admin.get("/api/admin/data/restore-status").json()["restore"]
     assert result["status"] == "completed"
@@ -292,7 +293,7 @@ def test_personal_media_optional_but_archive_integrity_required(api, monkeypatch
     media = root / "media" / "private.txt"
     media.parent.mkdir()
     media.write_bytes(b"abc")
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         db.execute("CREATE TABLE personal_messages(metadata_json TEXT)")
         db.execute("INSERT INTO personal_messages VALUES (?)", (json.dumps({
             "media": {"local_path": "private.txt", "archive_status": "stored", "file_size": 3},
@@ -381,7 +382,7 @@ def test_transfer_to_new_sqlite_path_and_checksum_failure(api, monkeypatch, tmp_
     monkeypatch.setattr(admin_data, "database_path", lambda: destination)
     assert admin.post("/api/admin/data/full", files={"file": ("copy.zip", archive.content)}).status_code == 202
     assert restore.apply_pending_data_restore()
-    with sqlite3.connect(destination) as db:
+    with closing(sqlite3.connect(destination)) as db, db:
         assert db.execute("SELECT role FROM users").fetchone() == ("admin",)
     restore.finish_startup_restore(True)
 
@@ -396,7 +397,7 @@ def test_backup_reports_attachment_failures_and_wal_snapshot(api, monkeypatch, t
     (root / "media").mkdir()
     (root / "media" / "bad.bin").write_bytes(b"short")
     (root / "media" / "unreadable.bin").write_bytes(b"abc")
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         db.execute("PRAGMA journal_mode=WAL")
         db.execute("ALTER TABLE messages ADD COLUMN content_type TEXT")
         db.execute("ALTER TABLE messages ADD COLUMN delivery_status TEXT")
@@ -418,7 +419,7 @@ def test_backup_reports_attachment_failures_and_wal_snapshot(api, monkeypatch, t
         return original_copy(source, destination, *args, **kwargs)
 
     def concurrent_write(*args):
-        with sqlite3.connect(database) as db:
+        with closing(sqlite3.connect(database)) as db, db:
             db.execute("INSERT INTO messages(id, metadata_json, content_type) VALUES (8, '{}', 'text')")
         yield from original_iter(*args)
 
@@ -427,7 +428,7 @@ def test_backup_reports_attachment_failures_and_wal_snapshot(api, monkeypatch, t
     client = api[0]()
     login_admin(client)
     # Keep the WAL connection open so committed data remains in WAL.
-    with sqlite3.connect(database) as writer:
+    with closing(sqlite3.connect(database)) as writer, writer:
         writer.execute("UPDATE messages SET content_type='text' WHERE id=1")
         writer.commit()
         response = client.get("/api/admin/data/full")
@@ -442,10 +443,10 @@ def test_backup_reports_attachment_failures_and_wal_snapshot(api, monkeypatch, t
         assert "data/media/unreadable.bin" not in archive.namelist()
         snapshot = tmp_path / "snapshot.sqlite3"
         snapshot.write_bytes(archive.read("data/uknowapp.db"))
-    with sqlite3.connect(snapshot) as db:
+    with closing(sqlite3.connect(snapshot)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 7
         assert db.execute("SELECT content_type FROM messages WHERE id=1").fetchone()[0] == "text"
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         assert db.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 8
     assert (root / "media" / "bad.bin").read_bytes() == b"short"
 
@@ -491,7 +492,7 @@ def test_backup_skips_same_size_checksum_mismatch_and_zip_read_error(api, monkey
     (root / "media").mkdir()
     (root / "media" / "corrupt.bin").write_bytes(b"bad")
     (root / "media" / "late-error.bin").write_bytes(b"ok")
-    with sqlite3.connect(database) as db:
+    with closing(sqlite3.connect(database)) as db, db:
         db.execute("UPDATE messages SET metadata_json = ? WHERE id = 1", (json.dumps({
             "media": {"archive_status": "stored", "local_path": "corrupt.bin", "file_size": 3,
                       "sha256": hashlib.sha256(b"abc").hexdigest()},

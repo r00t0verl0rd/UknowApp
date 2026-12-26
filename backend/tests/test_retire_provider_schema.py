@@ -5,12 +5,12 @@ from app.core.database import Base
 from app.migrations.provider_channels import migrate_provider_channels, retire_legacy_schema
 from app.models import ExternalEndpoint, Message, MessengerAccount, User
 from helpers import create_conversation
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import inspect, text
 from sqlalchemy.orm import Session
 
 
-def test_migrate_legacy_records_and_drop_old_columns(tmp_path):
-    engine = create_engine("sqlite:///" + str(tmp_path / "legacy.sqlite3"))
+def test_migrate_legacy_records_and_drop_old_columns(sqlite_engine):
+    engine = sqlite_engine
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         teacher = User(full_name="Teacher",role="teacher")

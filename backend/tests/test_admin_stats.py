@@ -1,6 +1,7 @@
 """Regression tests for the admin statistics endpoint with restored legacy data."""
 
 import sqlite3
+from contextlib import closing
 
 from app.models import Conversation, Message, User
 from app.modules.administration import common as admin_data
@@ -11,7 +12,7 @@ def test_stats_tolerates_legacy_message_metadata(api, monkeypatch, tmp_path):
     data_root = tmp_path / "school-data"
     data_root.mkdir()
     database_path = data_root / "uknowapp.db"
-    with sqlite3.connect(database_path) as connection:
+    with closing(sqlite3.connect(database_path)) as connection, connection:
         connection.execute("CREATE TABLE test_snapshot (id INTEGER PRIMARY KEY)")
     media_dir = data_root / "media"
     media_dir.mkdir()

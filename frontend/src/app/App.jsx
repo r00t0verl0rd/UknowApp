@@ -272,7 +272,7 @@ function Application(options) {
       disabled={push.pushBusy}
       title={push.pushBusy ? "Обновляем настройки уведомлений…" : push.pushButtonTitle}
       aria-label={push.pushButtonTitle}
-      aria-pressed={push.pushState.enabled}
+      aria-pressed={String(push.pushState.enabled)}
     >
       {push.pushState.enabled ? <workspaceIcons.PushOn size={17} /> : <workspaceIcons.PushOff size={17} />}
       {push.pushBusy ? "Обновление…" : push.pushState.enabled ? "Включены" : "Выключены"}
