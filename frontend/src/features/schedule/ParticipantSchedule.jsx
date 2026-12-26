@@ -205,11 +205,12 @@ export default function ParticipantSchedule(props) {
             <Button variant="primary" disabled={balanceDisabled()} aria-haspopup="dialog"
               aria-expanded={String(Boolean(grant()))} aria-controls={grant() ? "schedule-balance-popover" : undefined}
               onClick={openGrant}>Занятие +/−</Button>
-            <Show when={grant()}>
-              <ScheduleBalancePopover grant={grant()} anchor={() => balanceAnchor} onClose={() => setGrant(null)}
-                busy={busy} save={save} formError={formError} />
-            </Show>
           </div>
+        } balance={
+          <Show when={grant()}>
+            <ScheduleBalancePopover grant={grant()} anchor={() => balanceAnchor} onClose={() => setGrant(null)}
+              busy={busy} save={save} formError={formError} />
+          </Show>
         } />}
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>

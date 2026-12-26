@@ -44,7 +44,7 @@ export function ScheduleBalancePopover(options) {
   createEffect(() => [], () => {
     panel?.focus({ preventScroll: true });
     const outside = event => {
-      if (!options.anchor()?.contains(event.target)) close(false);
+      if (!options.anchor()?.contains(event.target) && !panel?.contains(event.target)) close(false);
     };
     const escape = event => {
       if (event.key === "Escape" && !options.busy()) {

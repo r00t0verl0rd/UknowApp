@@ -34,32 +34,35 @@ export default function ScheduleParticipantPicker(options) {
         </label>
         {options.action}
       </div>
-      <div id={`schedule-participant-list-${props.viewKey}`} class="schedule-participant-results"
-        role="group" aria-label="Список участников">
-        <For each={groups()} keyed={group => group.role}>
-          {group => (
-            <div class="schedule-participant-group" data-role={group().role} role="group" aria-label={group().label}>
-              <For each={group().people} keyed={entryId}>
-                {participant => {
-                  const selected = () => options.selectedParticipantId() === String(participant().id);
-                  return (
-                    <button type="button" class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
-                      aria-pressed={String(selected())} disabled={options.busy()}
-                      onClick={() => options.chooseParticipant(participant())}>
-                      <span class="schedule-participant-name">{participant().full_name}</span>
-                      {selected() && <span class="schedule-participant-check" aria-hidden="true">✓</span>}
-                    </button>
-                  );
-                }}
-              </For>
-            </div>
+      <div class="schedule-participant-body">
+        <div id={`schedule-participant-list-${props.viewKey}`} class="schedule-participant-results"
+          role="group" aria-label="Список участников">
+          <For each={groups()} keyed={group => group.role}>
+            {group => (
+              <div class="schedule-participant-group" data-role={group().role} role="group" aria-label={group().label}>
+                <For each={group().people} keyed={entryId}>
+                  {participant => {
+                    const selected = () => options.selectedParticipantId() === String(participant().id);
+                    return (
+                      <button type="button" class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
+                        aria-pressed={String(selected())} disabled={options.busy()}
+                        onClick={() => options.chooseParticipant(participant())}>
+                        <span class="schedule-participant-name">{participant().full_name}</span>
+                        {selected() && <span class="schedule-participant-check" aria-hidden="true">✓</span>}
+                      </button>
+                    );
+                  }}
+                </For>
+              </div>
+            )}
+          </For>
+          {groups().length === 0 && (
+            <p class="schedule-participant-empty" role="status">
+              {participants().length === 0 ? "Участников пока нет." : "Ничего не найдено."}
+            </p>
           )}
-        </For>
-        {groups().length === 0 && (
-          <p class="schedule-participant-empty" role="status">
-            {participants().length === 0 ? "Участников пока нет." : "Ничего не найдено."}
-          </p>
-        )}
+        </div>
+        {options.balance}
       </div>
     </div>
   );

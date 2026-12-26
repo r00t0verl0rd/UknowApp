@@ -14,8 +14,9 @@
 .schedule-participant-picker {
   margin-bottom:8px;
 }
-.schedule-participant-toolbar {
+.schedule-participant-body {
   position:relative;
+  min-width:0;
 }
 .schedule-balance-anchor {
   min-width:0;
@@ -130,9 +131,9 @@
 }
 .schedule-counter[data-counter] {
   --schedule-counter-lightness:0.47;
-  --schedule-counter-accent:oklch(var(--schedule-counter-lightness) 0.095 var(--schedule-counter-hue));
-  --schedule-counter-border:color-mix(in oklab, var(--surface) 56%, var(--schedule-counter-accent));
-  --schedule-counter-bg:color-mix(in oklab, var(--surface) 80%, var(--schedule-counter-accent));
+  --schedule-counter-accent:oklch(var(--schedule-counter-lightness) 0.115 var(--schedule-counter-hue));
+  --schedule-counter-border:color-mix(in oklab, var(--surface) 54%, var(--schedule-counter-accent));
+  --schedule-counter-bg:color-mix(in oklab, var(--surface) 77%, var(--schedule-counter-accent));
 }
 :root[data-theme="dark-soft"] .schedule-counter {
   --schedule-counter-lightness:0.76;
@@ -422,6 +423,17 @@ body.schedule-pointer-lock {
     grid-template-columns:minmax(0, 1fr);
   }
 }
+@container (max-width:379px) or (min-width:800px) {
+  .schedule-participant-counters--student [data-counter="active"] {
+    order:1;
+  }
+  .schedule-participant-counters--student [data-counter="available"] {
+    order:2;
+  }
+  .schedule-participant-counters--student [data-counter="past"] {
+    order:3;
+  }
+}
 @media (max-width:640px) {
   .schedule-participant-counters {
     gap:6px;
@@ -530,7 +542,7 @@ body.schedule-pointer-lock {
   position:absolute;
   z-index:12;
   inset-inline-end:0;
-  top:calc(100% + 8px);
+  top:0;
   width:min(340px, 100%);
   box-sizing:border-box;
   padding:16px;
@@ -539,6 +551,25 @@ body.schedule-pointer-lock {
   background:var(--surface);
   color:var(--ink);
   box-shadow:var(--ui-shadow-raised);
+}
+@media (max-width:640px) {
+  .schedule-participant-body {
+    display:grid;
+    grid-template-columns:minmax(0, 1fr);
+  }
+  .schedule-participant-body > :is(.schedule-participant-results, .schedule-balance-popover) {
+    grid-area:1 / 1;
+  }
+  .schedule-participant-body:has(> .schedule-balance-popover) > .schedule-participant-results {
+    visibility:hidden;
+  }
+  .schedule-balance-popover {
+    position:static;
+    width:100%;
+    padding:12px;
+    box-shadow:none;
+    background:var(--surface-input);
+  }
 }
 .schedule-balance-popover h2 {
   margin:0 0 16px;

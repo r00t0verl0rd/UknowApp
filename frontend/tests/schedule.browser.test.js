@@ -231,6 +231,50 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.ok(await apply.isDisabled());
     assert.ok(await minus.isDisabled());
     await checkLayout(admin);
+    const columnCounts = new Set();
+    for (const width of [320, 390, 540, 768, 1280, 1800]) {
+      await admin.setViewportSize({ width, height: 900 });
+      await admin.waitForTimeout(150);
+      const layout = await admin.locator(".schedule-participant-body").evaluate(body => {
+        const panel = body.querySelector(".schedule-balance-popover");
+        const list = body.querySelector(".schedule-participant-results");
+        const toolbar = body.parentElement.querySelector(".schedule-participant-toolbar");
+        const rect = panel.getBoundingClientRect();
+        const parentRect = body.getBoundingClientRect();
+        const toolbarRect = toolbar.getBoundingClientRect();
+        const grid = document.querySelector(".schedule-participant-counters--student");
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        const order = Array.from(grid.children).map(el => {
+          const { top, left } = el.getBoundingClientRect();
+          return { key: el.dataset.counter, top, left };
+        }).sort((a, b) => a.top - b.top || a.left - b.left).map(el => el.key);
+        return { columns, order, position: getComputedStyle(panel).position,
+          listVisibility: getComputedStyle(list).visibility,
+          panelWidth: rect.width, bodyWidth: parentRect.width,
+          leftGap: rect.left - parentRect.left, rightGap: parentRect.right - rect.right,
+          topGap: rect.top - parentRect.top, belowToolbar: rect.top >= toolbarRect.bottom };
+      });
+      columnCounts.add(layout.columns);
+      const expectedOrder = layout.columns === 2 ? ["remaining", "available", "active", "past"] : ["remaining", "active", "available", "past"];
+      assert.deepEqual(layout.order, expectedOrder, `Statistic order at ${width}px`);
+      assert.ok(layout.belowToolbar && Math.abs(layout.topGap) < 1 && Math.abs(layout.rightGap) < 1);
+      if (width <= 640) {
+        assert.equal(layout.position, "static");
+        assert.equal(layout.listVisibility, "hidden");
+        assert.ok(Math.abs(layout.panelWidth - layout.bodyWidth) < 1 && Math.abs(layout.leftGap) < 1);
+      } else {
+        assert.equal(layout.position, "absolute");
+        assert.equal(layout.listVisibility, "visible");
+        assert.ok(layout.panelWidth <= 340);
+      }
+    }
+    assert.deepEqual([...columnCounts].sort(), [1, 2, 4], "All responsive statistic layouts exercised");
+    await admin.setViewportSize({ width: 390, height: 800 });
+    await plus.click();
+    assert.equal(await lessonCount.textContent(), "+1");
+    await minus.click();
+    assert.equal(await lessonCount.textContent(), "0");
+    await admin.setViewportSize({ width: 1280, height: 900 });
     const forms = { 1: "урок", 2: "урока", 4: "урока", 5: "уроков", 11: "уроков", 14: "уроков", 21: "урок", 22: "урока", 25: "уроков" };
     for (let count = 1; count <= 25; count++) {
       await plus.click();
