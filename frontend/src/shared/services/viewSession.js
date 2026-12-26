@@ -101,6 +101,8 @@ function readPosition(element, withAnchor = false) {
   const bounds = element.getBoundingClientRect();
   // Якорь строки надёжнее смещения при изменении высоты контента.
   for (const child of element.querySelectorAll("[data-view-anchor]")) {
+    // Nested calendar slots move independently of the outer page and change with the participant.
+    if (child.closest(".schedule-calendar-scroll")) continue;
     const row = child.getBoundingClientRect();
     if (row.bottom > bounds.top + 2 && row.top < bounds.bottom) {
       position.anchor = {
@@ -200,7 +202,8 @@ export function installViewRestoration({ root, userId, page }) {
       const available = Math.max(0, el.scrollHeight - el.clientHeight);
       let desired = Math.max(0, saved.top);
       let anchorFound = false;
-      if (saved.anchor?.id) {
+      const stableAnchor = saved.anchor?.id && !saved.anchor.id.startsWith("schedule-free-time:");
+      if (stableAnchor) {
         const anchor = [...el.querySelectorAll("[data-view-anchor]")]
           .find(node => node.getAttribute("data-view-anchor") === saved.anchor.id);
         if (anchor) {
@@ -218,7 +221,7 @@ export function installViewRestoration({ root, userId, page }) {
         el.scrollLeft = saved.left || 0;
       }
       // Сохраняем якорь, пока нужные строки не загружены.
-      if (available + 2 >= desired && (!saved.anchor || anchorFound)) {
+      if (available + 2 >= desired && (!stableAnchor || anchorFound)) {
         delete pendingRestore[name];
       }
     }
