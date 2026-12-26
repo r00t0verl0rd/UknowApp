@@ -35,17 +35,21 @@
 .schedule-participant-group + .schedule-participant-group {
   border-top:1px solid var(--ui-border-strong);
 }
+.schedule-participant-group[data-role="student"] {
+  --participant-accent:var(--role-student);
+  --participant-soft:var(--role-student-soft);
+  --participant-border:var(--role-student-border);
+}
+.schedule-participant-group[data-role="teacher"] {
+  --participant-accent:var(--role-teacher);
+  --participant-soft:var(--role-teacher-soft);
+  --participant-border:var(--role-teacher-border);
+}
 .schedule-participant-group-label {
   padding:7px 12px 4px;
   font-size:12px;
   font-weight:750;
-  color:var(--muted);
-}
-.schedule-participant-group-label.student {
-  color:var(--role-student);
-}
-.schedule-participant-group-label.teacher {
-  color:var(--role-teacher);
+  color:var(--participant-accent);
 }
 .schedule-participant-option {
   display:flex;
@@ -58,7 +62,7 @@
   border:0;
   border-radius:0;
   background:transparent;
-  color:var(--ink);
+  color:var(--participant-accent);
   font-size:var(--type-body);
   font-weight:var(--type-participant-weight);
   line-height:1.3;
@@ -66,12 +70,12 @@
 }
 @media (hover: hover) and (pointer: fine) {
   .schedule-participant-option:hover:not(:disabled) {
-    background:var(--ui-control-hover);
+    background:color-mix(in srgb, var(--surface-input) 80%, var(--participant-soft));
   }
 }
 .schedule-participant-option.is-selected {
-  background:var(--ui-selected-bg);
-  color:var(--purple);
+  background:color-mix(in srgb, var(--participant-soft) 82%, var(--participant-border));
+  box-shadow:inset 3px 0 0 var(--participant-accent);
 }
 .schedule-participant-name {
   flex:1;
@@ -82,7 +86,7 @@
 }
 .schedule-participant-check {
   flex:none;
-  color:var(--purple);
+  color:inherit;
 }
 .schedule-participant-empty {
   margin:0;

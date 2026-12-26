@@ -38,8 +38,8 @@ export default function ScheduleParticipantPicker(options) {
         role="group" aria-label="Список участников">
         <For each={groups()} keyed={group => group.role}>
           {group => (
-            <div class="schedule-participant-group" role="group" aria-label={group().label}>
-              <div class={`schedule-participant-group-label ${group().role}`}>{group().label}</div>
+            <div class="schedule-participant-group" data-role={group().role} role="group" aria-label={group().label}>
+              {group().role === "teacher" && <div class="schedule-participant-group-label">{group().label}</div>}
               <For each={group().people} keyed={entryId}>
                 {participant => {
                   const selected = () => options.selectedParticipantId() === String(participant().id);
