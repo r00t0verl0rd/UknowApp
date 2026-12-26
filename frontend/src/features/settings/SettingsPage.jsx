@@ -41,8 +41,7 @@ function TimezoneSettings(props) {
     </span><span class="workspace-timezone-clock">{details().time}</span></>;
   };
   return <section class="settings-section" aria-labelledby="workspace-timezone-label">
-    <SectionHeading id="workspace-timezone-label" title="Часовой пояс" icon={Clock}
-      description="Время уроков и напоминаний." />
+    <SectionHeading id="workspace-timezone-label" title="Часовой пояс" icon={Clock} />
     <div class="workspace-timezone-control">
       <button type="button" class="workspace-timezone-trigger" aria-expanded={String(expanded())}
         aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
@@ -91,18 +90,19 @@ export default function SettingsPage(props) {
         <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />
         <div class="settings-device">
           <div class="settings-device-copy">
-            <strong>Push на этом устройстве</strong>
-            <p>Включаются отдельно на каждом устройстве.</p>
+            <strong>Push-уведомления</strong>
+            <p>На этом устройстве</p>
           </div>
           {props.pushToggle}
         </div>
         <div class="settings-account-heading">
           <h3>Уведомления аккаунта</h3>
-          <p>Действуют на всех устройствах аккаунта.</p>
+          <p>{props.pushEnabled ? "Настройки для всех устройств" : "На этом устройстве push отключены. Настройки сохраняются для других устройств."}</p>
         </div>
-        <div class="settings-notification-list"><NotificationPreferences /></div>
+        <div class="settings-notification-list" classList={{ "is-device-off": !props.pushEnabled }}><NotificationPreferences /></div>
       </section>
       <div class="settings-personal">
+        <TimezoneSettings profile={props.profile} />
         <section class="settings-section" aria-labelledby="settings-appearance-title">
           <SectionHeading id="settings-appearance-title" title="Оформление" icon={Sun} />
           <div class="settings-theme-options" role="group" aria-label="Тема оформления">
@@ -116,7 +116,6 @@ export default function SettingsPage(props) {
             </Button>
           </div>
         </section>
-        <TimezoneSettings profile={props.profile} />
       </div>
     </div>
   </section>;
