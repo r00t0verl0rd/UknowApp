@@ -10,6 +10,9 @@ const lessonDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric",
 });
 const lessonClock = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
+const lessonPlural = new Intl.PluralRules("ru");
+const lessonForms = { one: "урок", few: "урока", many: "уроков" };
+const signedNumber = value => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value)}`;
 
 function LessonTime(props) {
   const start = Date.parse(props.start);
@@ -57,10 +60,11 @@ export function ScheduleBalancePopover(options) {
     };
   });
   const minutes = () => quantity() * freeTimeDuration;
+  const balanceTitle = () => quantity() > 0 ? "Начислить уроки" : quantity() < 0 ? "Списать уроки" : "Изменить баланс";
   return (
     <div id="schedule-balance-popover" class="schedule-balance-popover" role="dialog"
       aria-labelledby="schedule-balance-title" tabindex="-1" ref={element => { panel = element; }}>
-      <h2 id="schedule-balance-title">Выдать время · {options.grant.name}</h2>
+      <h2 id="schedule-balance-title">{balanceTitle()} · {options.grant.name}</h2>
       <form onSubmit={async event => {
         event.preventDefault();
         const amount = quantity();
@@ -72,9 +76,15 @@ export function ScheduleBalancePopover(options) {
         <div class="schedule-balance-stepper">
           <Button variant="danger" aria-label="Снять 50 минут" disabled={options.busy() || quantity() <= minQuantity()}
             onClick={() => adjust(-1)}>−</Button>
-          <output class="schedule-balance-minutes" aria-label="Изменение времени" aria-live="polite">
-            <strong>{minutes() > 0 ? "+" : minutes() < 0 ? "−" : ""}{Math.abs(minutes())}</strong>
-            <span>мин</span>
+          <output class="schedule-balance-display" aria-label="Изменение времени и количества уроков" aria-live="polite">
+            <span class="schedule-balance-counter schedule-balance-minutes">
+              <strong>{signedNumber(minutes())}</strong>
+              <span>мин</span>
+            </span>
+            <span class="schedule-balance-counter schedule-balance-lessons">
+              <strong>{signedNumber(quantity())}</strong>
+              <span>{lessonForms[lessonPlural.select(Math.abs(quantity()))]}</span>
+            </span>
           </output>
           <Button variant="success" aria-label="Добавить 50 минут" disabled={options.busy() || quantity() >= 1000}
             onClick={() => adjust(1)}>+</Button>
