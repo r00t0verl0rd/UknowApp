@@ -264,7 +264,7 @@
 }
 .schedule-calendar {
   display:grid;
-  grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 164px));
+  grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 184px));
   grid-template-rows:var(--schedule-header-height) auto;
   width:max-content;
   min-width:100%;
