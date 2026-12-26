@@ -106,7 +106,9 @@
   color:var(--muted);
 }
 .workspace-timezone-trigger[aria-expanded="true"] {
-  @include primitives.selected;
+  background:var(--surface-input);
+  border-color:var(--ui-selected-border);
+  color:var(--app-foreground);
 }
 .workspace-timezone-trigger[aria-expanded="true"] > svg {
   transform:rotate(180deg);
@@ -114,40 +116,54 @@
 .workspace-timezone-choices {
   display:grid;
   gap:8px;
-  padding-top:8px;
+  margin-top:8px;
+  padding:8px;
   min-width:0;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  background:var(--surface);
+  box-shadow:var(--ui-shadow-raised);
 }
 .workspace-timezone-choices > .workspace-search {
   width:100%;
+  box-sizing:border-box;
+  background:var(--surface-input);
+  color:var(--app-foreground);
+  border-color:var(--ui-border);
 }
 .workspace-timezone-results {
   max-height:240px;
   overflow-y:auto;
   overscroll-behavior:contain;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-md);
-  background:var(--surface);
+  padding:3px;
+  border:0;
+  border-radius:var(--ui-radius-sm);
+  background:transparent;
 }
 .workspace-timezone-choice {
   min-height:48px;
   border:0;
-  border-radius:0;
+  border-radius:var(--ui-radius-sm);
   background:transparent;
+  color:var(--app-foreground);
+  transition:background var(--ui-transition-fast), color var(--ui-transition-fast);
 }
 .workspace-timezone-choice + .workspace-timezone-choice {
-  border-top:1px solid var(--ui-border);
+  margin-top:2px;
 }
 .workspace-timezone-choice > svg {
   flex:none;
   visibility:hidden;
-  color:var(--purple);
+  color:var(--ui-selected-text);
 }
 .workspace-timezone-choice[aria-selected="true"] > svg {
   visibility:visible;
 }
-.workspace-timezone-choice:hover,
-.workspace-timezone-trigger:hover {
-  background:var(--ui-control-hover);
+@media (hover: hover) {
+  .workspace-timezone-choice:hover,
+  .workspace-timezone-trigger:hover {
+    background:var(--ui-control-hover);
+  }
 }
 .workspace-timezone-choice[aria-selected="true"] {
   background:var(--ui-selected-bg);
