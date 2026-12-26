@@ -264,7 +264,7 @@
 }
 .schedule-calendar {
   display:grid;
-  grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 152px));
+  grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 164px));
   grid-template-rows:var(--schedule-header-height) auto;
   width:max-content;
   min-width:100%;
@@ -502,7 +502,7 @@ body.schedule-pointer-lock {
     font-size:12px;
   }
   .schedule-calendar {
-    --schedule-day-width:clamp(124px, 31vw, 142px);
+    --schedule-day-width:clamp(136px, 33vw, 154px);
     grid-template-columns:44px repeat(var(--schedule-day-count), var(--schedule-day-width));
   }
   .schedule-calendar-corner,
