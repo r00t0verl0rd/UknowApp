@@ -167,7 +167,7 @@ export default function WorkspaceLayout(options) {
         >
           <Show when={options.page === "settings"} fallback={options.children}>
             <SettingsPage profile={options.profile} theme={options.theme}
-              toggleTheme={options.toggleTheme} pushToggle={options.pushToggle} />
+              toggleTheme={options.toggleTheme} pushToggle={options.pushToggle} pushEnabled={options.pushEnabled} />
           </Show>
         </div>
       </main>
