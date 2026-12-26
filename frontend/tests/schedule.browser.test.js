@@ -678,13 +678,15 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Назад" }).click();
     assert.deepEqual(actions, ["grant", "open"]);
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+    assert.doesNotMatch(await student.getByRole("alertdialog", { name: "Записаться на занятие?" }).textContent(),
+      /Будет использовано|На баланс.*верн[её]тся/i);
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     const teacherBooked = teacher.locator(".schedule-free-time-block.is-booked");
     await teacherBooked.waitFor();
     await teacherBooked.click();
     const teacherCancel = teacher.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
     await teacherCancel.waitFor();
-    assert.match(await teacherCancel.locator(".hint").textContent(), /На баланс ученику вернётся 1 занятие\./);
+    assert.doesNotMatch(await teacherCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
     assert.equal(await teacherCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
     await teacherCancel.getByRole("button", { name: "Назад" }).click();
     await teacher.setViewportSize({ width: 1280, height: 900 });
@@ -711,7 +713,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await studentBooked.click();
     const studentCancel = student.getByRole("alertdialog", { name: "Отменить запись?" });
     await studentCancel.waitFor();
-    assert.match(await studentCancel.locator(".hint").textContent(), /На баланс вернётся 1 занятие\./);
+    assert.doesNotMatch(await studentCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
     assert.equal(await studentCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
     await student.setViewportSize({ width: 320, height: 800 });
     const cancelBooking = studentCancel.getByRole("button", { name: "Отменить", exact: true });

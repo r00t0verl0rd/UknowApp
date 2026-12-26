@@ -302,7 +302,7 @@ export default function ParticipantSchedule(props) {
           canMove={canMove} canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
-      <ScheduleDialogs role={props.participant ? props.role : "admin"} restriction={restriction} setRestriction={setRestriction} restrictionMessage={props.role === "student" ? "Отменить запись можно не позднее чем за 5 часов до начала." : "Изменить запись можно не позднее чем за 5 часов до начала."}
+      <ScheduleDialogs restriction={restriction} setRestriction={setRestriction} restrictionMessage={props.role === "student" ? "Отменить запись можно не позднее чем за 5 часов до начала." : "Изменить запись можно не позднее чем за 5 часов до начала."}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError}
         busy={busy} changeSlot={changeSlot} />
     </div>
