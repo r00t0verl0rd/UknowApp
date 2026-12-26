@@ -1,11 +1,9 @@
-import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, onCleanup } from "solid-js";
 import { calendarDefaultHour, calendarHourHeight } from "./calendarDates.js";
 
 export const windowDays = 42;
 const shiftDays = 14;
 const edgeDays = 4;
-const utcDay = date => Math.floor(wallDate(date).getTime() / 86_400_000);
 
 export function createCalendarWindow(options) {
   let dayWidth = 0;
@@ -14,22 +12,31 @@ export function createCalendarWindow(options) {
   let adjusting = false;
   let frame;
 
+  const windowBounds = () => {
+    const { minDayOffset, maxDayOffset } = options.navigationBounds();
+    return { minStart: minDayOffset, maxStart: maxDayOffset - windowDays + 1 };
+  };
   function position(start, left, resetTime = false) {
+    const { minStart, maxStart } = windowBounds();
+    const clampedStart = Math.max(minStart, Math.min(maxStart, start));
+    // Preserve the visible date if the final virtual window shifts by fewer
+    // than fourteen days at either hard boundary.
+    const clampedLeft = left + (start - clampedStart) * dayWidth;
     adjusting = true;
-    options.setDayRangeStart(start);
+    options.setDayRangeStart(clampedStart);
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
       const element = options.scrollElement();
-      element.scrollLeft = left;
+      element.scrollLeft = clampedLeft;
       if (resetTime) element.scrollTop = calendarDefaultHour * calendarHourHeight;
       adjusting = false;
-      options.setVisibleDayOffset(start + Math.floor(element.scrollLeft / dayWidth));
+      options.setVisibleDayOffset(clampedStart + Math.floor(element.scrollLeft / dayWidth));
     });
   }
 
   function goToToday() {
     if (!dayWidth) return;
-    const today = utcDay(new Date()) - utcDay(options.origin);
+    const today = options.navigationBounds().todayOffset;
     position(today - shiftDays, shiftDays * dayWidth, true);
   }
 
@@ -39,9 +46,10 @@ export function createCalendarWindow(options) {
     const start = options.dayRangeStart();
     options.setVisibleDayOffset(start + Math.floor(left / dayWidth));
     if (options.activeDrag()) return;
-    if (left < dayWidth * edgeDays) {
+    const { minStart, maxStart } = windowBounds();
+    if (left < dayWidth * edgeDays && start > minStart) {
       position(start - shiftDays, left + shiftDays * dayWidth);
-    } else if (maxScroll - left < dayWidth * edgeDays) {
+    } else if (maxScroll - left < dayWidth * edgeDays && start < maxStart) {
       position(start + shiftDays, left - shiftDays * dayWidth);
     }
   }
@@ -76,6 +84,14 @@ export function createCalendarWindow(options) {
     observer.observe(firstDay);
     measure();
     return () => observer.disconnect();
+  });
+  // Update the limits when the local calendar day or selected timezone changes,
+  // even if the workspace stays open across midnight.
+  createEffect(() => [options.calendarActive(), options.navigationBounds().minDayOffset, options.navigationBounds().maxDayOffset], ([active]) => {
+    if (!active || !dayWidth) return;
+    const start = options.dayRangeStart();
+    const { minStart, maxStart } = windowBounds();
+    if (start < minStart || start > maxStart) position(start, options.scrollElement().scrollLeft);
   });
   onCleanup(() => cancelAnimationFrame(frame));
 

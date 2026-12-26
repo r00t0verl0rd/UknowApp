@@ -693,6 +693,7 @@ body.schedule-pointer-lock {
   position:absolute;
   inset:0;
   pointer-events:none;
-  background:repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px, transparent 1px var(--schedule-five-minute-height));
+  background-color:color-mix(in srgb, var(--purple) 7%, transparent);
+  background-image:repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px, transparent 1px var(--schedule-five-minute-height));
   clip-path:inset(var(--schedule-past-height, 0%) 0 0 0);
 }

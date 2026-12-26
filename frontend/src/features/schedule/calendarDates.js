@@ -19,4 +19,22 @@ export const dayStart = (offset, origin = new Date()) => {
     .toISOString().slice(0, 10);
   return startOfZonedDay(day);
 };
+// Date arithmetic is performed in the selected calendar timezone, not in
+// elapsed milliseconds. Clamp month ends (e.g. May 31 -> February 28/29).
+const dayNumber = date => Math.floor(date.getTime() / 86_400_000);
+const shiftMonths = (date, months) => {
+  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(date.getUTCDate(), lastDay));
+  return target;
+};
+export function calendarNavigationBounds(origin, now = new Date()) {
+  const baseDay = dayNumber(wallDate(origin));
+  const today = wallDate(now);
+  return {
+    todayOffset: dayNumber(today) - baseDay,
+    minDayOffset: dayNumber(shiftMonths(today, -3)) - baseDay,
+    maxDayOffset: dayNumber(shiftMonths(today, 12)) - baseDay,
+  };
+}
 export const slotStart = (day, minute) => zonedSlotStart(day, minute);

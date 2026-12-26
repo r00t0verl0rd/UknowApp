@@ -3,7 +3,7 @@ import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
 import {
-  calendarDateKey, calendarMinute, calendarDefaultHour, calendarHourHeight, dayKey, dayStart, entryId, formatCalendarTime,
+  calendarDateKey, calendarMinute, calendarDefaultHour, calendarHourHeight, calendarNavigationBounds, dayKey, dayStart, entryId, formatCalendarTime,
   formatDayMonth, formatMonth, freeTimeDuration, hours, slotStart,
   snapToCalendarStep, snapToCursorStep, weekDays,
 } from "./calendarDates.js";
@@ -19,6 +19,7 @@ export default function ScheduleCalendar(options) {
   const [cursorPosition, setCursorPosition] = createSignal(null);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
   const calendarActive = () => props.open && calendarVisible() && calendarMounted();
+  const navigationBounds = createMemo(() => calendarNavigationBounds(options.origin, options.now()));
   let calendarScroll;
   const {
     activeDrag, setActiveDrag, startDrag, calendarPoint,
@@ -26,7 +27,7 @@ export default function ScheduleCalendar(options) {
   } = createCalendarDrag({ ...options, scrollElement: () => calendarScroll });
   const { goToToday, handleCalendarScroll } = createCalendarWindow({
     calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
-    origin: options.origin, scrollElement: () => calendarScroll, activeDrag,
+    navigationBounds, scrollElement: () => calendarScroll, activeDrag,
   });
   createEffect(calendarActive, (active) => {
     if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag);
@@ -63,8 +64,10 @@ export default function ScheduleCalendar(options) {
     };
   }));
   const visibleRange = () => {
-    const start = wallDate(dayStart(visibleDayOffset(), options.origin));
-    const end = wallDate(dayStart(visibleDayOffset() + 6, options.origin));
+    const { minDayOffset, maxDayOffset } = navigationBounds();
+    const offset = Math.max(minDayOffset, Math.min(maxDayOffset, visibleDayOffset()));
+    const start = wallDate(dayStart(offset, options.origin));
+    const end = wallDate(dayStart(Math.min(maxDayOffset, offset + 6), options.origin));
     if (start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth()) {
       return `${start.getUTCDate()} — ${end.getUTCDate()} ${formatMonth.format(end)} ${end.getUTCFullYear()}`;
     }

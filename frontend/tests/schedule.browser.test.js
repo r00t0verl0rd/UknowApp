@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { chromium } from "playwright";
 import { preview } from "vite";
 
-test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 60000 }, async () => {
+test("admin grants a lesson and teacher opens a slot that the student sees immediately", { timeout: 90000 }, async () => {
   const port = 22274;
   const clients = new Set();
   const events = createServer((_request, response) => {
@@ -669,6 +669,42 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         return tracks[Math.floor(region.scrollLeft / width)]?.dataset.calendarDate === wanted;
       }, target);
       assert.equal(await days.count(), 42);
+    }
+    const limits = await student.evaluate(() => {
+      const current = new Date();
+      const shift = months => {
+        const d = new Date(current.getFullYear(), current.getMonth() + months, 1);
+        const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        d.setDate(Math.min(current.getDate(), last));
+        return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+      };
+      return { earliest: shift(-3), latest: shift(12) };
+    });
+    for (const direction of [1, -1]) {
+      const limit = direction > 0 ? limits.latest : limits.earliest;
+      const edgeDay = direction > 0 ? days.last() : days.first();
+      for (let attempt = 0; attempt < 42; attempt++) {
+        const before = await edgeDay.getAttribute("data-calendar-date");
+        await calendarRegion.evaluate((region, side) => {
+          region.scrollLeft = side > 0 ? region.scrollWidth - region.clientWidth : 0;
+        }, direction);
+        if (before === limit) break;
+        await student.waitForFunction(({ before, direction }) => {
+          const tracks = document.querySelectorAll("[data-calendar-date]");
+          return (direction > 0 ? tracks[tracks.length - 1] : tracks[0]).dataset.calendarDate !== before;
+        }, { before, direction });
+      }
+      await student.waitForFunction(({ limit, direction }) => {
+        const region = document.querySelector(".schedule-calendar-scroll");
+        const tracks = region.querySelectorAll("[data-calendar-date]");
+        const edge = direction > 0 ? tracks[tracks.length - 1] : tracks[0];
+        return edge.dataset.calendarDate === limit &&
+          Math.abs(region.scrollLeft - (direction > 0 ? region.scrollWidth - region.clientWidth : 0)) <= 1;
+      }, { limit, direction });
+      assert.equal(await edgeDay.getAttribute("data-calendar-date"), limit);
+      const keys = await days.evaluateAll(items => items.map(el => el.dataset.calendarDate));
+      assert.ok(keys.every(key => key >= limits.earliest && key <= limits.latest));
+      assert.equal(keys.length, 42);
     }
     await student.getByRole("button", { name: "Вернуться к текущей дате" }).click();
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
