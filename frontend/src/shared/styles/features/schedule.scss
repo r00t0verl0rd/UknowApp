@@ -163,8 +163,7 @@
   --schedule-counter-hue:131;
 }
 .schedule-counter[data-counter="past"] {
-  /* Rose hue of the brand's burgundy accent, normalized with the other statistics. */
-  --schedule-counter-hue:15;
+  --schedule-counter-hue:95;
 }
 .schedule-counter dt {
   color:var(--schedule-counter-accent, var(--muted));
