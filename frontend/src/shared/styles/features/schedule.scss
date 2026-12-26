@@ -581,12 +581,14 @@ body.schedule-pointer-lock {
   white-space:nowrap;
 }
 
-/* Keep both grid items aligned when the balance form needs extra height. */
-.schedule-participant-body:has(> .schedule-balance-popover) > .schedule-participant-results {
+/* The form sizes the overlay row; the list keeps its normal sizing when closed. */
+.schedule-participant-body.is-balance-open {
+  position:relative;
+}
+.schedule-participant-body.is-balance-open > .schedule-participant-results {
+  position:absolute;
+  inset:0;
   max-height:none;
-  min-height:0;
-  align-self:stretch;
-  contain:size;
 }
 
 .schedule-balance-popover {
@@ -607,7 +609,7 @@ body.schedule-pointer-lock {
   box-shadow:var(--ui-shadow-raised);
 }
 @media (max-width:640px) {
-  .schedule-participant-body:has(> .schedule-balance-popover) > .schedule-participant-results {
+  .schedule-participant-body.is-balance-open > .schedule-participant-results {
     visibility:hidden;
   }
   .schedule-balance-popover {

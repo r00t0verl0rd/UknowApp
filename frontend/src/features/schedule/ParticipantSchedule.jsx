@@ -240,7 +240,7 @@ export default function ParticipantSchedule(props) {
     <div class="schedule-calendar-panel">
 
       {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={requestedParticipantId}
-        chooseParticipant={chooseParticipant} busy={busy} pendingParticipantId={pendingParticipantId} action={
+        chooseParticipant={chooseParticipant} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
             <Button variant="primary" disabled={balanceDisabled()}
               class={switchingParticipant() && selectedRole() === "student" && scheduleData() ? "is-switching-participant" : undefined}

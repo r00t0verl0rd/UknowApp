@@ -34,7 +34,7 @@ export default function ScheduleParticipantPicker(options) {
         </label>
         {options.action}
       </div>
-      <div class="schedule-participant-body">
+      <div class={`schedule-participant-body${options.balanceOpen?.() ? " is-balance-open" : ""}`}>
         <div id={`schedule-participant-list-${props.viewKey}`} class="schedule-participant-results"
           role="group" aria-label="Список участников">
           <For each={groups()} keyed={group => group.role}>
