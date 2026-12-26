@@ -61,7 +61,11 @@ export default function NotificationPreferences() {
     const controller = new AbortController();
     setError("");
     request(endpoint, { signal: controller.signal }).then(value => {
-      if (!controller.signal.aborted) setData(value);
+      if (controller.signal.aborted) return;
+      if (!value?.categories || !Array.isArray(value.participants)) {
+        throw new Error("Некорректные настройки уведомлений");
+      }
+      setData(value);
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });

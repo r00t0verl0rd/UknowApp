@@ -45,6 +45,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           permissions: ["dialogs.own", "boards.view", "structure.view",
             ...(role === "admin" ? ["school.manage", "users.manage"] : [])] } });
       }
+      if (url.pathname === "/api/push/preferences") {
+        return route.fulfill({ json: { categories: {
+          chat: { enabled: true }, booking: { enabled: false, participant_ids: null },
+          change: { enabled: false, participant_ids: null },
+        }, participants: [] } });
+      }
       if (url.pathname === "/api/view-preferences") {
         const key = "value:settings.timezone";
         const value = route.request().method() === "PATCH" ? route.request().postDataJSON().values[key] : undefined;
@@ -499,6 +505,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           ] });
         }
         await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await session.send("Emulation.setTouchEmulationEnabled", { enabled: false });
         await session.detach();
       } else {
         await admin.mouse.move(state.x, state.y);
@@ -582,7 +589,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       await admin.waitForTimeout(250);
       let bounds = await settingsDialog.boundingBox();
       assert.ok(Math.abs(bounds.y + bounds.height / 2 - 400) < 3, "Settings are vertically centered");
-      assert.ok(bounds.height < 500 && bounds.width <= width - 20, "Collapsed settings remain compact");
+      // Notification categories add rows even with the timezone choices collapsed.
+      assert.ok(bounds.height <= 772 && bounds.width <= width - 20, "Collapsed settings keep viewport margins");
+      assert.equal(await timezoneTrigger(admin).getAttribute("aria-expanded"), "false");
       await timezoneTrigger(admin).click();
       await admin.getByRole("searchbox", { name: "Поиск часового пояса" }).waitFor();
       await admin.waitForTimeout(250);

@@ -4,8 +4,8 @@ from datetime import UTC, datetime
 from urllib.parse import urlencode
 
 from sqlalchemy import select
-from sqlalchemy.orm import aliased
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import aliased
 
 from app.core import database
 from app.models import LessonSlot, User

@@ -21,9 +21,9 @@ from sqlalchemy.orm import Session
 
 from app.core import config, database, runtime_database
 from app.models import PanelSession, PushJob, PushSubscription
-from app.modules.notifications.preferences import enabled, reminder_is_current, settings_for
 from app.modules.notifications import vapid
 from app.modules.notifications.endpoints import is_safe_push_endpoint
+from app.modules.notifications.preferences import enabled, reminder_is_current, settings_for
 from app.modules.notifications.reset import (
     forget_subscriptions,
     prune_inactive_subscriptions,
