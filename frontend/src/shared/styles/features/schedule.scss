@@ -133,19 +133,19 @@
   --schedule-counter-text:var(--role-teacher);
 }
 .schedule-counter:is([data-counter="available"], [data-counter="open"]) {
-  --schedule-counter-bg:var(--selection-grass-bg);
-  --schedule-counter-border:var(--selection-grass-border);
-  --schedule-counter-text:var(--selection-grass-text);
-}
-.schedule-counter[data-counter="active"] {
   --schedule-counter-bg:color-mix(in srgb, var(--surface) 85%, var(--info));
   --schedule-counter-border:color-mix(in srgb, var(--ui-border) 72%, var(--info));
   --schedule-counter-text:color-mix(in srgb, var(--info) 70%, var(--ink));
 }
+.schedule-counter[data-counter="active"] {
+  --schedule-counter-bg:var(--selection-grass-bg);
+  --schedule-counter-border:var(--selection-grass-border);
+  --schedule-counter-text:var(--selection-grass-text);
+}
 .schedule-counter[data-counter="past"] {
-  --schedule-counter-bg:var(--role-student-soft);
-  --schedule-counter-border:var(--role-student-border);
-  --schedule-counter-text:var(--role-student);
+  --schedule-counter-bg:var(--red-soft);
+  --schedule-counter-border:var(--red-border);
+  --schedule-counter-text:color-mix(in srgb, var(--red) 55%, var(--ink));
 }
 .schedule-counter dt {
   color:var(--schedule-counter-text, var(--muted));
