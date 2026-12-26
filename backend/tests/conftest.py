@@ -25,12 +25,15 @@ def _shared_fixture_password_hash(password: str) -> str:
 
 
 @pytest.fixture
-def api(monkeypatch, tmp_path):
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+def api(request, monkeypatch, tmp_path):
+    if getattr(request, "param", "sqlite") == "postgresql":
+        engine = create_engine(request.getfixturevalue("target"))
+    else:
+        engine = create_engine(
+            "sqlite://",
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
     Base.metadata.create_all(engine)
     runtime_engine = create_engine("sqlite:///" + str(tmp_path / "runtime.db"), connect_args={"check_same_thread": False})
     runtime_database.RuntimeBase.metadata.create_all(runtime_engine)

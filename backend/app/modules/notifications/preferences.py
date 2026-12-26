@@ -83,6 +83,10 @@ def get_preferences(principal: PanelUser, db: Db):
             select(User.id, User.full_name, User.role).where(
                 User.archived_at.is_(None), User.role.in_(("student", "teacher")),
             ).order_by(User.full_name, User.id))]
+        active_ids = {person["id"] for person in people}
+        for setting in result.values():
+            if setting.get("participant_ids") is not None:
+                setting["participant_ids"] = sorted(active_ids.intersection(setting["participant_ids"]))
     return {"categories": result, "participants": people}
 
 
@@ -97,9 +101,9 @@ def set_preference(category: str, payload: CategoryInput, principal: PanelUser, 
         value["minutes"] = payload.minutes
     if role == "admin" and category != "chat":
         ids = sorted(set(payload.participant_ids)) if payload.participant_ids is not None else None
-        if ids and set(db.scalars(select(User.id).where(User.id.in_(ids),
-                User.role.in_(("student", "teacher")), User.archived_at.is_(None)))) != set(ids):
-            raise HTTPException(422, "Участник не найден")
+        if ids:
+            ids = sorted(db.scalars(select(User.id).where(User.id.in_(ids),
+                User.role.in_(("student", "teacher")), User.archived_at.is_(None))))
         value["participant_ids"] = ids
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     statement = insert(ViewPreference).values(account_key=key, name=PUSH_CATEGORY_PREFIX + category,
@@ -155,4 +159,8 @@ def notification_access(payload: NotificationAccess, principal: PanelUser, main:
     if payload.category == "reminder" and (payload.reminder is None or
             not reminder_is_current(main, account, setting, payload.reminder.model_dump())):
         raise HTTPException(403, "Напоминание устарело")
-    return {"ok": True}
+    key, _, _ = owner(principal)
+    raw_timezone = main.scalar(select(ViewPreference.value).where(
+        ViewPreference.account_key == key, ViewPreference.name == "value:settings.timezone"))
+    timezone = json.loads(raw_timezone) if raw_timezone else "auto"
+    return {"ok": True, "timezone": timezone if isinstance(timezone, str) else "auto"}

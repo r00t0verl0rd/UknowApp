@@ -1,5 +1,10 @@
 from test_access_control import login
 
+import pytest
+from test_sqlite_to_postgres import target  # noqa: F401
+
+pytestmark = pytest.mark.parametrize("api", ["sqlite", "postgresql"], indirect=True)
+
 
 def test_view_preferences_are_scoped_to_authenticated_account(api):
     make_client, _, _ = api

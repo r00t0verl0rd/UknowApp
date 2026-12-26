@@ -76,8 +76,25 @@ async function displaySchedulePush(payload) {
     });
     return "generic";
   }
+  let body = typeof payload.body === "string" ? payload.body.trim() : "";
+  if (Number.isSafeInteger(payload.lesson_start)) {
+    const { timezone } = await access.json().catch(() => ({}));
+    const date = new Date(payload.lesson_start * 1000);
+    const options = { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+    if (Number.isFinite(date.getTime())) {
+      let formatted;
+      try {
+        formatted = new Intl.DateTimeFormat("ru-RU", {
+          ...options, ...(timezone && timezone !== "auto" ? { timeZone: timezone } : {}),
+        }).format(date);
+      } catch {
+        formatted = new Intl.DateTimeFormat("ru-RU", options).format(date);
+      }
+      body += " · " + formatted;
+    }
+  }
   await self.registration.showNotification("UknowSchool", {
-    body: typeof payload.body === "string" ? payload.body.trim() : "",
+    body,
     icon: "/logo-big.png", badge: "/logo-192.png",
     tag: payload.tag || "uknowapp-schedule", data: { url: target.pathname + target.search },
   });

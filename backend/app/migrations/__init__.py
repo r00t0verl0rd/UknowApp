@@ -67,6 +67,12 @@ def create_view_preferences(connection):
     ViewPreference.__table__.create(connection, checkfirst=True)
 
 
+def create_lesson_slot_status_start_index(connection):
+    from app.models import LessonSlot
+    index = next(index for index in LessonSlot.__table__.indexes if index.name == "ix_lesson_slots_status_start")
+    index.create(connection, checkfirst=True)
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -92,6 +98,7 @@ MIGRATIONS = (
     ("2026-12-26-archived-at-timezone", upgrade_archived_at_timezone),
     ("2026-12-26-remove-lesson-correction-reason", remove_lesson_correction_reason),
     ("2026-12-26-view-preferences", create_view_preferences),
+    ("2026-12-26-lesson-slot-status-start-index", create_lesson_slot_status_start_index),
 )
 
 

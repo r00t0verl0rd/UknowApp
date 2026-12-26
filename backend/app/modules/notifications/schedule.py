@@ -40,7 +40,7 @@ def balance_push(db, student_id, quantity):
         f"{action} {count} {plural(count, 'урок', 'урока', 'уроков')}", "/schedule", category="balance")
 
 
-def lesson_push(db, category, action, teacher_id, student_id, start):
+def lesson_push(db, category, action, teacher_id, student_id, start, actor):
     if not vapid.VAPID_PRIVATE_KEY:
         return
     try:
@@ -60,7 +60,7 @@ def lesson_push(db, category, action, teacher_id, student_id, start):
         recipients = [teacher_id, student_id]
     schedule_push(db, recipients, TITLE, "", calendar_url(start), include_admin=True,
         category=category, participants=(student_id, teacher_id), role_bodies=bodies,
-        admin_url=calendar_url(start, student_id))
+        admin_url=calendar_url(start, student_id), exclude_actor=actor, lesson_start=start)
 
 
 def enqueue_due_reminders(now=None):
@@ -94,5 +94,5 @@ def enqueue_due_reminders(now=None):
                 if role == "teacher":
                     body += f": {short_name(name)}"
                 schedule_push(db, [uid], TITLE, body, calendar_url(slot.starts_at),
-                    category="reminder", participants=(slot.student_id, slot.teacher_id),
+                    category="reminder", participants=(slot.student_id, slot.teacher_id), lesson_start=slot.starts_at,
                     reminder={"id": slot.id, "revision": slot.revision, "starts_at": slot.starts_at, "minutes": minutes})

@@ -192,6 +192,7 @@ class LessonSlot(Base):
     __table_args__ = (
         Index("ix_lesson_slots_teacher_start", "teacher_id", "starts_at"),
         Index("ix_lesson_slots_student_start", "student_id", "starts_at"),
+        Index("ix_lesson_slots_status_start", "status", "starts_at"),
         CheckConstraint("ends_at = starts_at + 3000", name="ck_lesson_slot_duration"),
         CheckConstraint("status IN ('open', 'booked', 'closed')", name="ck_lesson_slot_status"),
         CheckConstraint("(status = 'booked' AND student_id IS NOT NULL) OR "

@@ -385,5 +385,6 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     commit(db, teacher_id=teacher_id, student_id=student_id)
     if student_id is not None and payload.action in {"book", "move", "cancel", "cancel_and_close"}:
         lesson_push(db, "booking" if payload.action == "book" else "change", payload.action,
-                    teacher_id, student_id, notification_start)
+                    teacher_id, student_id, notification_start,
+                    (principal["role"], principal["admin_id"] if admin_cancel else actor))
     return {"ok": True}

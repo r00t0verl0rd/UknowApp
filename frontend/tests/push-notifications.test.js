@@ -5,7 +5,7 @@ import { runInNewContext } from "node:vm";
 
 const workerSource = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
 
-function createWorker({ navigateFails = false, accessStatus = 200, receiptFails = false, displayFails = false } = {}) {
+function createWorker({ navigateFails = false, accessStatus = 200, receiptFails = false, displayFails = false, timezone = "auto" } = {}) {
   const listeners = {};
   const actions = [];
   const notifications = [];
@@ -39,7 +39,7 @@ function createWorker({ navigateFails = false, accessStatus = 200, receiptFails 
         if (receiptFails) throw new Error("offline");
         return {ok: true, status: 204};
       }
-      return {ok: accessStatus === 200, status: accessStatus, headers: { get: () => "application/json" }};
+      return {ok: accessStatus === 200, status: accessStatus, headers: { get: () => "application/json" }, json: async () => ({ timezone })};
     },
   });
   return {
@@ -378,14 +378,15 @@ test("a shared browser retains separate acknowledgements after manual enable", a
 });
 
 test("schedule push displays compact text and opens the lesson date", async () => {
-  const worker = createWorker();
+  const worker = createWorker({ timezone: "Asia/Novosibirsk" });
   const url = "/schedule?lessonAt=2026-12-27T12%3A00%3A00Z&participant=12";
   const notification = await worker.push({
     category: "change", title: "UknowSchool", body: "Урок отменён", url,
+    lesson_start: Date.parse("2026-12-27T12:00:00Z") / 1000,
     receipt_token: "a".repeat(64),
   });
   assert.equal(notification.title, "UknowSchool");
-  assert.equal(notification.options.body, "Урок отменён");
+  assert.equal(notification.options.body, "Урок отменён · 27.12, 19:00");
   assert.equal(notification.options.data.url, url);
   assert.deepEqual(await worker.click(url), [
     ["close"], ["navigate", "https://uknowschool.ru" + url], ["focus"],

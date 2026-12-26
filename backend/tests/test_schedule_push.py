@@ -4,11 +4,16 @@ from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 from app.core import runtime_database
-from app.models import Assignment, LessonSlot, PushJob
+from app.models import Assignment, LessonSlot, PushJob, User
 from app.modules.notifications import service, vapid
 from app.modules.notifications.schedule import enqueue_due_reminders
 from app.modules.system import routes
-from sqlalchemy import select
+from sqlalchemy import inspect, select, text
+
+import pytest
+from test_sqlite_to_postgres import target  # noqa: F401
+
+pytestmark = pytest.mark.parametrize("api", ["sqlite", "postgresql"], indirect=True)
 
 
 def login(make_client, username, password):
@@ -99,7 +104,18 @@ def test_notifications_for_schedule_operations_and_filters(api, monkeypatch):
     assert len(booking) == 1 and booking[0][0] == "teacher"
     assert booking[0][1]["body"] == "Записался ученик: Student One"
     changes = [(role, payload) for role, _, payload in result if payload["category"] == "change"]
-    assert sorted(role for role, _ in changes) == ["admin", "admin", "student", "student", "teacher", "teacher"]
+    assert sorted(role for role, _ in changes) == ["admin", "admin", "student", "teacher"]
+    assert {(role, payload["body"].split(":")[0]) for role, payload in changes} == {
+        ("admin", "Урок перенесён"), ("admin", "Урок отменён"),
+        ("student", "Урок перенесён"), ("teacher", "Урок отменён")}
+    assert all(payload["lesson_start"] == int(moved.timestamp()) for _, payload in changes)
+    assert booking[0][1]["lesson_start"] == int(start.timestamp())
+    assert student.patch(f"/api/schedule/slots/{slot_id}", json={"action": "book", "revision": 4}).status_code == 200
+    before_cancel = sum(payload["category"] == "change" and role == "admin" for role, _, payload in jobs())
+    assert admin.patch(f"/api/schedule/slots/{slot_id}", json={"action": "cancel_and_close", "revision": 5}).status_code == 200
+    after_cancel = [(role, payload) for role, _, payload in jobs() if payload["category"] == "change"]
+    assert sum(role == "admin" for role, _ in after_cancel) == before_cancel
+    assert sorted(role for role, _ in after_cancel) == ["admin", "admin", "student", "student", "teacher", "teacher"]
     assert all(f"participant={student_id}" in payload["url"] for role, payload in changes if role == "admin")
     assert all("lessonAt=" in payload["url"] for _, payload in changes)
     assert not any(payload["category"] == "chat" for _, _, payload in result)
@@ -126,7 +142,11 @@ def test_reminders_are_deduplicated_and_cancelled_when_slot_changes(api, monkeyp
     # The receipt capability is scoped to the recipient account.
     student_job = next(job for job in claimed if job.recipient_role == "student")
     access = {**json.loads(student_job.payload), "token": student_job.token}
-    assert accounts["student"].post("/api/push/preferences/access", json=access).status_code == 200
+    assert access["lesson_start"] == start
+    assert accounts["student"].patch("/api/view-preferences", json={
+        "values": {"value:settings.timezone": "Asia/Novosibirsk"}}).status_code == 200
+    assert accounts["student"].post("/api/push/preferences/access", json=access).json() == {
+        "ok": True, "timezone": "Asia/Novosibirsk"}
     assert accounts["other"].post("/api/push/preferences/access", json=access).status_code == 403
     with sessions() as db:
         slot = db.get(LessonSlot, slot_id)
@@ -138,3 +158,45 @@ def test_reminders_are_deduplicated_and_cancelled_when_slot_changes(api, monkeyp
     assert accounts["student"].post("/api/push/preferences/access", json=access).status_code == 403
     enqueue_due_reminders(now + timedelta(hours=1))
     assert len(jobs()) == 4
+
+
+def test_archived_and_deleted_admin_filters_remain_explicit(api, monkeypatch):
+    accounts, users, sessions = clients(api, monkeypatch)
+    admin = accounts["admin"]
+    archived, removed = users["student-two"], users["teacher-two"]
+    category(admin, "booking", enabled=True, participant_ids=[archived, removed])
+    with sessions() as db:
+        db.get(User, archived).archived_at = datetime.now(UTC)
+        db.delete(db.get(User, removed))
+        db.commit()
+    assert admin.get("/api/push/preferences").json()["categories"]["booking"]["participant_ids"] == []
+    assert category(admin, "booking", enabled=False, participant_ids=[archived, removed]) == {
+        "enabled": False, "participant_ids": []}
+    assert category(admin, "booking", enabled=True, participant_ids=[archived, removed]) == {
+        "enabled": True, "participant_ids": []}
+    with sessions() as db:
+        service.schedule_push(db, [], "UknowSchool", "Новая запись", "/schedule",
+                              include_admin=True, category="booking", participants=(users["student-one"],))
+    assert jobs() == []
+    assert category(admin, "booking", enabled=True, participant_ids=None)["participant_ids"] is None
+    with sessions() as db:
+        service.schedule_push(db, [], "UknowSchool", "Новая запись", "/schedule",
+                              include_admin=True, category="booking", participants=(users["student-one"],))
+    assert len(jobs()) == 1
+
+
+def test_reminder_index_migration(api):
+    from app.migrations import create_lesson_slot_status_start_index
+
+    _, _, sessions = api
+    with sessions() as db:
+        connection = db.connection()
+        connection.execute(text("DROP INDEX ix_lesson_slots_status_start"))
+        create_lesson_slot_status_start_index(connection)
+        create_lesson_slot_status_start_index(connection)
+        indexes = {index["name"]: index["column_names"] for index in inspect(connection).get_indexes("lesson_slots")}
+        assert indexes["ix_lesson_slots_status_start"] == ["status", "starts_at"]
+        if connection.dialect.name == "sqlite":
+            plan = connection.execute(text("EXPLAIN QUERY PLAN SELECT * FROM lesson_slots "
+                "WHERE status = 'booked' AND starts_at > 100 AND starts_at <= 200")).all()
+            assert any("SEARCH" in row[3] and "ix_lesson_slots_status_start" in row[3] for row in plan)

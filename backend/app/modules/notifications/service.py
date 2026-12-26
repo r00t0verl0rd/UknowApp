@@ -59,6 +59,8 @@ def schedule_push(
     participants: tuple[int, ...] = (),
     reminder: dict | None = None,
     admin_url: str | None = None,
+    exclude_actor: tuple[str, int] | None = None,
+    lesson_start: int | None = None,
 ) -> None:
     """Commit the delivery intent before returning. Main message data is separate."""
     if not vapid.VAPID_PRIVATE_KEY:
@@ -83,6 +85,8 @@ def schedule_push(
             "conversation_id": conversation_id,
             "conversation_type": query.get("type", ["conversation"])[0]}
     data.update(category=category, participants=list(participants))
+    if lesson_start is not None:
+        data["lesson_start"] = lesson_start
     if reminder:
         data["reminder"] = reminder
     now = datetime.now(UTC)
@@ -97,6 +101,8 @@ def schedule_push(
                     or_(PushSubscription.delivery_state.is_(None), PushSubscription.delivery_state.not_in(("expired", "reset"))))).all()
                 settings = settings_for(db, [(item.role, item.user_id) for item in targets], category)
                 for item in targets:
+                    if (item.role, item.user_id) == exclude_actor:
+                        continue
                     setting = settings[(item.role, item.user_id)]
                     if not enabled(setting, participants):
                         continue
