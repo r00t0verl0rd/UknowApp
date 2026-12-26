@@ -89,22 +89,12 @@
 .schedule-participant-option.is-pending {
   background:color-mix(in srgb, var(--surface-input) 75%, var(--participant-soft));
 }
-.schedule-participant-pending {
-  flex:0 0 8px;
-  height:8px;
-  border:1px solid currentColor;
-  border-radius:50%;
-}
 .schedule-participant-name {
   flex:1;
   min-width:0;
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-}
-.schedule-participant-check {
-  flex:none;
-  color:inherit;
 }
 .schedule-participant-empty {
   margin:0;
