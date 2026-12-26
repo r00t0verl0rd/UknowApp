@@ -99,7 +99,7 @@ export default function SettingsPage(props) {
           <h3>Уведомления аккаунта</h3>
           <p>{props.pushEnabled ? "Настройки для всех устройств" : "На этом устройстве push отключены. Настройки сохраняются для других устройств."}</p>
         </div>
-        <div class="settings-notification-list" classList={{ "is-device-off": !props.pushEnabled }}><NotificationPreferences /></div>
+        <div class={["settings-notification-list", { "is-device-off": !props.pushEnabled }]}><NotificationPreferences /></div>
       </section>
       <div class="settings-personal">
         <TimezoneSettings profile={props.profile} />
