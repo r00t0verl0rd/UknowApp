@@ -244,6 +244,12 @@
   touch-action:pan-x pinch-zoom;
   transition:height var(--disclosure-size-transition), opacity var(--disclosure-fade-transition);
 }
+@media (max-width:1366px) {
+  // Take over one-finger swipes without disabling two-finger browser zoom.
+  .schedule-calendar-scroll {
+    touch-action:pinch-zoom;
+  }
+}
 .schedule-calendar-scroll.is-collapsed {
   height:0;
   min-height:0;
@@ -301,7 +307,6 @@
 }
 .schedule-calendar-time {
   padding:7px 7px 0;
-  border-bottom:1px solid var(--ui-border);
   color:var(--muted);
   font-size:12px;
   font-weight:500;
@@ -315,6 +320,10 @@
   height:var(--schedule-day-height);
   min-width:0;
   border-left:1px solid var(--ui-border);
+  touch-action:pan-x pan-y pinch-zoom;
+}
+.schedule-calendar-time-track,
+.schedule-calendar-day-track {
   background-image:
     linear-gradient(
       to bottom,
@@ -326,7 +335,6 @@
   background-position:top left;
   background-size:100% var(--schedule-hour-height);
   background-repeat:repeat-y;
-  touch-action:pan-x pan-y;
 }
 .schedule-calendar-day-track.is-weekend {
   background-color:color-mix(in srgb, var(--surface-soft) 42%, var(--surface));
@@ -403,7 +411,7 @@
   box-shadow:0 2px 6px rgba(34, 28, 17, .12);
   text-align:left;
   cursor:default;
-  touch-action:pan-x pan-y;
+  touch-action:pan-x pan-y pinch-zoom;
   user-select:none;
 }
 .schedule-free-time-block[aria-disabled="false"] {

@@ -227,6 +227,20 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       });
       const region = page.locator(".schedule-calendar-scroll");
       assert.equal(await region.locator(".schedule-calendar-time").count(), 24);
+      assert.ok(await region.evaluate(el => {
+        const times = el.querySelector(".schedule-calendar-time-track");
+        const day = el.querySelector(".schedule-calendar-day-track");
+        const timeStyle = getComputedStyle(times);
+        const dayStyle = getComputedStyle(day);
+        const start = day.getBoundingClientRect().top;
+        const height = times.firstElementChild.getBoundingClientRect().height;
+        return timeStyle.backgroundImage === dayStyle.backgroundImage &&
+          timeStyle.backgroundSize === dayStyle.backgroundSize &&
+          timeStyle.backgroundPosition === dayStyle.backgroundPosition &&
+          Array.from(times.querySelectorAll(".schedule-calendar-time")).every((hour, index) =>
+            Math.abs(hour.getBoundingClientRect().top - start - index * height) < 0.5 &&
+            getComputedStyle(hour).borderBottomWidth === "0px");
+      }), "Time and day tracks share the same grid origin and hour lines");
       await region.evaluate(el => { el.scrollTop = 0; });
       assert.equal(await region.evaluate(el => el.scrollTop), 0);
       await page.getByRole("button", { name: "Вернуться к текущей дате" }).click();
@@ -486,6 +500,46 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       }, { installed, direction, state }, { timeout: 5000 });
     }
     await admin.emulateMedia({ reducedMotion: "reduce" });
+    // Touch travel is proportional to the screen size instead of native fling.
+    for (const width of [390, 768, 1024]) {
+      await admin.setViewportSize({ width, height: 900 });
+      await admin.waitForTimeout(150);
+      const session = await admin.context().newCDPSession(admin);
+      await session.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+      for (const direction of [1, -1]) {
+        const point = await adminCalendar.evaluate(region => {
+          region.scrollIntoView({ block: "start", inline: "nearest" });
+          const track = region.querySelector("[data-calendar-date]");
+          region.scrollLeft = track.getBoundingClientRect().width * 14;
+          const rect = region.getBoundingClientRect();
+          return { x: Math.round(rect.left + rect.width * 0.55), y: Math.round(Math.max(rect.top, 100) + 60),
+            left: region.scrollLeft, top: region.scrollTop };
+        });
+        await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: point.x, y: point.y }] });
+        for (let step = 1; step <= 5; step++) {
+          await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: point.x - direction * step * 20, y: point.y }] });
+        }
+        await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        await admin.waitForTimeout(150);
+        const after = await adminCalendar.evaluate(region => ({ left: region.scrollLeft, top: region.scrollTop }));
+        const expected = Math.max(0.45, Math.min(0.85, width / 1350)) * 100;
+        assert.ok(Math.abs((after.left - point.left) * direction - expected) <= 3,
+          `Touch swipe at ${width}px moves ${after.left - point.left}px, expected ${direction * expected}px`);
+        assert.equal(after.top, point.top, "Horizontal swipes do not scroll the calendar vertically");
+      }
+      await session.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await session.detach();
+    }
+    await admin.setViewportSize({ width: 1440, height: 900 });
+    const wheelPoint = await adminCalendar.evaluate(region => {
+      region.scrollIntoView({ block: "start", inline: "nearest" });
+      region.scrollLeft = region.querySelector("[data-calendar-date]").getBoundingClientRect().width * 14;
+      const rect = region.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: Math.max(rect.top, 100) + 60, left: region.scrollLeft };
+    });
+    await admin.mouse.move(wheelPoint.x, wheelPoint.y);
+    await admin.mouse.wheel(100, 0);
+    await admin.waitForFunction(left => Math.abs(document.querySelector(".schedule-calendar-scroll").scrollLeft - left - 100) <= 2, wheelPoint.left);
     await admin.setViewportSize({ width: 1280, height: 600 });
     for (const direction of [1, -1]) await checkScrollHandoff(false, false, direction);
     await admin.setViewportSize({ width: 390, height: 700 });

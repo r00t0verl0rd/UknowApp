@@ -1,6 +1,8 @@
 // A vertical gesture consumes the remaining calendar hours first. Pass any
 // excess to the nearest scrolling section (or the document in mobile Safari).
-// Native horizontal date swiping and the existing slot drag remain independent.
+// Horizontal touch swipes use controlled travel on phones and tablets;
+// mouse/trackpad scrolling and the existing slot drag remain independent.
+const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.45, Math.min(0.85, width / 1350));
 function scrollChain(calendar) {
   const { ownerDocument: doc } = calendar;
   const chain = [calendar];
@@ -36,7 +38,11 @@ export function installCalendarScroll(calendar, activeDrag) {
   function flushTouch() {
     win.cancelAnimationFrame(touchFrame);
     touchFrame = 0;
-    if (gesture?.chain && pendingDelta) scrollVertical(gesture.chain, pendingDelta);
+    if (pendingDelta && gesture?.direction === "horizontal") {
+      calendar.scrollLeft += pendingDelta;
+    } else if (gesture?.chain && pendingDelta) {
+      scrollVertical(gesture.chain, pendingDelta);
+    }
     pendingDelta = 0;
   }
   function stopMomentum() {
@@ -65,6 +71,7 @@ export function installCalendarScroll(calendar, activeDrag) {
         event.target.closest(".schedule-free-time-block.is-editable")) return;
     const touch = event.touches[0];
     gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY,
+      lastX: touch.clientX, horizontalScale: horizontalTouchScale(win.innerWidth),
       lastY: touch.clientY, lastTime: performance.now(), velocity: 0, direction: null };
   }
   function touchMove(event) {
@@ -78,7 +85,16 @@ export function installCalendarScroll(calendar, activeDrag) {
       gesture.direction = dy > dx ? "vertical" : "horizontal";
       if (gesture.direction === "vertical") gesture.chain = scrollChain(calendar);
     }
-    if (gesture.direction !== "vertical" || !event.cancelable) return;
+    if (!event.cancelable) return;
+    if (gesture.direction === "horizontal") {
+      // Larger touch screens travel further per swipe; no uncontrolled fling.
+      if (gesture.horizontalScale === 1) return;
+      event.preventDefault();
+      pendingDelta += (gesture.lastX - touch.clientX) * gesture.horizontalScale;
+      gesture.lastX = touch.clientX;
+      if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
+      return;
+    }
     event.preventDefault();
     const now = performance.now();
     const delta = gesture.lastY - touch.clientY;
