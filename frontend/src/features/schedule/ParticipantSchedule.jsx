@@ -146,19 +146,30 @@ export default function ParticipantSchedule(props) {
     setConfirmation({ block, action });
   };
   const balanceDisabled = () => busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
-  const [counterPopup, setCounterPopup] = createSignal(null);
   let counterList;
-  const closeCounterPopup = event => {
-    if (event.type === "keydown" ? event.key === "Escape" : !counterList?.contains(event.target) || !event.target.closest(".schedule-counter-trigger, .schedule-counter-popover")) setCounterPopup(null);
+  const closeCounterPopup = () => {
+    counterList?.querySelectorAll(".schedule-counter-popover:popover-open").forEach(panel => panel.hidePopover());
   };
-  createEffect(() => props.open, (open) => {
-    if (!open) { setCounterPopup(null); return; }
-    document.addEventListener("pointerdown", closeCounterPopup);
-    document.addEventListener("keydown", closeCounterPopup);
-    return () => {
-      document.removeEventListener("pointerdown", closeCounterPopup);
-      document.removeEventListener("keydown", closeCounterPopup);
-    };
+  const toggleCounterPopup = event => {
+    const trigger = event.currentTarget;
+    const panel = trigger.nextElementSibling;
+    if (panel.matches(":popover-open")) { panel.hidePopover(); return; }
+    closeCounterPopup();
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 16);
+    panel.style.width = width + "px";
+    panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + "px";
+    panel.style.top = Math.min(rect.bottom + 6, window.innerHeight - 8) + "px";
+    panel.showPopover();
+    const height = panel.getBoundingClientRect().height;
+    if (rect.bottom + 6 + height > window.innerHeight - 8) {
+      panel.style.top = Math.max(8, rect.top - height - 6) + "px";
+    }
+  };
+  createEffect(() => props.open, open => {
+    if (!open) { closeCounterPopup(); return; }
+    window.addEventListener("resize", closeCounterPopup);
+    return () => window.removeEventListener("resize", closeCounterPopup);
   });
   let balanceAnchor;
   const openGrant = () => {
@@ -176,7 +187,7 @@ export default function ParticipantSchedule(props) {
     if (busy()) return;
     const deselect = id === requestedParticipantId();
     setGrant(null);
-    setCounterPopup(null);
+    closeCounterPopup();
     setConfirmation(null);
     setBalanceRefreshing(false);
     setLoadError(null);
@@ -259,17 +270,16 @@ export default function ParticipantSchedule(props) {
                   </dd>
                   <Show when={selectedRole() === "teacher" && (key === "active" || key === "queue")}>
                     <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
-                      aria-expanded={String(counterPopup() === key)} disabled={!scheduleData() || switchingParticipant()}
-                      onClick={() => setCounterPopup(previous => previous === key ? null : key)} />
-                    <Show when={counterPopup() === key}>
-                      <div class="schedule-counter-popover" role="region" aria-label={label}>
+                      aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant()}
+                      onClick={toggleCounterPopup} />
+                      <div class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
+                        onToggle={event => event.currentTarget.previousElementSibling?.setAttribute("aria-expanded", String(event.newState === "open"))}>
                         <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
                           <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет занятий</td></tr>}>
                             {row => <tr><td>{row.name}</td><td>{row.count}</td></tr>}
                           </For>
                         </tbody></table>
                       </div>
-                    </Show>
                   </Show>
                 </div>
               }</For>
