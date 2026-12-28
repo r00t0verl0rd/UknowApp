@@ -427,6 +427,34 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       })), `Counter text overlaps at ${width}px`);
     }
     assert.deepEqual([...teacherColumnCounts].sort(), [1, 2, 4], "All responsive teacher statistic layouts exercised");
+    const adminCalendar = admin.locator("#schedule-calendar-participants");
+    // Resize in both directions across the counter and scroll-container breakpoints.
+    await admin.setViewportSize({ width: 1280, height: 600 });
+    const calendarPosition = (align = false) => adminCalendar.evaluate((region, align) => {
+      const workspace = document.querySelector(".workspace-content");
+      const mobile = getComputedStyle(workspace).overflowY === "visible";
+      const outer = mobile ? document.scrollingElement : workspace;
+      const inset = mobile ? document.querySelector(".sidebar").getBoundingClientRect().bottom
+        : workspace.getBoundingClientRect().top;
+      const frame = region.closest(".schedule-calendar-frame");
+      if (align) {
+        outer.scrollTop += frame.getBoundingClientRect().top - inset + 60;
+        region.scrollTop = 317;
+      }
+      return { y: frame.getBoundingClientRect().top - inset, hour: region.scrollTop };
+    }, align);
+    const anchor = await calendarPosition(true);
+    const nextFrame = () => admin.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await nextFrame();
+    const widths = [1200, 1050, 1025, 1024, 1023, 900, 830, 820, 640, 540, 410, 390, 320];
+    for (const width of [...widths, ...widths.slice().reverse(), 1280]) {
+      await admin.setViewportSize({ width, height: 600 });
+      await nextFrame();
+      const position = await calendarPosition();
+      assert.ok(Math.abs(position.y - anchor.y) <= 2, `Calendar shifted at ${width}px: ${position.y} vs ${anchor.y}`);
+      assert.equal(position.hour, anchor.hour);
+    }
+    await admin.locator(".workspace-content").evaluate(el => { el.scrollTop = 0; });
     await checkLayout(admin);
     await studentRow.click();
     await admin.getByRole("heading", { name: "Тестовый ученик", exact: true }).waitFor();
@@ -452,7 +480,6 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Ученик без занятий");
     assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), ["0", "0", "0", "0"]);
     await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
-    const adminCalendar = admin.locator("#schedule-calendar-participants");
     const namedSlot = adminCalendar.getByRole("button", { name: /Александрова Александра.*14:00/ });
     await namedSlot.waitFor();
     assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Другой ученик");

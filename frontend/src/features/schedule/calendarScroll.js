@@ -28,9 +28,52 @@ function scrollVertical(chain, delta) {
   return delta - remaining;
 }
 
+// A browser tab switches between document and workspace scrolling at the
+// mobile breakpoint. Keep the calendar aligned with the visible content area.
+function preserveCalendarPosition(calendar) {
+  const panel = calendar.closest(".schedule-calendar-panel");
+  const frame = calendar.closest(".schedule-calendar-frame");
+  const doc = calendar.ownerDocument;
+  const win = doc.defaultView;
+  const workspace = panel.closest(".workspace-content");
+  if (!workspace) return () => {};
+  const sidebar = doc.querySelector(".workspace-shell > .sidebar");
+  let width, outer, offset, top;
+  function rememberScroll() {
+    if (win.innerWidth === width) top = outer.scrollTop;
+  }
+  function measure() {
+    const next = getComputedStyle(workspace).overflowY === "visible" ? doc.scrollingElement : workspace;
+    const inset = next === workspace ? workspace.getBoundingClientRect().top
+      : sidebar?.getBoundingClientRect().bottom ?? 0;
+    const nextOffset = frame.getBoundingClientRect().top - inset + next.scrollTop;
+    if (width !== undefined && width !== win.innerWidth && top > 0) {
+      next.scrollTop = Math.max(0, top + nextOffset - offset);
+    }
+    width = win.innerWidth;
+    offset = nextOffset;
+    outer = next;
+    top = outer.scrollTop;
+  }
+  measure();
+  const observer = new ResizeObserver(measure);
+  observer.observe(panel);
+  observer.observe(workspace);
+  win.addEventListener("resize", measure);
+  doc.addEventListener("scroll", rememberScroll, { passive: true });
+  workspace.addEventListener("scroll", rememberScroll, { passive: true });
+  return () => {
+    observer.disconnect();
+    win.removeEventListener("resize", measure);
+    doc.removeEventListener("scroll", rememberScroll);
+    workspace.removeEventListener("scroll", rememberScroll);
+  };
+}
+
 export function installCalendarScroll(calendar, activeDrag) {
   const doc = calendar.ownerDocument;
   const win = doc.defaultView;
+  const releasePosition = preserveCalendarPosition(calendar);
   let gesture = null;
   let frame = 0;
   let touchFrame = 0;
@@ -131,6 +174,7 @@ export function installCalendarScroll(calendar, activeDrag) {
   calendar.addEventListener("touchend", touchEnd, { passive: true });
   calendar.addEventListener("touchcancel", stop, { passive: true });
   return () => {
+    releasePosition();
     stop();
     doc.removeEventListener("touchstart", stop, true);
     calendar.removeEventListener("wheel", wheel);
