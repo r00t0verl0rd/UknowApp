@@ -249,6 +249,15 @@ export function installViewRestoration({ root, userId, page }) {
       : readPosition(target);
     if (!flushTimer) flushTimer = win.setTimeout(flushScroll, 90);
   };
+  // An explicit disclosure action owns the current page position. An offset
+  // that was unreachable while collapsed must not be replayed as it opens.
+  const onCancelOuterRestore = () => {
+    for (const name of ["content", "document"]) {
+      userInteracted.add(name);
+      delete pendingRestore[name];
+    }
+    if (!Object.keys(pendingRestore).length) resize?.disconnect();
+  };
   const onPageHide = () => save();
   const onToggle = event => {
     if (event.target?.tagName !== "DETAILS" || !event.isTrusted) return;
@@ -312,6 +321,7 @@ export function installViewRestoration({ root, userId, page }) {
   doc.addEventListener("scroll", onScroll, true);
   win.addEventListener("scroll", onScroll, { passive: true });
   doc.addEventListener("toggle", onToggle, true);
+  root.addEventListener("uknow:cancel-outer-scroll-restore", onCancelOuterRestore);
   win.addEventListener("pagehide", onPageHide);
   win.addEventListener("beforeunload", onPageHide);
   const onResize = () => {
@@ -340,6 +350,7 @@ export function installViewRestoration({ root, userId, page }) {
       doc.removeEventListener("keydown", onScrollIntent, true);
       doc.removeEventListener("scroll", onScroll, true);
       doc.removeEventListener("toggle", onToggle, true);
+      root.removeEventListener("uknow:cancel-outer-scroll-restore", onCancelOuterRestore);
       win.removeEventListener("scroll", onScroll);
       win.removeEventListener("pagehide", onPageHide);
       win.removeEventListener("beforeunload", onPageHide);

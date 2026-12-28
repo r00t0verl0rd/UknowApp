@@ -153,8 +153,9 @@ export default function ScheduleCalendar(options) {
           aria-label={calendarVisible() ? "Свернуть календарь" : "Развернуть календарь"}
           aria-expanded={String(calendarVisible())}
           aria-controls={`schedule-calendar-${props.viewKey}`}
-          onClick={() => {
-            setCalendarVisible((visible) => !visible);
+          onClick={event => {
+            event.currentTarget.dispatchEvent(new Event("uknow:cancel-outer-scroll-restore", { bubbles: true }));
+            setCalendarVisible(visible => !visible);
           }}
         ><ChevronDown /></IconButton>
       </div>

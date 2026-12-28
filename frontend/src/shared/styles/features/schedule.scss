@@ -208,7 +208,7 @@
   background:var(--surface-soft);
 }
 .schedule-calendar-navigation.is-collapsed .schedule-calendar-nav-return {
-  display:none;
+  visibility:hidden;
 }
 .schedule-calendar-range {
   flex:1 1 auto;
@@ -241,6 +241,9 @@
   .schedule-calendar-scroll {
     touch-action:pinch-zoom;
   }
+}
+.schedule-calendar-frame > .ui-disclosure-panel {
+  overflow-anchor:none;
 }
 // Reveal the calendar without resizing its scroll viewport on every frame.
 @media (prefers-reduced-motion:no-preference) {

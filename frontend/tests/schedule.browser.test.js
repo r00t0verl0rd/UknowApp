@@ -34,9 +34,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   tomorrow.setHours(12, 0, 0, 0);
   const localStart = new Date(tomorrow.getTime() - tomorrow.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
-  async function calendar(role) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
+  async function calendar(role, viewport = { width: 1280, height: 900 }, saved = null) {
+    const page = await browser.newPage({ viewport });
+    await page.addInitScript(saved => {
+      localStorage.setItem("uknowapp-auth", "1");
+      if (saved) localStorage.setItem("uknowapp-view-sync-v1:values:admin:12", JSON.stringify(saved));
+    }, saved);
     await page.route("**/api/**", async (route) => {
       const url = new URL(route.request().url());
       if (url.pathname === "/api/panel/events") return route.fallback();
@@ -951,6 +954,29 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-editable")), false);
       await elapsedSlot.click({ force: true });
       assert.equal(await adminEditor.getByRole("alertdialog").count(), 0);
+    }
+
+    // A saved outer scroll position must not be replayed when the user
+    // explicitly opens a calendar that was collapsed during initial restoration.
+    for (const width of [1280, 390]) {
+      const mode = width > 1024 ? "content" : "document";
+      const reopened = await calendar("admin", { width, height: 700 }, {
+        "value:schedule.participants.participant": { id: "12", calendarVisible: false },
+        "scroll:schedule": { [mode]: { top: 600, left: 0 } },
+      });
+      const expand = reopened.getByRole("button", { name: "Развернуть календарь" });
+      await expand.waitFor();
+      const position = () => reopened.evaluate(mode => mode === "content"
+        ? document.querySelector(".workspace-content").scrollTop : window.scrollY, mode);
+      await expand.scrollIntoViewIfNeeded();
+      const before = await position();
+      await expand.click();
+      await reopened.waitForFunction(() => {
+        const panel = document.querySelector(".schedule-calendar-frame > .ui-disclosure-panel");
+        return panel && !panel.inert && panel.clientHeight === panel.querySelector(".schedule-calendar-scroll").offsetHeight;
+      });
+      assert.ok(Math.abs((await position()) - before) <= 2, `Unexpected automatic scroll after expansion at ${width}px`);
+      await reopened.close();
     }
 
   } finally {
