@@ -153,10 +153,10 @@
   display:grid;
   box-sizing:border-box;
   align-content:center;
-  gap:8px;
-  width:170px;
-  min-height:180px;
-  padding:10px;
+  gap:5px;
+  width:150px;
+  min-height:86px;
+  padding:7px;
   border:1px solid var(--role-student-border);
   border-radius:17px;
   background-color:color-mix(in srgb, var(--role-student-soft) 67%, var(--surface));
@@ -179,18 +179,18 @@
 }
 .teacher-constellation-student-avatar {
   display:grid;
-  flex:0 0 32px;
+  flex:0 0 22px;
   place-items:center;
-  width:32px;
-  height:32px;
-  border-radius:12px;
+  width:22px;
+  height:22px;
+  border-radius:8px;
   background:color-mix(in srgb, var(--role-student) 13%, var(--role-student-soft));
   color:var(--role-student);
 }
 .teacher-constellation-student-heading {
   display:flex;
   align-items:center;
-  gap:8px;
+  gap:4px;
   min-width:0;
 }
 .teacher-constellation-student-lessons {
@@ -201,7 +201,7 @@
   gap:4px;
   min-width:0;
   margin:0;
-  padding-top:7px;
+  padding-top:4px;
   border-top:1px solid var(--role-student-border);
 }
 .teacher-constellation-student-lessons > div {
@@ -210,7 +210,7 @@
   place-items:center;
   box-sizing:border-box;
   min-width:min(100%, 34px);
-  min-height:26px;
+  min-height:22px;
   padding:2px 6px;
   border:1px solid var(--schedule-counter-border);
   border-radius:999px;
@@ -234,17 +234,15 @@
   line-height:1;
 }
 .teacher-constellation-student-name {
-  display:-webkit-box;
-  -webkit-box-orient:vertical;
-  -webkit-line-clamp:2;
   overflow:hidden;
   flex:1 1 auto;
   min-width:0;
   color:var(--ink);
-  font-size:var(--type-body);
+  font-size:13px;
   font-weight:700;
-  line-height:1.32;
-  overflow-wrap:anywhere;
+  line-height:1.25;
+  white-space:nowrap;
+  text-overflow:ellipsis;
 }
 .teacher-constellation-empty {
   position:absolute;
@@ -274,8 +272,8 @@
 
   .teacher-constellation-satellites {
     display:grid;
-    grid-template-columns:repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-    gap:12px;
+    grid-template-columns:repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+    gap:6px;
   }
 
   .teacher-constellation-student {

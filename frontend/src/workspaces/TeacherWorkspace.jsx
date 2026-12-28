@@ -15,8 +15,8 @@ const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantS
 const nameOrder = new Intl.Collator("ru", { sensitivity: "base" });
 const STUDENT_SORTS = { name: "По имени", active: "Активные записи", queue: "Уроки в очереди", past: "Проведённые уроки" };
 const STUDENT_METRICS = ["active", "queue", "past"];
-const STUDENT_WIDTH = 170;
-const STUDENT_HEIGHT = 180;
+const STUDENT_WIDTH = 150;
+const STUDENT_HEIGHT = 86;
 const ORBIT_STUDENT_LIMIT = 10;
 
 function buildTeacherOrbit(count, availableWidth = 900) {
@@ -195,7 +195,7 @@ function TeacherStructurePage(options) {
                   title={chat.student.full_name}
                 >
                   <div class="teacher-constellation-student-heading">
-                    <span class="teacher-constellation-student-avatar"><Smile size={20} aria-hidden="true" /></span>
+                    <span class="teacher-constellation-student-avatar"><Smile size={15} aria-hidden="true" /></span>
                     <strong class="teacher-constellation-student-name">{chat.student.full_name}</strong>
                   </div>
                   <dl class="teacher-constellation-student-lessons">
