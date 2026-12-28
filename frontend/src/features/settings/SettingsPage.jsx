@@ -56,7 +56,6 @@ function ThemeMixer(props) {
     <label class="theme-mixer-label" for="theme-mixer-relax">Яркость и релакс</label>
     <input id="theme-mixer-relax" type="range" min="-100" max="100" step="1" value={draft().relax}
       onInput={event => preview({ relax: Number(event.currentTarget.value) })} />
-    <Button onClick={() => preview({ seed: Math.floor(Math.random() * 2147483647), variation: draft().variation || 50 })}>Случайная палитра</Button>
     <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
     <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !draft().relax && !props.mix.hue && !props.mix.variation && !props.mix.relax}>Сбросить по умолчанию</Button>
   </div>;
