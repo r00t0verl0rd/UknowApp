@@ -419,3 +419,52 @@
 .theme-mixer {
   grid-template-rows:auto auto auto;
 }
+
+
+/* Space follows the actual card width, not just the viewport. */
+.settings-section {
+  gap:clamp(12px, 1.5vw, 18px);
+  padding:clamp(12px, 1.6vw, 22px);
+}
+.settings-personal, .settings-layout {
+  gap:clamp(10px, 1.4vw, 16px);
+}
+.theme-mixer {
+  width:100%;
+  max-width:420px;
+  min-width:0;
+  margin:0 auto;
+  padding:clamp(8px, 1.4vw, 12px);
+  gap:8px;
+  border-radius:14px;
+  container-type:inline-size;
+}
+.theme-mixer-scenes {
+  grid-template-columns:minmax(0, 1fr) minmax(0, 1fr);
+  gap:6px;
+  padding:8px;
+}
+.theme-mixer-chat, .theme-mixer-calendar { gap:4px; }
+.theme-mixer-chat > span, .theme-mixer-calendar span {
+  box-sizing:border-box;
+  max-width:100%;
+  overflow-wrap:anywhere;
+  padding:4px 6px;
+  line-height:1.35;
+}
+.theme-mixer > .btn { min-height:44px; margin:0; }
+.theme-mixer-arc { max-height:72px; }
+@container (max-width: 290px) {
+  .theme-mixer-scenes { gap:4px; padding:6px; }
+  .theme-mixer-chat > span, .theme-mixer-calendar span {
+    font-size:11px;
+    padding:3px 4px;
+  }
+}
+@media (max-width: 640px) {
+  .settings-section { padding:12px; gap:12px; }
+  .settings-section-heading { gap:8px; }
+  .settings-section-icon { flex-basis:36px; height:36px; }
+  .settings-theme-options { gap:6px; }
+  .settings-page-header { margin-bottom:12px; }
+}
