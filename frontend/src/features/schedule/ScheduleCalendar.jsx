@@ -171,10 +171,10 @@ export default function ScheduleCalendar(options) {
         onScroll={handleCalendarScroll}
       >
         {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
-          <div class="schedule-calendar-corner" />
-          <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}>{date().label}</div>}</For>
+          <div aria-hidden="true" />
+          <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}><span>{date().label}</span></div>}</For>
           <div class="schedule-calendar-time-track">
-            <For each={hours}>{(hour) => <div class="schedule-calendar-time">{hour}</div>}</For>
+            <For each={hours}>{(hour) => <div class="schedule-calendar-time"><span>{hour}</span></div>}</For>
             <div
               class="schedule-current-time-indicator"
               style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}

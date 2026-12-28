@@ -144,7 +144,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     return page;
   }
 
-  async function checkLessonColor(slot, live) {
+  async function checkLessonColor(slot, status) {
     const colors = await slot.evaluate(el => {
       const root = document.documentElement;
       const previous = root.dataset.theme;
@@ -160,10 +160,16 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         else root.dataset.theme = previous;
       }
     });
-    if (!live) assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
+    if (["booked", "past"].includes(status)) assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
     for (const { rgb: [r, g, b], glow } of colors) {
-      assert.ok(live ? r > 230 && r > g && g > b : g > r && r > b);
-      assert.notEqual(glow, "none");
+      const matches = {
+        open: r > 230 && g > 200 && b < 120,
+        booked: g > r && r > b,
+        live: r > 230 && r > g && g > b && r - b > 180,
+        past: r > g && g > b && r - b < 100,
+      };
+      assert.ok(matches[status], `Unexpected ${status} color: ${r}, ${g}, ${b}`);
+      assert.equal(glow === "none", status === "past");
     }
   }
 
@@ -294,13 +300,19 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         const dayStyle = getComputedStyle(day);
         const start = day.getBoundingClientRect().top;
         const height = times.firstElementChild.getBoundingClientRect().height;
-        return timeStyle.backgroundImage === dayStyle.backgroundImage &&
-          timeStyle.backgroundSize === dayStyle.backgroundSize &&
-          timeStyle.backgroundPosition === dayStyle.backgroundPosition &&
+        const header = el.querySelector(".schedule-calendar-day");
+        const floating = node => {
+          const label = getComputedStyle(node.querySelector("span"));
+          return getComputedStyle(node).backgroundColor === "rgba(0, 0, 0, 0)" &&
+            parseFloat(label.borderRadius) >= 20 && label.backgroundColor !== "rgba(0, 0, 0, 0)";
+        };
+        return timeStyle.backgroundImage === "none" && dayStyle.backgroundImage !== "none" &&
+          timeStyle.pointerEvents === "none" && getComputedStyle(header).pointerEvents === "none" &&
+          floating(header) && floating(times) &&
           Array.from(times.querySelectorAll(".schedule-calendar-time")).every((hour, index) =>
             Math.abs(hour.getBoundingClientRect().top - start - index * height) < 0.5 &&
             getComputedStyle(hour).borderBottomWidth === "0px");
-      }), "Time and day tracks share the same grid origin and hour lines");
+      }), "Floating time and date labels preserve hour alignment and allow pointer input through");
       await region.evaluate(el => { el.scrollTop = 0; });
       assert.equal(await region.evaluate(el => el.scrollTop), 0);
       await page.getByRole("button", { name: "Вернуться к текущей дате" }).click();
@@ -538,8 +550,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       const x = Math.max(slotRect.left, region.getBoundingClientRect().left + 60) + 3;
       const y = Math.max(slotRect.top, rect.top) + 3;
       return slotRect.top < rect.bottom && y < rect.bottom &&
-        document.elementFromPoint(x, y)?.closest(".schedule-calendar-day") === header;
-    }), "The sticky date header must cover overlapping lesson blocks");
+        Math.abs(rect.top - region.getBoundingClientRect().top - region.clientTop) < 1 &&
+        block.contains(document.elementFromPoint(x, y));
+    }), "Floating dates stay pinned and let taps reach the underlying lesson");
     await balanceButton.click();
     await admin.getByRole("heading", { name: "Изменить баланс" }).waitFor();
     assert.equal(await popover.locator("#schedule-balance-name").textContent(), "Другой ученик");
@@ -755,7 +768,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     const teacherBooked = teacher.locator(".schedule-free-time-block.is-booked");
     await teacherBooked.waitFor();
-    await checkLessonColor(teacherBooked, false);
+    await checkLessonColor(teacherBooked, "booked");
     await teacherBooked.click();
     const teacherCancel = teacher.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
     await teacherCancel.waitFor();
@@ -894,6 +907,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await adminTrack.click({ position: { x: grid.width / 2, y: grid.height / 2 } });
     const adminOpen = adminEditor.getByRole("button", { name: /Свободное,.*12:00/ });
     await adminOpen.waitFor();
+    await checkLessonColor(adminOpen, "open");
     await adminOpen.scrollIntoViewIfNeeded();
     const box = await adminOpen.boundingBox();
     await adminEditor.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -915,7 +929,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       publish();
       const elapsedSlot = adminEditor.locator(".schedule-free-time-block." + cssClass);
       await elapsedSlot.waitFor();
-      if (minutesAgo === 10) await checkLessonColor(elapsedSlot, true);
+      await checkLessonColor(elapsedSlot, minutesAgo === 10 ? "live" : "past");
       assert.equal(await elapsedSlot.locator("small").textContent() === "идёт урок", minutesAgo === 10);
       assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-live")), minutesAgo === 10);
       assert.equal(await elapsedSlot.getAttribute("aria-disabled"), "true");
