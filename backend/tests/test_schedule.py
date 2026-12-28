@@ -272,6 +272,7 @@ def test_admin_can_move_and_cancel_before_start_without_notice_limit(school, les
     path = f"/slots/{slot}"
     assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
     assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
+    assert send(school, "PUT", 1, "/settings", {"change_notice_hours": 72}).is_success
     monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - 60)
     later = lesson_time + timedelta(hours=2)
     assert send(school, "PATCH", 1, path, {"action": "move", "revision": 2,
@@ -382,7 +383,7 @@ def test_five_hour_booking_change_limit(school, lesson_time, monkeypatch, actor,
     monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - 5 * 3600 + 1)
     denied = send(school, "PATCH", actor, path, {"action": action, "revision": 2})
     assert denied.status_code == 409
-    assert denied.json()["detail"] == schedule.CHANGE_NOTICE_MESSAGE
+    assert denied.json()["detail"] == schedule.change_notice_message(5)
     assert send(school, "PATCH", 1, path, {"action": "cancel_and_close", "revision": 2}).status_code == 200
 
 
@@ -498,3 +499,40 @@ def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson
         assert results == {("student", "balance"), ("teacher", "booking"), ("admin", "booking")}
     finally:
         runtime.dispose()
+
+
+def test_global_schedule_settings_are_admin_only(school):
+    assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": 5}
+    for actor in (11, 12):
+        assert send(school, "GET", actor, "/settings").status_code in (401, 403)
+        assert send(school, "PUT", actor, "/settings", {"change_notice_hours": 0}).status_code in (401, 403)
+    for invalid in (-1, 25, 47, 49, 73, 1.5, True, "5", None):
+        assert send(school, "PUT", 1, "/settings", {"change_notice_hours": invalid}).status_code == 422
+
+    for hours in (*range(25), 48, 72):
+        cursor = current_event_id()
+        assert send(school, "PUT", 1, "/settings", {"change_notice_hours": hours}).json() == {"change_notice_hours": hours}
+        assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": hours}
+        for role, actor in (("admin", None), ("teacher", 11), ("teacher", 14), ("student", 12)):
+            [(_, payload)] = replay_ram_updates({"role": role, "user_id": actor}, cursor)
+            assert json.loads(payload)["schedule_changed"] is True
+        assert send(school, "GET", 11).json()["change_notice_hours"] == hours
+        assert send(school, "GET", 12).json()["change_notice_hours"] == hours
+
+
+@pytest.mark.parametrize("actor, action", [(12, "cancel"), (11, "cancel_and_close"), (11, "move")])
+@pytest.mark.parametrize("hours", [1, 24, 48, 72, 0])
+def test_configured_notice_on_booked_lesson(school, lesson_time, monkeypatch, actor, action, hours):
+    slot = open_lesson(school, lesson_time)
+    path = f"/slots/{slot}"
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
+    assert send(school, "PUT", 1, "/settings", {"change_notice_hours": hours}).is_success
+    payload = {"action": action, "revision": 2, "starts_at": (lesson_time + timedelta(days=1)).isoformat()}
+    monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - max(1, hours * 3600 - 1))
+    if hours:
+        response = send(school, "PATCH", actor, path, payload)
+        assert response.status_code == 409
+        assert response.json()["detail"] == schedule.change_notice_message(hours)
+        monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - hours * 3600)
+    assert send(school, "PATCH", actor, path, payload).is_success

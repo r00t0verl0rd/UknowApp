@@ -13,8 +13,7 @@ import { calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink
 import { windowDays } from "./createCalendarWindow.js";
 import "../../shared/styles/features/schedule.scss";
 
-const CHANGE_NOTICE_MESSAGE = "Изменить запись можно не позднее чем за 5 часов до начала.";
-const CHANGE_NOTICE_MS = 5 * 3600_000;
+import { DEFAULT_CHANGE_NOTICE_HOURS, CHANGE_NOTICE_PREFIX, changeNoticeMessage, isWithinChangeNotice } from "./changeNotice.js";
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Проведённые уроки"],
@@ -116,9 +115,9 @@ export default function ParticipantSchedule(props) {
       if (path.startsWith("/students/")) setBalanceRefreshing(true);
       return true;
     } catch (error) {
-      if (error.message === CHANGE_NOTICE_MESSAGE) {
+      if (error.status === 409 && error.message.startsWith(CHANGE_NOTICE_PREFIX)) {
         setConfirmation(null);
-        setRestriction(true);
+        setRestriction(error.message);
       } else (modal ? setFormError : setScheduleNotice)(error.message);
       return false;
     } finally {
@@ -126,6 +125,7 @@ export default function ParticipantSchedule(props) {
       subscription?.invalidate();
     }
   }
+  const noticeHours = () => scheduleData()?.change_notice_hours ?? DEFAULT_CHANGE_NOTICE_HOURS;
   const changeSlot = (block, action, starts_at, modal, target) => save(`/slots/${block.id}`, "PATCH", {
     revision: block.revision, action, starts_at, target_id: target?.id, target_revision: target?.revision,
   }, modal);
@@ -133,12 +133,12 @@ export default function ParticipantSchedule(props) {
     && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
   const isAdminBooking = block => props.canCancelBookings && block.status === "booked" && block.can_change;
   const canMove = block => isAdminBooking(block) || (props.canEditSlots && block.can_change
-    && (block.status === "open" || (block.status === "booked" && Date.parse(block.starts_at) - now().getTime() >= CHANGE_NOTICE_MS)));
+    && (block.status === "open" || (block.status === "booked" && !isWithinChangeNotice(block.starts_at, now().getTime(), noticeHours()))));
   const canCancelAsStaff = block => isAdminBooking(block) || (props.canEditSlots && block.status === "booked" && block.can_change);
   const openAction = (block) => {
     if (switchingParticipant() || !block.can_change) return;
-    if (props.participant && block.status === "booked" && Date.parse(block.starts_at) - Date.now() < CHANGE_NOTICE_MS) {
-      setRestriction(true);
+    if (!isAdminBooking(block) && props.participant && block.status === "booked" && isWithinChangeNotice(block.starts_at, Date.now(), noticeHours())) {
+      setRestriction(changeNoticeMessage(noticeHours()));
       return;
     }
     const action = canCancelAsStaff(block) ? "cancel_and_close" : props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
@@ -302,7 +302,7 @@ export default function ParticipantSchedule(props) {
           canMove={canMove} canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
-      <ScheduleDialogs restriction={restriction} setRestriction={setRestriction} restrictionMessage={props.role === "student" ? "Отменить запись можно не позднее чем за 5 часов до начала." : "Изменить запись можно не позднее чем за 5 часов до начала."}
+      <ScheduleDialogs restriction={restriction} setRestriction={setRestriction}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError}
         busy={busy} changeSlot={changeSlot} />
     </div>

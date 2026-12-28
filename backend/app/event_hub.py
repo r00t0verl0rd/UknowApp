@@ -47,6 +47,8 @@ def _can_receive(principal: dict | None, audience: dict | None) -> bool:
     user_id = principal.get("user_id")
     if user_id is None:
         return False
+    if audience.get("all_schedule_participants") and role in {"teacher", "student"}:
+        return True
     if role == "teacher":
         return (audience.get("teacher_id") == user_id or audience.get("participant_id") == user_id
                 or user_id in audience.get("teacher_ids", ()))
@@ -162,6 +164,10 @@ def publish_schedule_update(teacher_ids=(), student_ids=()):
         "schedule_changed": True,
         "audience": {"teacher_ids": tuple(teacher_ids), "student_ids": tuple(student_ids)},
     })
+
+
+def publish_schedule_settings_update():
+    return _publish_update({"schedule_changed": True, "audience": {"all_schedule_participants": True}})
 
 
 def _publish_update(payload):

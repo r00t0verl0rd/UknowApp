@@ -81,6 +81,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         publish();
         return route.fulfill({ json: { ok: true } });
       }
+      if (url.pathname === "/api/schedule/settings") {
+        assert.equal(role, "admin");
+        return route.fulfill({ json: { change_notice_hours: 5 } });
+      }
       if (url.pathname === "/api/schedule") {
         if (role === "admin" && rejectLoad) {
           return route.fulfill({ status: 503, json: { detail: "Расписание временно недоступно" } });
@@ -104,7 +108,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           return route.fulfill({ json: { slots: [], counters: { purchased: 0, active: 0, available: 0, past: 0 } } });
         }
         const booked = slot?.status === "booked";
-        return route.fulfill({ json: { slots: [slot].filter(item => item && item.status !== "closed"), queue: [],
+        return route.fulfill({ json: { change_notice_hours: 5, slots: [slot].filter(item => item && item.status !== "closed"), queue: [],
           counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {

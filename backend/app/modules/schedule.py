@@ -6,21 +6,67 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import AwareDatetime, BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from sqlalchemy import and_, case, func, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
 from app.core.database import SessionLocal, begin_serialized_write
-from app.event_hub import publish_schedule_update
-from app.models import Assignment, LessonCorrection, LessonGrant, LessonSlot, User
+from app.event_hub import publish_schedule_settings_update, publish_schedule_update
+from app.models import Assignment, LessonCorrection, LessonGrant, LessonSlot, ScheduleSettings, User
 from app.modules.auth.permissions import permits
 from app.modules.dependencies import Db, PanelUser, SchoolStructure
 from app.modules.notifications.schedule import balance_push, lesson_push
 
 router = APIRouter(prefix="/api/schedule")
 DURATION = 50 * 60
-CHANGE_NOTICE = 5 * 3600
-CHANGE_NOTICE_MESSAGE = "Изменить запись можно не позднее чем за 5 часов до начала."
+DEFAULT_CHANGE_NOTICE_HOURS = 5
+
+
+def change_notice_hours(db):
+    value = db.scalar(select(ScheduleSettings.change_notice_hours).where(ScheduleSettings.id == 1))
+    return DEFAULT_CHANGE_NOTICE_HOURS if value is None else value
+
+
+def change_notice_message(hours):
+    if hours in (48, 72):
+        duration = f"{hours // 24} дня"
+    elif hours == 1 or hours == 21:
+        duration = f"{hours} час"
+    elif hours in (2, 3, 4, 22, 23, 24):
+        duration = f"{hours} часа"
+    else:
+        duration = f"{hours} часов"
+    return f"Изменить запись можно не позднее чем за {duration} до начала."
+
+
+class ScheduleSettingsInput(BaseModel):
+    change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)]
+
+    @field_validator("change_notice_hours")
+    @classmethod
+    def allowed_notice(cls, value):
+        if value > 24 and value not in (48, 72):
+            raise ValueError("Выберите допустимый интервал")
+        return value
+
+
+@router.get("/settings")
+def get_schedule_settings(principal: SchoolStructure, db: Db):
+    return {"change_notice_hours": change_notice_hours(db)}
+
+
+@router.put("/settings")
+def update_schedule_settings(payload: ScheduleSettingsInput, principal: SchoolStructure, db: Db):
+    begin_serialized_write(db)
+    insert = postgres_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
+    db.execute(insert(ScheduleSettings).values(id=1, change_notice_hours=payload.change_notice_hours)
+               .on_conflict_do_update(index_elements=[ScheduleSettings.id],
+                                      set_={"change_notice_hours": payload.change_notice_hours}))
+    db.commit()
+    publish_schedule_settings_update()
+    return {"change_notice_hours": payload.change_notice_hours}
 
 
 class GrantInput(BaseModel):
@@ -231,6 +277,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
     return {"counters": counters, "counter_details": counter_details, "server_now": server_now,
+            "change_notice_hours": change_notice_hours(db),
             "next_counter_change_at": next_change, "slots": [{
         "id": slot.id, "teacher_id": slot.teacher_id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
         "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
@@ -395,8 +442,10 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         raise HTTPException(409, "Слот изменился или занятие уже началось")
     if admin_override and slot.status != "booked":
         raise HTTPException(409, "Запись уже отменена")
-    if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"} and slot.starts_at - now < CHANGE_NOTICE:
-        raise HTTPException(409, CHANGE_NOTICE_MESSAGE)
+    if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"}:
+        notice = change_notice_hours(db)
+        if notice and slot.starts_at - now < notice * 3600:
+            raise HTTPException(409, change_notice_message(notice))
     if payload.action in {"cancel", "cancel_and_close"}:
         if slot.status != "booked":
             raise HTTPException(409, "Запись уже отменена")

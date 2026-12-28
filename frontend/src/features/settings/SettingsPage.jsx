@@ -1,7 +1,10 @@
-import { For, createMemo, createSignal } from "solid-js";
+import { For, createEffect, createMemo, createSignal } from "solid-js";
 import { IconBell as Bell, IconClock3 as Clock, IconSun as Sun, IconMoon as Moon,
   IconChevronDown as ChevronDown, IconCheck as Check, IconSearch as Search } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
+import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
+import { request } from "../../shared/services/api.js";
+import { noticeOptions } from "../schedule/changeNotice.js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, searchTimezones } from "../../shared/services/timezone.js";
 import { viewAccountKey } from "../../shared/services/viewSession.js";
@@ -80,6 +83,58 @@ function TimezoneSettings(props) {
   </section>;
 }
 
+function ScheduleSettings() {
+  const [hours, setHours] = createSignal(null);
+  const [busy, setBusy] = createSignal(false);
+  const [error, setError] = createSignal("");
+  const [saved, setSaved] = createSignal(false);
+  const [loadVersion, setLoadVersion] = createSignal(0);
+  createEffect(() => loadVersion(), () => {
+    const controller = new AbortController();
+    setError("");
+    request("/api/schedule/settings", { signal: controller.signal }).then(data => {
+      if (!controller.signal.aborted) setHours(data.change_notice_hours);
+    }).catch(err => {
+      if (!controller.signal.aborted) setError(err.message);
+    });
+    return () => controller.abort();
+  });
+  async function save(event) {
+    const select = event.currentTarget;
+    const value = Number(select.value);
+    if (busy() || value === hours()) return;
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      const data = await request("/api/schedule/settings", {
+        method: "PUT", body: JSON.stringify({ change_notice_hours: value }),
+      });
+      setHours(data.change_notice_hours);
+      setSaved(true);
+    } catch (err) {
+      select.value = String(hours());
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
+    <SectionHeading id="settings-schedule-title" title="Расписание" icon={Clock} />
+    <div class="settings-device-copy">
+      <strong id="schedule-change-notice-label">Лимит отмены и переноса урока</strong>
+      <p>Минимальное время до начала урока для учеников и учителей. Для администратора лимит не действует.</p>
+    </div>
+    <ToolbarSelect aria-labelledby="schedule-change-notice-label" disabled={hours() === null || busy()}
+        value={hours() === null ? "" : String(hours())} onChange={save}>
+        {hours() === null && <option value="">Загрузка…</option>}
+        <For each={noticeOptions}>{option => <option value={String(option.value)}>{option.label}</option>}</For>
+    </ToolbarSelect>
+    {error() && <p role="alert">{error()} {hours() === null && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
+    {saved() && <p role="status">Настройка сохранена</p>}
+  </section>;
+}
+
 export default function SettingsPage(props) {
   return <section class="settings-page" aria-labelledby="settings-page-title">
     <header class="settings-page-header">
@@ -101,6 +156,7 @@ export default function SettingsPage(props) {
       </section>
       <div class="settings-personal">
         <TimezoneSettings profile={props.profile} />
+        {props.profile?.role === "admin" && <ScheduleSettings />}
         <section class="settings-section" aria-labelledby="settings-appearance-title">
           <SectionHeading id="settings-appearance-title" title="Оформление" icon={Sun} />
           <div class="settings-theme-options" role="group" aria-label="Тема оформления">

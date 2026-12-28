@@ -284,6 +284,7 @@
 
 /* Compact iOS-inspired controls, scoped to the settings page. */
 .settings-notifications { --settings-accent:var(--role-student, #b58bdf); }
+.settings-schedule { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-personal > .settings-section:first-child { --settings-accent:#729cdb; }
 .settings-personal > .settings-section:last-child { --settings-accent:#b58bdf; }
 .settings-section-icon {

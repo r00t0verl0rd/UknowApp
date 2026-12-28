@@ -36,6 +36,7 @@ def source(tmp_path):
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
             {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
         ])
+        conn.execute(models.ScheduleSettings.__table__.insert().values(id=1, change_notice_hours=48))
         conn.execute(models.LessonGrant.__table__.insert().values(
             id="00000000-0000-4000-8000-000000000001", student_id=12, admin_id=3,
             quantity=5, created_at=STAMP))
@@ -116,6 +117,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     assert report["users"] == 2 and report["messages"] == 1
     assert report["admins"] == 1
     assert report["view_preferences"] == 2
+    assert report["schedule_settings"] == 1
     assert report["lesson_grants"] == report["lesson_slots"] == report["lesson_corrections"] == 1
     assert report["alembic_version"] == 1
     assert migrate(source, target, verify_only=True) == report
@@ -125,6 +127,7 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     engine = create_engine(target)
     try:
         with engine.begin() as conn:
+            assert conn.scalar(select(models.ScheduleSettings.change_notice_hours)) == 48
             assert conn.scalar(select(models.Conversation.message_count)) == 1
             admin = conn.execute(select(models.Admin.name, models.Admin.config_key)).one()
             assert admin.name == "Настя" and admin.config_key == "1"

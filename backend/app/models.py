@@ -555,3 +555,16 @@ class ViewPreference(Base):
     __table_args__ = (
         CheckConstraint("(user_id IS NULL) <> (admin_id IS NULL)", name="ck_view_preference_owner"),
     )
+
+
+class ScheduleSettings(Base):
+    """Single school-wide policy for changing booked lessons."""
+    __tablename__ = "schedule_settings"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    change_notice_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_schedule_settings_singleton"),
+        CheckConstraint("(change_notice_hours BETWEEN 0 AND 24) OR change_notice_hours IN (48, 72)",
+                        name="ck_schedule_settings_notice"),
+    )

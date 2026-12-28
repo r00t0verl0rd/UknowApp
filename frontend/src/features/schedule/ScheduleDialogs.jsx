@@ -112,7 +112,7 @@ export default function ScheduleDialogs(options) {
       <Show when={options.restriction()}>
         <Modal onClose={() => options.setRestriction(false)}>
           <div class="modal-head"><h2>Изменение записи недоступно</h2></div>
-          <p>{options.restrictionMessage}</p>
+          <p>{options.restriction()}</p>
           <div class="modal-actions"><Button onClick={() => options.setRestriction(false)}>Понятно</Button></div>
         </Modal>
       </Show>

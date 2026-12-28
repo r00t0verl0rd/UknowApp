@@ -73,6 +73,11 @@ def create_lesson_slot_status_start_index(connection):
     index.create(connection, checkfirst=True)
 
 
+def create_schedule_settings(connection):
+    from app.models import ScheduleSettings
+    ScheduleSettings.__table__.create(connection, checkfirst=True)
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -99,6 +104,7 @@ MIGRATIONS = (
     ("2026-12-26-remove-lesson-correction-reason", remove_lesson_correction_reason),
     ("2026-12-26-view-preferences", create_view_preferences),
     ("2026-12-26-lesson-slot-status-start-index", create_lesson_slot_status_start_index),
+    ("2026-12-28-schedule-settings", create_schedule_settings),
 )
 
 
