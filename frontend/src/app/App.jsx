@@ -305,6 +305,7 @@ function Application(options) {
           theme={settings.theme}
           themeMix={settings.mix}
           applyMix={settings.applyMix}
+          previewMix={settings.previewMix} restoreMix={settings.restoreMix}
           toggleTheme={toggleTheme}
           pushToggle={pushToggle()} pushState={push.pushState} pushBusy={push.pushBusy}
           signOut={session.signOut}

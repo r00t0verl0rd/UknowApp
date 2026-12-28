@@ -344,16 +344,58 @@
   border-radius:18px;
   background:var(--surface-soft);
 }
-.theme-mixer-swatches, .theme-mixer-preview {
-  display:flex;
-  gap:5px;
+.theme-mixer-scenes {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap:8px;
 }
-.theme-mixer-swatches > span, .theme-mixer-preview > span {
-  flex:1;
+.theme-mixer-chat, .theme-mixer-calendar {
+  display:grid;
+  align-content:start;
+  gap:6px;
   min-width:0;
-  height:24px;
+  padding:10px;
   border:1px solid var(--ui-border);
-  border-radius:999px;
+  border-radius:12px;
+  background:var(--surface);
+  color:var(--ink);
+}
+.theme-mixer-chat > span, .theme-mixer-calendar span {
+  padding:5px 8px;
+  border:1px solid var(--preview-border);
+  border-radius:10px;
+  background:var(--preview-bg);
+  color:var(--ink);
+  font-size:12px;
+}
+.theme-mixer-chat > [data-role="student"] {
+  --preview-bg:var(--role-student-soft);
+  --preview-border:var(--role-student-border);
+  justify-self:start;
+}
+.theme-mixer-chat > [data-role="teacher"] {
+  --preview-bg:var(--role-teacher-soft);
+  --preview-border:var(--role-teacher-border);
+  justify-self:end;
+}
+.theme-mixer-calendar > div {
+  display:grid;
+  gap:3px;
+  padding:4px;
+  border-radius:8px;
+  background:repeating-linear-gradient(to bottom, transparent 0 23px, var(--line) 23px 24px);
+}
+.theme-mixer-calendar [data-counter="open"] {
+  --preview-bg:var(--lesson-open-bg);
+  --preview-border:var(--lesson-open-border);
+}
+.theme-mixer-calendar [data-counter="active"] {
+  --preview-bg:var(--lesson-active-bg);
+  --preview-border:var(--lesson-active-border);
+}
+.theme-mixer-calendar [data-counter="past"] {
+  --preview-bg:var(--lesson-past-bg);
+  --preview-border:var(--lesson-past-border);
 }
 .theme-mixer-label {
   display:flex;

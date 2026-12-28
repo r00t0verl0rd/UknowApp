@@ -166,7 +166,7 @@ export default function WorkspaceLayout(options) {
           class={"workspace-content" + (options.page === "additional" ? " page-additional" : "")}
         >
           <Show when={options.page === "settings"} fallback={options.children}>
-            <SettingsPage profile={options.profile} theme={options.theme} themeMix={options.themeMix} applyMix={options.applyMix}
+            <SettingsPage profile={options.profile} theme={options.theme} themeMix={options.themeMix} applyMix={options.applyMix} previewMix={options.previewMix} restoreMix={options.restoreMix}
               toggleTheme={options.toggleTheme} pushToggle={options.pushToggle} pushState={options.pushState} pushBusy={options.pushBusy} />
           </Show>
         </div>

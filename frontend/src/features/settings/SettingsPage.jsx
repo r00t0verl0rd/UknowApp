@@ -13,22 +13,43 @@ import "../../shared/styles/features/settings.scss";
 
 function ThemeMixer(props) {
   const [draft, setDraft] = createSignal(props.mix || 0);
-  createEffect(() => [props.theme, props.mix], ([, mix]) => setDraft(mix || 0));
-  const palette = ["surface", "ink", "purple", "red", "lesson-active-accent", "lesson-queue-accent", "lesson-past-accent"];
+  let frame;
+  const cancel = () => { if (frame != null) cancelAnimationFrame(frame); frame = undefined; };
+  createEffect(() => [props.theme, props.mix], ([, mix]) => {
+    cancel();
+    setDraft(mix || 0);
+    return () => { cancel(); props.restoreMix(); };
+  });
+  const preview = value => {
+    setDraft(value);
+    if (frame == null) frame = requestAnimationFrame(() => {
+      frame = undefined;
+      props.previewMix(draft());
+    });
+  };
+  const save = value => {
+    cancel();
+    props.applyMix(value);
+    setDraft(value);
+  };
   return <div class="theme-mixer">
     <strong>Микшер темы</strong>
-    <div class="theme-mixer-swatches" aria-label="Текущая палитра">
-      <For each={palette}>{token => <span style={{ "background-color": `var(--${token})` }} title={token} />}</For>
+    <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
+      <div class="theme-mixer-chat">
+        <small>Чаты</small>
+        <span data-role="student">Здравствуйте!</span>
+        <span data-role="teacher">Добрый день!</span>
+      </div>
+      <div class="theme-mixer-calendar">
+        <small>Расписание</small>
+        <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
+      </div>
     </div>
-    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков <output>{draft() * 15}°</output></label>
-    <input id="theme-mixer-range" type="range" min="-12" max="12" step="1" value={draft()}
-      onInput={event => setDraft(Number(event.currentTarget.value))} />
-    <div class="theme-mixer-preview" aria-label="Предпросмотр">
-      <For each={palette}>{token => <span style={{ "background-color": `oklch(from var(--${token}) l c calc(h + ${draft() * 15}))` }} />}</For>
-    </div>
-    <Button onClick={() => props.applyMix(props.mix ? 0 : draft())} disabled={!props.mix && !draft()}>
-      {props.mix ? "Сбросить по умолчанию" : "Применить тему"}
-    </Button>
+    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков <output>{draft()}°</output></label>
+    <input id="theme-mixer-range" type="range" min="-180" max="180" step="1" value={draft()}
+      onInput={event => preview(Number(event.currentTarget.value))} />
+    <Button onClick={() => save(draft())} disabled={draft() === props.mix}>Применить тему</Button>
+    <Button onClick={() => save(0)} disabled={!draft() && !props.mix}>Сбросить по умолчанию</Button>
   </div>;
 }
 
@@ -197,7 +218,7 @@ export default function SettingsPage(props) {
               <Moon size={18} aria-hidden="true" /> Тёмная
             </Button>
           </div>
-          <ThemeMixer theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} />
+          <ThemeMixer theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
       </div>
     </div>

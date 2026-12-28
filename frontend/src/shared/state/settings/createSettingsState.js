@@ -7,7 +7,7 @@ export function createSettingsState() {
   const [mix, setMix] = createSignal(readThemeMix(theme()));
   mixTheme(root, theme(), mix(), false);
   const applyMix = step => {
-    const value = Math.max(-12, Math.min(12, Math.round(step)));
+    const value = Math.max(-180, Math.min(180, step));
     mixTheme(root, theme(), value);
     setMix(value);
   };
@@ -45,6 +45,8 @@ export function createSettingsState() {
   return {
     applyTheme,
     applyMix,
+    previewMix: value => mixTheme(root, theme(), value, false),
+    restoreMix: () => mixTheme(root, theme(), mix(), false),
     get mix() { return mix(); },
     get theme() {
       return theme();
