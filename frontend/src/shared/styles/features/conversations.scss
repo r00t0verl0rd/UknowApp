@@ -1,3 +1,27 @@
+/* Static message colors, independent of global role badges. */
+:root {
+  --chat-student-base:#f5dfb9;
+  --chat-student-end:#f8e8ce;
+  --chat-student-border:#c5a16a;
+  --chat-teacher-base:#e5daf5;
+  --chat-teacher-end:#eee6f8;
+  --chat-teacher-border:#aa93cc;
+  --chat-admin-base:#d7e9d1;
+  --chat-admin-end:#e4efdf;
+  --chat-admin-border:#8eae84;
+}
+:root[data-theme="dark-soft"] {
+  --chat-student-base:#55442e;
+  --chat-student-end:#493b2c;
+  --chat-student-border:#a88753;
+  --chat-teacher-base:#463653;
+  --chat-teacher-end:#3e324b;
+  --chat-teacher-border:#a58abf;
+  --chat-admin-base:#354d3a;
+  --chat-admin-end:#304334;
+  --chat-admin-border:#80a47c;
+}
+
 @use "../core/primitives";
 
 .content > .workspace-content:has(> .chat-list) {
@@ -163,32 +187,32 @@
 }
 .message.student {
   align-self:flex-start;
-  border-color:var(--role-student-border);
+  border-color:var(--chat-student-border);
   border-top-left-radius:5px;
   background:linear-gradient(
     110deg,
-    var(--role-student-soft),
-    color-mix(in srgb, var(--surface) 24%, var(--role-student-soft))
+    var(--chat-student-base),
+    var(--chat-student-end)
   );
 }
 .message.teacher {
   align-self:flex-end;
-  border-color:var(--role-teacher-border);
+  border-color:var(--chat-teacher-border);
   border-top-right-radius:5px;
   background:linear-gradient(
     110deg,
-    var(--role-teacher-soft),
-    color-mix(in srgb, var(--surface) 24%, var(--role-teacher-soft))
+    var(--chat-teacher-base),
+    var(--chat-teacher-end)
   );
 }
 .message.admin {
   align-self:center;
   max-width:90%;
-  border-color:var(--role-admin-border);
+  border-color:var(--chat-admin-border);
   background:linear-gradient(
     110deg,
-    var(--role-admin-soft),
-    color-mix(in srgb, var(--surface) 24%, var(--role-admin-soft))
+    var(--chat-admin-base),
+    var(--chat-admin-end)
   );
 }
 .message-topline {
@@ -1966,23 +1990,23 @@
 }
 .messages > .message.student,
 .chat-download-dialog.role-student {
-  --chat-bubble-base:var(--role-student-soft);
-  --chat-bubble-end:color-mix(in srgb, var(--surface) 24%, var(--role-student-soft));
-  --chat-bubble-border:var(--role-student-border);
+  --chat-bubble-base:var(--chat-student-base);
+  --chat-bubble-end:var(--chat-student-end);
+  --chat-bubble-border:var(--chat-student-border);
   --chat-bubble-accent:var(--role-student);
 }
 .messages > .message.teacher,
 .chat-download-dialog.role-teacher {
-  --chat-bubble-base:var(--role-teacher-soft);
-  --chat-bubble-end:color-mix(in srgb, var(--surface) 24%, var(--role-teacher-soft));
-  --chat-bubble-border:var(--role-teacher-border);
+  --chat-bubble-base:var(--chat-teacher-base);
+  --chat-bubble-end:var(--chat-teacher-end);
+  --chat-bubble-border:var(--chat-teacher-border);
   --chat-bubble-accent:var(--role-teacher);
 }
 .messages > .message.admin,
 .chat-download-dialog.role-admin {
-  --chat-bubble-base:var(--role-admin-soft);
-  --chat-bubble-end:color-mix(in srgb, var(--surface) 24%, var(--role-admin-soft));
-  --chat-bubble-border:var(--role-admin-border);
+  --chat-bubble-base:var(--chat-admin-base);
+  --chat-bubble-end:var(--chat-admin-end);
+  --chat-bubble-border:var(--chat-admin-border);
   --chat-bubble-accent:var(--role-admin);
 }
 .messages > .message {
