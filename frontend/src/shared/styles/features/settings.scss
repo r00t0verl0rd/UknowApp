@@ -409,3 +409,43 @@
   width:100%;
   accent-color:var(--purple);
 }
+
+/* Compact street-tag heading and crossed mixer controls. */
+.theme-mixer > strong {
+  justify-self:center;
+  text-align:center;
+  white-space:nowrap;
+  font-family:"Bad Script", "Segoe Print", "Comic Sans MS", cursive;
+  font-weight:400;
+  font-style:italic;
+  font-size:clamp(19px, 5vw, 28px);
+  letter-spacing:-.045em;
+  line-height:1.5;
+}
+.theme-mixer {
+  grid-template-columns:minmax(0, 1fr);
+}
+.theme-mixer > input[type="range"] {
+  grid-row:3;
+  grid-column:1;
+  justify-self:center;
+  align-self:center;
+  width:min(72%, 210px);
+  margin:0;
+  touch-action:none;
+}
+.theme-mixer > #theme-mixer-range {
+  transform:rotate(35deg);
+}
+.theme-mixer > #theme-mixer-variation {
+  transform:rotate(-35deg);
+}
+.theme-mixer > .theme-mixer-scenes {
+  grid-row:2;
+}
+.theme-mixer > strong {
+  grid-row:1;
+}
+.theme-mixer {
+  grid-template-rows:auto auto 144px auto auto;
+}
