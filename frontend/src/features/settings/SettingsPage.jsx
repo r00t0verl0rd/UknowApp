@@ -20,7 +20,7 @@ function MixerRange(props) {
     if (input && input.value !== String(value)) input.value = String(value);
   });
   return <input ref={element => { input = element; }} id={props.id} type="range"
-    min={props.min} max={props.max} step="1" value={props.value}
+    min={props.min} max={props.max} step="1" value={props.value} aria-label={props.label}
     onInput={event => props.onInput(Number(event.currentTarget.value))} />;
 }
 
@@ -54,7 +54,7 @@ function ThemeMixer(props) {
     props.applyMix(normalized);
     setDraft(normalized);
   };
-  const changed = () => ["hue", "variation", "relax", "seed"].some(key => draft()[key] !== props.mix[key]);
+  const changed = () => ["hue", "variation", "seed"].some(key => draft()[key] !== props.mix[key]);
   return <div class="theme-mixer">
     <strong>Микшер темы</strong>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
@@ -69,17 +69,12 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков</label>
-    <MixerRange id="theme-mixer-range" min={-180} max={180} value={draft().hue}
+    <MixerRange id="theme-mixer-range" label="Сдвиг оттенков" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
-    <label class="theme-mixer-label" for="theme-mixer-variation">Разнообразие</label>
-    <MixerRange id="theme-mixer-variation" min={0} max={100} value={draft().variation}
+    <MixerRange id="theme-mixer-variation" label="Разнообразие" min={0} max={100} value={draft().variation}
       onInput={variation => preview({ variation })} />
-    <label class="theme-mixer-label" for="theme-mixer-relax">Яркость и релакс</label>
-    <MixerRange id="theme-mixer-relax" min={-100} max={100} value={draft().relax}
-      onInput={relax => preview({ relax })} />
     <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
-    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !draft().relax && !props.mix.hue && !props.mix.variation && !props.mix.relax}>Сбросить по умолчанию</Button>
+    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
   </div>;
 }
 

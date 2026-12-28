@@ -339,7 +339,10 @@
   display:grid;
   gap:12px;
   padding:16px;
-  margin-top:12px;
+  box-sizing:border-box;
+  width:min(100%, 420px);
+  margin:12px auto 0;
+  justify-self:center;
   border:1px solid var(--ui-border);
   border-radius:18px;
   background:var(--surface-soft);
@@ -401,10 +404,6 @@
 .theme-mixer-calendar [data-counter="past"] {
   --preview-bg:var(--lesson-past-bg);
   --preview-border:var(--lesson-past-border);
-}
-.theme-mixer-label {
-  display:flex;
-  justify-content:space-between;
 }
 .theme-mixer input[type="range"] {
   width:100%;
