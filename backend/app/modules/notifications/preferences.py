@@ -18,8 +18,8 @@ router = APIRouter(prefix="/api/push/preferences")
 RECIPIENTS_KEY = PUSH_CATEGORY_PREFIX + "lesson_recipients"
 MINUTES = (5, 10, 15, 30, 60, 120)
 DEFAULTS = {
-    "student": {"chat": True, "booking": False, "reminder": True, "change": True, "balance": True},
-    "teacher": {"chat": True, "reminder": False, "booking": False, "change": True},
+    "student": {"chat": True, "booking": True, "reminder": True, "change": True, "balance": True},
+    "teacher": {"chat": True, "reminder": False, "booking": True, "change": True},
     "admin": {"chat": True, "booking": False, "change": False},
 }
 

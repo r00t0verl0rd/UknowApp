@@ -56,10 +56,10 @@ def jobs():
 
 
 def test_defaults_and_preferences_are_account_scoped(api, monkeypatch):
-    accounts, users, _ = clients(api, monkeypatch)
+    accounts, users, sessions = clients(api, monkeypatch)
     for role, defaults in {
-        "student": {"chat": True, "booking": False, "reminder": True, "change": True, "balance": True},
-        "teacher": {"chat": True, "reminder": False, "booking": False, "change": True},
+        "student": {"chat": True, "booking": True, "reminder": True, "change": True, "balance": True},
+        "teacher": {"chat": True, "reminder": False, "booking": True, "change": True},
         "admin": {"chat": True, "booking": False, "change": False},
     }.items():
         prefs = accounts[role].get("/api/push/preferences").json()["categories"]
@@ -70,6 +70,14 @@ def test_defaults_and_preferences_are_account_scoped(api, monkeypatch):
     assert accounts["admin"].put("/api/push/preferences/balance", json={"enabled": True}).status_code == 403
     assert accounts["teacher"].put("/api/push/preferences/reminder",
         json={"enabled": True, "minutes": 12}).status_code == 422
+    for role in ("student", "teacher"):
+        assert category(accounts[role], "booking", enabled=False) == {"enabled": False}
+        assert accounts[role].get("/api/push/preferences").json()["categories"]["booking"] == {"enabled": False}
+    assert accounts["other"].get("/api/push/preferences").json()["categories"]["booking"] == {"enabled": True}
+    with sessions() as db:
+        service.schedule_push(db, [users["student-one"], users["teacher-one"], users["student-two"]],
+                              "UknowSchool", "Новая запись", "/schedule", category="booking")
+    assert [(role, uid) for role, uid, _ in jobs()] == [("student", users["student-two"])]
     assert category(accounts["admin"], "booking", enabled=True,
                     participant_ids=[users["teacher-one"]])["participant_ids"] == [users["teacher-one"]]
 
@@ -78,7 +86,6 @@ def test_notifications_for_schedule_operations_and_filters(api, monkeypatch):
     accounts, users, sessions = clients(api, monkeypatch)
     admin, teacher, student = (accounts[role] for role in ("admin", "teacher", "student"))
     student_id = users["student-one"]
-    category(teacher, "booking", enabled=True)
     category(admin, "booking", enabled=True, participant_ids=[users["student-two"]])
     category(admin, "change", enabled=True, participant_ids=[student_id])
     category(student, "chat", enabled=False)
@@ -215,7 +222,7 @@ def test_admin_lesson_recipients(api, monkeypatch):
     assert admin.put(url + "/lesson_recipients", json={"recipients": "none"}).status_code == 422
     student_id = users["student-one"]
     category(student, "balance", enabled=False)
-    category(student, "booking", enabled=True)
+    category(teacher, "booking", enabled=False)
     assert admin.post(f"/api/schedule/students/{student_id}/grants", json={
         "id": str(uuid4()), "quantity": 2}).status_code == 200
     start = (datetime.now(UTC) + timedelta(days=3)).replace(hour=12, minute=0, second=0, microsecond=0)
@@ -224,7 +231,7 @@ def test_admin_lesson_recipients(api, monkeypatch):
         "starts_at": start.isoformat()}).status_code == 200
     slot = f"/api/schedule/slots/{slot_id}"
     assert admin.patch(slot, json={"action": "book", "revision": 1, "student_id": student_id}).status_code == 200
-    # Teacher has booking alerts off even when the admin selects both.
+    # The explicit teacher opt-out wins; the student receives the default-enabled category.
     assert [(role, data["body"]) for role, _, data in jobs()] == [
         ("student", "Администратор записал вас на урок. Учитель: Teacher One")]
     for revision, recipient in enumerate(("student", "teacher"), 2):

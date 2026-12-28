@@ -260,8 +260,8 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
             const categories = role === "admin"
               ? { chat: { enabled: true }, booking: { enabled: false, participant_ids: null }, change: { enabled: false, participant_ids: null } }
               : role === "teacher"
-                ? { chat: { enabled: true }, reminder: { enabled: false, minutes: 30 }, booking: { enabled: false }, change: { enabled: true } }
-                : { chat: { enabled: true }, reminder: { enabled: true, minutes: 30 }, change: { enabled: true }, balance: { enabled: true } };
+                ? { chat: { enabled: true }, reminder: { enabled: false, minutes: 30 }, booking: { enabled: true }, change: { enabled: true } }
+                : { chat: { enabled: true }, reminder: { enabled: true, minutes: 30 }, booking: { enabled: true }, change: { enabled: true }, balance: { enabled: true } };
             return route.fulfill({ json: { categories, participants: [] } });
           }
           if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: { teachers: 123, students: 4567 } } });
