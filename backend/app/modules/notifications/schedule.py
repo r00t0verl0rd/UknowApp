@@ -67,8 +67,8 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
         event = "Урок перенесён" if action == "move" else "Урок отменён"
         label = "Перенос" if action == "move" else "Отмена"
         verb = "перенёс" if action == "move" else "отменил"
-        student_text = (f"Администратор {verb} урок. Преподаватель: {teacher}" if by_admin
-                        else f"По инициативе преподавателя: {teacher}")
+        student_text = (f"Администратор {verb} урок." if by_admin
+                        else ("Время начала урока изменилось" if action == "move" else "Преподаватель отменил урок."))
         teacher_text = (f"Администратор {verb} урок. Ученик: {student}" if by_admin
                         else f"По инициативе ученика: {student}")
     if actor[0] == "teacher":
