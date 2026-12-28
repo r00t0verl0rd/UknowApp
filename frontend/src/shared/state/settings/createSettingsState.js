@@ -1,8 +1,16 @@
+import { mixTheme, readThemeMix } from "./themeMixer.js";
 import { createSignal } from "solid-js";
 
 export function createSettingsState() {
   const root = document.documentElement;
   const [theme, setTheme] = createSignal(root.dataset.theme === "light" ? "light" : "dark-soft");
+  const [mix, setMix] = createSignal(readThemeMix(theme()));
+  mixTheme(root, theme(), mix(), false);
+  const applyMix = step => {
+    const value = Math.max(-12, Math.min(12, Math.round(step)));
+    mixTheme(root, theme(), value);
+    setMix(value);
+  };
   // Keep the canvas and its controls in the same palette on the first frame.
   let frame;
   const applyTheme = next => {
@@ -11,6 +19,9 @@ export function createSettingsState() {
     cancelAnimationFrame(frame);
     root.setAttribute("data-theme-switch", "");
     root.dataset.theme = next;
+    const nextMix = readThemeMix(next);
+    mixTheme(root, next, nextMix, false);
+    setMix(nextMix);
     document.querySelector('meta[name="color-scheme"]')?.setAttribute(
       "content", next === "light" ? "light" : "dark",
     );
@@ -33,6 +44,8 @@ export function createSettingsState() {
   const toggleTheme = () => applyTheme(theme() === "dark-soft" ? "light" : "dark-soft");
   return {
     applyTheme,
+    applyMix,
+    get mix() { return mix(); },
     get theme() {
       return theme();
     },

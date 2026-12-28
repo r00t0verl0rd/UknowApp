@@ -11,6 +11,27 @@ import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
+function ThemeMixer(props) {
+  const [draft, setDraft] = createSignal(props.mix || 0);
+  createEffect(() => [props.theme, props.mix], ([, mix]) => setDraft(mix || 0));
+  const palette = ["surface", "ink", "purple", "red", "lesson-active-accent", "lesson-queue-accent", "lesson-past-accent"];
+  return <div class="theme-mixer">
+    <strong>Микшер темы</strong>
+    <div class="theme-mixer-swatches" aria-label="Текущая палитра">
+      <For each={palette}>{token => <span style={{ "background-color": `var(--${token})` }} title={token} />}</For>
+    </div>
+    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков <output>{draft() * 15}°</output></label>
+    <input id="theme-mixer-range" type="range" min="-12" max="12" step="1" value={draft()}
+      onInput={event => setDraft(Number(event.currentTarget.value))} />
+    <div class="theme-mixer-preview" aria-label="Предпросмотр">
+      <For each={palette}>{token => <span style={{ "background-color": `oklch(from var(--${token}) l c calc(h + ${draft() * 15}))` }} />}</For>
+    </div>
+    <Button onClick={() => props.applyMix(props.mix ? 0 : draft())} disabled={!props.mix && !draft()}>
+      {props.mix ? "Сбросить по умолчанию" : "Применить тему"}
+    </Button>
+  </div>;
+}
+
 function SectionHeading(props) {
   const Icon = props.icon;
   return <header class="settings-section-heading">
@@ -176,6 +197,7 @@ export default function SettingsPage(props) {
               <Moon size={18} aria-hidden="true" /> Тёмная
             </Button>
           </div>
+          <ThemeMixer theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} />
         </section>
       </div>
     </div>

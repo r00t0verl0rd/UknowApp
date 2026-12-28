@@ -303,6 +303,8 @@ function Application(options) {
           page={workspacePage()}
           setPage={navigation.setPage}
           theme={settings.theme}
+          themeMix={settings.mix}
+          applyMix={settings.applyMix}
           toggleTheme={toggleTheme}
           pushToggle={pushToggle()} pushState={push.pushState} pushBusy={push.pushBusy}
           signOut={session.signOut}

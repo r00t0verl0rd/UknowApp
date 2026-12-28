@@ -334,3 +334,32 @@
 @media (prefers-reduced-motion: reduce) {
   .settings-page .btn.push-toggle, .settings-page .btn.push-toggle::after { transition:none; }
 }
+
+.theme-mixer {
+  display:grid;
+  gap:12px;
+  padding:16px;
+  margin-top:12px;
+  border:1px solid var(--ui-border);
+  border-radius:18px;
+  background:var(--surface-soft);
+}
+.theme-mixer-swatches, .theme-mixer-preview {
+  display:flex;
+  gap:5px;
+}
+.theme-mixer-swatches > span, .theme-mixer-preview > span {
+  flex:1;
+  min-width:0;
+  height:24px;
+  border:1px solid var(--ui-border);
+  border-radius:999px;
+}
+.theme-mixer-label {
+  display:flex;
+  justify-content:space-between;
+}
+.theme-mixer input[type="range"] {
+  width:100%;
+  accent-color:var(--purple);
+}
