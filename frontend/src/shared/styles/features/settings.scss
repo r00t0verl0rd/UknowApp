@@ -410,17 +410,19 @@
   accent-color:var(--purple);
 }
 
-/* Compact street-tag heading and crossed mixer controls. */
+/* Angular, compact street-style mixer heading. */
 .theme-mixer > strong {
   justify-self:center;
   text-align:center;
   white-space:nowrap;
-  font-family:"Bad Script", "Segoe Print", "Comic Sans MS", cursive;
-  font-weight:400;
-  font-style:italic;
-  font-size:clamp(19px, 5vw, 28px);
-  letter-spacing:-.045em;
-  line-height:1.5;
+  font-family:"Russo One", "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
+  font-weight:800;
+  font-style:normal;
+  font-size:clamp(20px, 5.5vw, 29px);
+  letter-spacing:-.055em;
+  line-height:1.35;
+  transform:skewX(-13deg) scaleX(.96);
+  transform-origin:center;
 }
 .theme-mixer {
   grid-template-columns:minmax(0, 1fr);
