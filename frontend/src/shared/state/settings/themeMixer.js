@@ -6,7 +6,7 @@ export function normalizeMix(value) {
   const clamp = (n, limit) => Number.isFinite(n) ? Math.max(-limit, Math.min(limit, n)) : 0;
   if (typeof value === "number") value = { hue: value };
   return { hue: clamp(value?.hue, 180), variation: clamp(value?.variation, 100),
-    seed: Number.isSafeInteger(value?.seed) ? value.seed : 1 };
+    relax: clamp(value?.relax, 100), seed: Number.isSafeInteger(value?.seed) ? value.seed : 1 };
 }
 function colorVariation(value, seed) {
   let hash = seed | 0;
@@ -24,7 +24,7 @@ export function mixTheme(root, theme, settings, save = true) {
   const mix = normalizeMix(settings);
   for (const name of root._mixedTokens || []) root.style.removeProperty(name);
   root._mixedTokens = [];
-  if ((mix.hue || mix.variation) && CSS.supports("color", "oklch(from red l c h)")) {
+  if ((mix.hue || mix.variation || mix.relax) && CSS.supports("color", "oklch(from red l c h)")) {
     let themes = palettes.get(root);
     if (!themes) { themes = new Map(); palettes.set(root, themes); }
     let colors = themes.get(theme);
@@ -40,7 +40,7 @@ export function mixTheme(root, theme, settings, save = true) {
       themes.set(theme, colors);
     }
     for (const [name, value] of colors) {
-      root.style.setProperty(name, `oklch(from ${value} l c calc(h + ${mix.hue + colorVariation(value, mix.seed) * mix.variation * 1.8}))`);
+      root.style.setProperty(name, `oklch(from ${value} clamp(0, calc(l + ${mix.relax * 0.0015}), 1) calc(c * ${1 - mix.relax * 0.01}) calc(h + ${mix.hue + colorVariation(value, mix.seed) * mix.variation * 1.8}))`);
       root._mixedTokens.push(name);
     }
   }

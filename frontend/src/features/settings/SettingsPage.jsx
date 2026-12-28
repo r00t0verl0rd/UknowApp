@@ -33,7 +33,7 @@ function ThemeMixer(props) {
     props.applyMix(value);
     setDraft(normalizeMix(value));
   };
-  const changed = () => ["hue", "variation", "seed"].some(key => draft()[key] !== props.mix[key]);
+  const changed = () => ["hue", "variation", "relax", "seed"].some(key => draft()[key] !== props.mix[key]);
   return <div class="theme-mixer">
     <strong>Микшер темы</strong>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
@@ -53,9 +53,12 @@ function ThemeMixer(props) {
     <label class="theme-mixer-label" for="theme-mixer-variation">Разнообразие</label>
     <input id="theme-mixer-variation" type="range" min="0" max="100" step="1" value={draft().variation}
       onInput={event => preview({ variation: Number(event.currentTarget.value) })} />
+    <label class="theme-mixer-label" for="theme-mixer-relax">Яркость и релакс</label>
+    <input id="theme-mixer-relax" type="range" min="-100" max="100" step="1" value={draft().relax}
+      onInput={event => preview({ relax: Number(event.currentTarget.value) })} />
     <Button onClick={() => preview({ seed: Math.floor(Math.random() * 2147483647), variation: draft().variation || 50 })}>Случайная палитра</Button>
     <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
-    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
+    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !draft().relax && !props.mix.hue && !props.mix.variation && !props.mix.relax}>Сбросить по умолчанию</Button>
   </div>;
 }
 
