@@ -44,7 +44,10 @@ export default function ScheduleCalendar(options) {
     if (id !== previousParticipant && id && active) goToToday();
     if (active || !id) previousParticipant = id;
   });
-  const blocksByDay = createMemo(() => {
+  const todayKey = createMemo(() => calendarDateKey(options.now()));
+  const currentMinute = createMemo(() => calendarMinute(options.now()));
+  const draggedId = createMemo(() => activeDrag()?.id);
+  const scheduledDays = createMemo(() => {
     const byDay = new Map();
     const timestamp = options.now().getTime();
     for (const slot of options.scheduleData()?.slots ?? []) {
@@ -54,12 +57,29 @@ export default function ScheduleCalendar(options) {
       const end = slot.ends_at ? Date.parse(slot.ends_at) : start.getTime() + freeTimeDuration * 60_000;
       const status = slot.status === "booked" && end <= timestamp ? "past" : slot.status;
       const block = { ...slot, status, can_change: canChange, dayKey: calendarDateKey(start), startMinute: Math.floor(calendarMinute(start)) };
-      const target = activeDrag()?.id === slot.id ? activeDrag().target : null;
-      if (target) Object.assign(block, target);
       if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
       byDay.get(block.dayKey).push(block);
     }
     return byDay;
+  });
+  // Reuse every unaffected day while dragging; date conversion stays outside the pointer path.
+  const sourceBlock = createMemo(() => {
+    const id = draggedId();
+    if (id == null) return;
+    for (const blocks of scheduledDays().values()) {
+      const match = blocks.find(block => block.id === id);
+      if (match) return match;
+    }
+  });
+  const blocksByDay = createMemo(() => {
+    const days = scheduledDays();
+    const target = activeDrag()?.target;
+    const source = sourceBlock();
+    if (!target || !source) return days;
+    const preview = new Map(days);
+    preview.set(source.dayKey, days.get(source.dayKey).filter(block => block !== source));
+    preview.set(target.dayKey, [...(preview.get(target.dayKey) ?? []), { ...source, ...target }]);
+    return preview;
   });
   const dates = createMemo(() => Array.from({ length: windowDays }, (_, index) => {
     const instant = dayStart(dayRangeStart() + index, options.origin);
@@ -90,9 +110,7 @@ export default function ScheduleCalendar(options) {
     return `${rangeLabel(start, end)} (${zone})`;
   };
   const isPast = (dayKey, minute) => {
-    const date = options.now();
-    const today = calendarDateKey(date);
-    return dayKey < today || (dayKey === today && minute <= calendarMinute(date));
+    return dayKey < todayKey() || (dayKey === todayKey() && minute <= currentMinute());
   };
   const addFreeTime = (event, day) => {
     if (consumeDragClick()) return;
@@ -117,10 +135,6 @@ export default function ScheduleCalendar(options) {
     } catch (error) {
       options.setScheduleNotice(error.message);
     }
-  };
-  const currentMinute = () => {
-    const date = options.now();
-    return calendarMinute(date);
   };
   return (
     <div class="schedule-calendar-frame">
@@ -171,7 +185,7 @@ export default function ScheduleCalendar(options) {
             {(day) => (
               <div
                 class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
-                style={{ "--schedule-past-height": day().key < calendarDateKey(options.now()) ? "100%" : day().key === calendarDateKey(options.now()) ? `${currentMinute() / 1440 * 100}%` : "0%" }}
+                style={{ "--schedule-past-height": day().key < todayKey() ? "100%" : day().key === todayKey() ? `${currentMinute() / 1440 * 100}%` : "0%" }}
                 data-calendar-date={day().key}
                 aria-label={day().label}
                 onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
@@ -220,7 +234,7 @@ export default function ScheduleCalendar(options) {
                       <button
                         class={[
                           "schedule-free-time-block",
-                          { "is-dragging": activeDrag()?.id === block().id, "is-editable": canEdit(),
+                          { "is-dragging": draggedId() === block().id, "is-editable": canEdit(),
                             "is-booked": block().status === "booked", "is-past": block().status === "past", "is-live": isLive() },
                         ]}
                         data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}

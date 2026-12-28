@@ -96,7 +96,7 @@ function TeacherStructurePage(options) {
     };
   });
   const [availableWidth, setAvailableWidth] = createSignal(900);
-  const useGrid = () => students().length > ORBIT_STUDENT_LIMIT || availableWidth() < 720;
+  const useGrid = createMemo(() => students().length > ORBIT_STUDENT_LIMIT || availableWidth() < 720);
   const layout = createMemo(() => useGrid() ? null : buildTeacherOrbit(students().length, availableWidth()));
   const teacherName = () => options.context.profile?.full_name || "Преподаватель";
   let stage;
@@ -106,7 +106,9 @@ function TeacherStructurePage(options) {
     if (!stage) return;
     const measure = () => setAvailableWidth(Math.max(320, Math.round(stage.clientWidth || 900)));
     measure();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(([entry]) => {
+      setAvailableWidth(Math.max(320, Math.round(entry.contentRect.width || 900)));
+    }) : null;
     if (observer) observer.observe(stage);
     else window.addEventListener("resize", measure);
     return () => {

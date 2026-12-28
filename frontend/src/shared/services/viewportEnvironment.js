@@ -55,12 +55,12 @@ export function installViewportEnvironment(win = window, doc = document) {
     if (previousWidth !== layoutWidth) {
       previousWidth = layoutWidth;
       baselineHeight = Math.max(layoutHeight, height);
+      if (keyboardOpen) root.removeAttribute("data-app-keyboard");
+      if (workspaceKeyboardOpen) root.removeAttribute("data-workspace-keyboard");
+      if (loginHeight !== null) root.style.removeProperty("--login-height");
       keyboardOpen = false;
       workspaceKeyboardOpen = false;
-      root.removeAttribute("data-app-keyboard");
-      root.removeAttribute("data-workspace-keyboard");
       loginHeight = null;
-      root.style.removeProperty("--login-height");
     }
     if (!Number.isFinite(height) || height <= 0) return;
     const focused = isEditorFocused();

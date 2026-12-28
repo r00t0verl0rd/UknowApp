@@ -144,6 +144,29 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     return page;
   }
 
+  async function checkLessonColor(slot, live) {
+    const colors = await slot.evaluate(el => {
+      const root = document.documentElement;
+      const previous = root.dataset.theme;
+      try {
+        return ["light", "dark-soft"].map(theme => {
+          root.dataset.theme = theme;
+          for (const transition of el.getAnimations()) transition.finish();
+          const style = getComputedStyle(el);
+          return { rgb: style.backgroundColor.match(/\d+/g).map(Number), glow: style.boxShadow };
+        });
+      } finally {
+        if (previous === undefined) delete root.dataset.theme;
+        else root.dataset.theme = previous;
+      }
+    });
+    if (!live) assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
+    for (const { rgb: [r, g, b], glow } of colors) {
+      assert.ok(live ? r > 230 && r > g && g > b : g > r && r > b);
+      assert.notEqual(glow, "none");
+    }
+  }
+
   async function checkCounterPalette(page) {
     const palettes = await page.locator(".schedule-counter").evaluateAll(counters => {
       const root = document.documentElement;
@@ -732,6 +755,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     const teacherBooked = teacher.locator(".schedule-free-time-block.is-booked");
     await teacherBooked.waitFor();
+    await checkLessonColor(teacherBooked, false);
     await teacherBooked.click();
     const teacherCancel = teacher.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
     await teacherCancel.waitFor();
@@ -891,6 +915,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       publish();
       const elapsedSlot = adminEditor.locator(".schedule-free-time-block." + cssClass);
       await elapsedSlot.waitFor();
+      if (minutesAgo === 10) await checkLessonColor(elapsedSlot, true);
       assert.equal(await elapsedSlot.locator("small").textContent() === "идёт урок", minutesAgo === 10);
       assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-live")), minutesAgo === 10);
       assert.equal(await elapsedSlot.getAttribute("aria-disabled"), "true");

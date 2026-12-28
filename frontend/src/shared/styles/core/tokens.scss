@@ -36,8 +36,9 @@
   --type-participant-weight:500;
   --type-caption:12px;
   --type-timestamp:11px;
-  --ui-transition-fast: 160ms ease;
-  --control-transition:var(--control-transition);
+  --ui-transition-fast: 120ms ease-out;
+  --control-transition:background-color var(--ui-transition-fast),
+    border-color var(--ui-transition-fast), color var(--ui-transition-fast);
   --ui-hover-transition: 180ms ease;
   /* Light counterpart of the slate/lavender dark palette; no white surfaces. */
   --ui-card-hover-bg: #D9D3E5;

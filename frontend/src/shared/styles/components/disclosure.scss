@@ -1,6 +1,6 @@
 :root {
-  --disclosure-size-transition:220ms ease;
-  --disclosure-fade-transition:180ms ease;
+  --disclosure-size-transition:180ms cubic-bezier(.2,.7,.2,1);
+  --disclosure-fade-transition:120ms ease-out;
 }
 .ui-disclosure-panel {
   display:grid;

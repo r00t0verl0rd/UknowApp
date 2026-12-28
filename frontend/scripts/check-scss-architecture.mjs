@@ -73,6 +73,9 @@ for (const file of files) {
   if (/!important\b/.test(source)) errors.push(`Avoid !important: ${name}`);
   if (/^\s*@import\s/m.test(source)) errors.push(`Use @use, not @import: ${name}`);
   for (const [i, line] of source.split("\n").entries()) {
+    if (/^\s*(--[\w-]+)\s*:\s*var\(\s*\1\s*\)/.test(line)) {
+      errors.push(`Self-referencing CSS property: ${name}:${i + 1}`);
+    }
     if (line.length > 220) errors.push(`Minified/overlong line: ${name}:${i + 1}`);
   }
   for (const [, relative] of source.matchAll(/@use\s+["'](\.[^"']+)["'];/g)) {
