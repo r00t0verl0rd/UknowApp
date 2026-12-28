@@ -425,20 +425,10 @@
 .theme-mixer {
   grid-template-columns:minmax(0, 1fr);
 }
-.theme-mixer > input[type="range"] {
-  grid-row:3;
-  grid-column:1;
-  justify-self:center;
-  align-self:center;
-  width:min(72%, 210px);
-  margin:0;
-  touch-action:none;
-}
-.theme-mixer > #theme-mixer-range {
-  transform:rotate(35deg);
-}
-.theme-mixer > #theme-mixer-variation {
-  transform:rotate(-35deg);
+.theme-mixer-arc:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 2px;
+  border-radius: 12px;
 }
 .theme-mixer > .theme-mixer-scenes {
   grid-row:2;
@@ -447,5 +437,5 @@
   grid-row:1;
 }
 .theme-mixer {
-  grid-template-rows:auto auto 144px auto auto;
+  grid-template-rows:auto auto auto auto auto;
 }
