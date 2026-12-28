@@ -1,4 +1,4 @@
-import { activeTimezone, compactOffsetLabel, effectiveTimezone, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
+import { activeTimezone, compactOffsetLabel, effectiveTimezone, timezoneCity, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
@@ -11,6 +11,26 @@ import {
 import { createCalendarDrag } from "./createCalendarDrag.js";
 import { createCalendarWindow, windowDays } from "./createCalendarWindow.js";
 import { installCalendarScroll } from "./calendarScroll.js";
+
+function CalendarRangeLabel(props) {
+  let element;
+  createEffect(() => props.label, () => {
+    if (!element) return;
+    const text = element.firstElementChild;
+    const fit = () => {
+      const width = text.offsetWidth;
+      element.style.setProperty("--range-scale", String(width ? Math.min(1, element.clientWidth / width) : 1));
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    observer.observe(text);
+    fit();
+    return () => observer.disconnect();
+  });
+  return <span ref={node => { element = node; }} class="schedule-calendar-range" aria-live="polite" title={props.label}>
+    <span>{props.label}</span>
+  </span>;
+}
 
 export default function ScheduleCalendar(options) {
   const props = options.config;
@@ -114,7 +134,7 @@ export default function ScheduleCalendar(options) {
     const start = wallDate(instant);
     const end = wallDate(dayStart(Math.min(maxDayOffset, offset + 6), options.origin));
     const zone = compactOffsetLabel(timezoneOffsetMinutes(activeTimezone(), instant));
-    return `${rangeLabel(start, end)} (${zone})`;
+    return `${rangeLabel(start, end)} (${timezoneCity(activeTimezone())}, ${zone})`;
   };
   const isPast = (dayKey, minute) => {
     return dayKey < todayKey() || (dayKey === todayKey() && minute <= currentMinute());
@@ -152,7 +172,7 @@ export default function ScheduleCalendar(options) {
           aria-label="Вернуться к текущей дате"
           onClick={goToToday}
         ><RotateCw /></IconButton>
-        <span class="schedule-calendar-range" aria-live="polite">{calendarVisible() ? visibleRange() : "Календарь"}</span>
+        <CalendarRangeLabel label={calendarVisible() ? visibleRange() : "Календарь"} />
         <IconButton
           class="schedule-calendar-expand ui-expand-chevron"
           tone="neutral"

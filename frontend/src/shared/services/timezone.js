@@ -2,14 +2,24 @@ import { createSignal } from "solid-js";
 import { persistentViewValue, savePersistentViewValue } from "./viewSession.js";
 
 const preferenceKey = "settings.timezone";
-const fallbackZones = ["UTC", "Europe/Moscow", "Asia/Novosibirsk", "Asia/Tomsk", "Asia/Almaty"];
-const supportedZones = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : fallbackZones;
 export function isValidTimezone(value) {
   if (typeof value !== "string" || !value || value.length > 100) return false;
   try { new Intl.DateTimeFormat("en", { timeZone: value }); return true; } catch { return false; }
 }
-export const timezoneOptions = ["auto", ...new Set([...fallbackZones, ...supportedZones])]
-  .filter(zone => zone === "auto" || isValidTimezone(zone));
+const [catalog, setCatalog] = createSignal(null);
+export const timezoneCatalogReady = () => Boolean(catalog());
+const [catalogFailed, setCatalogFailed] = createSignal(false);
+export const timezoneCatalogFailed = catalogFailed;
+let catalogRequest;
+export function loadTimezoneCatalog() {
+  if (!catalogRequest) {
+    setCatalogFailed(false);
+    catalogRequest = import("./timezoneCatalog.js").then(({ zoneIds, zoneCities }) => {
+      setCatalog({ zoneIds, cities: zoneCities });
+    }).catch(() => { catalogRequest = undefined; setCatalogFailed(true); });
+  }
+  return catalogRequest;
+}
 const browserZoneKey = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 export const [timezone, setTimezoneValue] = createSignal("auto");
 const [browserZone, setBrowserZone] = createSignal(browserZoneKey());
@@ -41,7 +51,12 @@ export function installBrowserTimezoneTracking() {
     window.clearInterval(timer);
   };
 }
-const zoneFormatter = (zone, options) => new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone });
+const zoneFormatters = new Map();
+const zoneFormatter = (zone, options) => {
+  const key = zone + "|" + JSON.stringify(options);
+  if (!zoneFormatters.has(key)) zoneFormatters.set(key, new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }));
+  return zoneFormatters.get(key);
+};
 export function timezoneOffsetMinutes(zone, instant = new Date()) {
   const date = new Date(instant);
   const parts = zoneFormatter(zone, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
@@ -60,58 +75,66 @@ export function compactOffsetLabel(minutes) {
   const rest = absolute % 60 ? ":" + String(absolute % 60).padStart(2, "0") : "";
   return "UTC" + (minutes < 0 ? "-" : "+") + hours + rest;
 }
-const russianCities = {
-  "Europe/Moscow": "Москва, Санкт-Петербург",
-  "Europe/Kaliningrad": "Калининград",
-  "Europe/Samara": "Самара",
-  "Europe/Volgograd": "Волгоград",
-  "Europe/Saratov": "Саратов",
-  "Europe/Ulyanovsk": "Ульяновск",
-  "Europe/Astrakhan": "Астрахань",
-  "Asia/Yekaterinburg": "Екатеринбург",
-  "Asia/Omsk": "Омск",
-  "Asia/Novosibirsk": "Новосибирск",
-  "Asia/Tomsk": "Томск",
-  "Asia/Barnaul": "Барнаул",
-  "Asia/Krasnoyarsk": "Красноярск",
-  "Asia/Irkutsk": "Иркутск",
-  "Asia/Yakutsk": "Якутск",
-  "Asia/Vladivostok": "Владивосток",
-  "Asia/Magadan": "Магадан",
-  "Asia/Kamchatka": "Петропавловск-Камчатский",
-  "Asia/Almaty": "Алматы",
-  "Asia/Aqtau": "Актау",
-  "Asia/Aqtobe": "Актобе",
-  "Asia/Atyrau": "Атырау",
-  "Asia/Qostanay": "Костанай",
-  "Asia/Qyzylorda": "Кызылорда",
-  "Asia/Oral": "Уральск",
-  "Asia/Shanghai": "Шанхай",
-  "Asia/Tokyo": "Токио",
-  "Asia/Dubai": "Дубай",
-  "Europe/Paris": "Париж",
-  "Europe/London": "Лондон",
-  "America/New_York": "Нью-Йорк",
-  "UTC": "UTC",
-};
-export const timezoneCity = zone => russianCities[zone] || zone.split("/").pop().replaceAll("_", " ");
+export function timezoneCity(zone) {
+  const data = catalog();
+  if (!data && zone !== "UTC") void loadTimezoneCatalog();
+  return (zone === "Asia/Kamchatka" ? "Петропавловск-Камчатский" : data?.cities[zone]) || (zone === "UTC" ? "UTC" : zone.split("/").pop().replaceAll("_", " "));
+}
 export function timezoneLabel(zone, date = new Date()) {
   const actual = zone === "auto" ? browserZoneKey() : zone;
   const time = zoneFormatter(actual, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
   return "(" + offsetLabel(timezoneOffsetMinutes(actual, date)) + ") " + timezoneCity(actual) + " — " + time;
 }
+let geographicZones;
+function supportedGeographicZones(data) {
+  if (geographicZones) return geographicZones;
+  const supported = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  const canonical = new Set();
+  geographicZones = ["UTC", ...data.zoneIds, ...supported].filter(zone => {
+    try {
+      const key = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
+      if (canonical.has(key)) return false;
+      canonical.add(key);
+      return true;
+    } catch { return false; }
+  });
+  return geographicZones;
+}
+let catalogMinute;
+let catalogEntries;
+let catalogByZone;
+const cityOrder = new Intl.Collator("ru");
+function timezoneEntries(date) {
+  const data = catalog();
+  if (!data) { void loadTimezoneCatalog(); return []; }
+  const minute = Math.floor(new Date(date).getTime() / 60_000);
+  if (catalogMinute !== minute) {
+    catalogMinute = minute;
+    catalogEntries = supportedGeographicZones(data).map(zone => {
+      const offset = timezoneOffsetMinutes(zone, date);
+      const city = timezoneCity(zone);
+      const searchable = [city, zone, offsetLabel(offset), compactOffsetLabel(offset)]
+        .join(" ").toLocaleLowerCase("ru").replace(/\s+/g, "");
+      return { zone, city, offset, searchable };
+    }).sort((a, b) => a.offset - b.offset || cityOrder.compare(a.city, b.city));
+    catalogByZone = new Map(catalogEntries.map(entry => [entry.zone, entry]));
+  }
+  return catalogEntries;
+}
 export function searchTimezones(search, date = new Date()) {
   const query = search.trim().toLocaleLowerCase("ru").replace(/\s+/g, "");
   const offsetQuery = query.match(/^(?:utc|gmt)?([+-])(\d{1,2})(?::?(\d{2}))?$/i);
-  const offsetMinutes = offsetQuery
+  const offsetMinutes = offsetQuery && Number(offsetQuery[3] || 0) < 60
     ? (offsetQuery[1] === "-" ? -1 : 1) * (Number(offsetQuery[2]) * 60 + Number(offsetQuery[3] || 0))
     : null;
-  return timezoneOptions.slice(1).filter(zone => {
-    if (!query) return true;
-    if (offsetMinutes !== null && offsetMinutes === timezoneOffsetMinutes(zone, date)) return true;
-    return (timezoneCity(zone) + " " + zone + " " + offsetLabel(timezoneOffsetMinutes(zone, date)))
-      .toLocaleLowerCase("ru").replace(/\s+/g, "").includes(query);
-  });
+  return timezoneEntries(date).filter(entry => !query ||
+    (offsetMinutes !== null ? entry.offset === offsetMinutes : entry.searchable.includes(query)))
+    .map(entry => entry.zone);
+}
+export function timezoneSummary(zone, date = new Date()) {
+  timezoneEntries(date);
+  const entry = catalogByZone?.get(zone);
+  return { city: entry?.city ?? timezoneCity(zone), offset: offsetLabel(entry?.offset ?? timezoneOffsetMinutes(zone, date)) };
 }
 function wallDateInZone(date, zone) {
   return new Date(date.getTime() + timezoneOffsetMinutes(zone, date) * 60000);

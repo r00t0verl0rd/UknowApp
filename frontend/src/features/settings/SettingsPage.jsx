@@ -6,7 +6,7 @@ import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import { request } from "../../shared/services/api.js";
 import { noticeOptions } from "../schedule/changeNotice.js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
-import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, searchTimezones } from "../../shared/services/timezone.js";
+import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, timezoneSummary, searchTimezones, timezoneCatalogReady, timezoneCatalogFailed, loadTimezoneCatalog } from "../../shared/services/timezone.js";
 import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
@@ -25,7 +25,7 @@ function SectionHeading(props) {
 function TimezoneSettings(props) {
   const [search, setSearch] = createSignal("");
   const [expanded, setExpanded] = createSignal(false);
-  const filteredZones = createMemo(() => expanded() ? searchTimezones(search(), new Date(currentTimezoneClock())).slice(0, 100) : []);
+  const filteredZones = createMemo(() => expanded() ? searchTimezones(search(), new Date(currentTimezoneClock())) : []);
   const choose = value => {
     saveTimezone(viewAccountKey(props.profile), value);
     setExpanded(false);
@@ -72,10 +72,16 @@ function TimezoneSettings(props) {
             <For each={filteredZones()}>{value => <button type="button" role="option"
               class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
               onClick={() => choose(value)}>
-              {zoneContent(() => value)}
+              <span class="workspace-timezone-copy">
+                <strong>{timezoneSummary(value, new Date(currentTimezoneClock())).city}</strong>
+                <small>{timezoneSummary(value, new Date(currentTimezoneClock())).offset}</small>
+              </span>
               <Check size={16} aria-hidden="true" />
             </button>}</For>
-            {!filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
+            {!timezoneCatalogReady() && (timezoneCatalogFailed()
+              ? <button type="button" class="workspace-timezone-choice" onClick={() => void loadTimezoneCatalog()}>Повторить загрузку</button>
+              : <p class="workspace-timezone-empty">Загрузка городов…</p>)}
+            {timezoneCatalogReady() && !filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
           </div>
         </div>
       </DisclosurePanel>

@@ -200,10 +200,9 @@ function TeacherStructurePage(options) {
                   </div>
                   <dl class="teacher-constellation-student-lessons">
                     <For each={STUDENT_METRICS}>{metric => (
-                      <div class="ui-lesson-counter" data-counter={metric}>
+                      <div class="ui-lesson-counter" data-counter={metric} title={STUDENT_SORTS[metric]}>
                         <dt>{STUDENT_SORTS[metric]}</dt>
-                        <dd>{counter(chat.student.id, metric) == null ? "—" :
-                          <CountBadge as="b" value={counter(chat.student.id, metric)} label={STUDENT_SORTS[metric]} />}</dd>
+                        <dd>{counter(chat.student.id, metric) ?? "—"}</dd>
                       </div>
                     )}</For>
                   </dl>
