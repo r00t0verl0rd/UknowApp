@@ -47,10 +47,10 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков <output>{draft().hue}°</output></label>
+    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков</label>
     <input id="theme-mixer-range" type="range" min="-180" max="180" step="1" value={draft().hue}
       onInput={event => preview({ hue: Number(event.currentTarget.value) })} />
-    <label class="theme-mixer-label" for="theme-mixer-variation">Разнообразие <output>{draft().variation}%</output></label>
+    <label class="theme-mixer-label" for="theme-mixer-variation">Разнообразие</label>
     <input id="theme-mixer-variation" type="range" min="0" max="100" step="1" value={draft().variation}
       onInput={event => preview({ variation: Number(event.currentTarget.value) })} />
     <Button onClick={() => preview({ seed: Math.floor(Math.random() * 2147483647), variation: draft().variation || 50 })}>Случайная палитра</Button>
