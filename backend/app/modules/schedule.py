@@ -276,8 +276,10 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         upcoming = upcoming.where(LessonSlot.student_id == participant.id)
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
+    notice_hours = change_notice_hours(db)
     return {"counters": counters, "counter_details": counter_details, "server_now": server_now,
-            "change_notice_hours": change_notice_hours(db),
+            "change_notice_hours": notice_hours,
+            "change_notice_message": change_notice_message(notice_hours) if notice_hours else None,
             "next_counter_change_at": next_change, "slots": [{
         "id": slot.id, "teacher_id": slot.teacher_id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
         "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
@@ -445,7 +447,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"}:
         notice = change_notice_hours(db)
         if notice and slot.starts_at - now < notice * 3600:
-            raise HTTPException(409, change_notice_message(notice))
+            raise HTTPException(409, {"code": "change_notice", "message": change_notice_message(notice)})
     if payload.action in {"cancel", "cancel_and_close"}:
         if slot.status != "booked":
             raise HTTPException(409, "Запись уже отменена")

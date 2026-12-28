@@ -11,9 +11,9 @@ import ScheduleDialogs, { ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
 import { calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
+import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
 
-import { DEFAULT_CHANGE_NOTICE_HOURS, CHANGE_NOTICE_PREFIX, changeNoticeMessage, isWithinChangeNotice } from "./changeNotice.js";
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Проведённые уроки"],
@@ -115,7 +115,7 @@ export default function ParticipantSchedule(props) {
       if (path.startsWith("/students/")) setBalanceRefreshing(true);
       return true;
     } catch (error) {
-      if (error.status === 409 && error.message.startsWith(CHANGE_NOTICE_PREFIX)) {
+      if (error.status === 409 && error.code === "change_notice") {
         setConfirmation(null);
         setRestriction(error.message);
       } else (modal ? setFormError : setScheduleNotice)(error.message);
@@ -138,7 +138,7 @@ export default function ParticipantSchedule(props) {
   const openAction = (block) => {
     if (switchingParticipant() || !block.can_change) return;
     if (!isAdminBooking(block) && props.participant && block.status === "booked" && isWithinChangeNotice(block.starts_at, Date.now(), noticeHours())) {
-      setRestriction(changeNoticeMessage(noticeHours()));
+      setRestriction(scheduleData()?.change_notice_message || "Изменить запись сейчас нельзя.");
       return;
     }
     const action = canCancelAsStaff(block) ? "cancel_and_close" : props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";

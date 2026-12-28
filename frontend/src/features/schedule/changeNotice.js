@@ -17,12 +17,6 @@ export const noticeOptions = [
   { value: 72, label: "3 дня" },
 ];
 
-export const CHANGE_NOTICE_PREFIX = "Изменить запись можно не позднее чем за ";
-
-export function changeNoticeMessage(hours) {
-  return `${CHANGE_NOTICE_PREFIX}${noticeDuration(hours)} до начала.`;
-}
-
 export function isWithinChangeNotice(startsAt, now, hours) {
   return hours > 0 && Date.parse(startsAt) - now < hours * 3600_000;
 }

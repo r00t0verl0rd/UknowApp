@@ -383,7 +383,7 @@ def test_five_hour_booking_change_limit(school, lesson_time, monkeypatch, actor,
     monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - 5 * 3600 + 1)
     denied = send(school, "PATCH", actor, path, {"action": action, "revision": 2})
     assert denied.status_code == 409
-    assert denied.json()["detail"] == schedule.change_notice_message(5)
+    assert denied.json()["detail"] == {"code": "change_notice", "message": schedule.change_notice_message(5)}
     assert send(school, "PATCH", 1, path, {"action": "cancel_and_close", "revision": 2}).status_code == 200
 
 
@@ -517,6 +517,7 @@ def test_global_schedule_settings_are_admin_only(school):
             [(_, payload)] = replay_ram_updates({"role": role, "user_id": actor}, cursor)
             assert json.loads(payload)["schedule_changed"] is True
         assert send(school, "GET", 11).json()["change_notice_hours"] == hours
+        assert send(school, "GET", 11).json()["change_notice_message"] == (schedule.change_notice_message(hours) if hours else None)
         assert send(school, "GET", 12).json()["change_notice_hours"] == hours
 
 
@@ -533,6 +534,6 @@ def test_configured_notice_on_booked_lesson(school, lesson_time, monkeypatch, ac
     if hours:
         response = send(school, "PATCH", actor, path, payload)
         assert response.status_code == 409
-        assert response.json()["detail"] == schedule.change_notice_message(hours)
+        assert response.json()["detail"] == {"code": "change_notice", "message": schedule.change_notice_message(hours)}
         monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - hours * 3600)
     assert send(school, "PATCH", actor, path, payload).is_success

@@ -38,14 +38,18 @@ export async function request(path, options = {}) {
 
 function unwrapResponse(data, status, ok) {
   if (!ok) {
-    const detail = Array.isArray(data.detail)
-      ? data.detail.map(item => {
+    const { detail } = data;
+    const isObject = detail !== null && typeof detail === "object" && !Array.isArray(detail);
+    const message = Array.isArray(detail)
+      ? detail.map(item => {
           const field = Array.isArray(item.loc) ? item.loc[item.loc.length - 1] : "";
           return (field ? field + ": " : "") + (item.msg || "Некорректное значение");
         }).join("; ")
-      : (typeof data.detail === "string" ? data.detail : "Ошибка запроса");
-    const error = new Error(detail);
+      : isObject ? (detail.message || "Ошибка запроса")
+      : (typeof detail === "string" ? detail : "Ошибка запроса");
+    const error = new Error(message);
     error.status = status;
+    if (isObject) error.code = detail.code;
     throw error;
   }
   return data;
