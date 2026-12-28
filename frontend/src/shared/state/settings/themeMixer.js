@@ -40,7 +40,15 @@ export function mixTheme(root, theme, settings, save = true) {
       themes.set(theme, colors);
     }
     for (const [name, value] of colors) {
-      root.style.setProperty(name, `oklch(from ${value} clamp(0, calc(l + ${mix.relax * 0.0015}), 1) calc(c * ${1 - mix.relax * 0.01}) calc(h + ${mix.hue + colorVariation(value, mix.seed) * mix.variation * 1.8}))`);
+      const hue = mix.hue + colorVariation(value, mix.seed) * mix.variation * 1.8;
+      const relaxation = Math.max(0, mix.relax) / 100;
+      const darkening = Math.max(0, -mix.relax) / 100;
+      // Preserve source lightness and chroma at neutral. Never amplify chroma:
+      // rotating saturated colors outside the display gamut looks harsh.
+      const rotation = 1 - 0.22 * Math.abs(Math.sin(hue * Math.PI / 360));
+      const chroma = (1 - relaxation) * rotation;
+      const lightness = `clamp(0, calc(l * ${1 - relaxation * 0.12 - darkening * 0.08} + ${relaxation * 0.072}), 1)`;
+      root.style.setProperty(name, `oklch(from ${value} ${lightness} calc(c * ${chroma}) calc(h + ${hue}))`);
       root._mixedTokens.push(name);
     }
   }
