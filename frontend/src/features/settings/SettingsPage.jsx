@@ -77,6 +77,16 @@ function ThemeMixer(props) {
   const save = value => props.applyMix(normalizeMix(value));
   const preview = patch => save({ ...draft(), ...patch });
   return <div class="theme-mixer">
+    <div class="settings-theme-options" role="group" aria-label="Тема оформления">
+      <Button class="theme-toggle settings-theme-option" aria-pressed={String(props.theme === "light")}
+        onClick={() => { if (props.theme !== "light") props.toggleTheme(); }}>
+        <Sun size={18} aria-hidden="true" /> Светлая
+      </Button>
+      <Button class="theme-toggle settings-theme-option" aria-pressed={String(props.theme === "dark-soft")}
+        onClick={() => { if (props.theme !== "dark-soft") props.toggleTheme(); }}>
+        <Moon size={18} aria-hidden="true" /> Тёмная
+      </Button>
+    </div>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
       <div class="theme-mixer-chat" role="group" aria-label="Чаты">
         <span data-role="student">Здравствуйте!</span>
@@ -252,17 +262,7 @@ export default function SettingsPage(props) {
         {props.profile?.role === "admin" && <ScheduleSettings />}
         <section class="settings-section" aria-labelledby="settings-appearance-title">
           <SectionHeading id="settings-appearance-title" title="Оформление" icon={Sun} />
-          <div class="settings-theme-options" role="group" aria-label="Тема оформления">
-            <Button class="theme-toggle settings-theme-option" aria-pressed={String(props.theme === "light")}
-              onClick={() => { if (props.theme !== "light") props.toggleTheme(); }}>
-              <Sun size={18} aria-hidden="true" /> Светлая
-            </Button>
-            <Button class="theme-toggle settings-theme-option" aria-pressed={String(props.theme === "dark-soft")}
-              onClick={() => { if (props.theme !== "dark-soft") props.toggleTheme(); }}>
-              <Moon size={18} aria-hidden="true" /> Тёмная
-            </Button>
-          </div>
-          <ThemeMixer theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
+          <ThemeMixer toggleTheme={props.toggleTheme} theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
       </div>
     </div>
