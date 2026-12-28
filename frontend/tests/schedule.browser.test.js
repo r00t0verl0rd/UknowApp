@@ -191,7 +191,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         }).sort((a, b) => a.top - b.top || a.left - b.left).map(item => item.key),
       }));
       columnsSeen.add(layout.columns);
-      const expectedOrder = layout.columns === 2 ? keys : [keys[0], keys[2], keys[1], keys[3]];
+      const twoColumns = role === "teacher" ? ["active", "queue", "open", "past"] : keys;
+      const expectedOrder = layout.columns === 2 ? twoColumns : [keys[0], keys[2], keys[1], keys[3]];
       assert.deepEqual(layout.order, expectedOrder, role + " uses administrator counter order at " + width + "px");
     }
     assert.deepEqual([...columnsSeen].sort(), [1, 2, 4], role + " uses all responsive layouts");
@@ -415,7 +416,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         }).sort((a, b) => a.top - b.top || a.left - b.left).map(el => el.key),
       }));
       teacherColumnCounts.add(layout.columns);
-      const expectedOrder = layout.columns === 2 ? ["open", "queue", "active", "past"] : ["open", "active", "queue", "past"];
+      const expectedOrder = layout.columns === 2 ? ["active", "queue", "open", "past"] : ["open", "active", "queue", "past"];
       assert.deepEqual(layout.order, expectedOrder, `Teacher statistic order at ${width}px`);
       assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
         ["Открытые слоты", "Уроки в очереди", "Активные записи", "Проведённые уроки"]);

@@ -472,6 +472,14 @@ body.schedule-pointer-lock {
     grid-template-columns:minmax(0, 1fr);
   }
 }
+@container (379px < width < 800px) {
+  .schedule-participant-counters--teacher [data-counter="active"] {
+    order:-2;
+  }
+  .schedule-participant-counters--teacher [data-counter="queue"] {
+    order:-1;
+  }
+}
 @container (max-width:379px) or (min-width:800px) {
   .schedule-participant-counters [data-counter="active"] {
     order:1;
