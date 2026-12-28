@@ -160,13 +160,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         else root.dataset.theme = previous;
       }
     });
-    if (["booked", "past"].includes(status)) assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
+    if (status !== "live") assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
     for (const { rgb: [r, g, b], glow } of colors) {
       const matches = {
-        open: r > 230 && g > 200 && b < 120,
-        booked: g > r && r > b,
+        open: r > g && g - b > 20 && r - g < 24,
+        booked: g > r && g > b && g - r < 50,
         live: r > 230 && r > g && g > b && r - b > 180,
-        past: r > g && g > b && r - b < 100,
+        past: r - g > 25 && g - b > 15 && r - b < 100,
       };
       assert.ok(matches[status], `Unexpected ${status} color: ${r}, ${g}, ${b}`);
       assert.equal(glow === "none", status === "past");
