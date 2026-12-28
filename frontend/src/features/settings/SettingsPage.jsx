@@ -1,6 +1,7 @@
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import { IconBell as Bell, IconClock3 as Clock, IconSun as Sun, IconMoon as Moon,
   IconChevronDown as ChevronDown, IconCheck as Check, IconSearch as Search } from "../../shared/components/Icons.jsx";
+import { normalizeMix } from "../../shared/state/settings/themeMixer.js";
 import Button from "../../shared/components/Button.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import { request } from "../../shared/services/api.js";
@@ -12,16 +13,16 @@ import NotificationPreferences from "../notifications/NotificationPreferences.js
 import "../../shared/styles/features/settings.scss";
 
 function ThemeMixer(props) {
-  const [draft, setDraft] = createSignal(props.mix || 0);
+  const [draft, setDraft] = createSignal(normalizeMix(props.mix));
   let frame;
   const cancel = () => { if (frame != null) cancelAnimationFrame(frame); frame = undefined; };
   createEffect(() => [props.theme, props.mix], ([, mix]) => {
     cancel();
-    setDraft(mix || 0);
+    setDraft(normalizeMix(mix));
     return () => { cancel(); props.restoreMix(); };
   });
-  const preview = value => {
-    setDraft(value);
+  const preview = patch => {
+    setDraft(previous => ({ ...previous, ...patch }));
     if (frame == null) frame = requestAnimationFrame(() => {
       frame = undefined;
       props.previewMix(draft());
@@ -30,8 +31,9 @@ function ThemeMixer(props) {
   const save = value => {
     cancel();
     props.applyMix(value);
-    setDraft(value);
+    setDraft(normalizeMix(value));
   };
+  const changed = () => ["hue", "variation", "seed"].some(key => draft()[key] !== props.mix[key]);
   return <div class="theme-mixer">
     <strong>Микшер темы</strong>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
@@ -45,11 +47,15 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков <output>{draft()}°</output></label>
-    <input id="theme-mixer-range" type="range" min="-180" max="180" step="1" value={draft()}
-      onInput={event => preview(Number(event.currentTarget.value))} />
-    <Button onClick={() => save(draft())} disabled={draft() === props.mix}>Применить тему</Button>
-    <Button onClick={() => save(0)} disabled={!draft() && !props.mix}>Сбросить по умолчанию</Button>
+    <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков <output>{draft().hue}°</output></label>
+    <input id="theme-mixer-range" type="range" min="-180" max="180" step="1" value={draft().hue}
+      onInput={event => preview({ hue: Number(event.currentTarget.value) })} />
+    <label class="theme-mixer-label" for="theme-mixer-variation">Разнообразие <output>{draft().variation}%</output></label>
+    <input id="theme-mixer-variation" type="range" min="0" max="100" step="1" value={draft().variation}
+      onInput={event => preview({ variation: Number(event.currentTarget.value) })} />
+    <Button onClick={() => preview({ seed: Math.floor(Math.random() * 2147483647), variation: draft().variation || 50 })}>Случайная палитра</Button>
+    <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
+    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
   </div>;
 }
 

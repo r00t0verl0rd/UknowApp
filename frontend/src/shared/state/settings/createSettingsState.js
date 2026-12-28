@@ -1,4 +1,4 @@
-import { mixTheme, readThemeMix } from "./themeMixer.js";
+import { mixTheme, readThemeMix, normalizeMix } from "./themeMixer.js";
 import { createSignal } from "solid-js";
 
 export function createSettingsState() {
@@ -7,7 +7,7 @@ export function createSettingsState() {
   const [mix, setMix] = createSignal(readThemeMix(theme()));
   mixTheme(root, theme(), mix(), false);
   const applyMix = step => {
-    const value = Math.max(-180, Math.min(180, step));
+    const value = normalizeMix(step);
     mixTheme(root, theme(), value);
     setMix(value);
   };

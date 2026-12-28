@@ -2,19 +2,29 @@
 const tokenPattern = /^--(?:surface|app-|ink|muted|line|purple|red|role-|lesson-|ui-|button-)/;
 const key = theme => "uknowapp-theme-mix-v2:" + theme;
 const palettes = new WeakMap();
+export function normalizeMix(value) {
+  const clamp = (n, limit) => Number.isFinite(n) ? Math.max(-limit, Math.min(limit, n)) : 0;
+  if (typeof value === "number") value = { hue: value };
+  return { hue: clamp(value?.hue, 180), variation: clamp(value?.variation, 100),
+    seed: Number.isSafeInteger(value?.seed) ? value.seed : 1 };
+}
+function colorVariation(value, seed) {
+  let hash = seed | 0;
+  for (const char of value) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  return ((hash >>> 0) / 4294967295) * 2 - 1;
+}
 export function readThemeMix(theme) {
   try {
     const stored = localStorage.getItem(key(theme));
-    const value = Number(stored);
-    if (stored !== null && Number.isFinite(value) && Math.abs(value) <= 180) return value;
-    const previous = Number(localStorage.getItem("uknowapp-theme-mix-v1:" + theme) || 0);
-    return Number.isInteger(previous) && Math.abs(previous) <= 12 ? previous * 15 : 0;
-  } catch { return 0; }
+    if (stored !== null) return normalizeMix(JSON.parse(stored));
+    return normalizeMix(Number(localStorage.getItem("uknowapp-theme-mix-v1:" + theme) || 0) * 15);
+  } catch { return normalizeMix(0); }
 }
-export function mixTheme(root, theme, step, save = true) {
+export function mixTheme(root, theme, settings, save = true) {
+  const mix = normalizeMix(settings);
   for (const name of root._mixedTokens || []) root.style.removeProperty(name);
   root._mixedTokens = [];
-  if (step && CSS.supports("color", "oklch(from red l c h)")) {
+  if ((mix.hue || mix.variation) && CSS.supports("color", "oklch(from red l c h)")) {
     let themes = palettes.get(root);
     if (!themes) { themes = new Map(); palettes.set(root, themes); }
     let colors = themes.get(theme);
@@ -30,11 +40,11 @@ export function mixTheme(root, theme, step, save = true) {
       themes.set(theme, colors);
     }
     for (const [name, value] of colors) {
-      root.style.setProperty(name, `oklch(from ${value} l c calc(h + ${step}))`);
+      root.style.setProperty(name, `oklch(from ${value} l c calc(h + ${mix.hue + colorVariation(value, mix.seed) * mix.variation * 1.8}))`);
       root._mixedTokens.push(name);
     }
   }
   if (save) {
-    try { localStorage.setItem(key(theme), String(step)); } catch { /* Storage may be disabled. */ }
+    try { localStorage.setItem(key(theme), JSON.stringify(mix)); } catch { /* Storage may be disabled. */ }
   }
 }
