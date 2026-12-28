@@ -26,15 +26,22 @@ function MixerRange(props) {
 
 function ThemeMixer(props) {
   const [draft, setDraft] = createSignal(normalizeMix(props.mix));
+  const drafts = new Map();
+  let activeTheme = props.theme;
   let frame;
   const cancel = () => { if (frame != null) cancelAnimationFrame(frame); frame = undefined; };
-  createEffect(() => [props.theme, props.mix], ([, mix]) => {
+  createEffect(() => [props.theme, props.mix], ([theme, mix]) => {
     cancel();
-    setDraft(normalizeMix(mix));
+    activeTheme = theme;
+    const value = drafts.get(theme) || normalizeMix(mix);
+    setDraft(value);
+    props.previewMix(value);
   });
   onCleanup(() => { cancel(); props.restoreMix(); });
   const preview = patch => {
-    setDraft(previous => ({ ...previous, ...patch }));
+    const value = { ...draft(), ...patch };
+    drafts.set(activeTheme, value);
+    setDraft(value);
     if (frame == null) frame = requestAnimationFrame(() => {
       frame = undefined;
       props.previewMix(draft());
@@ -42,8 +49,10 @@ function ThemeMixer(props) {
   };
   const save = value => {
     cancel();
-    props.applyMix(value);
-    setDraft(normalizeMix(value));
+    const normalized = normalizeMix(value);
+    drafts.set(activeTheme, normalized);
+    props.applyMix(normalized);
+    setDraft(normalized);
   };
   const changed = () => ["hue", "variation", "relax", "seed"].some(key => draft()[key] !== props.mix[key]);
   return <div class="theme-mixer">
