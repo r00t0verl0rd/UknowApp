@@ -12,15 +12,19 @@ import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
-// Two shallow wave sliders, joined visually as a compact snake.
+// Independent mirrored serpentine sliders with continuous horizontal dragging.
 function MixerRange(props) {
   const lower = () => props.min === 0;
   const fraction = () => (props.value - props.min) / (props.max - props.min);
-  const point = () => {
-    const t = fraction();
-    return { x: 16 + 208 * t, y: 48 + (lower() ? 1 : -1) * 112 * t * (1 - t) };
-  };
-  const path = () => lower() ? "M16 48 Q120 104 224 48" : "M16 48 Q120 -8 224 48";
+  const wavePoint = t => ({
+    x: 16 + 208 * t,
+    y: 58 + (lower() ? 1 : -1) * 32 * Math.sin(2 * Math.PI * t)
+  });
+  const point = () => wavePoint(fraction());
+  const path = (end = 1) => Array.from({ length: 97 }, (_, i) => {
+    const p = wavePoint(end * i / 96);
+    return (i ? "L" : "M") + p.x + " " + p.y;
+  }).join(" ");
   const set = value => props.onInput(Math.max(props.min, Math.min(props.max, Math.round(value))));
   const move = event => {
     const svg = event.currentTarget;
@@ -29,7 +33,7 @@ function MixerRange(props) {
     const local = p.matrixTransform(svg.getScreenCTM().inverse());
     set(props.min + (local.x - 16) / 208 * (props.max - props.min));
   };
-  return <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 96"
+  return <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 116"
     role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
     aria-valuemax={props.max} aria-valuenow={props.value}
     style={{"width":"100%","min-width":"0","display":"block","justify-self":"center","touch-action":"none","cursor":"pointer","color":"var(--purple)"}}
@@ -43,7 +47,7 @@ function MixerRange(props) {
       }
     }}>
     <path d={path()} fill="none" stroke="currentColor" opacity=".22" stroke-width="8" stroke-linecap="round"/>
-    <path d={`M16 48 Q${16 + 104 * fraction()} ${48 + (lower() ? 1 : -1) * 56 * fraction()} ${point().x} ${point().y}`}
+    <path d={path(fraction())}
       fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
     <circle cx={point().x} cy={point().y} r="10" fill="currentColor"/>
   </svg>;
