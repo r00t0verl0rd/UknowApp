@@ -294,6 +294,7 @@
   background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
   color:var(--settings-accent);
 }
+:root { --ui-switch-on:#329b60; }
 .settings-page .settings-device { flex-wrap:nowrap; }
 .settings-page .settings-device > .settings-device-copy { flex:1 1 auto; }
 :root[data-theme] .settings-page .btn.push-toggle {
@@ -326,7 +327,7 @@
   transition:transform 150ms ease;
 }
 :root[data-theme] .settings-page .btn.push-toggle[aria-pressed="true"] {
-  background:#329b60;
+  background:var(--ui-switch-on, #329b60);
   color:transparent;
 }
 .settings-page .btn.push-toggle[aria-pressed="true"]::after { transform:translateX(20px); }
