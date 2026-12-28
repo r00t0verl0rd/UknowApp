@@ -190,7 +190,7 @@ export async function getPushNotificationState() {
     supported: true,
     enabled: Boolean(!detached && !optedOut() && subscription && subscription.endpoint === synchronizedEndpoint && permission === "granted"),
     permission,
-    reason: resetByAdmin ? "Уведомления сброшены администратором. Включите их колокольчиком." : subscription && subscription.endpoint !== synchronizedEndpoint && !optedOut()
+    reason: resetByAdmin ? "Уведомления сброшены администратором. Включите их в настройках." : subscription && subscription.endpoint !== synchronizedEndpoint && !optedOut()
       ? "Подписка ещё не подтверждена сервером" : "",
   };
 }

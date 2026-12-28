@@ -12,6 +12,20 @@ const labels = {
   change: "Перенос или отмена урока",
   balance: "Изменение баланса занятий",
 };
+const descriptions = {
+  chat: "Общие и личные чаты",
+  balance: "Начисление и ручная корректировка уроков",
+};
+const bookingDescriptions = {
+  student: "Когда вас записали учитель или админ",
+  teacher: "Когда ученик записался сам или его записал админ",
+  admin: "Действия учеников, учителей и других админов",
+};
+const changeDescriptions = {
+  student: "Когда ваш урок изменили учитель или админ",
+  teacher: "Когда урок изменили ученик или админ",
+  admin: "Действия учеников, учителей и других админов",
+};
 const minutes = [5, 10, 15, 30, 60, 120];
 const endpoint = "/api/push/preferences";
 
@@ -34,6 +48,9 @@ function ParticipantFilter(props) {
     </ToolbarSelect>
     <DisclosurePanel open={selected() !== null}>
       <div class="workspace-timezone-choices">
+        <p class="notification-filter-hint" role="status">{selected()?.length
+          ? "Пуш придёт, если в уроке участвует хотя бы один выбранный человек."
+          : "Никто не выбран — пуши этой категории не придут."}</p>
         <label class="search workspace-search ui-toolbar-control">
           <Search aria-hidden="true" />
           <input type="search" value={query()} onInput={event => setQuery(event.currentTarget.value)}
@@ -100,7 +117,7 @@ export default function NotificationPreferences(props) {
         <div class="workspace-settings-row">
           <div class="settings-device-copy">
             <strong id="lesson-recipients">Кому отправлять пуши</strong>
-            <p>Когда вы записываете ученика, переносите или отменяете урок. Пуш получит только тот, у кого он включён.</p>
+            <p>При вашей записи, переносе или отмене урока. Получатели должны включить эту категорию и уведомления на своём устройстве.</p>
           </div>
           <ToolbarSelect aria-labelledby="lesson-recipients" disabled={busy()} value={data().recipients}
             onChange={event => save("lesson_recipients", { recipients: event.currentTarget.value })}>
@@ -110,11 +127,20 @@ export default function NotificationPreferences(props) {
           </ToolbarSelect>
         </div>
       </Show>
-      <div class="settings-notification-list" hidden={!props.pushEnabled}>
+      <div class="settings-notification-list" role="group" aria-labelledby="incoming-notifications">
+        <div class="settings-device-copy">
+          <strong id="incoming-notifications">Какие пуши получать</strong>
+          <p>Категории действуют на всех ваших устройствах. О собственных действиях в расписании пуши не приходят.</p>
+        </div>
         <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
           const value = () => data().categories[category];
+          const description = () => category === "booking" ? bookingDescriptions[props.role]
+            : category === "change" ? changeDescriptions[props.role] : descriptions[category];
           return <div class="workspace-settings-row">
-            <span>{labels[category]}</span>
+            <div class="settings-device-copy">
+              <strong>{labels[category]}</strong>
+              <Show when={description()}><p>{description()}</p></Show>
+            </div>
             <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(value().enabled)}
               disabled={busy()} onClick={() => save(category, { enabled: !value().enabled })}>
               {value().enabled ? "Включено" : "Выключено"}

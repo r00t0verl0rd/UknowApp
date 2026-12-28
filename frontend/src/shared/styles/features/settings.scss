@@ -86,7 +86,7 @@
 }
 .settings-notification-list {
   display:grid;
-  margin-top:-10px;
+  min-width:0;
 }
 .workspace-settings-row {
   @include primitives.spread;
@@ -113,9 +113,15 @@
   min-width:0;
   > .btn { min-width:0; justify-content:center; }
 }
-.settings-notification-list > p {
-  margin:8px 0;
+.settings-notification-list > .settings-device-copy {
+  margin-bottom:4px;
+}
+.notification-filter-hint {
+  margin:0;
   color:var(--muted);
+  font-size:var(--type-caption);
+  font-weight:400;
+  line-height:1.5;
 }
 @media (max-width: 1180px) {
   .settings-layout { grid-template-columns:minmax(0, 1fr); }
@@ -292,7 +298,7 @@
   color:var(--settings-accent);
 }
 .settings-page .settings-device { flex-wrap:nowrap; }
-.settings-page .settings-device-copy { flex:1 1 auto; }
+.settings-page .settings-device > .settings-device-copy { flex:1 1 auto; }
 :root[data-theme] .settings-page .btn.push-toggle {
   position:relative;
   flex:0 0 48px;
@@ -328,7 +334,6 @@
 }
 .settings-page .btn.push-toggle[aria-pressed="true"]::after { transform:translateX(20px); }
 .settings-page .btn.push-toggle:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:3px; }
-.settings-notification-list[hidden] { display:none; }
 @media (prefers-reduced-motion: reduce) {
   .settings-page .btn.push-toggle, .settings-page .btn.push-toggle::after { transition:none; }
 }

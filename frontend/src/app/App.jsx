@@ -304,7 +304,7 @@ function Application(options) {
           setPage={navigation.setPage}
           theme={settings.theme}
           toggleTheme={toggleTheme}
-          pushToggle={pushToggle()} pushEnabled={push.pushState.enabled}
+          pushToggle={pushToggle()} pushState={push.pushState} pushBusy={push.pushBusy}
           signOut={session.signOut}
         >
           <Workspace context={context} />

@@ -145,12 +145,14 @@ export default function SettingsPage(props) {
         <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />
         <div class="settings-device">
           <div class="settings-device-copy">
-            <strong>Push-уведомления</strong>
-            <p>На этом устройстве</p>
+            <strong>Пуши на этом устройстве</strong>
+            <p role="status">{props.pushBusy ? "Проверяем уведомления…"
+              : props.pushState?.enabled ? "Уведомления включены"
+                : props.pushState?.reason || "Выключены. Включите, чтобы получать пуши здесь."}</p>
           </div>
           {props.pushToggle}
         </div>
-        <NotificationPreferences pushEnabled={props.pushEnabled} />
+        <NotificationPreferences role={props.profile?.role} />
       </section>
       <div class="settings-personal">
         <TimezoneSettings profile={props.profile} />

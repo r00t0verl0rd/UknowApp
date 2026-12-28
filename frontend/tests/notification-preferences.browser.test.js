@@ -86,7 +86,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
     const change = page.getByRole("button", { name: "Перенос или отмена урока" });
     const master = page.locator(".settings-device .push-toggle");
-    await page.locator(".settings-notification-list").waitFor({ state: "hidden" });
+    await page.getByRole("group", { name: "Какие пуши получать" }).waitFor();
     assert.equal(await master.getAttribute("aria-pressed"), "false");
     const outgoing = page.getByRole("combobox", { name: "Кому отправлять пуши" });
     assert.equal(await outgoing.inputValue(), "both");
@@ -100,6 +100,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await page.waitForFunction(() => document.querySelector('[aria-label="Перенос или отмена урока"]')?.getAttribute("aria-pressed") === "true");
     const selection = page.getByRole("combobox", { name: "Участники: Перенос или отмена урока" });
     await selection.selectOption("selected");
+    await change.locator("..").getByText("Никто не выбран — пуши этой категории не придут.").waitFor();
     const anna = page.getByRole("group", { name: "Выбор участников: Перенос или отмена урока" }).getByRole("checkbox", { name: /Анна/ });
     await anna.check();
     await page.waitForFunction(() => {
@@ -107,11 +108,13 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       return !filter?.disabled && filter?.selectedOptions[0]?.textContent.includes("(1)");
     });
     assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
+    await change.locator("..").getByText("Пуш придёт, если в уроке участвует хотя бы один выбранный человек.").waitFor();
     assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
     assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
     await master.click();
-    await page.locator(".settings-notification-list").waitFor({ state: "hidden" });
+    await page.getByText("Выключены. Включите, чтобы получать пуши здесь.").waitFor();
+    await change.waitFor();
     assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
     await master.click();
     await change.waitFor();
@@ -122,6 +125,71 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await outgoing.inputValue(), "student");
     await page.goBack();
     await page.waitForURL("**/schedule");
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.httpServer.close(resolve));
+  }
+});
+
+
+test("student and teacher can edit account categories even when device pushes are off", { timeout: 60000 }, async () => {
+  const port = 22287;
+  const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
+    for (const role of ["student", "teacher"]) {
+      const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
+      await page.addInitScript(() => {
+        localStorage.setItem("uknowapp-auth", "1");
+        localStorage.setItem("uknowapp-push-disabled", "1");
+        Object.defineProperty(Notification, "permission", { get: () => "denied" });
+      });
+      const categories = { chat: { enabled: true }, booking: { enabled: true },
+        change: { enabled: true }, reminder: { enabled: role === "student", minutes: 30 },
+        ...(role === "student" ? { balance: { enabled: true } } : {}) };
+      await page.route("**/api/**", async route => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === "/api/panel/me") return route.fulfill({ json: { id: 1, role, full_name: "Пользователь",
+          permissions: ["dialogs.own", "boards.view", ...(role === "teacher" ? ["structure.view"] : [])] } });
+        if (path === "/api/view-preferences") return route.fulfill({ json: { values: {} } });
+        if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants: [] } });
+        if (path.startsWith("/api/push/preferences/")) {
+          const category = path.split("/").at(-1);
+          categories[category] = route.request().postDataJSON();
+          return route.fulfill({ json: categories[category] });
+        }
+        return route.fulfill({ json: [] });
+      });
+      await page.goto(`http://127.0.0.1:${port}/settings`);
+      const incoming = page.getByRole("group", { name: "Какие пуши получать" });
+      await incoming.waitFor();
+      await page.getByRole("status").filter({ hasText: "Уведомления отключены в настройках браузера" }).waitFor();
+      assert.equal(await incoming.getByRole("button").count(), role === "student" ? 5 : 4);
+      assert.equal(await page.getByRole("combobox", { name: "Кому отправлять пуши" }).count(), 0);
+      const booking = incoming.getByRole("button", { name: "Запись на урок" });
+      assert.equal(await booking.getAttribute("aria-pressed"), "true");
+      await booking.click();
+      await page.waitForFunction(() => {
+        const button = document.querySelector('[aria-label="Запись на урок"]');
+        return button?.getAttribute("aria-pressed") === "false" && !button.disabled;
+      });
+      assert.equal(categories.booking.enabled, false);
+      const reminder = incoming.getByRole("button", { name: "Напоминания об уроках" });
+      if (role === "teacher") await reminder.click();
+      const interval = incoming.getByRole("combobox", { name: "За сколько напоминать" });
+      await interval.selectOption("10");
+      await page.waitForFunction(() => {
+        const select = document.querySelector('[aria-label="За сколько напоминать"]');
+        return select?.value === "10" && !select.disabled;
+      });
+      assert.deepEqual(categories.reminder, { enabled: true, minutes: 10 });
+      assert.ok(await incoming.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await page.reload();
+      await booking.waitFor();
+      assert.equal(await booking.getAttribute("aria-pressed"), "false");
+      await page.close();
+    }
   } finally {
     await browser?.close();
     await new Promise(resolve => server.httpServer.close(resolve));
