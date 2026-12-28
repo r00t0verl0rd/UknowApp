@@ -57,18 +57,26 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
         return
     student, teacher = short_name(names.get(student_id)), short_name(names.get(teacher_id))
     if category == "booking":
-        text = "Новая запись"
-        teacher_text = f"Записался ученик: {student}"
-        student_text = (f"Администратор записал вас на урок. Учитель: {teacher}" if by_admin
-                        else f"Учитель {teacher}: вы записаны на урок")
+        label = "Запись"
+        teacher_text = f"Самозапись: {student}"
+        student_text = (f"Админ: запись. Учитель: {teacher}" if by_admin
+                        else f"Учитель {teacher}: вы записаны")
     else:
-        text = "Урок перенесён" if action == "move" else "Урок отменён"
-        teacher_text = f"{text}: {student}"
-        student_text = f"Учитель {teacher}: {text.lower()}"
+        label = "Перенос" if action == "move" else "Отмена"
+        teacher_text = f"{label}: {student}"
+        student_text = f"{teacher}: урок {'перенесён' if action == 'move' else 'отменён'}"
+    if actor[0] == "teacher":
+        admin_text = f"{label} учителем: {teacher} → {student}"
+    elif by_admin:
+        admin_text = f"{label} админом: {student} → {teacher}"
+    elif category == "booking":
+        admin_text = f"Самозапись: {student} → {teacher}"
+    else:
+        admin_text = f"{label} учеником: {student} → {teacher}"
     bodies = {
         "student": student_text,
-        "teacher": f"Администратор: {text.lower()} — {student}" if by_admin else teacher_text,
-        "admin": f"{text}: {student} → {teacher}",
+        "teacher": f"Админ: {label.lower()} — {student}" if by_admin else teacher_text,
+        "admin": admin_text,
     }
     recipients = [uid for role, uid in (("teacher", teacher_id), ("student", student_id))
                   if audience in ("both", role) and (role, uid) != actor]
