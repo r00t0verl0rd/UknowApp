@@ -1,4 +1,4 @@
-import { For, createEffect, createMemo, createSignal } from "solid-js";
+import { For, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { IconBell as Bell, IconClock3 as Clock, IconSun as Sun, IconMoon as Moon,
   IconChevronDown as ChevronDown, IconCheck as Check, IconSearch as Search } from "../../shared/components/Icons.jsx";
 import { normalizeMix } from "../../shared/state/settings/themeMixer.js";
@@ -12,6 +12,18 @@ import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
+// Range inputs keep a dirty DOM value after interaction. Synchronize the
+// property when the selected theme changes, including after a preview.
+function MixerRange(props) {
+  let input;
+  createEffect(() => props.value, value => {
+    if (input && input.value !== String(value)) input.value = String(value);
+  });
+  return <input ref={element => { input = element; }} id={props.id} type="range"
+    min={props.min} max={props.max} step="1" value={props.value}
+    onInput={event => props.onInput(Number(event.currentTarget.value))} />;
+}
+
 function ThemeMixer(props) {
   const [draft, setDraft] = createSignal(normalizeMix(props.mix));
   let frame;
@@ -19,8 +31,8 @@ function ThemeMixer(props) {
   createEffect(() => [props.theme, props.mix], ([, mix]) => {
     cancel();
     setDraft(normalizeMix(mix));
-    return () => { cancel(); props.restoreMix(); };
   });
+  onCleanup(() => { cancel(); props.restoreMix(); });
   const preview = patch => {
     setDraft(previous => ({ ...previous, ...patch }));
     if (frame == null) frame = requestAnimationFrame(() => {
@@ -48,14 +60,14 @@ function ThemeMixer(props) {
       </div>
     </div>
     <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков</label>
-    <input id="theme-mixer-range" type="range" min="-180" max="180" step="1" value={draft().hue}
-      onInput={event => preview({ hue: Number(event.currentTarget.value) })} />
+    <MixerRange id="theme-mixer-range" min={-180} max={180} value={draft().hue}
+      onInput={hue => preview({ hue })} />
     <label class="theme-mixer-label" for="theme-mixer-variation">Разнообразие</label>
-    <input id="theme-mixer-variation" type="range" min="0" max="100" step="1" value={draft().variation}
-      onInput={event => preview({ variation: Number(event.currentTarget.value) })} />
+    <MixerRange id="theme-mixer-variation" min={0} max={100} value={draft().variation}
+      onInput={variation => preview({ variation })} />
     <label class="theme-mixer-label" for="theme-mixer-relax">Яркость и релакс</label>
-    <input id="theme-mixer-relax" type="range" min="-100" max="100" step="1" value={draft().relax}
-      onInput={event => preview({ relax: Number(event.currentTarget.value) })} />
+    <MixerRange id="theme-mixer-relax" min={-100} max={100} value={draft().relax}
+      onInput={relax => preview({ relax })} />
     <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
     <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !draft().relax && !props.mix.hue && !props.mix.variation && !props.mix.relax}>Сбросить по умолчанию</Button>
   </div>;
