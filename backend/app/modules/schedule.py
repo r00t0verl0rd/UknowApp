@@ -84,6 +84,7 @@ class CorrectionInput(BaseModel):
 class SlotInput(BaseModel):
     id: UUID
     starts_at: AwareDatetime
+    teacher_id: int | None = None
 
 
 class SlotChange(BaseModel):
@@ -92,6 +93,10 @@ class SlotChange(BaseModel):
     starts_at: AwareDatetime | None = None
     target_id: UUID | None = None
     target_revision: Annotated[int, Field(ge=1)] | None = None
+    student_id: int | None = None
+
+
+ADMIN_SLOT_ACTIONS = frozenset({"move", "close", "book", "cancel_and_close"})
 
 
 def require_role(principal, role):
@@ -363,9 +368,18 @@ def ensure_no_overlap(db, column, participant_id, start, excluded=None):
 
 @router.post("/slots")
 def create_slot(payload: SlotInput, principal: PanelUser, db: Db):
-    teacher_id = require_role(principal, "teacher")
+    if principal["role"] == "admin":
+        if not permits(principal, "school.manage"):
+            raise HTTPException(403, "Недостаточно прав")
+        if payload.teacher_id is None:
+            raise HTTPException(422, "Выберите учителя")
+        teacher_id = payload.teacher_id
+    else:
+        teacher_id = require_role(principal, "teacher")
     begin_serialized_write(db)
     lock_participants(db, teacher_id)
+    if db.get(User, teacher_id).role != "teacher":
+        raise HTTPException(404, "Учитель не найден")
     slot_id = str(payload.id)
     existing = db.get(LessonSlot, slot_id)
     if existing:
@@ -408,10 +422,12 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     staff_cancel = payload.action == "cancel_and_close"
     moving = payload.action == "move"
     teacher_action = staff_cancel or payload.action == "close" or moving
-    admin_override = (staff_cancel or moving) and principal["role"] == "admin"
+    admin_override = principal["role"] == "admin" and payload.action in ADMIN_SLOT_ACTIONS
     if admin_override:
         if not permits(principal, "school.manage"):
             raise HTTPException(403, "Недостаточно прав")
+        if payload.action == "book" and payload.student_id is None:
+            raise HTTPException(422, "Выберите ученика")
         actor = None
     else:
         actor = require_role(principal, "teacher" if teacher_action else "student")
@@ -421,9 +437,14 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     if booking is None or (teacher_action and actor is not None and booking.teacher_id != actor):
         raise HTTPException(404, "Слот не найден")
     teacher_id = booking.teacher_id
-    student_id = booking.student_id if staff_cancel or moving else None if teacher_action else actor
+    if admin_override and payload.action == "book":
+        student_id = payload.student_id
+    else:
+        student_id = booking.student_id if staff_cancel or moving else None if teacher_action else actor
     lock_participants(db, *(participant for participant in (teacher_id, actor, student_id)
                             if participant is not None))
+    if admin_override and payload.action == "book" and db.get(User, student_id).role != "student":
+        raise HTTPException(404, "Ученик не найден")
     slot = db.get(LessonSlot, str(slot_id))
     if slot is None:
         raise HTTPException(404, "Слот не найден")
@@ -442,7 +463,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
                 slot.status == "open" and teacher_action and not admin_override and not staff_cancel))
             or ((staff_cancel or moving) and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
-    if admin_override and slot.status != "booked":
+    if admin_override and payload.action in {"cancel_and_close", "move"} and slot.status != "booked":
         raise HTTPException(409, "Запись уже отменена")
     if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"}:
         notice = change_notice_hours(db)
@@ -460,10 +481,10 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     elif payload.action == "close":
         slot.status = "closed"
     else:
-        if student_totals(db, [actor], int(time()))[actor]["available"] <= 0:
+        if student_totals(db, [student_id], int(time()))[student_id]["available"] <= 0:
             raise HTTPException(409, "Нет доступных занятий для записи")
-        ensure_no_overlap(db, LessonSlot.student_id, actor, slot.starts_at)
-        slot.student_id = actor
+        ensure_no_overlap(db, LessonSlot.student_id, student_id, slot.starts_at)
+        slot.student_id = student_id
         slot.status = "booked"
     slot.revision += 1
     notification_start = int(payload.starts_at.timestamp()) if moving else slot.starts_at

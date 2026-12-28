@@ -120,15 +120,15 @@ export default function ScheduleDialogs(options) {
         <ConfirmDialog
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
-          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
+          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на занятие?" : "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
           onClose={() => options.setConfirmation(null)}
           onConfirm={async () => {
-            const { block, action, start, target } = options.confirmation();
-            if (await options.changeSlot(block, action, start, true, target)) options.setConfirmation(null);
+            const { block, action, start, target, studentId } = options.confirmation();
+            if (await options.changeSlot(block, action, start, true, target, studentId)) options.setConfirmation(null);
           }}
         >
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at}

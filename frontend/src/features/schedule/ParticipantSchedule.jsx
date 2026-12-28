@@ -63,7 +63,8 @@ export default function ParticipantSchedule(props) {
     get open() { return props.open && Boolean(selectedParticipantId()); },
     get role() { return selectedRole(); },
     get canGrantLessons() { return props.canGrantLessons; },
-    get canEditSlots() { return props.canEditSlots; },
+    get canEditSlots() { return teacherSlotsEditable(); },
+    get canManageSlots() { return props.canManageSlots; },
     get people() { return props.people; },
     get viewKey() { return props.viewKey; },
   };
@@ -126,11 +127,16 @@ export default function ParticipantSchedule(props) {
     }
   }
   const noticeHours = () => scheduleData()?.change_notice_hours ?? DEFAULT_CHANGE_NOTICE_HOURS;
-  const changeSlot = (block, action, starts_at, modal, target) => save(`/slots/${block.id}`, "PATCH", {
-    revision: block.revision, action, starts_at, target_id: target?.id, target_revision: target?.revision,
+  const changeSlot = (block, action, starts_at, modal, target, student_id) => save(`/slots/${block.id}`, "PATCH", {
+    revision: block.revision, action, starts_at, target_id: target?.id, target_revision: target?.revision, student_id,
   }, modal);
-  const canBook = (block) => props.participant && props.role === "student" && block.can_change
-    && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
+  // Admins create and delete slots of the teacher on screen and book the selected student into that teacher's open slots.
+  const teacherSlotsEditable = () => Boolean(props.canEditSlots) || (Boolean(props.canManageSlots) && selectedRole() === "teacher");
+  const canDeleteOpen = block => teacherSlotsEditable() && block.status === "open" && block.can_change;
+  const canBook = (block) => props.canManageSlots
+    ? selectedRole() === "student" && block.status === "open" && block.can_change
+    : props.participant && props.role === "student" && block.can_change
+      && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
   const isAdminBooking = block => props.canCancelBookings && block.status === "booked" && block.can_change;
   const canMove = block => isAdminBooking(block) || (props.canEditSlots && block.can_change
     && (block.status === "open" || (block.status === "booked" && !isWithinChangeNotice(block.starts_at, now().getTime(), noticeHours()))));
@@ -141,9 +147,9 @@ export default function ParticipantSchedule(props) {
       setRestriction(scheduleData()?.change_notice_message || "Изменить запись сейчас нельзя.");
       return;
     }
-    const action = canCancelAsStaff(block) ? "cancel_and_close" : props.canEditSlots ? "close" : block.status === "open" ? "book" : "cancel";
+    const action = canCancelAsStaff(block) ? "cancel_and_close" : canDeleteOpen(block) ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
-    setConfirmation({ block, action });
+    setConfirmation({ block, action, studentId: props.canManageSlots && action === "book" ? Number(selectedParticipantId()) : undefined });
   };
   const balanceDisabled = () => busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
   let counterList;
@@ -299,7 +305,7 @@ export default function ParticipantSchedule(props) {
           initialDate={link.instant} onInitialDate={consumeLink}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}
           selectedParticipantId={selectedParticipantId} busy={() => busy() || switchingParticipant()} save={save} canBook={canBook}
-          canMove={canMove} canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
+          canMove={canMove} canCancelAsStaff={canCancelAsStaff} canDeleteOpen={canDeleteOpen} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
       <ScheduleDialogs restriction={restriction} setRestriction={setRestriction}

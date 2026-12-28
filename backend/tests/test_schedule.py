@@ -102,7 +102,7 @@ def test_lesson_flow(school, lesson_time, monkeypatch):
         school, "PATCH", actor, "/slots/" + slot, {"action": operation, "revision": revision})
     grant = {"id": str(uuid4()), "quantity": 2}
     assert send(school, "POST", 11, "/students/12/grants", grant).status_code in (401, 403)
-    assert action(1, "close", 1).status_code == 403
+    assert action(1, "cancel", 1).status_code == 403
     assert action(14, "close", 1).status_code == 404
     assert send(school, "GET", 13, "?participant_id=12").status_code == 403
     assert [row["id"] for row in send(school, "GET", 12).json()["slots"]] == [slot]
@@ -537,3 +537,55 @@ def test_configured_notice_on_booked_lesson(school, lesson_time, monkeypatch, ac
         assert response.json()["detail"] == {"code": "change_notice", "message": schedule.change_notice_message(hours)}
         monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - hours * 3600)
     assert send(school, "PATCH", actor, path, payload).is_success
+
+
+def test_admin_creates_and_deletes_any_teacher_slots(school, lesson_time):
+    slot_id = str(uuid4())
+    create = {"id": slot_id, "starts_at": lesson_time.isoformat(), "teacher_id": 14}
+    assert send(school, "POST", 1, "/slots", {"id": str(uuid4()), "starts_at": lesson_time.isoformat()}).status_code == 422
+    assert send(school, "POST", 1, "/slots", {**create, "teacher_id": 12}).status_code == 404
+    assert send(school, "POST", 12, "/slots", create).status_code == 403
+    assert send(school, "POST", 1, "/slots", create).is_success
+    assert send(school, "POST", 1, "/slots", create).is_success
+    assert [slot["id"] for slot in send(school, "GET", 1, "?participant_id=14").json()["slots"]] == [slot_id]
+    assert send(school, "PATCH", 1, f"/slots/{slot_id}", {"action": "close", "revision": 1}).is_success
+    assert send(school, "GET", 1, "?participant_id=14").json()["slots"] == []
+
+
+def test_admin_books_selected_student_only_into_own_teacher_slots(school, lesson_time):
+    teacher_slot = open_lesson(school, lesson_time)
+    other_slot = open_lesson(school, lesson_time, teacher=14)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 2}).is_success
+    assert send(school, "PATCH", 1, f"/slots/{teacher_slot}", {"action": "book", "revision": 1}).status_code == 422
+    assert send(school, "PATCH", 11, f"/slots/{teacher_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).status_code == 403
+    assert send(school, "PATCH", 1, f"/slots/{other_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).status_code == 404
+    assert send(school, "PATCH", 1, f"/slots/{teacher_slot}",
+                {"action": "book", "revision": 1, "student_id": 13}).status_code == 409
+    assert send(school, "PATCH", 1, f"/slots/{teacher_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).is_success
+    assert send(school, "GET", 12).json()["counters"]["available"] == 1
+    assert send(school, "PATCH", 1, f"/slots/{teacher_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).status_code == 409
+    second_slot = open_lesson(school, lesson_time + timedelta(hours=1))
+    assert send(school, "PATCH", 1, f"/slots/{second_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).is_success
+    assert send(school, "GET", 12).json()["counters"]["available"] == 0
+    third_slot = open_lesson(school, lesson_time + timedelta(hours=2))
+    assert send(school, "PATCH", 1, f"/slots/{third_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).status_code == 409
+
+
+def test_admin_deletes_open_and_booked_slots_without_touching_other_actions(school, lesson_time):
+    booked = open_lesson(school, lesson_time)
+    free = open_lesson(school, lesson_time + timedelta(hours=1))
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "PATCH", 1, f"/slots/{booked}", {"action": "book", "revision": 1, "student_id": 12}).is_success
+    assert send(school, "PATCH", 1, f"/slots/{booked}", {"action": "close", "revision": 2}).status_code == 409
+    assert send(school, "PATCH", 1, f"/slots/{booked}", {"action": "cancel", "revision": 2}).status_code == 403
+    assert send(school, "PATCH", 1, f"/slots/{booked}", {"action": "cancel_and_close", "revision": 2}).is_success
+    assert send(school, "GET", 12).json()["counters"]["available"] == 1
+    assert send(school, "PATCH", 1, f"/slots/{free}", {"action": "close", "revision": 1}).is_success
+    assert send(school, "PATCH", 1, f"/slots/{free}", {"action": "book", "revision": 2, "student_id": 12}).status_code == 409
+    assert send(school, "GET", 11).json()["slots"] == []

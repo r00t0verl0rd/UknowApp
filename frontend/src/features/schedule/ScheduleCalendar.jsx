@@ -112,7 +112,8 @@ export default function ScheduleCalendar(options) {
       return;
     }
     try {
-      void options.save("/slots", "POST", { id: crypto.randomUUID(), starts_at: slotStart(day.key, startMinute) });
+      const teacherId = props.canManageSlots ? { teacher_id: Number(participantId) } : {};
+      void options.save("/slots", "POST", { id: crypto.randomUUID(), starts_at: slotStart(day.key, startMinute), ...teacherId });
     } catch (error) {
       options.setScheduleNotice(error.message);
     }
@@ -226,7 +227,7 @@ export default function ScheduleCalendar(options) {
                         type="button"
                         title={slotLabel()}
                         aria-label={`${slotLabel()}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
-                        aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block())))}
+                        aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block())))}
                         style={{
                           top: `${block().startMinute / 60 * calendarHourHeight}px`,
                           height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
@@ -238,7 +239,7 @@ export default function ScheduleCalendar(options) {
                         onClick={(event) => {
                           event.stopPropagation();
                           if (event.detail !== 0 && consumeDragClick()) return;
-                          if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
+                          if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
                         }}
                       >
                         <span>{slotLabel()}</span>

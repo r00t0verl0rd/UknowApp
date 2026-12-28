@@ -32,6 +32,7 @@ function AdminPage(options) {
             viewKey="participants"
             canGrantLessons
             canCancelBookings
+            canManageSlots
             people={() => options.context.directory.users.filter(user => user.role === "student" || user.role === "teacher")}
           />
         </section>
