@@ -28,9 +28,9 @@ from .modules.administration.restore import (
 from .modules.administration.views import router as admin_views_router
 from .modules.dependencies import Admin
 from .modules.notifications.service import run_push_queue
-from .modules.schedule import expire_open_slots
 from .modules.notifications.vapid import reload_vapid_keys
 from .modules.personal_chat.operations import retry_personal_media_cleanup
+from .modules.schedule import expire_open_slots
 
 logger = logging.getLogger(__name__)
 

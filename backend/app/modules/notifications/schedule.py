@@ -10,7 +10,12 @@ from sqlalchemy.orm import aliased
 from app.core import database
 from app.models import LessonSlot, User, ViewPreference
 from app.modules.notifications import vapid
-from app.modules.notifications.preferences import MINUTES, RECIPIENTS_KEY, lesson_recipients, settings_for
+from app.modules.notifications.preferences import (
+    MINUTES,
+    RECIPIENTS_KEY,
+    lesson_recipients,
+    settings_for,
+)
 from app.modules.notifications.service import schedule_push
 
 TITLE = "UknowSchool"

@@ -109,15 +109,15 @@ def test_notifications_for_schedule_operations_and_filters(api, monkeypatch):
         ("student", "Начислено 5 уроков"), ("student", "Списано 2 урока")]
     booking = [(role, payload) for role, _, payload in result if payload["category"] == "booking"]
     assert len(booking) == 1 and booking[0][0] == "teacher"
-    assert booking[0][1]["body"] == "Самозапись: Student One"
+    assert booking[0][1]["body"] == "Ученик записался на урок: Student One"
     changes = [(role, payload) for role, _, payload in result if payload["category"] == "change"]
     assert sorted(role for role, _ in changes) == ["admin", "admin", "student", "teacher"]
     assert {(role, payload["body"]) for role, payload in changes} == {
-        ("admin", "Перенос учителем: Teacher One → Student One"),
+        ("admin", "Перенос преподавателем: Teacher One → Student One"),
         ("admin", "Отмена учеником: Student One → Teacher One"),
-        ("student", "Teacher One: урок перенесён"), ("teacher", "Отмена: Student One")}
+        ("student", "Время начала урока изменилось"), ("teacher", "По инициативе ученика: Student One")}
     assert [payload["body"] for role, payload in changes if role == "student"] == [
-        "Teacher One: урок перенесён"]
+        "Время начала урока изменилось"]
     assert all(payload["lesson_start"] == int(moved.timestamp()) for _, payload in changes)
     assert booking[0][1]["lesson_start"] == int(start.timestamp())
     assert student.patch(f"/api/schedule/slots/{slot_id}", json={"action": "book", "revision": 4}).status_code == 200
@@ -234,7 +234,7 @@ def test_admin_lesson_recipients(api, monkeypatch):
     assert admin.patch(slot, json={"action": "book", "revision": 1, "student_id": student_id}).status_code == 200
     # The explicit teacher opt-out wins; the student receives the default-enabled category.
     assert [(role, data["body"]) for role, _, data in jobs()] == [
-        ("student", "Админ: запись. Учитель: Teacher One")]
+        ("student", "Администратор записал вас на урок. Преподаватель: Teacher One")]
     for revision, recipient in enumerate(("student", "teacher"), 2):
         category(admin, "lesson_recipients", recipients=recipient)
         assert admin.get(url).json()["recipients"] == recipient
@@ -243,13 +243,13 @@ def test_admin_lesson_recipients(api, monkeypatch):
             "starts_at": moved.isoformat()}).status_code == 200
         assert [(role, data["body"]) for role, _, data in jobs()
                 if data["lesson_start"] == int(moved.timestamp())] == [
-            (recipient, "Teacher One: урок перенесён" if recipient == "student"
-             else "Админ: перенос — Student One")]
+            (recipient, "Администратор перенёс урок." if recipient == "student"
+             else "Администратор перенёс урок. Ученик: Student One")]
     category(admin, "lesson_recipients", recipients="both")
     category(student, "change", enabled=False)
     assert admin.patch(slot, json={"action": "cancel_and_close", "revision": 4}).status_code == 200
     assert len(jobs()) == 4
-    assert ("teacher", "Админ: отмена — Student One") in [
+    assert ("teacher", "Администратор отменил урок. Ученик: Student One") in [
         (role, data["body"]) for role, _, data in jobs()]
     category(teacher, "booking", enabled=True)
     next_id = str(uuid4())
@@ -259,8 +259,8 @@ def test_admin_lesson_recipients(api, monkeypatch):
         "action": "book", "revision": 1, "student_id": student_id}).status_code == 200
     assert sorted((role, data["body"]) for role, _, data in jobs()
                   if data["lesson_start"] == int(next_start.timestamp())) == [
-        ("student", "Админ: запись. Учитель: Teacher One"),
-        ("teacher", "Админ: запись — Student One")]
+        ("student", "Администратор записал вас на урок. Преподаватель: Teacher One"),
+        ("teacher", "Администратор записал к вам ученика: Student One")]
 
     teacher_slot = str(uuid4())
     teacher_start = start + timedelta(days=6)
@@ -270,18 +270,18 @@ def test_admin_lesson_recipients(api, monkeypatch):
         "action": "book", "revision": 1, "student_id": student_id}).status_code == 200
     assert [(role, data["body"]) for role, _, data in jobs()
             if data["lesson_start"] == int(teacher_start.timestamp())] == [
-        ("student", "Учитель Teacher One: вы записаны")]
+        ("student", "Вас записали на урок. Преподаватель: Teacher One")]
 
 
 @pytest.mark.parametrize("role, event_category, action, expected", [
     ("student", "booking", "book", "Самозапись: Student One → Teacher One"),
-    ("teacher", "booking", "book", "Запись учителем: Teacher One → Student One"),
-    ("admin", "booking", "book", "Запись админом: Student One → Teacher One"),
-    ("teacher", "change", "move", "Перенос учителем: Teacher One → Student One"),
-    ("admin", "change", "move", "Перенос админом: Student One → Teacher One"),
+    ("teacher", "booking", "book", "Запись преподавателем: Teacher One → Student One"),
+    ("admin", "booking", "book", "Запись администратором: Student One → Teacher One"),
+    ("teacher", "change", "move", "Перенос преподавателем: Teacher One → Student One"),
+    ("admin", "change", "move", "Перенос администратором: Student One → Teacher One"),
     ("student", "change", "cancel", "Отмена учеником: Student One → Teacher One"),
-    ("teacher", "change", "cancel", "Отмена учителем: Teacher One → Student One"),
-    ("admin", "change", "cancel", "Отмена админом: Student One → Teacher One"),
+    ("teacher", "change", "cancel", "Отмена преподавателем: Teacher One → Student One"),
+    ("admin", "change", "cancel", "Отмена администратором: Student One → Teacher One"),
 ])
 def test_admin_push_identifies_lesson_initiator(api, monkeypatch, role, event_category, action, expected):
     accounts, users, sessions = clients(api, monkeypatch)
@@ -300,3 +300,22 @@ def test_admin_push_identifies_lesson_initiator(api, monkeypatch, role, event_ca
         lesson_push(db, event_category, action, users["teacher-one"], users["student-one"],
                     int(datetime.now(UTC).timestamp()), (role, actor_id))
     assert [payload["body"] for recipient, _, payload in jobs() if recipient == "admin"] == [expected]
+
+
+@pytest.mark.parametrize("role,action,title,body", [
+    ("teacher", "move", "Урок перенесён", "Время начала урока изменилось"),
+    ("admin", "move", "Урок перенесён", "Администратор перенёс урок."),
+    ("teacher", "cancel", "Урок отменён", "Преподаватель отменил урок."),
+    ("admin", "cancel", "Урок отменён", "Администратор отменил урок."),
+    ("admin", "cancel_and_close", "Урок отменён", "Администратор отменил урок."),
+])
+def test_student_lesson_change_push(api, monkeypatch, role, action, title, body):
+    _, users, sessions = clients(api, monkeypatch)
+    student_id = users["student-one"]
+    teacher_id = users["teacher-one"]
+    with sessions() as db:
+        actor_id = db.scalar(select(Admin.id)) if role == "admin" else teacher_id
+        lesson_push(db, "change", action, teacher_id, student_id,
+                    int(datetime.now(UTC).timestamp()), (role, actor_id))
+    assert [(uid, payload["title"], payload["body"]) for recipient, uid, payload in jobs()
+            if recipient == "student"] == [(student_id, title, body)]

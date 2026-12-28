@@ -8,9 +8,9 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
 from sqlalchemy import and_, case, func, or_, select, union_all
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 
 from app.core.database import SessionLocal, begin_serialized_write
 from app.event_hub import publish_schedule_settings_update, publish_schedule_update
@@ -45,8 +45,8 @@ class ScheduleSettingsInput(BaseModel):
     change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)]
 
     @field_validator("change_notice_hours")
-    @classmethod
-    def allowed_notice(cls, value):
+    @staticmethod
+    def allowed_notice(value):
         if value > 24 and value not in (48, 72):
             raise ValueError("Выберите допустимый интервал")
         return value
