@@ -466,6 +466,22 @@ test("installed mobile header stays visible after portrait landscape portrait ro
         return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
       }),"header buttons remain hit-testable");
     }
+    // Emulate the inset that iOS exposes when the status bar overlays the app.
+    await page.evaluate(() => document.documentElement.style.setProperty("--safe-top", "54px"));
+    await page.getByRole("button", { name: "Настройки", exact: true }).click();
+    await page.waitForURL("**/settings");
+    for (const theme of ["light", "dark-soft", "light"]) {
+      await page.getByRole("button", { name: theme === "light" ? "Светлая" : "Тёмная", exact: true }).click();
+      await page.waitForFunction(value => document.documentElement.dataset.theme === value &&
+        !document.documentElement.hasAttribute("data-theme-switch"), theme);
+      await assertThemeCanvas(page, ["html", ".workspace-shell > .sidebar"]);
+      assert.ok(await page.evaluate(() => {
+        const bar = document.querySelector(".workspace-shell > .sidebar");
+        return bar.contains(document.elementFromPoint(innerWidth / 2, 24)) &&
+          bar.querySelector(".brand").getBoundingClientRect().top >= 54 &&
+          bar.querySelector(".mobile-quick-actions").getBoundingClientRect().top >= 54;
+      }), "the themed header covers the inset without obscuring controls");
+    }
     await page.close();
   } finally {
     await browser.close();

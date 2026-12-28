@@ -17,11 +17,11 @@ test("first paint does not wait for remote font requests", () => {
   assert.match(html, /src="\/src\/main\.jsx"/);
 });
 
-test("installed iOS app avoids the translucent status bar and browser chrome follows the saved theme", () => {
+test("installed iOS app paints beneath the status bar and browser chrome follows the saved theme", () => {
   const html = read("index.html");
   assert.match(html, /name="viewport" content="[^"]*viewport-fit=cover/);
   assert.match(html, /name="apple-mobile-web-app-capable" content="yes"/);
-  assert.doesNotMatch(html, /name="apple-mobile-web-app-status-bar-style"/);
+  assert.match(html, /name="apple-mobile-web-app-status-bar-style" content="black-translucent"/);
   assert.doesNotMatch(html, /browser-theme-edge/);
   const init = read("public/theme-init.js");
   const runtime = read("src/shared/state/settings/createSettingsState.js");
