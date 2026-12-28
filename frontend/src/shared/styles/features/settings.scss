@@ -351,16 +351,17 @@
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(130px, 100%), 1fr));
   gap:8px;
+  padding:10px;
+  border:1px solid var(--ui-border);
+  border-radius:12px;
+  background:var(--surface);
+  color:var(--ink);
 }
 .theme-mixer-chat, .theme-mixer-calendar {
   display:grid;
   align-content:start;
   gap:6px;
   min-width:0;
-  padding:10px;
-  border:1px solid var(--ui-border);
-  border-radius:12px;
-  background:var(--surface);
   color:var(--ink);
 }
 .theme-mixer-chat > span, .theme-mixer-calendar span {
@@ -389,9 +390,6 @@
 .theme-mixer-calendar > div {
   display:grid;
   gap:3px;
-  padding:4px;
-  border-radius:8px;
-  background:repeating-linear-gradient(to bottom, transparent 0 23px, var(--line) 23px 24px);
 }
 .theme-mixer-calendar [data-counter="open"] {
   --preview-bg:var(--lesson-open-bg);
