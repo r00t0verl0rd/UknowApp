@@ -316,6 +316,31 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
             Math.abs(hour.getBoundingClientRect().top - start - index * height) < 0.5 &&
             getComputedStyle(hour).borderBottomWidth === "0px");
       }), "Floating time and date labels preserve hour alignment and allow pointer input through");
+      assert.ok(await region.evaluate(el => {
+        const calendar = el.querySelector(".schedule-calendar");
+        const day = el.querySelector(".schedule-calendar-day-track");
+        const header = el.querySelector(".schedule-calendar-day");
+        const times = el.querySelector(".schedule-calendar-time-track");
+        const layer = node => Number(getComputedStyle(node).zIndex);
+        // Test the actual slot stacking rules even when the selected participant has no bookings.
+        const slot = document.createElement("button");
+        slot.className = "schedule-free-time-block";
+        const cursor = document.createElement("div");
+        cursor.className = "schedule-cursor-time-indicator";
+        day.append(slot, cursor);
+        try {
+          const slotLayer = layer(slot);
+          slot.classList.add("is-dragging");
+          return getComputedStyle(calendar).isolation === "isolate" &&
+            getComputedStyle(day).isolation === "auto" &&
+            getComputedStyle(day).zIndex === "auto" &&
+            layer(header) < slotLayer && slotLayer < layer(slot) &&
+            layer(slot) < layer(cursor) && layer(cursor) < layer(times);
+        } finally {
+          slot.remove();
+          cursor.remove();
+        }
+      }), "Date labels stay behind slots, cursor and fixed time labels on every viewport");
       await region.evaluate(el => { el.scrollTop = 0; });
       assert.equal(await region.evaluate(el => el.scrollTop), 0);
       await page.getByRole("button", { name: "Вернуться к текущей дате" }).click();

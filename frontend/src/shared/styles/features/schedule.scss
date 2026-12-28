@@ -252,6 +252,7 @@
   outline-offset:2px;
 }
 .schedule-calendar {
+  isolation:isolate;
   display:grid;
   grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 184px));
   grid-template-rows:var(--schedule-header-height) auto;
@@ -261,7 +262,8 @@
 .schedule-calendar-day {
   position:sticky;
   top:0;
-  z-index:4;
+  // Grid labels float above the grid background, but below slots and time markers.
+  z-index:1;
   display:grid;
   place-items:center;
   min-width:0;
@@ -287,7 +289,7 @@
 .schedule-calendar-time-track {
   position:sticky;
   left:0;
-  z-index:3;
+  z-index:5;
   display:grid;
   grid-column:1;
   grid-row:2;
@@ -307,7 +309,6 @@
 }
 .schedule-calendar-day-track {
   position:relative;
-  isolation:isolate;
   display:block;
   grid-row:2;
   height:var(--schedule-day-height);
