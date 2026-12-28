@@ -344,15 +344,6 @@
   border-radius:18px;
   background:var(--surface-soft);
 }
-.theme-mixer-presets {
-  display:flex;
-  flex-wrap:wrap;
-  gap:6px;
-}
-.theme-mixer-presets button[aria-pressed="true"] {
-  outline:2px solid var(--ui-focus-color);
-  outline-offset:1px;
-}
 .theme-mixer-scenes {
   display:grid;
   grid-template-columns:repeat(auto-fit, minmax(min(130px, 100%), 1fr));

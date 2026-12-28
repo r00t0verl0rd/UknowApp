@@ -24,41 +24,24 @@ function MixerRange(props) {
     onInput={event => props.onInput(Number(event.currentTarget.value))} />;
 }
 
-const mixerPresets = [
-  ["Классика", { hue: 0, variation: 0, relax: 0 }],
-  ["Пастель", { hue: 0, variation: 12, relax: 45 }],
-  ["Цветной", { hue: 25, variation: 35, relax: 0 }],
-  ["Монохром", { hue: 0, variation: 0, relax: 100 }],
-];
-
 function ThemeMixer(props) {
-  const [comparing, setComparing] = createSignal(false);
   const [draft, setDraft] = createSignal(normalizeMix(props.mix));
   let frame;
   const cancel = () => { if (frame != null) cancelAnimationFrame(frame); frame = undefined; };
   createEffect(() => [props.theme, props.mix], ([, mix]) => {
     cancel();
-    setComparing(false);
     setDraft(normalizeMix(mix));
   });
   onCleanup(() => { cancel(); props.restoreMix(); });
   const preview = patch => {
-    setComparing(false);
     setDraft(previous => ({ ...previous, ...patch }));
     if (frame == null) frame = requestAnimationFrame(() => {
       frame = undefined;
       props.previewMix(draft());
     });
   };
-  const compare = () => {
-    cancel();
-    const next = !comparing();
-    setComparing(next);
-    props.previewMix(next ? normalizeMix(0) : draft());
-  };
   const save = value => {
     cancel();
-    setComparing(false);
     props.applyMix(value);
     setDraft(normalizeMix(value));
   };
@@ -76,15 +59,6 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <div class="theme-mixer-presets" role="group" aria-label="Готовые варианты">
-      <For each={mixerPresets}>{([label, preset]) =>
-        <Button aria-pressed={String(!comparing() && Object.entries(preset).every(([key, value]) => draft()[key] === value))}
-          onClick={() => preview({ ...preset, seed: 1 })}>{label}</Button>
-      }</For>
-    </div>
-    <Button aria-pressed={String(comparing())} onClick={compare}>
-      {comparing() ? "Вернуться к предпросмотру" : "Сравнить с исходной"}
-    </Button>
     <label class="theme-mixer-label" for="theme-mixer-range">Сдвиг оттенков</label>
     <MixerRange id="theme-mixer-range" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
