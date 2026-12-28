@@ -130,16 +130,16 @@ export default function ParticipantSchedule(props) {
   const changeSlot = (block, action, starts_at, modal, target, student_id) => save(`/slots/${block.id}`, "PATCH", {
     revision: block.revision, action, starts_at, target_id: target?.id, target_revision: target?.revision, student_id,
   }, modal);
-  // Admins create and delete slots of the teacher on screen and book the selected student into that teacher's open slots.
+  // Admins manage slots of the teacher on screen and book the selected student into that teacher's open slots.
   const teacherSlotsEditable = () => Boolean(props.canEditSlots) || (Boolean(props.canManageSlots) && selectedRole() === "teacher");
-  const canDeleteOpen = block => teacherSlotsEditable() && block.status === "open" && block.can_change;
+  const canManageOpen = block => teacherSlotsEditable() && block.status === "open" && block.can_change;
   const canBook = (block) => props.canManageSlots
     ? selectedRole() === "student" && block.status === "open" && block.can_change
     : props.participant && props.role === "student" && block.can_change
       && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
   const isAdminBooking = block => props.canCancelBookings && block.status === "booked" && block.can_change;
-  const canMove = block => isAdminBooking(block) || (props.canEditSlots && block.can_change
-    && (block.status === "open" || (block.status === "booked" && !isWithinChangeNotice(block.starts_at, now().getTime(), noticeHours()))));
+  const canMove = block => canManageOpen(block) || isAdminBooking(block) || (props.canEditSlots
+    && block.status === "booked" && block.can_change && !isWithinChangeNotice(block.starts_at, now().getTime(), noticeHours()));
   const canCancelAsStaff = block => isAdminBooking(block) || (props.canEditSlots && block.status === "booked" && block.can_change);
   const openAction = (block) => {
     if (switchingParticipant() || !block.can_change) return;
@@ -147,7 +147,7 @@ export default function ParticipantSchedule(props) {
       setRestriction(scheduleData()?.change_notice_message || "Изменить запись сейчас нельзя.");
       return;
     }
-    const action = canCancelAsStaff(block) ? "cancel_and_close" : canDeleteOpen(block) ? "close" : block.status === "open" ? "book" : "cancel";
+    const action = canCancelAsStaff(block) ? "cancel_and_close" : canManageOpen(block) ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
     if (props.canEditSlots && action === "close") {
       const students = scheduleData()?.counter_details?.queue?.filter(item => item.count > 0 && item.id);
@@ -312,7 +312,7 @@ export default function ParticipantSchedule(props) {
           initialDate={link.instant} onInitialDate={consumeLink}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}
           selectedParticipantId={selectedParticipantId} busy={() => busy() || switchingParticipant()} save={save} canBook={canBook}
-          canMove={canMove} canCancelAsStaff={canCancelAsStaff} canDeleteOpen={canDeleteOpen} openAction={openAction} setScheduleNotice={setScheduleNotice}
+          canMove={canMove} canCancelAsStaff={canCancelAsStaff} canDeleteOpen={canManageOpen} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
       <ScheduleDialogs restriction={restriction} setRestriction={setRestriction}

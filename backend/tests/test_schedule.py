@@ -539,7 +539,7 @@ def test_configured_notice_on_booked_lesson(school, lesson_time, monkeypatch, ac
     assert send(school, "PATCH", actor, path, payload).is_success
 
 
-def test_admin_creates_and_deletes_any_teacher_slots(school, lesson_time):
+def test_admin_creates_moves_and_closes_teacher_slot(school, lesson_time):
     slot_id = str(uuid4())
     create = {"id": slot_id, "starts_at": lesson_time.isoformat(), "teacher_id": 14}
     assert send(school, "POST", 1, "/slots", {"id": str(uuid4()), "starts_at": lesson_time.isoformat()}).status_code == 422
@@ -548,7 +548,16 @@ def test_admin_creates_and_deletes_any_teacher_slots(school, lesson_time):
     assert send(school, "POST", 1, "/slots", create).is_success
     assert send(school, "POST", 1, "/slots", create).is_success
     assert [slot["id"] for slot in send(school, "GET", 1, "?participant_id=14").json()["slots"]] == [slot_id]
-    assert send(school, "PATCH", 1, f"/slots/{slot_id}", {"action": "close", "revision": 1}).is_success
+    path = f"/slots/{slot_id}"
+    later = lesson_time + timedelta(hours=2)
+    move = {"action": "move", "revision": 1, "starts_at": later.isoformat()}
+    assert send(school, "PATCH", 1, path, move).is_success
+    assert send(school, "PATCH", 1, path, {"action": "close", "revision": 1}).status_code == 409
+    slot, = send(school, "GET", 14).json()["slots"]
+    assert slot["id"] == slot_id and slot["status"] == "open" and slot["revision"] == 2
+    assert datetime.fromisoformat(slot["starts_at"]) == later
+    assert send(school, "PATCH", 1, path, {"action": "close", "revision": 2}).is_success
+    assert send(school, "PATCH", 1, path, {**move, "revision": 3}).status_code == 409
     assert send(school, "GET", 1, "?participant_id=14").json()["slots"] == []
 
 

@@ -464,8 +464,6 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
                 slot.status == "open" and teacher_action and not admin_override and not staff_cancel))
             or ((staff_cancel or moving) and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
-    if admin_override and payload.action in {"cancel_and_close", "move"} and slot.status != "booked":
-        raise HTTPException(409, "Запись уже отменена")
     if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"}:
         notice = change_notice_hours(db)
         if notice and slot.starts_at - now < notice * 3600:

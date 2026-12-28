@@ -115,6 +115,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       if (url.pathname.startsWith("/api/schedule/slots")) {
         const body = route.request().postDataJSON();
         if (route.request().method() === "POST") {
+          if (role === "admin") assert.equal(body.teacher_id, 11);
           actions.push("open");
           slot = { ...body, teacher_id: 11, status: "open", revision: 1, can_change: true };
         } else {
@@ -123,12 +124,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           actions.push(body.action);
           if (body.action === "move") {
             assert.ok(["teacher", "admin"].includes(role), "Only staff can move a booking");
-            assert.equal(slot.status, "booked");
-            assert.equal(Date.parse(body.starts_at), tomorrow.getTime() + (role === "admin" ? 2 : 1) * 3600000);
+            assert.equal(slot.status, actions.includes("cancel_and_close") ? "open" : "booked");
+            assert.equal(Date.parse(body.starts_at), tomorrow.getTime() + (role === "admin" && slot.status === "booked" ? 2 : 1) * 3600000);
             slot = { ...slot, starts_at: body.starts_at, ends_at: new Date(Date.parse(body.starts_at) + 3000000).toISOString(),
               revision: slot.revision + 1 };
           } else {
-            slot = { ...slot, status: body.action === "book" ? "booked" : body.action === "cancel_and_close" ? "closed" : "open", revision: slot.revision + 1 };
+            slot = { ...slot, status: body.action === "book" ? "booked" : ["close", "cancel_and_close"].includes(body.action) ? "closed" : "open", revision: slot.revision + 1 };
           }
         }
         publish();
@@ -836,6 +837,25 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await adminCancel.getByRole("button", { name: "Отменить", exact: true }).click();
     await adminBooked.waitFor({ state: "hidden" });
     assert.deepEqual(actions, ["grant", "open", "book", "move", "cancel", "book", "move", "cancel_and_close"]);
+    const adminTrack = adminEditor.locator(`[data-calendar-date="${localStart.slice(0, 10)}"]`);
+    const grid = await adminTrack.boundingBox();
+    await adminTrack.click({ position: { x: grid.width / 2, y: grid.height / 2 } });
+    const adminOpen = adminEditor.getByRole("button", { name: /Свободное,.*12:00/ });
+    await adminOpen.waitFor();
+    await adminOpen.scrollIntoViewIfNeeded();
+    const box = await adminOpen.boundingBox();
+    await adminEditor.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await adminEditor.mouse.down();
+    await adminEditor.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + grid.height / 24, { steps: 10 });
+    await adminEditor.mouse.up();
+    await adminEditor.getByRole("alertdialog", { name: "Перенести слот?" })
+      .getByRole("button", { name: "Перенести", exact: true }).click();
+    const movedOpen = adminEditor.getByRole("button", { name: /Свободное,.*13:00/ });
+    await movedOpen.click();
+    await adminEditor.getByRole("alertdialog", { name: "Закрыть свободный слот?" })
+      .getByRole("button", { name: "Закрыть слот" }).click();
+    await movedOpen.waitFor({ state: "hidden" });
+    assert.deepEqual(actions.slice(-3), ["open", "move", "close"]);
     for (const [minutesAgo, cssClass] of [[10, "is-booked"], [60, "is-past"]]) {
       const startsAt = new Date(Date.now() - minutesAgo * 60_000);
       slot = { ...slot, status: "booked", can_change: false, starts_at: startsAt.toISOString(),
