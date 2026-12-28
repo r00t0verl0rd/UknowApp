@@ -77,7 +77,6 @@ function ThemeMixer(props) {
   const save = value => props.applyMix(normalizeMix(value));
   const preview = patch => save({ ...draft(), ...patch });
   return <div class="theme-mixer">
-    <strong class="theme-mixer-title" style={{"text-align":"center","font-weight":"600"}}>микшер темы</strong>
     <div class="settings-theme-options" role="group" aria-label="Тема оформления">
       <Button class="theme-toggle settings-theme-option" aria-pressed={String(props.theme === "light")}
         onClick={() => { if (props.theme !== "light") props.toggleTheme(); }}>
@@ -262,7 +261,7 @@ export default function SettingsPage(props) {
         <TimezoneSettings profile={props.profile} />
         {props.profile?.role === "admin" && <ScheduleSettings />}
         <section class="settings-section" aria-labelledby="settings-appearance-title">
-          <SectionHeading id="settings-appearance-title" title="Оформление" icon={Sun} />
+          <SectionHeading id="settings-appearance-title" title="Микшер темы" icon={Sun} />
           <ThemeMixer toggleTheme={props.toggleTheme} theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
       </div>
