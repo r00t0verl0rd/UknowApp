@@ -58,16 +58,13 @@ function ThemeMixer(props) {
   const save = value => props.applyMix(normalizeMix(value));
   const preview = patch => save({ ...draft(), ...patch });
   return <div class="theme-mixer">
-    <strong>микшер темы</strong>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
-      <div class="theme-mixer-chat">
-        <small>Чаты</small>
+      <div class="theme-mixer-chat" role="group" aria-label="Чаты">
         <span data-role="student">Здравствуйте!</span>
         <span data-role="teacher">Добрый день!</span>
         <span data-role="admin">Здравствуйте, коллеги!</span>
       </div>
-      <div class="theme-mixer-calendar">
-        <small>Расписание</small>
+      <div class="theme-mixer-calendar" role="group" aria-label="Расписание">
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
