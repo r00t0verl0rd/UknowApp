@@ -235,7 +235,6 @@
   overscroll-behavior-x:contain;
   overscroll-behavior-y:none;
   touch-action:pan-x pinch-zoom;
-  transition:height var(--disclosure-size-transition), opacity var(--disclosure-fade-transition);
 }
 @media (max-width:1366px) {
   // Take over one-finger swipes without disabling two-finger browser zoom.
@@ -243,13 +242,12 @@
     touch-action:pinch-zoom;
   }
 }
-.schedule-calendar-scroll.is-collapsed {
-  height:0;
-  min-height:0;
-  overflow:hidden;
-  border-top-width:0;
-  opacity:0;
-  pointer-events:none;
+// Reveal the calendar without resizing its scroll viewport on every frame.
+@media (prefers-reduced-motion:no-preference) {
+  .schedule-calendar-frame > .ui-disclosure-panel {
+    --disclosure-size-transition:250ms cubic-bezier(.25,.65,.3,1);
+    --disclosure-fade-transition:160ms ease-out;
+  }
 }
 .schedule-calendar-scroll:focus-visible {
   outline:2px solid var(--ui-focus-color);

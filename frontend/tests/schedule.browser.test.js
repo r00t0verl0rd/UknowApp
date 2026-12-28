@@ -387,12 +387,27 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.deepEqual([...columnCounts].sort(), [1, 2, 4], "All responsive statistic layouts exercised");
     for (const width of [768, 390]) {
       await admin.setViewportSize({ width, height: 900 });
+      const calendar = admin.locator(".schedule-calendar-scroll");
+      const before = await calendar.evaluate(el => {
+        el.scrollTop = 315;
+        return [el.clientHeight, el.scrollTop, el.scrollLeft];
+      });
       await admin.getByRole("button", { name: "Свернуть календарь" }).click();
+      await admin.waitForFunction(() => {
+        const panel = document.querySelector(".schedule-calendar-frame > .ui-disclosure-panel");
+        return panel.inert && panel.getBoundingClientRect().height === 0;
+      });
+      assert.deepEqual(await calendar.evaluate(el => [el.clientHeight, el.scrollTop, el.scrollLeft]), before);
       await popover.waitFor({ state: "hidden" });
       const list = admin.locator(".schedule-participant-results");
       await list.waitFor({ state: "visible" });
       assert.ok((await list.boundingBox()).height > 40, "Participant list restores after calendar collapse");
       await admin.getByRole("button", { name: "Развернуть календарь" }).click();
+      await admin.waitForFunction(() => {
+        const panel = document.querySelector(".schedule-calendar-frame > .ui-disclosure-panel");
+        return !panel.inert && panel.clientHeight === panel.querySelector(".schedule-calendar-scroll").offsetHeight;
+      });
+      assert.deepEqual(await calendar.evaluate(el => [el.clientHeight, el.scrollTop, el.scrollLeft]), before);
       await balanceButton.click();
       await popover.waitFor({ state: "visible" });
     }

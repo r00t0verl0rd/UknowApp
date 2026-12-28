@@ -1,5 +1,6 @@
 import { activeTimezone, compactOffsetLabel, effectiveTimezone, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
 import { For, createEffect, createMemo, createSignal } from "solid-js";
+import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
 import {
@@ -157,116 +158,118 @@ export default function ScheduleCalendar(options) {
           }}
         ><ChevronDown /></IconButton>
       </div>
-      <div
-        id={`schedule-calendar-${props.viewKey}`}
-        class={`schedule-calendar-scroll${calendarVisible() ? "" : " is-collapsed"}`}
-        data-view-scroll-key={props.viewKey}
-        style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour, "--schedule-hour-height": `${calendarHourHeight}px` }}
-        role="region"
-        aria-label="Календарь по датам"
-        aria-hidden={String(!calendarVisible())}
-        inert={!calendarVisible()}
-        tabindex="0"
-        ref={(element) => { calendarScroll = element; }}
-        onScroll={handleCalendarScroll}
-      >
-        {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
-          <div aria-hidden="true" />
-          <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}><span>{date().label}</span></div>}</For>
-          <div class="schedule-calendar-time-track">
-            <For each={hours}>{(hour) => <div class="schedule-calendar-time"><span>{hour}</span></div>}</For>
-            <div
-              class="schedule-current-time-indicator"
-              style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
-              aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
-            ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
-          </div>
-          <For each={dates()} keyed={dayKey}>
-            {(day) => (
+      <DisclosurePanel open={calendarVisible()}>
+        <div
+          id={`schedule-calendar-${props.viewKey}`}
+          class="schedule-calendar-scroll"
+          data-view-scroll-key={props.viewKey}
+          style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour, "--schedule-hour-height": `${calendarHourHeight}px` }}
+          role="region"
+          aria-label="Календарь по датам"
+          aria-hidden={String(!calendarVisible())}
+          inert={!calendarVisible()}
+          tabindex="0"
+          ref={(element) => { calendarScroll = element; }}
+          onScroll={handleCalendarScroll}
+        >
+          {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
+            <div aria-hidden="true" />
+            <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}><span>{date().label}</span></div>}</For>
+            <div class="schedule-calendar-time-track">
+              <For each={hours}>{(hour) => <div class="schedule-calendar-time"><span>{hour}</span></div>}</For>
               <div
-                class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
-                style={{ "--schedule-past-height": day().key < todayKey() ? "100%" : day().key === todayKey() ? `${currentMinute() / 1440 * 100}%` : "0%" }}
-                data-calendar-date={day().key}
-                aria-label={day().label}
-                onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
-                onPointerMove={(event) => {
-                  if (event.pointerType === "touch" && !activeDrag()) return;
-                  const point = calendarPoint(event);
-                  moveFreeTime(event, point);
-                  if (!point || isPast(point.dayKey, point.minute)) {
-                    setCursorPosition(null);
-                    return;
-                  }
-                  const minute = activeDrag()?.target?.startMinute ?? snapToCursorStep(point.minute);
-                  if (isPast(point.dayKey, minute)) { setCursorPosition(null); return; }
-                  setCursorPosition((current) => current?.dayKey === point.dayKey && current.minute === minute
-                    ? current : { dayKey: point.dayKey, minute });
-                }}
-                onPointerLeave={() => {
-                  if (!activeDrag()) setCursorPosition(null);
-                }}
-                onPointerUp={finishFreeTimeDrag}
-                onPointerCancel={() => setActiveDrag(null)}
-              >
-                {cursorPosition()?.dayKey === day().key && !isPast(day().key, cursorPosition().minute) && (
-                  <div
-                    class="schedule-cursor-time-indicator"
-                    style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
-                    aria-hidden="true"
-                  ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
-                )}
-                <For each={blocksByDay().get(day().key)} keyed={entryId}>
-                  {(block) => {
-                    const slotLabel = () => block().status === "open" ? "Свободное" : block().student_name ||
-                      (props.role === "student" && props.canGrantLessons
-                        ? props.people?.().find(person => String(person.id) === String(options.selectedParticipantId()))?.full_name || "Ученик"
-                        : block().status === "past" ? "Прошло" : "Вы записаны");
-                    const canEdit = () => options.canMove(block());
-                    const isLive = () => {
-                      if (block().status !== "booked") return false;
-                      const start = Date.parse(block().starts_at);
-                      const end = block().ends_at ? Date.parse(block().ends_at) : start + freeTimeDuration * 60_000;
-                      const now = options.now().getTime();
-                      return start <= now && now < end;
-                    };
-                    const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
-                    return (
-                      <button
-                        class={[
-                          "schedule-free-time-block",
-                          { "is-dragging": draggedId() === block().id, "is-editable": canEdit(),
-                            "is-booked": block().status === "booked", "is-past": block().status === "past", "is-live": isLive() },
-                        ]}
-                        data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
-                        type="button"
-                        title={slotLabel()}
-                        aria-label={`${slotLabel()}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
-                        aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block())))}
-                        style={{
-                          top: `${block().startMinute / 60 * calendarHourHeight}px`,
-                          height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
-                        }}
-                        onPointerDown={(event) => {
-                          if (!canEdit() || options.busy()) return;
-                          startDrag(event, block());
-                        }}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          if (event.detail !== 0 && consumeDragClick()) return;
-                          if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
-                        }}
-                      >
-                        <span>{slotLabel()}</span>
-                        <small>{isLive() ? "идёт урок" : timeLabel()}</small>
-                      </button>
-                    );
+                class="schedule-current-time-indicator"
+                style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+                aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
+              ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
+            </div>
+            <For each={dates()} keyed={dayKey}>
+              {(day) => (
+                <div
+                  class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
+                  style={{ "--schedule-past-height": day().key < todayKey() ? "100%" : day().key === todayKey() ? `${currentMinute() / 1440 * 100}%` : "0%" }}
+                  data-calendar-date={day().key}
+                  aria-label={day().label}
+                  onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
+                  onPointerMove={(event) => {
+                    if (event.pointerType === "touch" && !activeDrag()) return;
+                    const point = calendarPoint(event);
+                    moveFreeTime(event, point);
+                    if (!point || isPast(point.dayKey, point.minute)) {
+                      setCursorPosition(null);
+                      return;
+                    }
+                    const minute = activeDrag()?.target?.startMinute ?? snapToCursorStep(point.minute);
+                    if (isPast(point.dayKey, minute)) { setCursorPosition(null); return; }
+                    setCursorPosition((current) => current?.dayKey === point.dayKey && current.minute === minute
+                      ? current : { dayKey: point.dayKey, minute });
                   }}
-                </For>
-              </div>
-            )}
-          </For>
-        </div>}
-      </div>
+                  onPointerLeave={() => {
+                    if (!activeDrag()) setCursorPosition(null);
+                  }}
+                  onPointerUp={finishFreeTimeDrag}
+                  onPointerCancel={() => setActiveDrag(null)}
+                >
+                  {cursorPosition()?.dayKey === day().key && !isPast(day().key, cursorPosition().minute) && (
+                    <div
+                      class="schedule-cursor-time-indicator"
+                      style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
+                      aria-hidden="true"
+                    ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
+                  )}
+                  <For each={blocksByDay().get(day().key)} keyed={entryId}>
+                    {(block) => {
+                      const slotLabel = () => block().status === "open" ? "Свободное" : block().student_name ||
+                        (props.role === "student" && props.canGrantLessons
+                          ? props.people?.().find(person => String(person.id) === String(options.selectedParticipantId()))?.full_name || "Ученик"
+                          : block().status === "past" ? "Прошло" : "Вы записаны");
+                      const canEdit = () => options.canMove(block());
+                      const isLive = () => {
+                        if (block().status !== "booked") return false;
+                        const start = Date.parse(block().starts_at);
+                        const end = block().ends_at ? Date.parse(block().ends_at) : start + freeTimeDuration * 60_000;
+                        const now = options.now().getTime();
+                        return start <= now && now < end;
+                      };
+                      const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
+                      return (
+                        <button
+                          class={[
+                            "schedule-free-time-block",
+                            { "is-dragging": draggedId() === block().id, "is-editable": canEdit(),
+                              "is-booked": block().status === "booked", "is-past": block().status === "past", "is-live": isLive() },
+                          ]}
+                          data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
+                          type="button"
+                          title={slotLabel()}
+                          aria-label={`${slotLabel()}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
+                          aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block())))}
+                          style={{
+                            top: `${block().startMinute / 60 * calendarHourHeight}px`,
+                            height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
+                          }}
+                          onPointerDown={(event) => {
+                            if (!canEdit() || options.busy()) return;
+                            startDrag(event, block());
+                          }}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            if (event.detail !== 0 && consumeDragClick()) return;
+                            if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
+                          }}
+                        >
+                          <span>{slotLabel()}</span>
+                          <small>{isLive() ? "идёт урок" : timeLabel()}</small>
+                        </button>
+                      );
+                    }}
+                  </For>
+                </div>
+              )}
+            </For>
+          </div>}
+        </div>
+      </DisclosurePanel>
     </div>
   );
 }
