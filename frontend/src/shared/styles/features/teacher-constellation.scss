@@ -90,7 +90,7 @@
   padding:22px 20px;
   border:1px solid var(--role-teacher-border);
   border-radius:32px;
-  background-color:var(--role-teacher-soft);
+  background-color:color-mix(in srgb, var(--role-teacher-soft) 68%, var(--surface));
   box-shadow:
     0 12px 36px color-mix(in srgb, var(--role-teacher) 14%, transparent),
     0 0 0 8px color-mix(in srgb, var(--role-teacher) 8%, transparent);
@@ -102,7 +102,7 @@
 .teacher-constellation-center:hover {
   z-index:6;
   border-color:var(--role-teacher);
-  background-color:var(--role-teacher-island-hover);
+  background-color:color-mix(in srgb, var(--role-teacher-soft) 85%, var(--surface));
   outline:none;
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--ui-focus-color) 15%, transparent),
@@ -159,7 +159,7 @@
   padding:10px;
   border:1px solid var(--role-student-border);
   border-radius:17px;
-  background-color:var(--role-student-soft);
+  background-color:color-mix(in srgb, var(--role-student-soft) 67%, var(--surface));
   box-shadow:0 6px 20px color-mix(in srgb, var(--role-student) 8%, transparent);
   color:var(--ink);
   outline:none;
@@ -172,7 +172,7 @@
 }
 .teacher-constellation-student:hover {
   border-color:var(--role-student);
-  background-color:var(--role-student-island-hover);
+  background-color:color-mix(in srgb, var(--role-student-soft) 86%, var(--surface));
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--role-student) 18%, transparent),
     0 12px 28px color-mix(in srgb, var(--role-student) 19%, transparent);
