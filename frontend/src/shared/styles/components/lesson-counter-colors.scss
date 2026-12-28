@@ -11,8 +11,11 @@
 .ui-lesson-counter:is([data-counter="remaining"], [data-counter="queue"]) {
   --schedule-counter-hue:301;
 }
-.ui-lesson-counter:is([data-counter="available"], [data-counter="open"]) {
+.ui-lesson-counter[data-counter="available"] {
   --schedule-counter-hue:93;
+}
+.ui-lesson-counter[data-counter="open"] {
+  --schedule-counter-hue:245;
 }
 .ui-lesson-counter[data-counter="active"] {
   --schedule-counter-hue:143;

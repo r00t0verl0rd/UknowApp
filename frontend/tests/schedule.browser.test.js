@@ -166,7 +166,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     if (status !== "live") assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
     for (const { rgb: [r, g, b], glow } of colors) {
       const matches = {
-        open: r > g && g - b > 20 && r - g < 24,
+        open: b > g && g > r && b - g >= 12 && g - r >= 12,
         booked: g > r && g > b && g - r < 50,
         live: r > 230 && r > g && g > b && r - b > 180,
         past: r - g > 25 && g - b > 15 && r - b < 100,
