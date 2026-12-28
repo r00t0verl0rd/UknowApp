@@ -1,4 +1,4 @@
-import { effectiveTimezone, wallDate } from "../../shared/services/timezone.js";
+import { activeTimezone, effectiveTimezone, offsetLabel, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
@@ -71,11 +71,7 @@ export default function ScheduleCalendar(options) {
       isWeekend: date.getUTCDay() === 0 || date.getUTCDay() === 6,
     };
   }));
-  const visibleRange = () => {
-    const { minDayOffset, maxDayOffset } = navigationBounds();
-    const offset = Math.max(minDayOffset, Math.min(maxDayOffset, visibleDayOffset()));
-    const start = wallDate(dayStart(offset, options.origin));
-    const end = wallDate(dayStart(Math.min(maxDayOffset, offset + 6), options.origin));
+  const rangeLabel = (start, end) => {
     if (start.getUTCFullYear() === end.getUTCFullYear() && start.getUTCMonth() === end.getUTCMonth()) {
       return `${start.getUTCDate()} — ${end.getUTCDate()} ${formatMonth.format(end)} ${end.getUTCFullYear()}`;
     }
@@ -83,6 +79,15 @@ export default function ScheduleCalendar(options) {
       return `${formatDayMonth.format(start)} — ${formatDayMonth.format(end)} ${end.getUTCFullYear()}`;
     }
     return `${formatDayMonth.format(start)} ${start.getUTCFullYear()} — ${formatDayMonth.format(end)} ${end.getUTCFullYear()}`;
+  };
+  const visibleRange = () => {
+    const { minDayOffset, maxDayOffset } = navigationBounds();
+    const offset = Math.max(minDayOffset, Math.min(maxDayOffset, visibleDayOffset()));
+    const instant = dayStart(offset, options.origin);
+    const start = wallDate(instant);
+    const end = wallDate(dayStart(Math.min(maxDayOffset, offset + 6), options.origin));
+    const zone = offsetLabel(timezoneOffsetMinutes(activeTimezone(), instant));
+    return `${rangeLabel(start, end)} (${zone})`;
   };
   const isPast = (dayKey, minute) => {
     const date = options.now();
