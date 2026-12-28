@@ -53,6 +53,13 @@ export function offsetLabel(minutes) {
   const absolute = Math.abs(minutes);
   return "UTC" + (minutes < 0 ? "-" : "+") + String(Math.floor(absolute / 60)).padStart(2, "0") + ":" + String(absolute % 60).padStart(2, "0");
 }
+/** Short form for compact labels: UTC+7, UTC-3:30, UTC+0. */
+export function compactOffsetLabel(minutes) {
+  const absolute = Math.abs(minutes);
+  const hours = Math.floor(absolute / 60);
+  const rest = absolute % 60 ? ":" + String(absolute % 60).padStart(2, "0") : "";
+  return "UTC" + (minutes < 0 ? "-" : "+") + hours + rest;
+}
 const russianCities = {
   "Europe/Moscow": "Москва, Санкт-Петербург",
   "Europe/Kaliningrad": "Калининград",

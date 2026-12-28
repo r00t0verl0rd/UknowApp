@@ -1,4 +1,4 @@
-import { activeTimezone, effectiveTimezone, offsetLabel, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
+import { activeTimezone, compactOffsetLabel, effectiveTimezone, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
@@ -86,7 +86,7 @@ export default function ScheduleCalendar(options) {
     const instant = dayStart(offset, options.origin);
     const start = wallDate(instant);
     const end = wallDate(dayStart(Math.min(maxDayOffset, offset + 6), options.origin));
-    const zone = offsetLabel(timezoneOffsetMinutes(activeTimezone(), instant));
+    const zone = compactOffsetLabel(timezoneOffsetMinutes(activeTimezone(), instant));
     return `${rangeLabel(start, end)} (${zone})`;
   };
   const isPast = (dayKey, minute) => {
