@@ -853,6 +853,67 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.doesNotMatch(await teacherCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
     assert.equal(await teacherCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
     await teacherCancel.getByRole("button", { name: "Назад" }).click();
+    // A real touch gesture is distinct from a mouse drag: tap to close,
+    // swipe to scroll, hold to lift. Moving is never enabled by a quick swipe.
+    await teacher.setViewportSize({ width: 390, height: 900 });
+    await teacher.emulateMedia({ reducedMotion: "reduce" });
+    const touchSession = await teacher.context().newCDPSession(teacher);
+    await touchSession.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const touchAt = async side => {
+      await teacherBooked.scrollIntoViewIfNeeded();
+      return teacherBooked.evaluate((el, side) => {
+        const region = el.closest(".schedule-calendar-scroll");
+        const viewport = region.getBoundingClientRect();
+        region.scrollLeft += el.getBoundingClientRect().left - viewport.left - 65;
+        region.scrollTop += el.getBoundingClientRect().top - viewport.top - 120;
+        el.scrollIntoView({ block: "nearest", inline: "nearest" });
+        const rect = el.getBoundingClientRect();
+        return { x: Math.round(rect.left + rect.width * (side === "left" ? .2 : .8)),
+          y: Math.round(rect.top + rect.height / 2), hour: el.parentElement.getBoundingClientRect().height / 24,
+          left: region.scrollLeft };
+      }, side);
+    };
+    const touch = (type, point) => touchSession.send("Input.dispatchTouchEvent", {
+      type, touchPoints: point ? [{ x: point.x, y: point.y }] : [],
+    });
+    let point = await touchAt("right");
+    await touch("touchStart", point);
+    await touch("touchEnd");
+    await teacherCancel.waitFor();
+    await teacherCancel.getByRole("button", { name: "Назад" }).click();
+    point = await touchAt("right");
+    await touch("touchStart", point);
+    await touch("touchMove", { x: point.x - 25, y: point.y });
+    await touch("touchMove", { x: point.x - 65, y: point.y });
+    await teacher.waitForTimeout(500);
+    assert.equal(await teacher.locator(".schedule-free-time-block.is-dragging").count(), 0);
+    await touch("touchEnd");
+    await teacher.waitForFunction(left => document.querySelector(".schedule-calendar-scroll").scrollLeft > left + 10, point.left);
+    assert.equal(await teacher.getByRole("alertdialog").count(), 0);
+    for (const side of ["left", "right"]) {
+      point = await touchAt(side);
+      await touch("touchStart", point);
+      await teacher.waitForTimeout(120);
+      assert.equal(await teacher.locator(".schedule-free-time-block.is-dragging").count(), 0);
+      await teacher.locator(".schedule-free-time-block.is-touch-dragging").waitFor();
+      const tooltip = teacher.locator(".schedule-cursor-time-indicator");
+      await tooltip.waitFor();
+      assert.equal(await tooltip.evaluate(el => el.classList.contains("is-left")), side === "right");
+      assert.equal(await tooltip.textContent(), "12:00");
+      if (side === "right") await touch("touchMove", { x: point.x, y: point.y + point.hour });
+      await touch("touchEnd");
+      if (side === "right") {
+        const confirmation = teacher.getByRole("alertdialog", { name: "Перенести занятие?" });
+        await confirmation.waitFor();
+        assert.deepEqual(await confirmation.locator(".schedule-lesson-range").allTextContents(), ["12:00 – 12:50", "13:00 – 13:50"]);
+        await confirmation.getByRole("button", { name: "Назад" }).click();
+      }
+      assert.equal(await teacher.getByRole("alertdialog").count(), 0);
+      assert.equal(await teacher.locator(".schedule-free-time-block.is-dragging").count(), 0);
+      assert.equal(await teacher.locator(".schedule-cursor-time-indicator").count(), 0);
+    }
+    await touchSession.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await touchSession.detach();
     await teacher.setViewportSize({ width: 1280, height: 900 });
     await teacherBooked.scrollIntoViewIfNeeded();
     assert.ok(await teacherBooked.evaluate(el => el.classList.contains("is-editable")));

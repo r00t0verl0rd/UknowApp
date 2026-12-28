@@ -383,6 +383,10 @@
   right:5px;
   background:var(--purple);
 }
+.schedule-cursor-time-indicator.is-left > span {
+  left:5px;
+  right:auto;
+}
 .schedule-free-time-block {
   position:absolute;
   z-index:2;
@@ -416,7 +420,8 @@
 }
 .schedule-free-time-block.is-editable {
   cursor:grab;
-  touch-action:none;
+  touch-action:pinch-zoom;
+  -webkit-touch-callout:none;
 }
 .schedule-free-time-block.is-booked {
   border-color:#85ae82;
@@ -469,6 +474,14 @@
   z-index:3;
   box-shadow:0 5px 14px rgba(34, 28, 17, .2);
   cursor:grabbing;
+}
+.schedule-free-time-block.is-touch-dragging {
+  transform:translateY(-3px) scale(1.015);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .schedule-free-time-block.is-editable {
+    transition:transform 130ms ease, box-shadow 130ms ease;
+  }
 }
 .schedule-free-time-block:focus-visible {
   outline:2px solid var(--ui-focus-color);
@@ -558,6 +571,10 @@ body.schedule-pointer-lock {
   }
   .schedule-cursor-time-indicator > span {
     right:2px;
+  }
+  .schedule-cursor-time-indicator.is-left > span {
+    left:2px;
+    right:auto;
   }
 }
 

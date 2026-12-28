@@ -70,7 +70,7 @@ function preserveCalendarPosition(calendar) {
   };
 }
 
-export function installCalendarScroll(calendar, activeDrag) {
+export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, suppressClick }) {
   const doc = calendar.ownerDocument;
   const win = doc.defaultView;
   const releasePosition = preserveCalendarPosition(calendar);
@@ -110,15 +110,22 @@ export function installCalendarScroll(calendar, activeDrag) {
     scrollVertical(scrollChain(calendar), event.deltaY * scale);
   }
   function touchStart(event) {
-    if (event.touches.length !== 1 || activeDrag() ||
-        event.target.closest(".schedule-free-time-block.is-editable")) return;
+    if (event.touches.length !== 1) { suppressClick(); return; }
+    if (activeDrag()) return;
+    resetClickGuard();
     const touch = event.touches[0];
     gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY,
       lastX: touch.clientX, horizontalScale: horizontalTouchScale(win.innerWidth),
+      fromEditableSlot: Boolean(event.target.closest(".schedule-free-time-block.is-editable")),
       lastY: touch.clientY, lastTime: performance.now(), velocity: 0, direction: null };
   }
   function touchMove(event) {
-    if (!gesture || event.touches.length !== 1 || activeDrag()) return;
+    if (activeDrag()) {
+      if (event.touches.length === 1 && event.cancelable) event.preventDefault();
+      stop();
+      return;
+    }
+    if (!gesture || event.touches.length !== 1) return;
     const touch = event.touches[0];
     if (touch.identifier !== gesture.id) return;
     if (!gesture.direction) {
@@ -131,7 +138,7 @@ export function installCalendarScroll(calendar, activeDrag) {
     if (!event.cancelable) return;
     if (gesture.direction === "horizontal") {
       // Larger touch screens travel further per swipe; no uncontrolled fling.
-      if (win.innerWidth > 1366) return;
+      if (win.innerWidth > 1366 && !gesture.fromEditableSlot) return;
       event.preventDefault();
       pendingDelta += (gesture.lastX - touch.clientX) * gesture.horizontalScale;
       gesture.lastX = touch.clientX;
@@ -152,6 +159,7 @@ export function installCalendarScroll(calendar, activeDrag) {
     flushTouch();
     const ended = gesture;
     gesture = null;
+    if (ended?.direction) suppressClick();
     if (ended?.direction !== "vertical" || performance.now() - ended.lastTime > 90 ||
         win.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let velocity = ended.velocity;
@@ -166,13 +174,17 @@ export function installCalendarScroll(calendar, activeDrag) {
     }
     frame = win.requestAnimationFrame(glide);
   }
+  function touchCancel() {
+    if (gesture) suppressClick();
+    stop();
+  }
   // Cancel ongoing momentum on any new touch, including outside this calendar.
   doc.addEventListener("touchstart", stop, { capture: true, passive: true });
   calendar.addEventListener("wheel", wheel, { passive: false });
   calendar.addEventListener("touchstart", touchStart, { passive: true });
   calendar.addEventListener("touchmove", touchMove, { passive: false });
   calendar.addEventListener("touchend", touchEnd, { passive: true });
-  calendar.addEventListener("touchcancel", stop, { passive: true });
+  calendar.addEventListener("touchcancel", touchCancel, { passive: true });
   return () => {
     releasePosition();
     stop();
@@ -181,6 +193,6 @@ export function installCalendarScroll(calendar, activeDrag) {
     calendar.removeEventListener("touchstart", touchStart);
     calendar.removeEventListener("touchmove", touchMove);
     calendar.removeEventListener("touchend", touchEnd);
-    calendar.removeEventListener("touchcancel", stop);
+    calendar.removeEventListener("touchcancel", touchCancel);
   };
 }

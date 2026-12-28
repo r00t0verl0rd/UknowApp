@@ -23,8 +23,8 @@ export default function ScheduleCalendar(options) {
   const navigationBounds = createMemo(() => calendarNavigationBounds(options.origin, options.now()));
   let calendarScroll;
   const {
-    activeDrag, setActiveDrag, startDrag, calendarPoint,
-    moveFreeTime, finishFreeTimeDrag, consumeDragClick,
+    activeDrag, cancelDrag, startDrag, calendarPoint,
+    moveFreeTime, finishFreeTimeDrag, consumeDragClick, resetClickGuard, suppressClick, hasTouchPress,
   } = createCalendarDrag({ ...options, scrollElement: () => calendarScroll });
   const { goToToday, handleCalendarScroll } = createCalendarWindow({
     calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
@@ -34,11 +34,12 @@ export default function ScheduleCalendar(options) {
     onInitialDate: options.onInitialDate,
   });
   createEffect(calendarActive, (active) => {
-    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag);
+    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag, { resetClickGuard, suppressClick });
+    cancelDrag();
   });
   createEffect(() => [options.selectedParticipantId(), effectiveTimezone()], () => {
     setCursorPosition(null);
-    setActiveDrag(null);
+    cancelDrag();
   });
   let previousParticipant = options.selectedParticipantId();
   createEffect(() => [options.selectedParticipantId(), calendarActive()], ([id, active]) => {
@@ -48,6 +49,11 @@ export default function ScheduleCalendar(options) {
   const todayKey = createMemo(() => calendarDateKey(options.now()));
   const currentMinute = createMemo(() => calendarMinute(options.now()));
   const draggedId = createMemo(() => activeDrag()?.id);
+  const indicator = createMemo(() => {
+    const drag = activeDrag();
+    if (drag?.touch) return { dayKey: drag.target.dayKey, minute: drag.target.startMinute, side: drag.tooltipSide };
+    return cursorPosition();
+  });
   const scheduledDays = createMemo(() => {
     const byDay = new Map();
     const timestamp = options.now().getTime();
@@ -76,7 +82,7 @@ export default function ScheduleCalendar(options) {
     const days = scheduledDays();
     const target = activeDrag()?.target;
     const source = sourceBlock();
-    if (!target || !source) return days;
+    if (!target || !source || (target.dayKey === source.dayKey && target.startMinute === source.startMinute)) return days;
     const preview = new Map(days);
     preview.set(source.dayKey, days.get(source.dayKey).filter(block => block !== source));
     preview.set(target.dayKey, [...(preview.get(target.dayKey) ?? []), { ...source, ...target }]);
@@ -172,6 +178,10 @@ export default function ScheduleCalendar(options) {
           tabindex="0"
           ref={(element) => { calendarScroll = element; }}
           onScroll={handleCalendarScroll}
+          onPointerDown={event => {
+            if (event.isPrimary) resetClickGuard();
+            if (event.pointerType === "touch") setCursorPosition(null);
+          }}
         >
           {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
             <div aria-hidden="true" />
@@ -193,7 +203,7 @@ export default function ScheduleCalendar(options) {
                   aria-label={day().label}
                   onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
                   onPointerMove={(event) => {
-                    if (event.pointerType === "touch" && !activeDrag()) return;
+                    if (event.pointerType === "touch") return;
                     const point = calendarPoint(event);
                     moveFreeTime(event, point);
                     if (!point || isPast(point.dayKey, point.minute)) {
@@ -209,14 +219,14 @@ export default function ScheduleCalendar(options) {
                     if (!activeDrag()) setCursorPosition(null);
                   }}
                   onPointerUp={finishFreeTimeDrag}
-                  onPointerCancel={() => setActiveDrag(null)}
+                  onPointerCancel={cancelDrag}
                 >
-                  {cursorPosition()?.dayKey === day().key && !isPast(day().key, cursorPosition().minute) && (
+                  {indicator()?.dayKey === day().key && !isPast(day().key, indicator().minute) && (
                     <div
-                      class="schedule-cursor-time-indicator"
-                      style={{ top: `${cursorPosition().minute / 60 * calendarHourHeight}px` }}
+                      class={["schedule-cursor-time-indicator", { "is-left": indicator().side === "left" }]}
+                      style={{ top: `${indicator().minute / 60 * calendarHourHeight}px` }}
                       aria-hidden="true"
-                    ><span>{formatCalendarTime(cursorPosition().minute)}</span></div>
+                    ><span>{formatCalendarTime(indicator().minute)}</span></div>
                   )}
                   <For each={blocksByDay().get(day().key)} keyed={entryId}>
                     {(block) => {
@@ -238,6 +248,7 @@ export default function ScheduleCalendar(options) {
                           class={[
                             "schedule-free-time-block",
                             { "is-dragging": draggedId() === block().id, "is-editable": canEdit(),
+                              "is-touch-dragging": draggedId() === block().id && activeDrag()?.touch,
                               "is-booked": block().status === "booked", "is-past": block().status === "past", "is-live": isLive() },
                           ]}
                           data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
@@ -253,10 +264,13 @@ export default function ScheduleCalendar(options) {
                             if (!canEdit() || options.busy()) return;
                             startDrag(event, block());
                           }}
+                          onContextMenu={event => {
+                            if (event.pointerType === "touch" || hasTouchPress()) event.preventDefault();
+                          }}
                           onClick={(event) => {
                             event.stopPropagation();
                             if (event.detail !== 0 && consumeDragClick()) return;
-                            if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || (canEdit() && event.detail === 0))) options.openAction(block());
+                            if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canEdit())) options.openAction(block());
                           }}
                         >
                           <span>{slotLabel()}</span>
