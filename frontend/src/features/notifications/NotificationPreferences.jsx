@@ -53,7 +53,7 @@ function ParticipantFilter(props) {
           : "Никто не выбран — пуши этой категории не придут."}</p>
         <label class="search workspace-search ui-toolbar-control">
           <Search aria-hidden="true" />
-          <input type="search" value={query()} onInput={event => setQuery(event.currentTarget.value)}
+          <input type="search" disabled={props.busy} value={query()} onInput={event => setQuery(event.currentTarget.value)}
             placeholder="Имя участника" aria-label={"Поиск: " + props.label} />
         </label>
         <div class="workspace-timezone-results" role="group" aria-label={"Выбор участников: " + props.label}>
@@ -88,9 +88,10 @@ export default function NotificationPreferences(props) {
     });
     return () => controller.abort();
   });
+  const incomingDisabled = () => !props.deviceEnabled || props.deviceBusy || busy();
   const save = async (category, patch) => {
-    if (busy() || !data()) return;
     const outgoing = category === "lesson_recipients";
+    if (busy() || !data() || (!outgoing && incomingDisabled())) return;
     const previous = outgoing ? { recipients: data().recipients } : data().categories[category];
     const next = { ...previous, ...patch };
     const update = value => setData(current => outgoing
@@ -127,13 +128,10 @@ export default function NotificationPreferences(props) {
           </ToolbarSelect>
         </div>
       </Show>
-      <div class="settings-notification-list" role="group" aria-labelledby="incoming-notifications">
-        <div class="settings-device-copy">
-          <strong id="incoming-notifications">Какие пуши получать</strong>
-          <p>Категории действуют на всех ваших устройствах. О собственных действиях в расписании пуши не приходят.</p>
-        </div>
+      <div class="settings-notification-list" role="group" aria-label="Входящие уведомления">
         <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
           const value = () => data().categories[category];
+          const enabled = () => props.deviceEnabled && value().enabled;
           const description = () => category === "booking" ? bookingDescriptions[props.role]
             : category === "change" ? changeDescriptions[props.role] : descriptions[category];
           return <div class="workspace-settings-row">
@@ -141,14 +139,14 @@ export default function NotificationPreferences(props) {
               <strong>{labels[category]}</strong>
               <Show when={description()}><p>{description()}</p></Show>
             </div>
-            <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(value().enabled)}
-              disabled={busy()} onClick={() => save(category, { enabled: !value().enabled })}>
-              {value().enabled ? "Включено" : "Выключено"}
+            <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(Boolean(enabled()))}
+              disabled={incomingDisabled()} onClick={() => save(category, { enabled: !value().enabled })}>
+              {enabled() ? "Включено" : "Выключено"}
             </Button>
             <Show when={Object.hasOwn(value(), "minutes")}>
               <div class="workspace-notification-options">
-                <DisclosurePanel open={value().enabled}>
-                  <ToolbarSelect aria-label="За сколько напоминать" disabled={busy() || !value().enabled}
+                <DisclosurePanel open={enabled()}>
+                  <ToolbarSelect aria-label="За сколько напоминать" disabled={incomingDisabled() || !enabled()}
                     value={String(value().minutes)} onChange={event => save(category, { minutes: Number(event.currentTarget.value) })}>
                     <For each={minutes}>{minute => <option value={minute}>За {minute} мин.</option>}</For>
                   </ToolbarSelect>
@@ -157,8 +155,8 @@ export default function NotificationPreferences(props) {
             </Show>
             <Show when={Object.hasOwn(value(), "participant_ids")}>
               <div class="workspace-notification-options">
-                <DisclosurePanel open={value().enabled}>
-                  <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={busy() || !value().enabled}
+                <DisclosurePanel open={enabled()}>
+                  <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={incomingDisabled() || !enabled()}
                     save={patch => save(category, patch)} />
                 </DisclosurePanel>
               </div>

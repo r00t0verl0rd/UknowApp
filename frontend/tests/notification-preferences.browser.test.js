@@ -86,8 +86,18 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
     const change = page.getByRole("button", { name: "Перенос или отмена урока" });
     const master = page.locator(".settings-device .push-toggle");
-    await page.getByRole("group", { name: "Какие пуши получать" }).waitFor();
+    await page.getByRole("group", { name: "Входящие уведомления" }).waitFor();
     assert.equal(await master.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.getByText("Какие пуши получать", { exact: true }).count(), 0);
+    assert.equal(await page.getByText(/Категории действуют на всех ваших устройствах/).count(), 0);
+    const incoming = page.getByRole("group", { name: "Входящие уведомления" });
+    const checkDisabled = async () => {
+      for (const button of await incoming.getByRole("button").all()) {
+        assert.equal(await button.getAttribute("aria-pressed"), "false");
+        assert.ok(await button.isDisabled());
+      }
+    };
+    await checkDisabled();
     const outgoing = page.getByRole("combobox", { name: "Кому отправлять пуши" });
     assert.equal(await outgoing.inputValue(), "both");
     await outgoing.selectOption("student");
@@ -115,12 +125,25 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await master.click();
     await page.getByText("Выключены. Включите, чтобы получать пуши здесь.").waitFor();
     await change.waitFor();
+    await checkDisabled();
+    const closedFilter = page.locator('[aria-label="Участники: Перенос или отмена урока"]');
+    assert.ok(await closedFilter.isDisabled());
+    assert.ok(await closedFilter.evaluate(el => el.closest(".ui-disclosure-panel").inert));
     assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
     await master.click();
-    await change.waitFor();
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[aria-label="Перенос или отмена урока"]');
+      return button?.getAttribute("aria-pressed") === "true" && !button.disabled;
+    });
+    await selection.waitFor();
+    assert.equal(await change.getAttribute("aria-pressed"), "true");
+    assert.ok(await anna.isChecked());
     await page.reload();
     await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
-    await page.getByRole("button", { name: "Перенос или отмена урока" }).waitFor();
+    await page.waitForFunction(() => {
+      const button = document.querySelector('[aria-label="Перенос или отмена урока"]');
+      return button?.getAttribute("aria-pressed") === "true" && !button.disabled;
+    });
     assert.equal(await page.getByRole("button", { name: "Перенос или отмена урока" }).getAttribute("aria-pressed"), "true");
     assert.equal(await outgoing.inputValue(), "student");
     await page.goBack();
@@ -132,7 +155,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
 });
 
 
-test("student and teacher can edit account categories even when device pushes are off", { timeout: 60000 }, async () => {
+test("student and teacher see all categories disabled when device pushes are off", { timeout: 60000 }, async () => {
   const port = 22287;
   const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   let browser;
@@ -142,8 +165,26 @@ test("student and teacher can edit account categories even when device pushes ar
       const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
       await page.addInitScript(() => {
         localStorage.setItem("uknowapp-auth", "1");
-        localStorage.setItem("uknowapp-push-disabled", "1");
-        Object.defineProperty(Notification, "permission", { get: () => "denied" });
+        if (!localStorage.getItem("test-push-initialized")) {
+          localStorage.setItem("uknowapp-push-disabled", "1");
+          localStorage.setItem("test-push-initialized", "1");
+        }
+        let permission = "denied";
+        Object.defineProperty(Notification, "permission", { get: () => permission });
+        window.grantTestPushPermission = () => { permission = "granted"; window.dispatchEvent(new Event("online")); };
+        let subscription = null;
+        const registration = { active: true, pushManager: {
+          getSubscription: async () => subscription,
+          subscribe: async () => {
+            subscription = {
+              endpoint: "https://push.example.test/device",
+              toJSON: () => ({ endpoint: "https://push.example.test/device", keys: { p256dh: "test", auth: "test" } }),
+              unsubscribe: async () => { subscription = null; return true; },
+            };
+            return subscription;
+          },
+        } };
+        Object.defineProperty(navigator.serviceWorker, "getRegistration", { value: async () => registration });
       });
       const categories = { chat: { enabled: true }, booking: { enabled: true },
         change: { enabled: true }, reminder: { enabled: role === "student", minutes: 30 },
@@ -153,6 +194,8 @@ test("student and teacher can edit account categories even when device pushes ar
         if (path === "/api/panel/me") return route.fulfill({ json: { id: 1, role, full_name: "Пользователь",
           permissions: ["dialogs.own", "boards.view", ...(role === "teacher" ? ["structure.view"] : [])] } });
         if (path === "/api/view-preferences") return route.fulfill({ json: { values: {} } });
+        if (path === "/api/push/public-key") return route.fulfill({ json: { enabled: true, public_key: "AQ" } });
+        if (path === "/api/push/subscribe") return route.fulfill({ json: { ok: true } });
         if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants: [] } });
         if (path.startsWith("/api/push/preferences/")) {
           const category = path.split("/").at(-1);
@@ -162,19 +205,33 @@ test("student and teacher can edit account categories even when device pushes ar
         return route.fulfill({ json: [] });
       });
       await page.goto(`http://127.0.0.1:${port}/settings`);
-      const incoming = page.getByRole("group", { name: "Какие пуши получать" });
+      const incoming = page.getByRole("group", { name: "Входящие уведомления" });
       await incoming.waitFor();
       await page.getByRole("status").filter({ hasText: "Уведомления отключены в настройках браузера" }).waitFor();
       assert.equal(await incoming.getByRole("button").count(), role === "student" ? 5 : 4);
       assert.equal(await page.getByRole("combobox", { name: "Кому отправлять пуши" }).count(), 0);
+      for (const button of await incoming.getByRole("button").all()) {
+        assert.equal(await button.getAttribute("aria-pressed"), "false");
+        assert.ok(await button.isDisabled());
+      }
+      const closedInterval = incoming.locator('[aria-label="За сколько напоминать"]');
+      assert.ok(await closedInterval.isDisabled());
+      assert.ok(await closedInterval.evaluate(el => el.closest(".ui-disclosure-panel").inert));
+      assert.equal(categories.booking.enabled, true);
+      assert.deepEqual(categories.reminder, { enabled: role === "student", minutes: 30 });
+      assert.ok(await incoming.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await page.reload();
       const booking = incoming.getByRole("button", { name: "Запись на урок" });
-      assert.equal(await booking.getAttribute("aria-pressed"), "true");
-      await booking.click();
+      await booking.waitFor();
+      assert.equal(await booking.getAttribute("aria-pressed"), "false");
+      assert.ok(await booking.isDisabled());
+      await page.evaluate(() => window.grantTestPushPermission());
+      const master = page.getByRole("button", { name: "Включить push-уведомления", exact: true });
+      await master.click();
       await page.waitForFunction(() => {
         const button = document.querySelector('[aria-label="Запись на урок"]');
-        return button?.getAttribute("aria-pressed") === "false" && !button.disabled;
+        return button?.getAttribute("aria-pressed") === "true" && !button.disabled;
       });
-      assert.equal(categories.booking.enabled, false);
       const reminder = incoming.getByRole("button", { name: "Напоминания об уроках" });
       if (role === "teacher") await reminder.click();
       const interval = incoming.getByRole("combobox", { name: "За сколько напоминать" });
@@ -183,11 +240,13 @@ test("student and teacher can edit account categories even when device pushes ar
         const select = document.querySelector('[aria-label="За сколько напоминать"]');
         return select?.value === "10" && !select.disabled;
       });
+      await booking.click();
+      await page.waitForFunction(() => {
+        const button = document.querySelector('[aria-label="Запись на урок"]');
+        return button?.getAttribute("aria-pressed") === "false" && !button.disabled;
+      });
+      assert.equal(categories.booking.enabled, false);
       assert.deepEqual(categories.reminder, { enabled: true, minutes: 10 });
-      assert.ok(await incoming.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-      await page.reload();
-      await booking.waitFor();
-      assert.equal(await booking.getAttribute("aria-pressed"), "false");
       await page.close();
     }
   } finally {
