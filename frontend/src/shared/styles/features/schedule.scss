@@ -326,6 +326,7 @@
 }
 .schedule-current-time-indicator {
   border-top:2px solid #ff9500;
+  box-shadow:0 0 2px 0 #ff9500, 0 0 9px 2px #ff950066;
 }
 .schedule-current-time-indicator::before {
   position:absolute;
@@ -335,6 +336,7 @@
   height:8px;
   border-radius:50%;
   background:#ff9500;
+  box-shadow:0 0 0 1px #ffd080, 0 0 4px 1px #ff9500, 0 0 12px 3px #ff950066;
   content:"";
 }
 .schedule-current-time-indicator > span,
@@ -354,6 +356,7 @@
   right:2px;
   background:#ff9500;
   color:#171717;
+  box-shadow:0 0 0 1px #ffd080, 0 0 4px 1px #ff9500, 0 0 14px 3px #ff950066;
 }
 .schedule-cursor-time-indicator {
   border-top:1px dashed var(--purple);
