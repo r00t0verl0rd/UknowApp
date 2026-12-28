@@ -1,25 +1,63 @@
-/* Shared schedule and teacher-structure counter palette. */
-.ui-lesson-counter[data-counter] {
-  --schedule-counter-lightness:0.40;
-  --schedule-counter-accent:oklch(var(--schedule-counter-lightness) 0.105 var(--schedule-counter-hue));
-  --schedule-counter-border:color-mix(in oklab, var(--surface) 54%, var(--schedule-counter-accent));
-  --schedule-counter-bg:color-mix(in oklab, var(--surface) 77%, var(--schedule-counter-accent));
+/* Static shared lesson palette: one set per theme. */
+:root {
+  --lesson-remaining-bg:#e9ddf5;
+  --lesson-remaining-border:#ad91c7;
+  --lesson-remaining-accent:#573777;
+  --lesson-queue-bg:#dce1fa;
+  --lesson-queue-border:#929bd4;
+  --lesson-queue-accent:#3d477f;
+  --lesson-open-bg:#cce5f8;
+  --lesson-open-border:#7ba7cf;
+  --lesson-open-accent:#244c70;
+  --lesson-active-bg:#dce9c6;
+  --lesson-active-border:#91ad67;
+  --lesson-active-accent:#3e5525;
+  --lesson-past-bg:#ffdbb8;
+  --lesson-past-border:#e99a50;
+  --lesson-past-accent:#93470f;
 }
-:root[data-theme="dark-soft"] .ui-lesson-counter {
-  --schedule-counter-lightness:0.76;
+:root[data-theme="dark-soft"] {
+  --lesson-remaining-bg:#463653;
+  --lesson-remaining-border:#a58abf;
+  --lesson-remaining-accent:#e4cdf9;
+  --lesson-queue-bg:#3b3e60;
+  --lesson-queue-border:#929bd4;
+  --lesson-queue-accent:#d6dcff;
+  --lesson-open-bg:#2b425c;
+  --lesson-open-border:#709bca;
+  --lesson-open-accent:#d0eaff;
+  --lesson-active-bg:#414f30;
+  --lesson-active-border:#8fa65e;
+  --lesson-active-accent:#e1efb9;
+  --lesson-past-bg:#704524;
+  --lesson-past-border:#d98a42;
+  --lesson-past-accent:#ffc18a;
 }
-.ui-lesson-counter:is([data-counter="remaining"], [data-counter="queue"]) {
-  --schedule-counter-hue:301;
+.ui-lesson-counter[data-counter="remaining"] {
+  --schedule-counter-bg:var(--lesson-remaining-bg);
+  --schedule-counter-border:var(--lesson-remaining-border);
+  --schedule-counter-accent:var(--lesson-remaining-accent);
 }
-.ui-lesson-counter[data-counter="available"] {
-  --schedule-counter-hue:93;
+.ui-lesson-counter:is([data-counter="queue"], [data-counter="available"]) {
+  --schedule-counter-bg:var(--lesson-queue-bg);
+  --schedule-counter-border:var(--lesson-queue-border);
+  --schedule-counter-accent:var(--lesson-queue-accent);
 }
-.ui-lesson-counter[data-counter="open"] {
-  --schedule-counter-hue:245;
+.ui-lesson-counter[data-counter="open"],
+.schedule-free-time-block {
+  --schedule-counter-bg:var(--lesson-open-bg);
+  --schedule-counter-border:var(--lesson-open-border);
+  --schedule-counter-accent:var(--lesson-open-accent);
 }
-.ui-lesson-counter[data-counter="active"] {
-  --schedule-counter-hue:143;
+.ui-lesson-counter[data-counter="active"],
+.schedule-free-time-block.is-booked {
+  --schedule-counter-bg:var(--lesson-active-bg);
+  --schedule-counter-border:var(--lesson-active-border);
+  --schedule-counter-accent:var(--lesson-active-accent);
 }
-.ui-lesson-counter[data-counter="past"] {
-  --schedule-counter-hue:53;
+.ui-lesson-counter[data-counter="past"],
+.schedule-free-time-block.is-past {
+  --schedule-counter-bg:var(--lesson-past-bg);
+  --schedule-counter-border:var(--lesson-past-border);
+  --schedule-counter-accent:var(--lesson-past-accent);
 }
