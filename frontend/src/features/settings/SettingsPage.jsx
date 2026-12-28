@@ -77,6 +77,7 @@ function ThemeMixer(props) {
   const save = value => props.applyMix(normalizeMix(value));
   const preview = patch => save({ ...draft(), ...patch });
   return <div class="theme-mixer">
+    <strong class="theme-mixer-title" style={{"text-align":"center","font-weight":"600"}}>микшер темы</strong>
     <div class="settings-theme-options" role="group" aria-label="Тема оформления">
       <Button class="theme-toggle settings-theme-option" aria-pressed={String(props.theme === "light")}
         onClick={() => { if (props.theme !== "light") props.toggleTheme(); }}>
