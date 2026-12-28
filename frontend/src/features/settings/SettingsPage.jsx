@@ -12,16 +12,42 @@ import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
-// Range inputs keep a dirty DOM value after interaction. Synchronize the
-// property when the selected theme changes, including after a preview.
+// Two independent semicircular sliders with pointer and keyboard support.
 function MixerRange(props) {
-  let input;
-  createEffect(() => props.value, value => {
-    if (input && input.value !== String(value)) input.value = String(value);
-  });
-  return <input ref={element => { input = element; }} id={props.id} type="range"
-    min={props.min} max={props.max} step="1" value={props.value} aria-label={props.label}
-    onInput={event => props.onInput(Number(event.currentTarget.value))} />;
+  const lower = () => props.min === 0;
+  const fraction = () => (props.value - props.min) / (props.max - props.min);
+  const point = () => {
+    const angle = Math.PI * fraction();
+    return { x: 120 - 94 * Math.cos(angle), y: 120 + (lower() ? 1 : -1) * 94 * Math.sin(angle) };
+  };
+  const path = () => lower() ? "M26 120 A94 94 0 0 0 214 120" : "M26 120 A94 94 0 0 1 214 120";
+  const set = value => props.onInput(Math.max(props.min, Math.min(props.max, Math.round(value))));
+  const move = event => {
+    const svg = event.currentTarget;
+    const p = svg.createSVGPoint();
+    p.x = event.clientX; p.y = event.clientY;
+    const local = p.matrixTransform(svg.getScreenCTM().inverse());
+    const angle = Math.atan2(Math.max(0, (local.y - 120) * (lower() ? 1 : -1)), 120 - local.x);
+    set(props.min + angle / Math.PI * (props.max - props.min));
+  };
+  return <svg id={props.id} class="theme-mixer-arc" viewBox={lower() ? "0 106 240 134" : "0 0 240 134"}
+    role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
+    aria-valuemax={props.max} aria-valuenow={props.value}
+    style={{"width":"min(100%, 240px)","justify-self":"center","touch-action":"none","cursor":"pointer","color":"var(--purple)"}}
+    onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId); move(event); }}
+    onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}
+    onKeyDown={event => {
+      const delta = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-10, PageUp:10}[event.key];
+      if (delta !== undefined || event.key === "Home" || event.key === "End") {
+        event.preventDefault();
+        set(event.key === "Home" ? props.min : event.key === "End" ? props.max : props.value + delta);
+      }
+    }}>
+    <path d={path()} fill="none" stroke="currentColor" opacity=".22" stroke-width="8" stroke-linecap="round"/>
+    <path d={path()} fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"
+      pathLength="100" stroke-dasharray={fraction() * 100 + " 100"}/>
+    <circle cx={point().x} cy={point().y} r="10" fill="currentColor"/>
+  </svg>;
 }
 
 function ThemeMixer(props) {
@@ -69,10 +95,12 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
+    <div style={{display:"grid",gap:"4px","justify-items":"center"}}>
     <MixerRange id="theme-mixer-range" label="Сдвиг оттенков" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
     <MixerRange id="theme-mixer-variation" label="Разнообразие" min={0} max={100} value={draft().variation}
       onInput={variation => preview({ variation })} />
+    </div>
     <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
     <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
   </div>;
