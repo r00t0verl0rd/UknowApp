@@ -62,6 +62,7 @@ function ThemeMixer(props) {
         <small>Чаты</small>
         <span data-role="student">Здравствуйте!</span>
         <span data-role="teacher">Добрый день!</span>
+        <span data-role="admin">Здравствуйте, коллеги!</span>
       </div>
       <div class="theme-mixer-calendar">
         <small>Расписание</small>

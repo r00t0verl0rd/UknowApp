@@ -378,6 +378,11 @@
   --preview-border:var(--role-teacher-border);
   justify-self:end;
 }
+.theme-mixer-chat > [data-role="admin"] {
+  --preview-bg:var(--role-admin-soft);
+  --preview-border:var(--role-admin-border);
+  justify-self:start;
+}
 .theme-mixer-calendar > div {
   display:grid;
   gap:3px;
