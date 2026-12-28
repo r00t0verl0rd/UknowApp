@@ -33,6 +33,7 @@ function AdminPage(options) {
             canGrantLessons
             canCancelBookings
             canManageSlots
+            directoryLoading={options.context.adminDataLoading}
             people={() => options.context.directory.users.filter(user => user.role === "student" || user.role === "teacher")}
           />
         </section>

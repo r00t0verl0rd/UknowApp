@@ -9,6 +9,12 @@ button:not(.chat-item),
 .btn {
   transition:var(--control-transition);
 }
+// Temporary loading is not the same as an unavailable action.
+.btn.is-loading:disabled {
+  opacity:1;
+  cursor:progress;
+  transition:none;
+}
 :where(button, input, select, textarea, [tabindex]):focus-visible {
   outline:none;
   box-shadow:var(--ui-focus);

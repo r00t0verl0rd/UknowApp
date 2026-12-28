@@ -29,11 +29,6 @@
   min-inline-size:clamp(128px, 42vw, 168px);
   white-space:nowrap;
 }
-.schedule-balance-anchor > .btn.is-switching-participant:disabled {
-  opacity:1;
-  cursor:progress;
-  transition:none;
-}
 .schedule-participant-results {
   --schedule-participant-row-height:40px;
   max-height:calc(4 * var(--schedule-participant-row-height) + 2px);

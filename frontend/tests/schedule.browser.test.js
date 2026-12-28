@@ -589,6 +589,41 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).click();
     await admin.getByRole("heading", { name: "Тестовый ученик", exact: true }).waitFor();
     await adminCalendar.waitFor({ state: "visible" });
+    // Re-enter with a selected student and an intentionally slow request.
+    // The button must remain mounted, fully visible and non-interactive until
+    // the restored student's balance is available.
+    await balanceButton.waitFor();
+    await admin.getByRole("button", { name: "Доски", exact: true }).click();
+    await balanceButton.waitFor({ state: "hidden" });
+    let finishRestore;
+    const restoreGate = new Promise(resolve => { finishRestore = resolve; });
+    const slowRestore = async route => {
+      await restoreGate;
+      return route.fallback();
+    };
+    await admin.route("**/api/schedule?**", slowRestore);
+    try {
+      await admin.getByRole("button", { name: "Расписание", exact: true }).click();
+      await balanceButton.waitFor();
+      assert.ok(await balanceButton.isDisabled());
+      assert.equal(await balanceButton.getAttribute("aria-busy"), "true");
+      assert.equal(await balanceButton.evaluate(el => getComputedStyle(el).opacity), "1");
+      const originalButton = await balanceButton.elementHandle();
+      const bounds = await balanceButton.boundingBox();
+      await balanceButton.evaluate(button => button.click());
+      assert.equal(await admin.locator(".schedule-balance-popover").count(), 0);
+      finishRestore();
+      await admin.waitForFunction(() => !document.querySelector(".schedule-balance-anchor > button")?.disabled);
+      assert.ok(await balanceButton.isEnabled());
+      assert.equal(await balanceButton.evaluate((el, original) => el === original, originalButton), true,
+        "Entering the schedule does not replace the balance button after loading");
+      assert.equal(await balanceButton.evaluate(el => getComputedStyle(el).opacity), "1");
+      assert.equal((await balanceButton.boundingBox()).width, bounds.width);
+      await originalButton.dispose();
+    } finally {
+      finishRestore();
+      await admin.unroute("**/api/schedule?**", slowRestore);
+    }
     await admin.reload();
     await admin.locator("#schedule-calendar-participants[aria-hidden=false]").waitFor();
     await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).waitFor();

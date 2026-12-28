@@ -159,6 +159,9 @@ export default function ParticipantSchedule(props) {
     setConfirmation({ block, action, studentId: props.canManageSlots && action === "book" ? Number(selectedParticipantId()) : undefined });
   };
   const balanceDisabled = () => busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
+  const balancePending = () => selectedRole() === "student"
+    ? switchingParticipant() || balanceRefreshing() || (!scheduleData() && !loadError())
+    : Boolean(selection().id && !selectedParticipant() && props.directoryLoading);
   let counterList;
   const closeCounterPopup = () => {
     counterList?.querySelectorAll(".schedule-counter-popover:popover-open").forEach(panel => panel.hidePopover());
@@ -256,8 +259,8 @@ export default function ParticipantSchedule(props) {
         chooseParticipant={chooseParticipant} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
             <Button variant="primary" disabled={balanceDisabled()}
-              class={switchingParticipant() && selectedRole() === "student" && scheduleData() ? "is-switching-participant" : undefined}
-              aria-busy={String(switchingParticipant())} aria-haspopup="dialog"
+              class={balancePending() ? "is-loading" : undefined}
+              aria-busy={String(balancePending() || switchingParticipant())} aria-haspopup="dialog"
               aria-expanded={String(Boolean(grant()))} aria-controls={grant() ? "schedule-balance-popover" : undefined}
               onClick={openGrant}>Занятие +/−</Button>
           </div>
