@@ -35,7 +35,7 @@ def calendar_url(start, participant=None):
 
 def balance_push(db, student_id, quantity):
     count = abs(quantity)
-    action = "Начислено" if quantity > 0 else "Списано"
+    action = ("Начислен" if count % 10 == 1 and count % 100 != 11 else "Начислено") if quantity > 0 else ("Списан" if count % 10 == 1 and count % 100 != 11 else "Списано")
     schedule_push(db, [student_id], TITLE,
         f"{action} {count} {plural(count, 'урок', 'урока', 'уроков')}", "/schedule", category="balance")
 
@@ -57,30 +57,25 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
         return
     student, teacher = short_name(names.get(student_id)), short_name(names.get(teacher_id))
     if category == "booking":
-        label = "Запись"
-        teacher_text = f"Самозапись: {student}"
-        student_text = (f"Админ: запись. Учитель: {teacher}" if by_admin
-                        else f"Учитель {teacher}: вы записаны")
+        event = "Новая запись"
+        verb = "записал"
+        teacher_text = f"Ученик записался: {student}"
     else:
-        label = "Перенос" if action == "move" else "Отмена"
-        teacher_text = f"{label}: {student}"
-        student_text = f"{teacher}: урок {'перенесён' if action == 'move' else 'отменён'}"
-    if actor[0] == "teacher":
-        admin_text = f"{label} учителем: {teacher} → {student}"
-    elif by_admin:
-        admin_text = f"{label} админом: {student} → {teacher}"
-    elif category == "booking":
-        admin_text = f"Самозапись: {student} → {teacher}"
-    else:
-        admin_text = f"{label} учеником: {student} → {teacher}"
-    bodies = {
-        "student": student_text,
-        "teacher": f"Админ: {label.lower()} — {student}" if by_admin else teacher_text,
-        "admin": admin_text,
-    }
+        event = "Урок перенесён" if action == "move" else "Урок отменён"
+        verb = "перенёс" if action == "move" else "отменил"
+        teacher_text = f"Ученик отменил урок: {student}"
+    role = {"admin": "Администратор", "teacher": "Преподаватель", "student": "Ученик"}[actor[0]]
+    student_text = (f"Администратор {verb} урок. Преподаватель: {teacher}" if by_admin
+                    else f"Преподаватель: {teacher}")
+    if category == "booking" and by_admin:
+        student_text = f"Администратор записал вас. Преподаватель: {teacher}"
+    if by_admin:
+        teacher_text = f"Администратор {verb} урок. Ученик: {student}"
+    admin_text = f"{role}: {student} / {teacher}"
+    bodies = {"student": student_text, "teacher": teacher_text, "admin": admin_text}
     recipients = [uid for role, uid in (("teacher", teacher_id), ("student", student_id))
                   if audience in ("both", role) and (role, uid) != actor]
-    schedule_push(db, recipients, TITLE, "", calendar_url(start), include_admin=True,
+    schedule_push(db, recipients, event, "", calendar_url(start), include_admin=True,
         category=category, participants=(student_id, teacher_id), role_bodies=bodies,
         admin_url=calendar_url(start, student_id), exclude_actor=actor, lesson_start=start)
 
