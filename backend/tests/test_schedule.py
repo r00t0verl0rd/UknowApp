@@ -405,6 +405,26 @@ def test_counter_deadline_is_independent_of_visible_days(school, lesson_time, mo
     assert data["next_counter_change_at"] is None
 
 
+def test_teacher_student_counters(school, lesson_time, monkeypatch):
+    first = open_lesson(school, lesson_time)
+    second = open_lesson(school, lesson_time + timedelta(days=1))
+    for student, quantity in ((12, 3), (13, 2)):
+        assert send(school, "POST", 1, f"/students/{student}/grants",
+                    {"id": str(uuid4()), "quantity": quantity}).is_success
+    for slot in (first, second):
+        assert send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).is_success
+    now = int(lesson_time.timestamp()) + 3000
+    monkeypatch.setattr("app.modules.schedule.time", lambda: now)
+    data = send(school, "GET", 11, "/student-past").json()
+    assert data["past"] == {"12": 1, "13": 0}
+    assert data["active"] == {"12": 1, "13": 0}
+    assert data["queue"] == {"12": 1, "13": 2}
+    assert data["next_counter_change_at"] == now + 86400
+    other = send(school, "GET", 14, "/student-past").json()
+    assert all(other[metric] == {} for metric in ("past", "active", "queue"))
+    assert send(school, "GET", 12, "/student-past").status_code == 403
+
+
 def test_archived_at_column_uses_timezone_aware_postgres_type(school):
     engine = school.state.engine
     if engine.dialect.name == "postgresql":

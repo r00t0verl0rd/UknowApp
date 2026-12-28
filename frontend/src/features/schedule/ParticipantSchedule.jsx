@@ -276,7 +276,7 @@ export default function ParticipantSchedule(props) {
             {!props.participant && <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>}
             <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания" ref={element => { counterList = element; }}>
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
-                <div class="schedule-counter" data-counter={key}>
+                <div class="schedule-counter ui-lesson-counter" data-counter={key}>
                   <dt>{label}</dt>
                   <dd>
                     {!scheduleData() ? <span class="ui-count-badge schedule-counter-placeholder" aria-label={loadError() ? "Нет данных" : "Загрузка"}>{loadError() ? "—" : ""}</span> : <CountBadge as="b" value={key === "remaining"

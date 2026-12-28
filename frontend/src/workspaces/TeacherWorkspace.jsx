@@ -5,14 +5,18 @@ import "../shared/styles/teacher.scss";
 import { For, Match, Switch, createEffect, createMemo, createSignal, lazy } from "solid-js";
 const ChatsView = lazy(() => import("./ChatsView.jsx"));
 import CountBadge from "../shared/components/CountBadge.jsx";
+import IconFilterSelect from "../shared/components/IconFilterSelect.jsx";
+import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../shared/services/viewSession.js";
 import { IconGraduationCap as GraduationCap, IconSmile as Smile } from "../shared/components/Icons.jsx";
 
 const ParticipantSchedule = lazy(() => import("../features/schedule/ParticipantSchedule.jsx"));
 
 // Граф учеников занимает пространство кабинета и не прокручивается отдельно.
 const nameOrder = new Intl.Collator("ru", { sensitivity: "base" });
+const STUDENT_SORTS = { name: "По имени", active: "Активные записи", queue: "Уроки в очереди", past: "Проведённые уроки" };
+const STUDENT_METRICS = ["active", "queue", "past"];
 const STUDENT_WIDTH = 170;
-const STUDENT_HEIGHT = 110;
+const STUDENT_HEIGHT = 180;
 const ORBIT_STUDENT_LIMIT = 10;
 
 function buildTeacherOrbit(count, availableWidth = 900) {
@@ -64,11 +68,29 @@ function buildTeacherOrbit(count, availableWidth = 900) {
 }
 
 function TeacherStructurePage(options) {
-  // Показываем только назначения преподавателя.
-  const students = createMemo(() => options.context.chatState.chats.filter(
-    (chat) => chat.student && chat.type !== "personal",
-  ).sort((a, b) => nameOrder.compare(a.student.full_name, b.student.full_name) || a.student.id - b.student.id));
-  const [lessonTotals, setLessonTotals] = createSignal(new Map());
+  const account = () => viewAccountKey(options.context.profile);
+  const initialSort = persistentViewValue(account(), "graph.studentSort", "name");
+  const [sort, setSort] = createSignal(Object.hasOwn(STUDENT_SORTS, initialSort) ? initialSort : "name");
+  const [lessonTotals, setLessonTotals] = createSignal({});
+  const counter = (id, metric) => lessonTotals()[metric]?.[id];
+  const students = createMemo(() => {
+    const order = sort();
+    return options.context.chatState.chats.filter(chat => chat.student && chat.type !== "personal")
+      .sort((a, b) => {
+        if (order !== "name") {
+          const left = counter(a.student.id, order) ?? -Infinity;
+          const right = counter(b.student.id, order) ?? -Infinity;
+          if (left !== right) return right > left ? 1 : -1;
+        }
+        return nameOrder.compare(a.student.full_name, b.student.full_name) || a.student.id - b.student.id;
+      });
+  });
+  const changeSort = event => {
+    const value = event.target.value;
+    if (!Object.hasOwn(STUDENT_SORTS, value)) return;
+    setSort(value);
+    savePersistentViewValue(account(), "graph.studentSort", value);
+  };
   createEffect(() => options.context.profile?.id, (teacherId) => {
     if (!teacherId) return;
     let controller;
@@ -83,7 +105,7 @@ function TeacherStructurePage(options) {
           counterTimer = scheduleCounterRefresh(data.next_counter_change_at, data.server_now, () => {
             if (!document.hidden) loadTotals();
           });
-          setLessonTotals(new Map(Object.entries(data.past)));
+          setLessonTotals({ past: data.past, active: data.active || {}, queue: data.queue || {} });
         }
       }).catch(() => {});
     };
@@ -125,6 +147,10 @@ function TeacherStructurePage(options) {
           <span>Мои ученики</span>
           <CountBadge as="b" value={students().length} label="учеников" />
         </div>
+        <IconFilterSelect title={"Сортировка: " + STUDENT_SORTS[sort()]}
+          aria-label="Сортировка учеников" value={sort()} onChange={changeSort}>
+          <For each={Object.entries(STUDENT_SORTS)}>{([value, label]) => <option value={value}>{label}</option>}</For>
+        </IconFilterSelect>
       </header>
 
       <div class="teacher-constellation-stage" ref={stage} role="group" aria-label="Ученики преподавателя">
@@ -173,10 +199,13 @@ function TeacherStructurePage(options) {
                     <strong class="teacher-constellation-student-name">{chat.student.full_name}</strong>
                   </div>
                   <dl class="teacher-constellation-student-lessons">
-                    <div>
-                      <dt>Уроков пройдено</dt>
-                      <dd><CountBadge as="b" value={lessonTotals().get(String(chat.student.id)) ?? "—"} label="уроков пройдено" /></dd>
-                    </div>
+                    <For each={STUDENT_METRICS}>{metric => (
+                      <div class="ui-lesson-counter" data-counter={metric}>
+                        <dt>{STUDENT_SORTS[metric]}</dt>
+                        <dd>{counter(chat.student.id, metric) == null ? "—" :
+                          <CountBadge as="b" value={counter(chat.student.id, metric)} label={STUDENT_SORTS[metric]} />}</dd>
+                      </div>
+                    )}</For>
                   </dl>
                 </li>
               )}

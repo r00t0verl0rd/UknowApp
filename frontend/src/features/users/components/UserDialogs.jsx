@@ -81,18 +81,16 @@ export default function UserDialogs(options) {
         >
           <div class="modal-head">
             <div>
-              <div class="eyebrow">
-                {options.modal.mode === "create"
-                  ? "Новый участник"
-                  : options.modal.mode === "edit"
-                    ? "Профиль участника"
-                    : "Назначение учителя"}
-              </div>
+              {options.modal.mode !== "edit" && (
+                <div class="eyebrow">
+                  {options.modal.mode === "create" ? "Новый участник" : "Назначение учителя"}
+                </div>
+              )}
               <h2>
                 {options.modal.mode === "create"
                   ? "Добавить участника"
                   : options.modal.mode === "edit"
-                    ? "Редактировать"
+                    ? "Редактировать профиль участника"
                     : "Назначить ученика"}
               </h2>
             </div>

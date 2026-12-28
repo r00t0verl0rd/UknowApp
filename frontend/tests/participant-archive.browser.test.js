@@ -8,7 +8,7 @@ test("participant archive and permanent deletion are distinct actions on desktop
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-    for (const width of [1280, 390]) {
+    for (const width of [1280, 390, 320]) {
       const page = await browser.newPage({ viewport: { width, height: 760 }, isMobile: width < 500, hasTouch: width < 500 });
       const people = [
         { id: 11, role: "student", full_name: "History user", can_delete: false },
@@ -42,6 +42,17 @@ test("participant archive and permanent deletion are distinct actions on desktop
         return route.fulfill({ json: [] });
       });
       await page.goto("http://127.0.0.1:22249/users");
+      await page.getByRole("button", { name: "Изменить профиль History user" }).click();
+      const heading = page.getByRole("heading", { name: "Редактировать профиль участника" });
+      await heading.waitFor();
+      const fits = await heading.evaluate(el => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect().right <= el.getBoundingClientRect().right + 1
+          && range.getClientRects().length === 1;
+      });
+      assert.equal(fits, true, "profile heading fits on one line");
+      await page.getByRole("button", { name: "Закрыть окно" }).click();
       await page.getByRole("button", { name: "Архивировать или удалить History user" }).click();
       let dialog = page.getByRole("alertdialog");
       await dialog.getByText("Безвозвратное удаление недоступно", { exact: false }).waitFor();

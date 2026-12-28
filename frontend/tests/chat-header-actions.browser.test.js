@@ -18,9 +18,9 @@ test("chat header actions use neutral info icons and delivery details retain the
           document.body.innerHTML = `
             <div class="workspace-shell">
               <div class="chat-head-tools">
-                <label class="chat-message-filter-control ui-chat-head-action" aria-label="Фильтр сообщений">
+                <label class="ui-icon-select ui-chat-head-action" aria-label="Фильтр сообщений">
                   <svg viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4"/></svg>
-                  <span class="chat-message-filter">
+                  <span class="ui-icon-select-field">
                     <select aria-label="Фильтр сообщений"><option>Все сообщения</option></select>
                   </span>
                 </label>
@@ -51,7 +51,7 @@ test("chat header actions use neutral info icons and delivery details retain the
           document.querySelector(".message-delivery-popover").showPopover();
         }, theme);
         const actual = await page.evaluate(() => {
-          const filter = document.querySelector(".chat-message-filter-control");
+          const filter = document.querySelector(".ui-icon-select");
           const close = document.querySelector(".chat-head-tools .ui-icon-button");
           const size = el => {
             const r = el.getBoundingClientRect();

@@ -26,6 +26,7 @@ import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import PanelResizer from "../../shared/components/PanelResizer.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
+import IconFilterSelect from "../../shared/components/IconFilterSelect.jsx";
 import AutoFitText from "./components/AutoFitText.jsx";
 import { createVoiceRecorder } from "./state/createVoiceRecorder.js";
 // Имена и стрелка остаются в одной строке.
@@ -443,32 +444,19 @@ export default function ChatsPage(options) {
                 )}
               </div>
               <div class="chat-head-tools">
-                <label
-                  class="chat-message-filter-control ui-chat-head-action"
-                  title={{
-                    all: "Все сообщения",
-                    media: "Все вложения",
-                    audio: "Аудио",
-                    photos: "Фото",
-                    files: "Файлы и видео",
-                  }[options.messageFilter] || "Фильтр сообщений"}
+                <IconFilterSelect
+                  title={{ all: "Все сообщения", media: "Все вложения", audio: "Аудио",
+                    photos: "Фото", files: "Файлы и видео" }[options.messageFilter] || "Фильтр сообщений"}
+                  aria-label="Фильтр сообщений"
+                  value={options.messageFilter}
+                  onChange={(event) => options.setMessageFilter(event.target.value)}
                 >
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M4 7h16M7 12h10M10 17h4" />
-                  </svg>
-                  <ToolbarSelect
-                    class="chat-message-filter"
-                    aria-label="Фильтр сообщений"
-                    value={options.messageFilter}
-                    onChange={(event) => options.setMessageFilter(event.target.value)}
-                  >
-                    <option value="all">Все сообщения</option>
-                    <option value="media">Все вложения</option>
-                    <option value="audio">Аудио</option>
-                    <option value="photos">Фото</option>
-                    <option value="files">Файлы и видео</option>
-                  </ToolbarSelect>
-                </label>
+                  <option value="all">Все сообщения</option>
+                  <option value="media">Все вложения</option>
+                  <option value="audio">Аудио</option>
+                  <option value="photos">Фото</option>
+                  <option value="files">Файлы и видео</option>
+                </IconFilterSelect>
                 {options.profile?.role === "admin" && options.selectedChat.type === "personal" && !options.selectedChat.participant?.archived && (
                   <IconButton
                     size="large"

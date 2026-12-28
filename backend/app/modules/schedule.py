@@ -208,6 +208,8 @@ def teacher_student_past(principal: PanelUser, db: Db):
         LessonSlot.ends_at > now,
     )) if attached else None
     return {"past": {student_id: row["past"] for student_id, row in totals.items()},
+            "active": {student_id: row["active"] for student_id, row in totals.items()},
+            "queue": {student_id: row["available"] for student_id, row in totals.items()},
             "server_now": server_now, "next_counter_change_at": next_change}
 
 

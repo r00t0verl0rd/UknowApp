@@ -11,6 +11,7 @@
   display:flex;
   justify-content:flex-end;
   align-items:center;
+  gap:8px;
   min-height:32px;
   padding:0 4px;
 }
@@ -154,7 +155,7 @@
   align-content:center;
   gap:8px;
   width:170px;
-  min-height:110px;
+  min-height:180px;
   padding:10px;
   border:1px solid var(--role-student-border);
   border-radius:17px;
@@ -195,28 +196,41 @@
 .teacher-constellation-student-lessons {
   display:grid;
   grid-template-columns:minmax(0, 1fr);
-  gap:6px;
+  gap:3px;
   margin:0;
   padding-top:7px;
   border-top:1px solid var(--role-student-border);
   color:var(--muted);
-  font-size:var(--type-caption);
+  font-size:11px;
 }
 .teacher-constellation-student-lessons > div {
   display:flex;
-  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
-  column-gap:4px;
+  gap:3px;
+  min-height:24px;
+  padding:2px 5px;
+  border:1px solid var(--schedule-counter-border);
+  border-radius:8px;
+  background:var(--schedule-counter-bg);
+  color:var(--schedule-counter-accent);
+}
+.teacher-constellation-student-lessons dt {
+  min-width:0;
+  line-height:1.2;
 }
 .teacher-constellation-student-lessons dd {
+  flex:none;
   margin:0;
-  color:var(--success);
+  color:var(--schedule-counter-accent);
   font-weight:700;
   font-variant-numeric:tabular-nums;
 }
 .teacher-constellation-student-name {
-  display:block;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  overflow:hidden;
   flex:1 1 auto;
   min-width:0;
   color:var(--ink);

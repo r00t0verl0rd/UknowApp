@@ -29,6 +29,11 @@ test("teacher graph grows around the center without extra lists and highlights i
             unread_count:0,
           })),
         });
+        if (url.pathname === "/api/schedule/student-past") return route.fulfill({ json:{
+          active:Object.fromEntries(Array.from({ length:count }, (_, i) => [100+i, i])),
+          queue:Object.fromEntries(Array.from({ length:count }, (_, i) => [100+i, count-i])),
+          past:Object.fromEntries(Array.from({ length:count }, (_, i) => [100+i, i*2])),
+        } });
         return route.fulfill({ json:[] });
       });
       await page.goto(HOST + "/structure");
@@ -145,6 +150,25 @@ test("teacher graph grows around the center without extra lists and highlights i
         const stage = page.locator(".teacher-constellation-stage");
         assert.equal(await stage.evaluate(el => getComputedStyle(el).overflowX), "visible");
         assert.equal(await islands.last().isVisible(), true);
+      }
+      if (count === 2) {
+        const picker = page.getByLabel("Сортировка учеников");
+        const button = page.locator(".teacher-constellation-intro .ui-icon-select");
+        const rect = await button.boundingBox();
+        assert.equal(rect.width, 40);
+        assert.equal(rect.height, 40);
+        await page.waitForFunction(() => document.querySelectorAll(".teacher-constellation-student .ui-count-badge").length === 6);
+        for (const [metric, firstName, firstValue] of [
+          ["active", "Ученик 02", "1"],
+          ["queue", "Ученик 01", "2"],
+          ["past", "Ученик 02", "2"],
+          ["name", "Ученик 01", null],
+        ]) {
+          await picker.selectOption(metric);
+          await page.waitForFunction(name => document.querySelector(".teacher-constellation-student-name")?.textContent === name, firstName);
+          assert.equal(await islands.first().locator("[data-counter]").count(), 3);
+          if (firstValue !== null) assert.equal(await islands.first().locator('[data-counter="' + metric + '"] dd').innerText(), firstValue);
+        }
       }
       await page.close();
     }

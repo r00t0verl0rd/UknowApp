@@ -139,27 +139,6 @@
   border-radius:999px;
   background:var(--schedule-counter-bg, var(--ui-control-bg));
 }
-.schedule-counter[data-counter] {
-  --schedule-counter-lightness:0.40;
-  --schedule-counter-accent:oklch(var(--schedule-counter-lightness) 0.105 var(--schedule-counter-hue));
-  --schedule-counter-border:color-mix(in oklab, var(--surface) 54%, var(--schedule-counter-accent));
-  --schedule-counter-bg:color-mix(in oklab, var(--surface) 77%, var(--schedule-counter-accent));
-}
-:root[data-theme="dark-soft"] .schedule-counter {
-  --schedule-counter-lightness:0.76;
-}
-.schedule-counter:is([data-counter="remaining"], [data-counter="queue"]) {
-  --schedule-counter-hue:301;
-}
-.schedule-counter:is([data-counter="available"], [data-counter="open"]) {
-  --schedule-counter-hue:93;
-}
-.schedule-counter[data-counter="active"] {
-  --schedule-counter-hue:143;
-}
-.schedule-counter[data-counter="past"] {
-  --schedule-counter-hue:53;
-}
 .schedule-counter dt {
   color:var(--schedule-counter-accent, var(--muted));
   min-width:0;

@@ -378,9 +378,15 @@
 }
 :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head h2 {
   margin:3px 0 0;
-  font-size:20px;
   font-weight:var(--type-heading-weight);
   line-height:1.25;
+}
+:root dialog.native-dialog.modal.create-participant-modal .modal-head h2 {
+  font-size:20px;
+}
+:root dialog.native-dialog.modal.participant-profile-modal .modal-head h2 {
+  font-size:clamp(10px, calc((100vw - 110px) / 21), 16px);
+  white-space:nowrap;
 }
 :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head > .ui-icon-button {
   --icon-action-size:40px;
