@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarNavigationBounds, calendarDateKey, dayStart, readScheduleLink, calendarDayOffset } from "./calendarDates.js";
+import { calendarNavigationBounds, calendarDateKey, dayStart, formatCalendarTime, readScheduleLink, calendarDayOffset } from "./calendarDates.js";
 import { setTimezoneValue } from "../../shared/services/timezone.js";
 
 test("calendar limits are three calendar months back and one calendar year ahead, clamped to month ends", () => {
@@ -40,4 +40,10 @@ test("schedule push opens the correct local date and participant", () => {
     assert.equal(calendarDayOffset(link.instant, new Date("2026-12-26T12:00:00Z")), 1);
     assert.deepEqual(readScheduleLink("?lessonAt=bad&participant=-2"), { instant: null, participant: null });
   } finally { setTimezoneValue("auto"); }
+});
+
+test("calendar times past midnight wrap to the next day", () => {
+  assert.equal(formatCalendarTime(23 * 60 + 55 + 50), "00:45");
+  assert.equal(formatCalendarTime(23 * 60 + 10), "23:10");
+  assert.equal(formatCalendarTime(0), "00:00");
 });

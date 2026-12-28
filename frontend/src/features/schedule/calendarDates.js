@@ -6,7 +6,11 @@ export const calendarDefaultHour = 10;
 export const freeTimeDuration = 50;
 export const snapToCalendarStep = minute => Math.min(24 * 60 - freeTimeDuration, Math.max(0, Math.round(minute / 5) * 5));
 export const snapToCursorStep = minute => Math.min(23 * 60 + 55, Math.max(0, Math.round(minute / 5) * 5));
-export const formatCalendarTime = minute => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
+// Times past midnight wrap to the next day's clock: 1485 (23:55 + 50 min) -> 00:45.
+export const formatCalendarTime = minute => {
+  const wrapped = ((minute % 1440) + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`;
+};
 export const dayKey = day => day.key;
 export const entryId = entry => entry.id;
 export const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", month: "short", timeZone: "UTC" });
