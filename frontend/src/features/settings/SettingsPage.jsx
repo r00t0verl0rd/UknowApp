@@ -54,36 +54,9 @@ function MixerRange(props) {
 }
 
 function ThemeMixer(props) {
-  const [draft, setDraft] = createSignal(normalizeMix(props.mix));
-  const drafts = new Map();
-  let activeTheme = props.theme;
-  let frame;
-  const cancel = () => { if (frame != null) cancelAnimationFrame(frame); frame = undefined; };
-  createEffect(() => [props.theme, props.mix], ([theme, mix]) => {
-    cancel();
-    activeTheme = theme;
-    const value = drafts.get(theme) || normalizeMix(mix);
-    setDraft(value);
-    props.previewMix(value);
-  });
-  onCleanup(() => { cancel(); props.restoreMix(); });
-  const preview = patch => {
-    const value = { ...draft(), ...patch };
-    drafts.set(activeTheme, value);
-    setDraft(value);
-    if (frame == null) frame = requestAnimationFrame(() => {
-      frame = undefined;
-      props.previewMix(draft());
-    });
-  };
-  const save = value => {
-    cancel();
-    const normalized = normalizeMix(value);
-    drafts.set(activeTheme, normalized);
-    props.applyMix(normalized);
-    setDraft(normalized);
-  };
-  const changed = () => ["hue", "variation", "seed"].some(key => draft()[key] !== props.mix[key]);
+  const draft = () => normalizeMix(props.mix);
+  const save = value => props.applyMix(normalizeMix(value));
+  const preview = patch => save({ ...draft(), ...patch });
   return <div class="theme-mixer">
     <strong>микшер темы</strong>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
@@ -104,7 +77,6 @@ function ThemeMixer(props) {
     <MixerRange id="theme-mixer-variation" label="Разнообразие" min={0} max={100} value={draft().variation}
       onInput={variation => preview({ variation })} />
     </div>
-    <Button onClick={() => save(draft())} disabled={!changed()}>Применить тему</Button>
     <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
   </div>;
 }
