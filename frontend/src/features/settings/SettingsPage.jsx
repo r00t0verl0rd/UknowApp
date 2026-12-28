@@ -30,10 +30,10 @@ function MixerRange(props) {
     const angle = Math.atan2(Math.max(0, (local.y - 120) * (lower() ? 1 : -1)), 120 - local.x);
     set(props.min + angle / Math.PI * (props.max - props.min));
   };
-  return <svg id={props.id} class="theme-mixer-arc" viewBox={lower() ? "0 106 240 134" : "0 0 240 134"}
+  return <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 240"
     role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
     aria-valuemax={props.max} aria-valuenow={props.value}
-    style={{"width":"min(100%, 240px)","justify-self":"center","touch-action":"none","cursor":"pointer","color":"var(--purple)"}}
+    style={{"width":"100%","min-width":"0","display":"block","justify-self":"center","touch-action":"none","cursor":"pointer","color":"var(--purple)"}}
     onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId); move(event); }}
     onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}
     onKeyDown={event => {
@@ -95,7 +95,7 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <div style={{display:"grid",gap:"4px","justify-items":"center"}}>
+    <div style={{display:"grid","grid-template-columns":"minmax(0, 1fr) minmax(0, 1fr)",gap:"0",width:"min(100%, 320px)","justify-self":"center","align-items":"center"}}>
     <MixerRange id="theme-mixer-range" label="Сдвиг оттенков" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
     <MixerRange id="theme-mixer-variation" label="Разнообразие" min={0} max={100} value={draft().variation}
