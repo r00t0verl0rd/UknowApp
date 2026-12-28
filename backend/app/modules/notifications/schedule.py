@@ -8,9 +8,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from app.core import database
-from app.models import LessonSlot, User
+from app.models import LessonSlot, User, ViewPreference
 from app.modules.notifications import vapid
-from app.modules.notifications.preferences import MINUTES, settings_for
+from app.modules.notifications.preferences import MINUTES, RECIPIENTS_KEY, lesson_recipients, settings_for
 from app.modules.notifications.service import schedule_push
 
 TITLE = "UknowSchool"
@@ -43,21 +43,34 @@ def balance_push(db, student_id, quantity):
 def lesson_push(db, category, action, teacher_id, student_id, start, actor):
     if not vapid.VAPID_PRIVATE_KEY:
         return
+    by_admin = actor[0] == "admin"
+    audience = "both"
     try:
+        if by_admin:
+            audience = lesson_recipients(db.scalar(select(ViewPreference.value).where(
+                ViewPreference.account_key == f"admin:{actor[1]}", ViewPreference.name == RECIPIENTS_KEY)))
         names = dict(db.execute(select(User.id, User.full_name).where(
             User.id.in_((teacher_id, student_id)),
         )).all())
-    except SQLAlchemyError:
-        logger.warning("Schedule push names unavailable; lesson change committed")
+    except (SQLAlchemyError, ValueError):
+        logger.warning("Schedule push data unavailable; lesson change committed")
         return
     student, teacher = short_name(names.get(student_id)), short_name(names.get(teacher_id))
     if category == "booking":
-        bodies = {"teacher": f"Записался ученик: {student}", "admin": f"Новая запись: {student} → {teacher}"}
-        recipients = [teacher_id]
+        text = "Новая запись"
+        teacher_text = f"Записался ученик: {student}"
+        student_text = "Вы записаны на урок"
     else:
         text = "Урок перенесён" if action == "move" else "Урок отменён"
-        bodies = {"student": text, "teacher": f"{text}: {student}", "admin": f"{text}: {student} → {teacher}"}
-        recipients = [teacher_id, student_id]
+        teacher_text = f"{text}: {student}"
+        student_text = text
+    bodies = {
+        "student": f"Учитель {teacher}: {student_text.lower()}",
+        "teacher": f"Администратор: {text.lower()} — {student}" if by_admin else teacher_text,
+        "admin": f"{text}: {student} → {teacher}",
+    }
+    recipients = [uid for role, uid in (("teacher", teacher_id), ("student", student_id))
+                  if audience in ("both", role) and (role, uid) != actor]
     schedule_push(db, recipients, TITLE, "", calendar_url(start), include_admin=True,
         category=category, participants=(student_id, teacher_id), role_bodies=bodies,
         admin_url=calendar_url(start, student_id), exclude_actor=actor, lesson_start=start)

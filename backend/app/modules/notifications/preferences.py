@@ -15,9 +15,10 @@ from app.modules.dependencies import Db, PanelUser
 from app.modules.view_preferences import PUSH_CATEGORY_PREFIX, owner
 
 router = APIRouter(prefix="/api/push/preferences")
+RECIPIENTS_KEY = PUSH_CATEGORY_PREFIX + "lesson_recipients"
 MINUTES = (5, 10, 15, 30, 60, 120)
 DEFAULTS = {
-    "student": {"chat": True, "reminder": True, "change": True, "balance": True},
+    "student": {"chat": True, "booking": False, "reminder": True, "change": True, "balance": True},
     "teacher": {"chat": True, "reminder": False, "booking": False, "change": True},
     "admin": {"chat": True, "booking": False, "change": False},
 }
@@ -67,18 +68,30 @@ def available_categories(principal):
     return DEFAULTS.get(role, {})
 
 
+class LessonRecipients(BaseModel):
+    recipients: Literal["student", "teacher", "both"]
+
+
+def lesson_recipients(raw):
+    return LessonRecipients.model_validate_json(raw).recipients if raw else "both"
+
+
 @router.get("")
 def get_preferences(principal: PanelUser, db: Db):
     key, _, _ = owner(principal)
     role = principal["role"]
+    categories = available_categories(principal)
+    names = [PUSH_CATEGORY_PREFIX + category for category in categories]
+    manages_school = role == "admin" and permits(principal, "school.manage")
+    if manages_school:
+        names.append(RECIPIENTS_KEY)
     rows = dict(db.execute(select(ViewPreference.name, ViewPreference.value).where(
-        ViewPreference.account_key == key, ViewPreference.name.in_(
-            [PUSH_CATEGORY_PREFIX + category for category in available_categories(principal)]),
+        ViewPreference.account_key == key, ViewPreference.name.in_(names),
     )).all())
     result = {category: category_setting(role, category, rows.get(PUSH_CATEGORY_PREFIX + category))
-              for category in available_categories(principal)}
+              for category in categories}
     people = []
-    if role == "admin" and permits(principal, "school.manage"):
+    if manages_school:
         people = [{"id": uid, "full_name": name, "role": user_role} for uid, name, user_role in db.execute(
             select(User.id, User.full_name, User.role).where(
                 User.archived_at.is_(None), User.role.in_(("student", "teacher")),
@@ -87,14 +100,34 @@ def get_preferences(principal: PanelUser, db: Db):
         for setting in result.values():
             if setting.get("participant_ids") is not None:
                 setting["participant_ids"] = sorted(active_ids.intersection(setting["participant_ids"]))
-    return {"categories": result, "participants": people}
+    response = {"categories": result, "participants": people}
+    if manages_school:
+        response["recipients"] = lesson_recipients(rows.get(RECIPIENTS_KEY))
+    return response
+
+
+def save_preference(db, principal, name, value):
+    key, user_id, admin_id = owner(principal)
+    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    statement = insert(ViewPreference).values(account_key=key, name=name,
+        user_id=user_id, admin_id=admin_id, value=json.dumps(value))
+    db.execute(statement.on_conflict_do_update(index_elements=["account_key", "name"],
+        set_={"value": statement.excluded.value}))
+    db.commit()
+    return value
+
+
+@router.put("/lesson_recipients")
+def set_lesson_recipients(payload: LessonRecipients, principal: PanelUser, db: Db):
+    if principal["role"] != "admin" or not permits(principal, "school.manage"):
+        raise HTTPException(403, "Недостаточно прав")
+    return save_preference(db, principal, RECIPIENTS_KEY, payload.model_dump())
 
 
 @router.put("/{category}")
 def set_preference(category: str, payload: CategoryInput, principal: PanelUser, db: Db):
     if category not in available_categories(principal):
         raise HTTPException(403, "Категория недоступна")
-    key, user_id, admin_id = owner(principal)
     role = principal["role"]
     value = {"enabled": payload.enabled}
     if category == "reminder":
@@ -105,13 +138,7 @@ def set_preference(category: str, payload: CategoryInput, principal: PanelUser, 
             ids = sorted(db.scalars(select(User.id).where(User.id.in_(ids),
                 User.role.in_(("student", "teacher")), User.archived_at.is_(None))))
         value["participant_ids"] = ids
-    insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
-    statement = insert(ViewPreference).values(account_key=key, name=PUSH_CATEGORY_PREFIX + category,
-        user_id=user_id, admin_id=admin_id, value=json.dumps(value))
-    db.execute(statement.on_conflict_do_update(index_elements=["account_key", "name"],
-        set_={"value": statement.excluded.value}))
-    db.commit()
-    return value
+    return save_preference(db, principal, PUSH_CATEGORY_PREFIX + category, value)
 
 
 def reminder_is_current(db, account, setting, reminder):

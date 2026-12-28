@@ -34,6 +34,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     const participants = [{ id: 12, role: "student", full_name: "Анна" }, { id: 11, role: "teacher", full_name: "Виктория" }];
     const categories = { chat: { enabled: true }, booking: { enabled: false, participant_ids: null },
       change: { enabled: false, participant_ids: null } };
+    let recipients = "both";
     const queries = [];
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
@@ -49,7 +50,11 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       }
       if (path === "/api/push/public-key") return route.fulfill({ json: { enabled: true, public_key: "AQ" } });
       if (path === "/api/push/subscribe") return route.fulfill({ json: { ok: true } });
-      if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants } });
+      if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants, recipients } });
+      if (path === "/api/push/preferences/lesson_recipients") {
+        recipients = route.request().postDataJSON().recipients;
+        return route.fulfill({ json: { recipients } });
+      }
       if (path.startsWith("/api/push/preferences/")) {
         const name = path.split("/").at(-1);
         categories[name] = route.request().postDataJSON();
@@ -83,6 +88,11 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     const master = page.locator(".settings-device .push-toggle");
     await page.locator(".settings-notification-list").waitFor({ state: "hidden" });
     assert.equal(await master.getAttribute("aria-pressed"), "false");
+    const outgoing = page.getByRole("combobox", { name: "Кому отправлять пуши" });
+    assert.equal(await outgoing.inputValue(), "both");
+    await outgoing.selectOption("student");
+    await page.waitForFunction(() => !document.querySelector('[aria-labelledby="lesson-recipients"]').disabled);
+    assert.equal(recipients, "student");
     await master.click();
     await change.waitFor();
     assert.equal(await change.getAttribute("aria-pressed"), "false");
@@ -109,6 +119,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
     await page.getByRole("button", { name: "Перенос или отмена урока" }).waitFor();
     assert.equal(await page.getByRole("button", { name: "Перенос или отмена урока" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await outgoing.inputValue(), "student");
     await page.goBack();
     await page.waitForURL("**/schedule");
   } finally {

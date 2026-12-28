@@ -150,9 +150,7 @@ export default function SettingsPage(props) {
           </div>
           {props.pushToggle}
         </div>
-        <div class="settings-notification-list" hidden={!props.pushEnabled}>
-          <NotificationPreferences />
-        </div>
+        <NotificationPreferences pushEnabled={props.pushEnabled} />
       </section>
       <div class="settings-personal">
         <TimezoneSettings profile={props.profile} />

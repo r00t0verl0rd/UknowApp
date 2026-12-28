@@ -52,7 +52,7 @@ function ParticipantFilter(props) {
   </div>;
 }
 
-export default function NotificationPreferences() {
+export default function NotificationPreferences(props) {
   const [data, setData] = createSignal(null);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
@@ -73,9 +73,12 @@ export default function NotificationPreferences() {
   });
   const save = async (category, patch) => {
     if (busy() || !data()) return;
-    const previous = data().categories[category];
+    const outgoing = category === "lesson_recipients";
+    const previous = outgoing ? { recipients: data().recipients } : data().categories[category];
     const next = { ...previous, ...patch };
-    const update = value => setData(current => ({ ...current, categories: { ...current.categories, [category]: value } }));
+    const update = value => setData(current => outgoing
+      ? { ...current, recipients: value.recipients }
+      : { ...current, categories: { ...current.categories, [category]: value } });
     setBusy(true);
     setError("");
     update(next);
@@ -93,34 +96,50 @@ export default function NotificationPreferences() {
   };
   return <>
     <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
-      <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
-        const value = () => data().categories[category];
-        return <div class="workspace-settings-row">
-          <span>{labels[category]}</span>
-          <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(value().enabled)}
-            disabled={busy()} onClick={() => save(category, { enabled: !value().enabled })}>
-            {value().enabled ? "Включено" : "Выключено"}
-          </Button>
-          <Show when={Object.hasOwn(value(), "minutes")}>
-            <div class="workspace-notification-options">
-              <DisclosurePanel open={value().enabled}>
-                <ToolbarSelect aria-label="За сколько напоминать" disabled={busy() || !value().enabled}
-                  value={String(value().minutes)} onChange={event => save(category, { minutes: Number(event.currentTarget.value) })}>
-                  <For each={minutes}>{minute => <option value={minute}>За {minute} мин.</option>}</For>
-                </ToolbarSelect>
-              </DisclosurePanel>
-            </div>
-          </Show>
-          <Show when={Object.hasOwn(value(), "participant_ids")}>
-            <div class="workspace-notification-options">
-              <DisclosurePanel open={value().enabled}>
-                <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={busy() || !value().enabled}
-                  save={patch => save(category, patch)} />
-              </DisclosurePanel>
-            </div>
-          </Show>
-        </div>;
-      }}</For>
+      <Show when={data().recipients}>
+        <div class="workspace-settings-row">
+          <div class="settings-device-copy">
+            <strong id="lesson-recipients">Кому отправлять пуши</strong>
+            <p>Когда вы записываете ученика, переносите или отменяете урок. Пуш получит только тот, у кого он включён.</p>
+          </div>
+          <ToolbarSelect aria-labelledby="lesson-recipients" disabled={busy()} value={data().recipients}
+            onChange={event => save("lesson_recipients", { recipients: event.currentTarget.value })}>
+            <option value="student">Ученику</option>
+            <option value="teacher">Учителю</option>
+            <option value="both">Обоим</option>
+          </ToolbarSelect>
+        </div>
+      </Show>
+      <div class="settings-notification-list" hidden={!props.pushEnabled}>
+        <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
+          const value = () => data().categories[category];
+          return <div class="workspace-settings-row">
+            <span>{labels[category]}</span>
+            <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(value().enabled)}
+              disabled={busy()} onClick={() => save(category, { enabled: !value().enabled })}>
+              {value().enabled ? "Включено" : "Выключено"}
+            </Button>
+            <Show when={Object.hasOwn(value(), "minutes")}>
+              <div class="workspace-notification-options">
+                <DisclosurePanel open={value().enabled}>
+                  <ToolbarSelect aria-label="За сколько напоминать" disabled={busy() || !value().enabled}
+                    value={String(value().minutes)} onChange={event => save(category, { minutes: Number(event.currentTarget.value) })}>
+                    <For each={minutes}>{minute => <option value={minute}>За {minute} мин.</option>}</For>
+                  </ToolbarSelect>
+                </DisclosurePanel>
+              </div>
+            </Show>
+            <Show when={Object.hasOwn(value(), "participant_ids")}>
+              <div class="workspace-notification-options">
+                <DisclosurePanel open={value().enabled}>
+                  <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={busy() || !value().enabled}
+                    save={patch => save(category, patch)} />
+                </DisclosurePanel>
+              </div>
+            </Show>
+          </div>;
+        }}</For>
+      </div>
     </Show>
     <Show when={error()}><p role="alert">{error()} <Button size="small" onClick={() => setRetry(value => value + 1)}>Обновить</Button></p></Show>
   </>;

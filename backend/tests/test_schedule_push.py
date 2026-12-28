@@ -58,7 +58,7 @@ def jobs():
 def test_defaults_and_preferences_are_account_scoped(api, monkeypatch):
     accounts, users, _ = clients(api, monkeypatch)
     for role, defaults in {
-        "student": {"chat": True, "reminder": True, "change": True, "balance": True},
+        "student": {"chat": True, "booking": False, "reminder": True, "change": True, "balance": True},
         "teacher": {"chat": True, "reminder": False, "booking": False, "change": True},
         "admin": {"chat": True, "booking": False, "change": False},
     }.items():
@@ -107,7 +107,9 @@ def test_notifications_for_schedule_operations_and_filters(api, monkeypatch):
     assert sorted(role for role, _ in changes) == ["admin", "admin", "student", "teacher"]
     assert {(role, payload["body"].split(":")[0]) for role, payload in changes} == {
         ("admin", "Урок перенесён"), ("admin", "Урок отменён"),
-        ("student", "Урок перенесён"), ("teacher", "Урок отменён")}
+        ("student", "Учитель Teacher One"), ("teacher", "Урок отменён")}
+    assert [payload["body"] for role, payload in changes if role == "student"] == [
+        "Учитель Teacher One: урок перенесён"]
     assert all(payload["lesson_start"] == int(moved.timestamp()) for _, payload in changes)
     assert booking[0][1]["lesson_start"] == int(start.timestamp())
     assert student.patch(f"/api/schedule/slots/{slot_id}", json={"action": "book", "revision": 4}).status_code == 200
@@ -200,3 +202,54 @@ def test_reminder_index_migration(api):
             plan = connection.execute(text("EXPLAIN QUERY PLAN SELECT * FROM lesson_slots "
                 "WHERE status = 'booked' AND starts_at > 100 AND starts_at <= 200")).all()
             assert any("SEARCH" in row[3] and "ix_lesson_slots_status_start" in row[3] for row in plan)
+
+
+def test_admin_lesson_recipients(api, monkeypatch):
+    accounts, users, _ = clients(api, monkeypatch)
+    admin, teacher, student = (accounts[role] for role in ("admin", "teacher", "student"))
+    url = "/api/push/preferences"
+    assert admin.get(url).json()["recipients"] == "both"
+    for client in (student, teacher):
+        assert "recipients" not in client.get(url).json()
+        assert client.put(url + "/lesson_recipients", json={"recipients": "both"}).status_code == 403
+    assert admin.put(url + "/lesson_recipients", json={"recipients": "none"}).status_code == 422
+    student_id = users["student-one"]
+    category(student, "balance", enabled=False)
+    category(student, "booking", enabled=True)
+    assert admin.post(f"/api/schedule/students/{student_id}/grants", json={
+        "id": str(uuid4()), "quantity": 2}).status_code == 200
+    start = (datetime.now(UTC) + timedelta(days=3)).replace(hour=12, minute=0, second=0, microsecond=0)
+    slot_id = str(uuid4())
+    assert admin.post("/api/schedule/slots", json={"id": slot_id, "teacher_id": users["teacher-one"],
+        "starts_at": start.isoformat()}).status_code == 200
+    slot = f"/api/schedule/slots/{slot_id}"
+    assert admin.patch(slot, json={"action": "book", "revision": 1, "student_id": student_id}).status_code == 200
+    # Teacher has booking alerts off even when the admin selects both.
+    assert [(role, data["body"]) for role, _, data in jobs()] == [
+        ("student", "Учитель Teacher One: вы записаны на урок")]
+    for revision, recipient in enumerate(("student", "teacher"), 2):
+        category(admin, "lesson_recipients", recipients=recipient)
+        assert admin.get(url).json()["recipients"] == recipient
+        moved = start + timedelta(days=revision)
+        assert admin.patch(slot, json={"action": "move", "revision": revision,
+            "starts_at": moved.isoformat()}).status_code == 200
+        assert [(role, data["body"]) for role, _, data in jobs()
+                if data["lesson_start"] == int(moved.timestamp())] == [
+            (recipient, "Учитель Teacher One: урок перенесён" if recipient == "student"
+             else "Администратор: урок перенесён — Student One")]
+    category(admin, "lesson_recipients", recipients="both")
+    category(student, "change", enabled=False)
+    assert admin.patch(slot, json={"action": "cancel_and_close", "revision": 4}).status_code == 200
+    assert len(jobs()) == 4
+    assert ("teacher", "Администратор: урок отменён — Student One") in [
+        (role, data["body"]) for role, _, data in jobs()]
+    category(teacher, "booking", enabled=True)
+    next_id = str(uuid4())
+    next_start = start + timedelta(days=5)
+    assert teacher.post("/api/schedule/slots", json={"id": next_id, "starts_at": next_start.isoformat()}).status_code == 200
+    assert admin.patch(f"/api/schedule/slots/{next_id}", json={
+        "action": "book", "revision": 1, "student_id": student_id}).status_code == 200
+    assert sorted((role, data["body"]) for role, _, data in jobs()
+                  if data["lesson_start"] == int(next_start.timestamp())) == [
+        ("student", "Учитель Teacher One: вы записаны на урок"),
+        ("teacher", "Администратор: новая запись — Student One")]
