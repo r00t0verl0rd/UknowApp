@@ -56,7 +56,7 @@ function ThemeMixer(props) {
   };
   const changed = () => ["hue", "variation", "seed"].some(key => draft()[key] !== props.mix[key]);
   return <div class="theme-mixer">
-    <strong>Микшер темы</strong>
+    <strong>микшер темы</strong>
     <div class="theme-mixer-scenes" aria-label="Предпросмотр оформления">
       <div class="theme-mixer-chat">
         <small>Чаты</small>
