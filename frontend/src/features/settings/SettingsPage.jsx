@@ -26,6 +26,12 @@ function MixerRange(props) {
     return (i ? "L" : "M") + p.x + " " + p.y;
   }).join(" ");
   const set = value => props.onInput(Math.max(props.min, Math.min(props.max, Math.round(value))));
+  let activePointer = null;
+  const release = event => {
+    if (activePointer !== event.pointerId) return;
+    activePointer = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
   const move = event => {
     const svg = event.currentTarget;
     const p = svg.createSVGPoint();
@@ -37,8 +43,21 @@ function MixerRange(props) {
     role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
     aria-valuemax={props.max} aria-valuenow={props.value}
     style={{"width":"100%","min-width":"0","display":"block","justify-self":"center","touch-action":"none","cursor":"pointer","color":"var(--purple)"}}
-    onPointerDown={event => { if (event.button !== 0) return; event.currentTarget.focus(); event.currentTarget.setPointerCapture(event.pointerId); move(event); }}
-    onPointerMove={event => { if (event.currentTarget.hasPointerCapture(event.pointerId)) move(event); }}
+    onPointerDown={event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      activePointer = event.pointerId;
+      event.currentTarget.focus();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      move(event);
+    }}
+    onPointerMove={event => {
+      if (activePointer !== event.pointerId) return;
+      if (event.pointerType === "mouse" && !(event.buttons & 1)) { release(event); return; }
+      move(event);
+    }}
+    onPointerUp={release}
+    onPointerCancel={release}
+    onLostPointerCapture={() => { activePointer = null; }}
     onKeyDown={event => {
       const delta = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-10, PageUp:10}[event.key];
       if (delta !== undefined || event.key === "Home" || event.key === "End") {
