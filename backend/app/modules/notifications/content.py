@@ -39,7 +39,7 @@ def push_body(
     heading = (
         sender + " → " + (_shorten(recipient_name, 32) or "Участник")
         if recipient_name
-        else "от " + sender
+        else "Отправитель: " + sender
     )
     if not config.PUSH_MESSAGE_PREVIEW_ENABLED:
         return heading
