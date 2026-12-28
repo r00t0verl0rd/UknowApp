@@ -410,18 +410,6 @@
   accent-color:var(--purple);
 }
 
-/* Mixer heading uses the application's inherited brand typography. */
-.theme-mixer > strong {
-  justify-self:center;
-  text-align:center;
-  white-space:nowrap;
-  font-family:inherit;
-  font-weight:600;
-  font-style:normal;
-  font-size:clamp(18px, 4.5vw, 22px);
-  letter-spacing:normal;
-  line-height:1.4;
-}
 .theme-mixer {
   grid-template-columns:minmax(0, 1fr);
 }
@@ -430,12 +418,6 @@
   outline-offset: 2px;
   border-radius: 12px;
 }
-.theme-mixer > .theme-mixer-scenes {
-  grid-row:2;
-}
-.theme-mixer > strong {
-  grid-row:1;
-}
 .theme-mixer {
-  grid-template-rows:auto auto auto auto auto;
+  grid-template-rows:auto auto auto;
 }
