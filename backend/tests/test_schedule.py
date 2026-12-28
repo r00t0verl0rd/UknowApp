@@ -9,7 +9,16 @@ from uuid import uuid4
 import pytest
 from app.event_hub import current_event_id, replay_ram_updates
 from app.migrations import upgrade_schema
-from app.models import Admin, Assignment, LessonSlot, User
+from app.models import (
+    Admin,
+    Assignment,
+    Conversation,
+    LessonSlot,
+    Message,
+    PersonalConversation,
+    PersonalMessage,
+    User,
+)
 from app.modules import schedule
 from app.modules.administration import routes
 from app.modules.auth.service import require_panel_user
@@ -256,6 +265,53 @@ def test_assignment_cancellation_correction_and_archive(school, lesson_time):
     assert send(school, "GET", 1, "?participant_id=12").json()["counters"] == {
         "purchased": 0, "available": 0, "active": 0, "past": 0,
     }
+
+
+def test_explicit_archive_restore_and_permanent_delete(school):
+    with TestClient(school) as client:
+        def admin(method, path, payload=None):
+            return client.request(method, "/api/admin/users" + path, headers={"x-actor": "1"}, json=payload)
+
+        # Empty profiles can be archived intentionally and deleted explicitly afterwards.
+        assert admin("POST", "/13/archive").status_code == 200
+        archived = admin("GET", "?archived=true").json()
+        assert len(archived) == 1 and archived[0]["id"] == 13
+        assert archived[0]["archived_at"] and archived[0]["can_delete"] is True
+        assert admin("DELETE", "/13?permanent=true").status_code == 200
+        assert admin("GET", "?archived=true").json() == []
+
+        with Session(school.state.engine) as db:
+            group = Conversation(teacher_id=11, student_id=12)
+            personal = PersonalConversation(participant_id=12, admin_id=1)
+            db.add_all([group, personal])
+            db.flush()
+            db.add_all([
+                Message(conversation_id=group.id, sender_id=12, sender_role="student", text="Group history"),
+                PersonalMessage(conversation_id=personal.id, sender_id=12, sender_role="student", text="Private history"),
+            ])
+            db.commit()
+
+        active = {user["id"]: user for user in admin("GET", "").json()}
+        assert not active[12]["can_delete"] and not active[11]["can_delete"]
+        assert active[14]["can_delete"]
+        assert admin("DELETE", "/12?permanent=true").status_code == 409
+        assert client.post("/api/admin/users/12/archive", headers={"x-actor": "11"}).status_code == 401
+        assert admin("POST", "/12/archive").status_code == 200
+        assert admin("POST", "/12/archive").status_code == 200
+        assert not admin("GET", "?archived=true").json()[0]["can_delete"]
+        assert admin("DELETE", "/12?permanent=true").status_code == 409
+        replacement = admin("POST", "", {"full_name": "Student A", "role": "student"})
+        assert replacement.status_code == 201
+        restored = admin("POST", "/12/restore")
+        assert restored.status_code == 200, restored.text
+        assert restored.json()["id"] == 12 and restored.json()["issued_access_code"]
+        assert restored.json()["web_username"] != replacement.json()["web_username"]
+        assert admin("GET", "?archived=true").json() == []
+        with Session(school.state.engine) as db:
+            assert db.query(Message).one().text == "Group history"
+            assert db.query(PersonalMessage).one().text == "Private history"
+            assert db.query(Conversation).one().status == "closed"
+            assert not db.query(Assignment).filter_by(student_id=12).one().active
 
 
 def test_admin_can_cancel_booking(school, lesson_time):

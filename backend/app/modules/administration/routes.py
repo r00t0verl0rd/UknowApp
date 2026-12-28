@@ -11,13 +11,13 @@ from sqlalchemy.orm import selectinload
 from app.core.database import begin_serialized_write
 from app.core.security import hash_web_password
 from app.event_hub import publish_directory_update, publish_schedule_update
-from app.infrastructure.storage.media import delete_message_media
 from app.models import (
     Admin,
     Assignment,
     ConnectionCode,
     Conversation,
     ExternalEndpoint,
+    LessonCorrection,
     LessonGrant,
     LessonSlot,
     Message,
@@ -90,10 +90,12 @@ def overview(_: SchoolStructure, db: Db):
 @router.get("/admin/users")
 def list_users(_: UserManagement, db: Db, archived: bool = False):
     archive_filter = User.archived_at.is_not(None) if archived else User.archived_at.is_(None)
-    users = db.scalars(select(User).options(selectinload(User.messenger_accounts))
+    users = db.execute(select(User, participant_history(User.id)).options(selectinload(User.messenger_accounts))
                        .where(User.role.in_(["teacher", "student"]), archive_filter)
                        .order_by(User.role, User.full_name)).all()
-    return [user_dict(user, include_additional_info=True) for user in users]
+    return [{**user_dict(user, include_additional_info=True),
+             "archived_at": user.archived_at.isoformat() if user.archived_at else None,
+             "can_delete": not has_history} for user, has_history in users]
 
 
 def _messenger_conflict_detail(db, accounts, exclude_user_id=None):
@@ -165,14 +167,29 @@ def create_user(payload: dict, _: UserManagement, db: Db):
     return result
 
 
-def has_lesson_history(db, user_id):
+def lesson_history(user_id):
     # Deleting a teacher would cascade to past bookings and restore spent credits.
     bookings = select(LessonSlot.id).where(
         LessonSlot.status == "booked",
         (LessonSlot.teacher_id == user_id) | (LessonSlot.student_id == user_id),
     )
     grants = select(LessonGrant.id).where(LessonGrant.student_id == user_id)
-    return db.scalar(select(bookings.exists() | grants.exists()))
+    corrections = select(LessonCorrection.id).where(LessonCorrection.student_id == user_id)
+    return bookings.exists() | grants.exists() | corrections.exists()
+
+
+def has_lesson_history(db, user_id):
+    return db.scalar(select(lesson_history(user_id)))
+
+
+def participant_history(user_id):
+    messages = select(Conversation.id).where(
+        (Conversation.teacher_id == user_id) | (Conversation.student_id == user_id),
+        select(Message.id).where(Message.conversation_id == Conversation.id).exists())
+    personal = select(PersonalConversation.id).where(
+        PersonalConversation.participant_id == user_id,
+        select(PersonalMessage.id).where(PersonalMessage.conversation_id == PersonalConversation.id).exists())
+    return lesson_history(user_id) | messages.exists() | personal.exists()
 
 
 @router.patch("/admin/users/{user_id}")
@@ -329,6 +346,9 @@ def archive_participant(db, user, assignments):
         if assignment.conversation:
             assignment.conversation.status = "closed"
             assignment.conversation.assignment_id = None
+    db.execute(update(Conversation).where(
+        (Conversation.teacher_id == user.id) | (Conversation.student_id == user.id)
+    ).values(status="closed", assignment_id=None))
     db.execute(update(LessonSlot).where(LessonSlot.teacher_id == user.id, LessonSlot.status == "open")
                .values(status="closed", revision=LessonSlot.revision + 1))
     db.execute(delete(PanelSession).where(PanelSession.user_id == user.id))
@@ -342,56 +362,104 @@ def archive_participant(db, user, assignments):
     return {"ok": True, "archived_user_id": user.id}
 
 
-@router.delete("/admin/users/{user_id}")
-def delete_user(user_id: int, _: UserManagement, db: Db):
+def participant_for_write(db, user_id):
     begin_serialized_write(db)
     user = db.get(User, user_id, with_for_update=True)
     if not user or user.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Учитель или ученик не найден")
+    return user
 
+
+def participant_assignments(db, user_id):
+    return db.scalars(select(Assignment).options(selectinload(Assignment.conversation)).where(
+        (Assignment.teacher_id == user_id) | (Assignment.student_id == user_id))).all()
+
+
+@router.post("/admin/users/{user_id}/archive")
+def archive_user(user_id: int, _: UserManagement, db: Db):
+    user = participant_for_write(db, user_id)
     if user.archived_at:
         return {"ok": True, "archived_user_id": user_id}
-    assignments = db.scalars(
-        select(Assignment).options(selectinload(Assignment.conversation)).where(
-            (Assignment.teacher_id == user.id) | (Assignment.student_id == user.id),
-        ),
-    ).all()
-    if has_lesson_history(db, user_id):
-        return archive_participant(db, user, assignments)
-    conversation_ids = set(db.scalars(
-        select(Conversation.id).where(
-            (Conversation.teacher_id == user.id) | (Conversation.student_id == user.id),
-        ),
-    ).all())
-    conversation_ids.update(item.conversation.id for item in assignments if item.conversation)
-    conversation_ids = list(conversation_ids)
-    if conversation_ids:
-        metadata_rows = db.scalars(select(Message.metadata_json).where(Message.conversation_id.in_(conversation_ids)))
-        for metadata in metadata_rows:
-            delete_message_media(metadata)
-        db.query(Message).filter(
-            Message.conversation_id.in_(conversation_ids),
-        ).delete(synchronize_session=False)
-        db.query(Conversation).filter(
-            Conversation.id.in_(conversation_ids),
-        ).delete(synchronize_session=False)
+    return archive_participant(db, user, participant_assignments(db, user_id))
 
-    # Удаляем все служебные ссылки до пользователя: SQLite теперь проверяет внешние ключи.
-    db.query(PanelSession).filter(PanelSession.user_id == user.id).delete(synchronize_session=False)
-    if assignments:
-        db.query(Assignment).filter(
-            Assignment.id.in_([item.id for item in assignments]),
-        ).delete(synchronize_session=False)
-    personal_chat = db.scalar(select(PersonalConversation).where(PersonalConversation.participant_id == user.id))
-    if personal_chat:
-        db.query(PersonalMessage).filter(PersonalMessage.conversation_id == personal_chat.id).delete(synchronize_session=False)
-        db.delete(personal_chat)
-    db.query(ConnectionCode).filter(
-        ConnectionCode.user_id == user.id,
-    ).delete(synchronize_session=False)
-    delete_user_messenger_accounts(db, user.id)
-    db.delete(user)
+
+@router.post("/admin/users/{user_id}/restore")
+def restore_user(user_id: int, _: UserManagement, db: Db):
+    user = participant_for_write(db, user_id)
+    if not user.archived_at:
+        raise HTTPException(409, "Участник уже активен.")
+    username = user.web_username or user.full_name
+    try:
+        user.web_username = validate_panel_username(db, username, exclude_user_id=user.id)
+    except HTTPException as exc:
+        if exc.status_code != 409:
+            raise
+        # Archived logins may have been reused. Return the new login with the new code.
+        for suffix in (f"-{user.id}", f"-{user.id}-{generate_panel_access_code()}"):
+            try:
+                user.web_username = validate_panel_username(db, username[:160 - len(suffix)] + suffix, exclude_user_id=user.id)
+                break
+            except HTTPException as conflict:
+                if conflict.status_code != 409:
+                    raise
+        else:
+            raise HTTPException(409, "Не удалось подобрать свободный логин участника.") from exc
+    code = generate_panel_access_code()
+    user.web_password_hash = hash_web_password(code)
+    now = datetime.now(UTC)
+    user.archived_at = None
+    db.add(ConnectionCode(
+        user_id=user.id, code_hash=hashlib.sha256(code.replace("-", "").encode("utf-8")).hexdigest(),
+        created_at=now, expires_at=now + timedelta(days=36500),
+    ))
     db.commit()
+    publish_directory_update()
+    publish_schedule_update({user.id}, {user.id})
+    return {**user_dict(user), "issued_access_code": code}
+
+
+@router.delete("/admin/users/{user_id}")
+def delete_user(user_id: int, _: UserManagement, db: Db, permanent: bool = False):
+    user = participant_for_write(db, user_id)
+    assignments = participant_assignments(db, user_id)
+    if db.scalar(select(participant_history(user_id))):
+        if permanent:
+            raise HTTPException(409, "Нельзя удалить участника с историей занятий или перепиской. Отправьте его в архив.")
+        # Keep older clients safe: their original action archives instead of destroying history.
+        if user.archived_at:
+            return {"ok": True, "archived_user_id": user_id}
+        return archive_participant(db, user, assignments)
+    if user.archived_at and not permanent:
+        return {"ok": True, "archived_user_id": user_id}
+    try:
+        conversation_ids = set(db.scalars(
+            select(Conversation.id).where(
+                (Conversation.teacher_id == user.id) | (Conversation.student_id == user.id),
+            ),
+        ).all())
+        conversation_ids.update(item.conversation.id for item in assignments if item.conversation)
+        conversation_ids = list(conversation_ids)
+        if conversation_ids:
+            db.query(Conversation).filter(
+                Conversation.id.in_(conversation_ids),
+            ).delete(synchronize_session=False)
+
+        # Удаляем все служебные ссылки до пользователя: SQLite теперь проверяет внешние ключи.
+        db.query(PanelSession).filter(PanelSession.user_id == user.id).delete(synchronize_session=False)
+        if assignments:
+            db.query(Assignment).filter(
+                Assignment.id.in_([item.id for item in assignments]),
+            ).delete(synchronize_session=False)
+        db.execute(delete(PersonalConversation).where(PersonalConversation.participant_id == user.id))
+        db.query(ConnectionCode).filter(
+            ConnectionCode.user_id == user.id,
+        ).delete(synchronize_session=False)
+        delete_user_messenger_accounts(db, user.id)
+        db.delete(user)
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(409, "У участника появилась связанная история. Обновите список.") from exc
     publish_directory_update()
     return {"ok": True, "deleted_user_id": user_id, "deleted_conversations": len(conversation_ids)}
 

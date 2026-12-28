@@ -2,6 +2,7 @@ import { telegramId, maxId } from "./services/usersApi.js";
 import { For } from "solid-js";
 import {
   IconCheck as Check,
+  IconArchive as Archive,
   IconGraduationCap as GraduationCap,
   IconInfo as Info,
   IconLink2 as Link2,
@@ -27,6 +28,12 @@ export default function UsersPage(options) {
   return (
     <section class="workspace-panel users-panel">
       <div class="toolbar user-toolbar">
+        <div class="user-section-tabs ui-toolbar-control ui-toolbar-segmented" role="group" aria-label="Статус участников">
+          <button type="button" class={"ui-toolbar-tab" + (!options.archived ? " is-current" : "")}
+            aria-pressed={!options.archived} onClick={() => options.selectArchive(false)}>Активные</button>
+          <button type="button" class={"ui-toolbar-tab" + (options.archived ? " is-current" : "")}
+            aria-pressed={options.archived} onClick={() => options.selectArchive(true)}>Архив</button>
+        </div>
         <div class="search workspace-search ui-toolbar-control">
           <Search />
           <input
@@ -48,7 +55,7 @@ export default function UsersPage(options) {
           <option value="teachers">Сначала учителя</option>
           <option value="students">Сначала ученики</option>
         </ToolbarSelect>
-        <Button
+        {!options.archived && <Button
           variant="primary"
           class="user-add-btn ui-toolbar-control"
           title="Добавить участника"
@@ -56,12 +63,15 @@ export default function UsersPage(options) {
         >
           <Plus aria-hidden="true" />
           <span class="user-add-label">Добавить</span>
-        </Button>
+        </Button>}
         <span class="user-total ui-toolbar-control ui-toolbar-total">
           Всего <CountBadge as="b" value={options.visibleUsers.length} label="пользователей" />
         </span>
       </div>
-      <div class="user-list" role="region" aria-label="Список пользователей">
+      <div class="user-list" role="region" aria-label={options.archived ? "Архив участников" : "Список пользователей"} aria-busy={options.archived && options.archiveLoading}>
+        {options.archived && options.archiveError && <div class="stack"><p class="hint">{options.archiveError}</p><Button onClick={options.loadArchive}>Повторить</Button></div>}
+        {options.archived && options.archiveLoading && <p class="hint">Загрузка архива…</p>}
+        {options.archived && !options.archiveLoading && !options.archiveError && !options.visibleUsers.length && <p class="hint">{options.search ? "Никого не найдено" : "Архив пуст"}</p>}
         <For each={options.visibleUsers}>
           {(user) => (
             <div class="user-row" data-view-anchor={"user:" + user.id}>
@@ -74,8 +84,14 @@ export default function UsersPage(options) {
                   <Users />
                 )}
               </div>
-              <b class="user-person-info">{user.full_name}</b>
+              <b class="user-person-info" title={user.archived_at ? "В архиве с " + new Date(user.archived_at).toLocaleDateString("ru-RU") : user.full_name}>{user.full_name}</b>
               <div class="user-actions">
+                {options.archived ? <>
+                  <Button size="small" variant="outline" disabled={options.deletingUser} onClick={() => options.restoreArchivedUser(user)}
+                    aria-label={`Восстановить ${user.full_name}`}>Восстановить</Button>
+                  {user.can_delete && <IconButton class="user-action-btn danger-icon user-delete" tone="danger"
+                    onClick={() => options.removeUser(user)} title="Удалить безвозвратно" aria-label={`Удалить безвозвратно ${user.full_name}`}><Trash2 /></IconButton>}
+                </> : <>
                 <IconButton
                   class="user-action-btn edit-btn"
                   onClick={() => options.openEdit(user)}
@@ -166,14 +182,14 @@ export default function UsersPage(options) {
                   )}
                 </div>
                 <IconButton
-                  class="user-action-btn danger-icon user-delete"
-                  tone="danger"
+                  class="user-action-btn"
                   onClick={() => options.removeUser(user)}
-                  title="Удалить пользователя"
-                  aria-label={`Удалить пользователя ${user.full_name}`}
+                  title="Архивировать или удалить"
+                  aria-label={`Архивировать или удалить ${user.full_name}`}
                 >
-                  <Trash2 />
+                  <Archive />
                 </IconButton>
+                </>}
               </div>
             </div>
           )}

@@ -4,7 +4,7 @@ from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.event_hub import publish_chat_update
 
@@ -12,7 +12,7 @@ from ...models import PersonalConversation
 
 
 def personal_conversation(db: Session, principal: dict, conversation_id: int) -> PersonalConversation:
-    conversation = db.get(PersonalConversation, conversation_id)
+    conversation = db.get(PersonalConversation, conversation_id, options=(joinedload(PersonalConversation.participant),))
     if not conversation:
         raise HTTPException(status_code=404, detail="Личный диалог не найден")
     if (principal["role"] == "admin" and (
@@ -32,7 +32,8 @@ def personal_conversation_dict(
     return {
         "id": item.id,
         "type": "personal",
-        "participant": {"id": participant.id, "full_name": participant.full_name, "role": participant.role},
+        "participant": {"id": participant.id, "full_name": participant.full_name, "role": participant.role,
+                        "archived": participant.archived_at is not None},
         "admin_id": item.admin_id,
         "title": participant.full_name if viewer_role == "admin" else (
             item.admin.name if item.admin else "Администратор"),

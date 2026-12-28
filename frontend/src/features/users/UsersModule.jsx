@@ -25,6 +25,13 @@ export default function UsersModule(options) {
       {options.page === "users" && (
         <UsersPage
           visibleUsers={state.visibleUsers}
+          archived={state.archived}
+          selectArchive={state.selectArchive}
+          archiveLoading={state.archiveLoading}
+          archiveError={state.archiveError}
+          loadArchive={state.loadArchive}
+          restoreArchivedUser={state.restoreArchivedUser}
+          deletingUser={state.deletingUser}
           search={state.search}
           setSearch={state.setSearch}
           userSort={state.userSort}

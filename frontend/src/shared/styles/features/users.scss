@@ -231,7 +231,7 @@
 .toolbar.user-toolbar {
   display:grid;
   grid-template-columns:repeat(2, minmax(0, 1fr));
-  grid-template-areas:"search sort" "add count";
+  grid-template-areas:"tabs tabs" "search sort" "add count";
   align-items:center;
   gap:var(--workspace-control-gap);
   width:100%;
@@ -240,12 +240,18 @@
 }
 @container (max-width: 18rem) {
   .toolbar.user-toolbar {
-    grid-template-areas:"search search" "sort sort" "add count";
+    grid-template-areas:"tabs tabs" "search search" "sort sort" "add count";
   }
 }
 .toolbar.user-toolbar > * {
   min-width:0;
   margin:0;
+}
+.user-toolbar > .user-section-tabs {
+  grid-area:tabs;
+}
+.user-toolbar:has(.user-section-tabs button:last-child[aria-pressed="true"]) > .user-total {
+  grid-column:1 / -1;
 }
 .user-toolbar > .search {
   grid-area:search;

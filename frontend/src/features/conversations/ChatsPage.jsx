@@ -185,7 +185,7 @@ export default function ChatsPage(options) {
     return chat ? (chat.type === "personal" ? "personal:" : "conversation:") + chat.id : null;
   };
   const recorder = createVoiceRecorder({
-    scope: () => (options.selectedChat?.type === "personal" || options.selectedChat?.status === "active") ? selectedChatKey() : null,
+    scope: () => ((options.selectedChat?.type === "personal" && !options.selectedChat?.participant?.archived) || options.selectedChat?.status === "active") ? selectedChatKey() : null,
     maxBytes: () => options.profile?.max_attachment_bytes,
     onFile: file => addAttachments([file]),
     onError: message => options.setError(message),
@@ -469,7 +469,7 @@ export default function ChatsPage(options) {
                     <option value="files">Файлы и видео</option>
                   </ToolbarSelect>
                 </label>
-                {options.profile?.role === "admin" && options.selectedChat.type === "personal" && (
+                {options.profile?.role === "admin" && options.selectedChat.type === "personal" && !options.selectedChat.participant?.archived && (
                   <IconButton
                     size="large"
                     class="ui-chat-head-action"
@@ -480,6 +480,7 @@ export default function ChatsPage(options) {
                     <Trash2 size={18} />
                   </IconButton>
                 )}
+                {options.selectedChat.type === "personal" && options.selectedChat.participant?.archived && <span class="role-tag">В архиве</span>}
                 {options.selectedChat.type !== "personal" && options.selectedChat.status !== "active" && (
                   <span class="role-tag">Закрыта</span>
                 )}
@@ -571,7 +572,7 @@ export default function ChatsPage(options) {
               </Show>
             </div>
 
-            {(options.selectedChat.type === "personal" || options.selectedChat.status === "active") && (
+            {((options.selectedChat.type === "personal" && !options.selectedChat.participant?.archived) || options.selectedChat.status === "active") && (
               <>
               <PanelResizer name="composer" label="Высота поля сообщения" property="--chat-input-height"
                 container=".chat-detail" measure="textarea" verticalSize reverse min={44} max={320}

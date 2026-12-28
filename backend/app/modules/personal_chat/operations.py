@@ -8,7 +8,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.database import SessionLocal
+from app.core.database import SessionLocal, begin_serialized_write
 from app.event_hub import publish_chat_update
 from app.infrastructure.storage.attachment_groups import (
     attachment_group_metadata,
@@ -83,8 +83,9 @@ def create_personal_conversation(payload: dict, principal: dict, db: Session):
     payload = personal_conversation_payload(payload)
     if principal["role"] != "admin":
         raise HTTPException(status_code=403, detail="Создавать личные диалоги может только администратор")
-    participant = db.get(User, payload["user_id"])
-    if not participant or participant.role not in {"teacher", "student"}:
+    begin_serialized_write(db)
+    participant = db.get(User, payload["user_id"], with_for_update=True)
+    if not participant or participant.archived_at or participant.role not in {"teacher", "student"}:
         raise HTTPException(status_code=404, detail="Участник не найден")
     item = db.scalar(select(PersonalConversation).where(
         PersonalConversation.participant_id == participant.id,
@@ -111,7 +112,9 @@ def delete_personal_conversation(conversation_id: int, principal: dict, db: Sess
     """Навсегда удалить личный чат, его сообщения и локальные вложения."""
     if principal["role"] != "admin":
         raise HTTPException(status_code=403, detail="Удалять личные диалоги может только администратор")
+    begin_serialized_write(db)
     item = personal_conversation(db, principal, conversation_id)
+    _require_active_participant(db, item)
     participant_id = item.participant_id
 
     # Сначала удаляем дочерние записи: внешний ключ не использует CASCADE.
@@ -160,7 +163,7 @@ def personal_conversation_summary(conversation_id: int, principal: dict, db: Ses
     return personal_summaries(db, [item], principal["role"])[0]
 
 
-def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
+def personal_message_dict(row: PersonalMessage, principal: dict, *, read_only: bool = False) -> dict:
     metadata = annotate_media_availability(decode_attachment_metadata(row.metadata_json), MEDIA_DIR)
     if row.client_message_id:
         metadata["client_message_id"] = row.client_message_id
@@ -171,7 +174,7 @@ def personal_message_dict(row: PersonalMessage, principal: dict) -> dict:
         "sender": (row.sender_admin.name if row.sender_admin else "Администратор")
             if row.sender_role == "admin" else row.sender.full_name,
         "sender_role": row.sender_role,
-        "can_delete": row.sender_role == principal["role"] and (
+        "can_delete": not read_only and row.sender_role == principal["role"] and (
             row.sender_admin_id == principal.get("admin_id") if principal["role"] == "admin"
              else row.sender_id == principal.get("user_id")
         ),
@@ -221,35 +224,43 @@ def personal_messages(conversation_id: int, principal: dict, db: Session, after_
         following = list(db.scalars(query.where(PersonalMessage.id >= around_id)
                                     .order_by(PersonalMessage.id).limit(size)).all())
         rows = list(reversed(before)) + following
-        return {"messages": [personal_message_dict(row, principal) for row in rows],
+        return {"messages": [personal_message_dict(row, principal, read_only=bool(item.participant.archived_at)) for row in rows],
                 "anchor_id": around_id, "has_older": len(before) == size,
                 "has_newer": len(following) == size}
     if first_unread:
         size = limit or 50
         rows = list(reversed(db.scalars(query.order_by(PersonalMessage.id.desc()).limit(size)).all()))
-        return {"messages": [personal_message_dict(row, principal) for row in rows],
+        return {"messages": [personal_message_dict(row, principal, read_only=bool(item.participant.archived_at)) for row in rows],
                 "anchor_id": None, "has_older": len(rows) == size, "has_newer": False}
     if before_id is not None:
         query = query.where(PersonalMessage.id < before_id)
     rows = history_page(db, query, PersonalMessage, limit, after_id, forward)
     if mark_read:
         mark_personal_read(db, item, principal, after_id, [row.id for row in rows])
-    return [personal_message_dict(row, principal) for row in rows]
+    return [personal_message_dict(row, principal, read_only=bool(item.participant.archived_at)) for row in rows]
 
 
 def personal_message(message_id: int, principal: dict, db: Session):
     row = db.get(PersonalMessage, message_id)
     if not row:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
-    personal_conversation(db, principal, row.conversation_id)
-    return personal_message_dict(row, principal)
+    item = personal_conversation(db, principal, row.conversation_id)
+    return personal_message_dict(row, principal, read_only=bool(item.participant.archived_at))
+
+
+def _require_active_participant(db, item):
+    participant = db.get(User, item.participant_id, with_for_update=True, populate_existing=True)
+    if not participant or participant.archived_at:
+        raise HTTPException(409, "Участник в архиве. Переписка доступна только для чтения.")
+    return participant
 
 
 def _personal_sender_id(db, principal, item):
     """Автор сообщения: администратор — без пользователя, остальные — только владелец диалога."""
+    participant = _require_active_participant(db, item)
     if principal["role"] == "admin":
         return None
-    sender = db.get(User, principal["user_id"])
+    sender = participant
     if not sender or sender.id != item.participant_id:
         raise HTTPException(status_code=403, detail="Нет доступа к личному диалогу")
     return sender.id
@@ -311,6 +322,7 @@ def send_personal_message(
     db: Session,
 ):
     payload = message_payload(payload)
+    begin_serialized_write(db)
     item = personal_conversation(db, principal, conversation_id)
     if principal["role"] not in {"admin", "teacher", "student"}:
         raise HTTPException(status_code=403, detail="Недостаточно прав")
@@ -359,6 +371,7 @@ def send_personal_attachment(
     text: str = "",
     client_message_id: str | None = None,
 ):
+    begin_serialized_write(db)
     item = personal_conversation(db, principal, conversation_id)
     if principal["role"] not in {"admin", "teacher", "student"}:
         raise HTTPException(status_code=403, detail="Недостаточно прав")
@@ -412,6 +425,7 @@ def send_personal_attachment(
 
 
 def delete_personal_message(message_id: int, principal: dict, db: Session):
+    begin_serialized_write(db)
     row = db.get(PersonalMessage, message_id)
     if not row:
         raise HTTPException(status_code=404, detail="Сообщение не найдено")
@@ -421,6 +435,7 @@ def delete_personal_message(message_id: int, principal: dict, db: Session):
          else row.sender_id != principal.get("user_id")
     ):
         raise HTTPException(status_code=403, detail="Можно удалить только собственное сообщение")
+    _require_active_participant(db, item)
     media_metadata = row.metadata_json
     db.delete(row)
     db.commit()

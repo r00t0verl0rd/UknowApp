@@ -1,5 +1,5 @@
 import { normalizeMessengerId } from "../../../features/users/services/messengerId.js";
-import { createMemo, merge } from "solid-js";
+import { createMemo, createSignal, merge } from "solid-js";
 import { createUserEditorState } from "./createUserEditorState.js";
 import { createUserActionState } from "./createUserActionState.js";
 import {
@@ -7,7 +7,7 @@ import {
   unassignStudent as unassignStudentApi,
   createUser,
   createUserConnectionCode,
-  deleteUser,
+  deleteUser, archiveUser, restoreUser, listArchivedUsers,
   disconnectUserTelegram,
   resetUserTelegramTopic,
   telegramId, maxId,
@@ -20,6 +20,26 @@ const baseNameOrder = new Intl.Collator("ru", { sensitivity: "base" });
 export function createUsersController(options) {
   const editor = createUserEditorState();
   const actions = createUserActionState();
+  const [archived, setArchived] = createSignal(false);
+  const [archivedUsers, setArchivedUsers] = createSignal([]);
+  const [archiveLoading, setArchiveLoading] = createSignal(false);
+  const [archiveError, setArchiveError] = createSignal("");
+  const loadArchive = async () => {
+    if (archiveLoading()) return;
+    setArchiveLoading(true);
+    setArchiveError("");
+    try {
+      setArchivedUsers(await listArchivedUsers(options.request));
+    } catch (error) {
+      setArchiveError(error.message || "Не удалось загрузить архив");
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
+  const selectArchive = value => {
+    setArchived(value);
+    if (value) void loadArchive();
+  };
   const allTeachers = createMemo(() =>
     options.directory.users
       .filter((user) => user.role === "teacher")
@@ -38,7 +58,7 @@ export function createUsersController(options) {
   const sortedUsers = createMemo(() => {
     const sort = options.directory.userSort;
     const preferred = sort === "teachers" ? "teacher" : sort === "students" ? "student" : null;
-    return [...options.directory.users].sort((a, b) => preferred
+    return [...(archived() ? archivedUsers() : options.directory.users)].sort((a, b) => preferred
       ? Number(b.role === preferred) - Number(a.role === preferred) || nameOrder.compare(a.full_name, b.full_name)
       : baseNameOrder.compare(a.full_name, b.full_name) * (sort === "name-desc" ? -1 : 1));
   });
@@ -144,24 +164,46 @@ export function createUsersController(options) {
     }
   };
   const removeUser = (user) => actions.setDeleteCandidate(user);
-  const confirmRemoveUser = async () => {
+  const confirmRemoveUser = async (archive = false) => {
     const user = actions.deleteCandidate;
     if (!user || actions.deletingUser) return;
     actions.setDeletingUser(true);
     try {
-      const result = await deleteUser(options.request, user.id);
+      if (!archive && user.can_delete !== true) return;
+      await (archive ? archiveUser : deleteUser)(options.request, user.id);
       if (
-        options.selectedChat?.type !== "personal" &&
         options.selectedChat &&
-        (options.selectedChat.teacher?.id === user.id || options.selectedChat.student?.id === user.id)
+        (options.selectedChat.participant?.id === user.id || options.selectedChat.teacher?.id === user.id || options.selectedChat.student?.id === user.id)
       ) {
         options.setSelectedChat(null);
         options.setMessages([]);
       }
       actions.setDeleteCandidate(null);
       if (options.modal?.mode === "edit" && options.modal.id === user.id) options.setModal(null);
+      setArchivedUsers(users => users.filter(item => item.id !== user.id));
       await options.refresh();
-      options.notify(result?.archived_user_id ? "Пользователь отправлен в архив" : "Пользователь удалён");
+      if (archived()) await loadArchive();
+      options.notify(archive ? "Участник отправлен в архив" : "Участник удалён");
+    } catch (error) {
+      options.setError(error.message);
+    } finally {
+      actions.setDeletingUser(false);
+    }
+  };
+  const restoreArchivedUser = async user => {
+    if (actions.deletingUser) return;
+    actions.setDeletingUser(true);
+    try {
+      const restored = await restoreUser(options.request, user.id);
+      setArchivedUsers(users => users.filter(item => item.id !== user.id));
+      await options.refresh();
+      editor.setIssuedCredential({
+        full_name: restored.full_name,
+        username: restored.web_username || restored.full_name,
+        code: restored.issued_access_code,
+        role: restored.role,
+      });
+      options.notify("Участник восстановлен");
     } catch (error) {
       options.setError(error.message);
     } finally {
@@ -247,6 +289,12 @@ export function createUsersController(options) {
     get unassignedStudents() {
       return unassignedStudents();
     },
+    get archived() { return archived(); },
+    get archiveLoading() { return archiveLoading(); },
+    get archiveError() { return archiveError(); },
+    selectArchive,
+    loadArchive,
+    restoreArchivedUser,
     openCreate,
     openEdit,
     saveUser,

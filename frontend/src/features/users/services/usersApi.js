@@ -2,7 +2,13 @@ export function createUser(request, payload) { return request("/api/admin/users"
 
 export function updateUser(request, userId, payload) { return request("/api/admin/users/" + userId, { method: "PATCH", body: JSON.stringify(payload) }); }
 
-export function deleteUser(request, userId) { return request("/api/admin/users/" + userId, { method: "DELETE" }); }
+export function deleteUser(request, userId) { return request("/api/admin/users/" + userId + "?permanent=true", { method: "DELETE" }); }
+
+export function listArchivedUsers(request) { return request("/api/admin/users?archived=true"); }
+
+export function archiveUser(request, userId) { return request("/api/admin/users/" + userId + "/archive", { method: "POST" }); }
+
+export function restoreUser(request, userId) { return request("/api/admin/users/" + userId + "/restore", { method: "POST" }); }
 
 export function issuePanelAccessCode(request, userId) { return request("/api/admin/users/" + userId + "/access-code", { method: "POST" }); }
 

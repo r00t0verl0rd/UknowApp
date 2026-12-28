@@ -2,6 +2,7 @@ import { For } from "solid-js";
 import { createSignal, createEffect } from "solid-js";
 import {
   IconCheck as Check,
+  IconArchive as Archive,
   IconCopy as Copy,
   IconRefreshCw as RefreshCw,
   IconTrash2 as Trash2,
@@ -242,15 +243,15 @@ export default function UserDialogs(options) {
                 {options.modal.mode === "edit" && (
                   <IconButton
                     tone="danger"
-                    class="user-action-btn danger-icon user-delete"
+                    class="user-action-btn"
                     onClick={() =>
                       options.removeUser(options.users.find((user) => user.id === options.modal.id))
                     }
                     disabled={options.savingUser}
-                    title="Удалить участника"
-                    aria-label="Удалить участника"
+                    title="Архивировать или удалить"
+                    aria-label="Архивировать или удалить"
                   >
-                    <Trash2 size={16} />
+                    <Archive size={16} />
                   </IconButton>
                 )}
               </div>
@@ -278,20 +279,30 @@ export default function UserDialogs(options) {
       )}
 
       {options.deleteCandidate && (
-        <ConfirmDialog
-          eyebrow="Участник"
-          title="Удалить участника?"
-          titleId="delete-user-title"
-          busy={options.deletingUser}
-          icon={<Trash2 />}
-          confirmLabel="Удалить"
-          busyLabel="Удаляем…"
-          onClose={() => options.setDeleteCandidate(null)}
-          onConfirm={options.confirmRemoveUser}
-        >
-          Если у участника «<b>{options.deleteCandidate.full_name}</b>» есть история занятий, профиль будет
-          отправлен в архив, а история и переписки сохранятся. Профиль без истории и его переписки будут удалены безвозвратно.
-        </ConfirmDialog>
+        <Modal role="alertdialog" labelledBy="delete-user-title" class="confirm-delete-modal"
+          closeOnBackdrop={!options.deletingUser}
+          onClose={() => !options.deletingUser && options.setDeleteCandidate(null)}>
+          <div class="modal-head">
+            <h2 id="delete-user-title">{options.deleteCandidate.full_name}</h2>
+            <IconButton aria-label="Закрыть" disabled={options.deletingUser}
+              onClick={() => options.setDeleteCandidate(null)}><X /></IconButton>
+          </div>
+          <div class="stack">
+            {!options.deleteCandidate.archived_at && <>
+              <p class="hint">В архиве история и переписки сохранятся. Вход будет отключён; участника можно восстановить.</p>
+              <Button variant="primary" disabled={options.deletingUser} onClick={() => options.confirmRemoveUser(true)}>
+                <Archive />В архив
+              </Button>
+            </>}
+            {options.deleteCandidate.can_delete === true ? <>
+              <p class="hint">Профиль без истории можно удалить навсегда. Восстановление невозможно.</p>
+              <Button variant="danger" disabled={options.deletingUser} onClick={() => options.confirmRemoveUser(false)}>
+                <Trash2 />Удалить безвозвратно
+              </Button>
+            </> : <p class="hint">Безвозвратное удаление недоступно: у участника есть история занятий или переписка.</p>}
+            <Button variant="ghost" disabled={options.deletingUser} onClick={() => options.setDeleteCandidate(null)}>Отмена</Button>
+          </div>
+        </Modal>
       )}
 
       {options.unassignCandidate && (

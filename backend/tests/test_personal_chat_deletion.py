@@ -157,3 +157,26 @@ def test_cleanup_retries_without_reusing_deleted_chat_id(api, monkeypatch, tmp_p
     with sessions() as db:
         assert db.get(personal.PersonalMediaCleanup, old) is None
     assert admin.get(f"{base}/{fresh}/summary").status_code == 200
+
+
+def test_archived_participant_preserves_personal_history(api):
+    make_client, users, _ = api
+    admin, teacher = make_client(), make_client()
+    login(admin, "test-admin", "a-long-test-password-123")
+    login(teacher, "teacher-one", "teacher-password-1")
+    user_id = users["teacher-one"]
+    chat = admin.post("/api/panel/personal-conversations", json={"user_id": user_id}).json()
+    base = f"/api/panel/personal-conversations/{chat['id']}"
+    message = admin.post(base + "/messages", json={"text": "Retain this message"})
+    assert message.status_code == 201
+    assert admin.delete(f"/api/admin/users/{user_id}?permanent=true").status_code == 409
+    assert admin.post(f"/api/admin/users/{user_id}/archive").status_code == 200
+    assert teacher.get("/api/panel/me").status_code == 401
+    assert admin.get(base + "/messages").json()[0]["text"] == "Retain this message"
+    assert admin.post(base + "/messages", json={"text": "No new messages"}).status_code == 409
+    assert admin.delete(base).status_code == 409
+    assert admin.post("/api/panel/personal-conversations", json={"user_id": user_id}).status_code == 404
+    restored = admin.post(f"/api/admin/users/{user_id}/restore")
+    assert restored.status_code == 200
+    login(teacher, restored.json()["web_username"], restored.json()["issued_access_code"])
+    assert teacher.get(base + "/messages").json()[0]["text"] == "Retain this message"
