@@ -410,19 +410,17 @@
   accent-color:var(--purple);
 }
 
-/* Angular, compact street-style mixer heading. */
+/* Mixer heading uses the application's inherited brand typography. */
 .theme-mixer > strong {
   justify-self:center;
   text-align:center;
   white-space:nowrap;
-  font-family:"Russo One", "Arial Narrow", "Roboto Condensed", Arial, sans-serif;
-  font-weight:800;
+  font-family:inherit;
+  font-weight:600;
   font-style:normal;
-  font-size:clamp(20px, 5.5vw, 29px);
-  letter-spacing:-.055em;
-  line-height:1.35;
-  transform:skewX(-13deg) scaleX(.96);
-  transform-origin:center;
+  font-size:clamp(18px, 4.5vw, 22px);
+  letter-spacing:normal;
+  line-height:1.4;
 }
 .theme-mixer {
   grid-template-columns:minmax(0, 1fr);
