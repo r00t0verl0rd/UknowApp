@@ -557,8 +557,8 @@ def test_admin_books_selected_student_only_into_own_teacher_slots(school, lesson
     other_slot = open_lesson(school, lesson_time, teacher=14)
     assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 2}).is_success
     assert send(school, "PATCH", 1, f"/slots/{teacher_slot}", {"action": "book", "revision": 1}).status_code == 422
-    assert send(school, "PATCH", 11, f"/slots/{teacher_slot}",
-                {"action": "book", "revision": 1, "student_id": 12}).status_code == 403
+    assert send(school, "PATCH", 11, f"/slots/{other_slot}",
+                {"action": "book", "revision": 1, "student_id": 12}).status_code == 404
     assert send(school, "PATCH", 1, f"/slots/{other_slot}",
                 {"action": "book", "revision": 1, "student_id": 12}).status_code == 404
     assert send(school, "PATCH", 1, f"/slots/{teacher_slot}",
@@ -589,3 +589,20 @@ def test_admin_deletes_open_and_booked_slots_without_touching_other_actions(scho
     assert send(school, "PATCH", 1, f"/slots/{free}", {"action": "close", "revision": 1}).is_success
     assert send(school, "PATCH", 1, f"/slots/{free}", {"action": "book", "revision": 2, "student_id": 12}).status_code == 409
     assert send(school, "GET", 11).json()["slots"] == []
+
+
+def test_teacher_books_only_assigned_students_in_own_slots(school, lesson_time):
+    own = "/slots/" + open_lesson(school, lesson_time)
+    other = "/slots/" + open_lesson(school, lesson_time, teacher=14)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "GET", 11).json()["counter_details"]["queue"] == [
+        {"id": 12, "name": "Student A", "count": 1}]
+    payload = {"action": "book", "revision": 1}
+    assert send(school, "PATCH", 11, own, payload).status_code == 422
+    assert send(school, "PATCH", 11, own, {**payload, "student_id": 13}).status_code == 409
+    payload["student_id"] = 12
+    assert send(school, "PATCH", 14, other, payload).status_code == 404
+    assert send(school, "PATCH", 11, own, payload).is_success
+    assert send(school, "PATCH", 11, own, payload).status_code == 409
+    assert send(school, "GET", 12).json()["counters"]["available"] == 0
+    assert not send(school, "GET", 11).json()["counter_details"]["queue"]

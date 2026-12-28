@@ -1,8 +1,9 @@
 import { wallDate } from "../../shared/services/timezone.js";
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createSignal, For, Show } from "solid-js";
 import { IconClock3 } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import Modal from "../../shared/components/Modal.jsx";
+import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import { freeTimeDuration } from "./calendarDates.js";
 
@@ -52,10 +53,10 @@ export function ScheduleBalancePopover(options) {
         close();
       }
     };
-    document.addEventListener("pointerdown", outside);
+    document.addEventListener("click", outside, true);
     document.addEventListener("keydown", escape);
     return () => {
-      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("click", outside, true);
       document.removeEventListener("keydown", escape);
     };
   });
@@ -116,12 +117,38 @@ export default function ScheduleDialogs(options) {
           <div class="modal-actions"><Button onClick={() => options.setRestriction(false)}>Понятно</Button></div>
         </Modal>
       </Show>
-      <Show when={options.confirmation()}>
+      <Show when={options.confirmation()?.action === "choose"}>
+        <Modal role="dialog" labelledBy="free-slot-title" onClose={() => options.setConfirmation(null)}>
+          <div class="modal-head"><h2 id="free-slot-title">Свободный слот</h2></div>
+          <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at} />
+          <ToolbarSelect aria-label="Ученик для записи" value={String(options.confirmation().studentId ?? "")}
+            onChange={event => {
+              const studentId = Number(event.currentTarget.value);
+              options.setConfirmation(current => ({ ...current, studentId }));
+            }}>
+            <option value="" disabled>Выберите ученика</option>
+            <For each={options.confirmation().students}>{student =>
+              <option value={String(student.id)}>{student.name} · доступно {student.count}</option>
+            }</For>
+          </ToolbarSelect>
+          <div class="modal-actions">
+            <Button variant="ghost" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>
+              Закрыть слот
+            </Button>
+            <Button variant="primary" disabled={!options.confirmation().studentId}
+              onClick={() => options.setConfirmation(current => ({ ...current, action: "book" }))}>
+              Записать ученика
+            </Button>
+          </div>
+          <Button variant="ghost" onClick={() => options.setConfirmation(null)}>Назад</Button>
+        </Modal>
+      </Show>
+      <Show when={options.confirmation() && options.confirmation().action !== "choose"}>
         <ConfirmDialog
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на занятие?" : "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
-          confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
+          confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
@@ -131,6 +158,9 @@ export default function ScheduleDialogs(options) {
             if (await options.changeSlot(block, action, start, true, target, studentId)) options.setConfirmation(null);
           }}
         >
+          <Show when={options.confirmation().students}>
+            <strong>{options.confirmation().students.find(student => student.id === options.confirmation().studentId)?.name}</strong>
+          </Show>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at}
             label={options.confirmation().action === "move" ? "Было · " : ""} />
           {options.confirmation().action === "move" && <LessonTime start={options.confirmation().start} label="Станет · " />}

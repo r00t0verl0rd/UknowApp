@@ -59,13 +59,14 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
     if category == "booking":
         text = "Новая запись"
         teacher_text = f"Записался ученик: {student}"
-        student_text = "Вы записаны на урок"
+        student_text = (f"Администратор записал вас на урок. Учитель: {teacher}" if by_admin
+                        else f"Учитель {teacher}: вы записаны на урок")
     else:
         text = "Урок перенесён" if action == "move" else "Урок отменён"
         teacher_text = f"{text}: {student}"
-        student_text = text
+        student_text = f"Учитель {teacher}: {text.lower()}"
     bodies = {
-        "student": f"Учитель {teacher}: {student_text.lower()}",
+        "student": student_text,
         "teacher": f"Администратор: {text.lower()} — {student}" if by_admin else teacher_text,
         "admin": f"{text}: {student} → {teacher}",
     }

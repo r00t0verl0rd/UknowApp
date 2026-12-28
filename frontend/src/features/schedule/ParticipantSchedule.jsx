@@ -149,6 +149,13 @@ export default function ParticipantSchedule(props) {
     }
     const action = canCancelAsStaff(block) ? "cancel_and_close" : canDeleteOpen(block) ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
+    if (props.canEditSlots && action === "close") {
+      const students = scheduleData()?.counter_details?.queue?.filter(item => item.count > 0 && item.id);
+      if (students?.length) {
+        setConfirmation({ block, action: "choose", students });
+        return;
+      }
+    }
     setConfirmation({ block, action, studentId: props.canManageSlots && action === "book" ? Number(selectedParticipantId()) : undefined });
   };
   const balanceDisabled = () => busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();

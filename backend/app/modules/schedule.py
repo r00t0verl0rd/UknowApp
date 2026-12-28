@@ -256,11 +256,11 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
             LessonSlot, LessonSlot.student_id == User.id).where(
             LessonSlot.teacher_id == participant.id, LessonSlot.status == "booked", LessonSlot.ends_at > now,
         ).group_by(User.id, User.full_name).order_by(User.full_name, User.id)).all()
-        queue_rows = db.execute(select(User.id, User.full_name).where(User.id.in_(attached))
+        queue_rows = db.execute(select(User.id, User.full_name).where(User.id.in_(attached), User.archived_at.is_(None))
                                 .order_by(User.full_name, User.id)).all()
         counter_details = {
             "active": [{"name": name, "count": count} for name, count in active_rows],
-            "queue": [{"name": name, "count": totals[user_id]["available"]}
+            "queue": [{"id": user_id, "name": name, "count": totals[user_id]["available"]}
                       for user_id, name in queue_rows if totals[user_id]["available"] != 0],
         }
     else:
@@ -421,34 +421,35 @@ def move_lesson(db, slot, payload):
 def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db):
     staff_cancel = payload.action == "cancel_and_close"
     moving = payload.action == "move"
-    teacher_action = staff_cancel or payload.action == "close" or moving
+    staff_booking = payload.action == "book" and principal["role"] in {"admin", "teacher"}
+    teacher_action = staff_cancel or payload.action == "close" or moving or staff_booking
     admin_override = principal["role"] == "admin" and payload.action in ADMIN_SLOT_ACTIONS
     if admin_override:
         if not permits(principal, "school.manage"):
             raise HTTPException(403, "Недостаточно прав")
-        if payload.action == "book" and payload.student_id is None:
-            raise HTTPException(422, "Выберите ученика")
         actor = None
     else:
         actor = require_role(principal, "teacher" if teacher_action else "student")
+    if staff_booking and payload.student_id is None:
+        raise HTTPException(422, "Выберите ученика")
     begin_serialized_write(db)
     booking = db.execute(select(LessonSlot.teacher_id, LessonSlot.student_id)
                          .where(LessonSlot.id == str(slot_id))).one_or_none()
     if booking is None or (teacher_action and actor is not None and booking.teacher_id != actor):
         raise HTTPException(404, "Слот не найден")
     teacher_id = booking.teacher_id
-    if admin_override and payload.action == "book":
+    if staff_booking:
         student_id = payload.student_id
     else:
         student_id = booking.student_id if staff_cancel or moving else None if teacher_action else actor
     lock_participants(db, *(participant for participant in (teacher_id, actor, student_id)
                             if participant is not None))
-    if admin_override and payload.action == "book" and db.get(User, student_id).role != "student":
+    if staff_booking and db.get(User, student_id).role != "student":
         raise HTTPException(404, "Ученик не найден")
     slot = db.get(LessonSlot, str(slot_id))
     if slot is None:
         raise HTTPException(404, "Слот не найден")
-    if not teacher_action or (moving and student_id is not None):
+    if staff_booking or not teacher_action or (moving and student_id is not None):
         # A former student can still cancel their own future booking.
         if payload.action == "cancel":
             allowed = slot.student_id == actor

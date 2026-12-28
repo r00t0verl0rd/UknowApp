@@ -109,6 +109,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         }
         const booked = slot?.status === "booked";
         return route.fulfill({ json: { change_notice_hours: 5, slots: [slot].filter(item => item && item.status !== "closed"), queue: [],
+          counter_details: role === "teacher" ? { queue: [{ id: 12, name: "Тестовый ученик", count: 1 }] } : {},
           counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {
@@ -118,6 +119,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           slot = { ...body, teacher_id: 11, status: "open", revision: 1, can_change: true };
         } else {
           assert.equal(body.revision, slot.revision);
+          if (role === "teacher" && body.action === "book") assert.equal(body.student_id, 12);
           actions.push(body.action);
           if (body.action === "move") {
             assert.ok(["teacher", "admin"].includes(role), "Only staff can move a booking");
@@ -675,6 +677,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await checkLayout(teacher);
     await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor();
     await teacher.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+    const freeSlot = teacher.getByRole("dialog", { name: "Свободный слот" });
+    assert.ok(await freeSlot.getByRole("button", { name: "Записать ученика" }).isDisabled());
+    await freeSlot.getByRole("button", { name: "Закрыть слот" }).click();
     const closeSlot = teacher.getByRole("alertdialog");
     await closeSlot.getByText("Закрыть свободный слот?", { exact: true }).waitFor();
     assert.equal(await closeSlot.getByRole("button", { name: "Перенести слот" }).count(), 0);
@@ -796,8 +801,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     }
     await student.getByRole("button", { name: "Вернуться к текущей дате" }).click();
     await student.getByRole("button", { name: /Свободное,.*13:00/ }).waitFor();
-    await student.getByRole("button", { name: /Свободное,.*13:00/ }).click();
-    await student.getByRole("button", { name: "Записаться", exact: true }).click();
+    const bookingTeacher = await calendar("teacher");
+    await bookingTeacher.getByRole("button", { name: /Свободное,.*13:00/ }).click();
+    await bookingTeacher.getByRole("combobox", { name: "Ученик для записи" }).selectOption("12");
+    await bookingTeacher.getByRole("button", { name: "Записать ученика" }).click();
+    const confirmBooking = bookingTeacher.getByRole("alertdialog", { name: "Записать ученика на занятие?" });
+    await confirmBooking.getByText("Тестовый ученик", { exact: true }).waitFor();
+    await confirmBooking.getByRole("button", { name: "Записать", exact: true }).click();
+    await confirmBooking.waitFor({ state: "hidden" });
     const adminEditor = await calendar("admin");
     await adminEditor.getByRole("button", { name: "Тестовый учитель", exact: true }).click();
     const adminBooked = adminEditor.locator(".schedule-free-time-block.is-booked");
