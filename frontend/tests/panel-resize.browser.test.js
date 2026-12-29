@@ -15,6 +15,13 @@ const panels = {
   composer: ".chat-composer textarea",
 };
 
+async function assertComposerSeam(page) {
+  const history = await page.locator(".chat-detail > .messages").boundingBox();
+  const form = await page.locator(".chat-detail > .chat-composer").boundingBox();
+  assert.ok(Math.abs(history.y + history.height - form.y) <= 1,
+    "message viewport ends at the composer resize line without a blank strip");
+}
+
 async function size(page, name) {
   const box = await page.locator(panels[name]).boundingBox();
   return name === "composer" ? box.height : box.width;
@@ -92,6 +99,7 @@ test("desktop splitters grab visible borders and keep their last position on rel
       await page.locator(".chat-item").first().click();
       await page.locator(".chat-composer textarea").waitFor();
 
+      await assertComposerSeam(page);
       // Normal release well away from the separator's hit box.
       let drag = await startDrag(page, "sidebar", 30);
       await page.mouse.up();
@@ -113,6 +121,7 @@ test("desktop splitters grab visible borders and keep their last position on rel
       ), drag.selector);
       await page.mouse.up();
       await assertCommitted(page, "composer", drag, 40);
+      await assertComposerSeam(page);
       const form = await page.locator(".chat-composer").boundingBox();
       const handle = await page.locator(drag.selector).boundingBox();
       assert.ok(form.y >= handle.y && form.y <= handle.y + handle.height, "resizer remains on composer border");
