@@ -14,6 +14,7 @@ const INITIAL_STATE = {
 export function createPushNotificationsState(options) {
   const [pushState, setPushState] = createSignal(INITIAL_STATE);
   const [pushBusy, setPushBusy] = createSignal(false);
+  let synchronizing = false;
   createEffect(
     () => [options.auth],
     () => {
@@ -30,7 +31,7 @@ export function createPushNotificationsState(options) {
       let retryTimer;
       const synchronize = async (force = false) => {
         if (!active || !options.auth || (!force && Date.now() - lastAttempt < 30000)) return;
-        if (pushBusy()) {
+        if (pushBusy() || synchronizing) {
           if (force && !pending) {
             pending = true;
             retryTimer = setTimeout(() => { pending = false; void synchronize(true); }, 2000);
@@ -39,7 +40,7 @@ export function createPushNotificationsState(options) {
         }
         pending = false;
         lastAttempt = Date.now();
-        setPushBusy(true);
+        synchronizing = true;
         try {
           await syncPushNotifications();
         } catch {
@@ -51,7 +52,7 @@ export function createPushNotificationsState(options) {
           } catch {
             if (active) setPushState({ ...INITIAL_STATE, reason: "Не удалось проверить подписку" });
           }
-          if (active) setPushBusy(false);
+          if (active) synchronizing = false;
         }
       };
       const onVisible = () => {
@@ -75,11 +76,12 @@ export function createPushNotificationsState(options) {
         if (!active) return;
         permissionStatus = status;
         status.addEventListener("change", onPermissionChange);
-        if (status.state === "granted") void synchronize(true);
+        
       }).catch(() => {});
       void synchronize(true);
       return () => {
         active = false;
+        synchronizing = false;
         setPushBusy(false);
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("pageshow", onVisible);
@@ -110,7 +112,7 @@ export function createPushNotificationsState(options) {
     },
   );
   const togglePushNotifications = async () => {
-    if (pushBusy()) return;
+    if (pushBusy() || synchronizing) return;
     if (!pushState().supported) {
       options.notify(pushState().reason, { kind: "info" });
       return;
