@@ -1,5 +1,5 @@
 import { telegramId, maxId } from "./services/usersApi.js";
-import { For, createResource } from "solid-js";
+import { For, createSignal } from "solid-js";
 import {
   IconArchive as Archive,
   IconGraduationCap as GraduationCap,
@@ -21,7 +21,27 @@ const messengers = [
 ];
 
 export default function UsersPage(options) {
-  const [summary] = createResource(() => options.userInfo || false, id => options.request(`/api/admin/users/${id}/summary`));
+  const [summary, setSummary] = createSignal(null);
+  const [summaryLoading, setSummaryLoading] = createSignal(false);
+  const [summaryError, setSummaryError] = createSignal(false);
+  let summaryRequest = 0;
+  const openSummary = async id => {
+    const next = options.userInfo === id ? null : id;
+    const requestId = ++summaryRequest;
+    options.setUserInfo(next);
+    setSummary(null);
+    setSummaryError(false);
+    setSummaryLoading(Boolean(next));
+    if (!next) return;
+    try {
+      const data = await options.request(`/api/admin/users/${next}/summary`);
+      if (requestId === summaryRequest) setSummary(data);
+    } catch {
+      if (requestId === summaryRequest) setSummaryError(true);
+    } finally {
+      if (requestId === summaryRequest) setSummaryLoading(false);
+    }
+  };
   const dateTime = value => value ? new Date(typeof value === "number" ? value * 1000 : value).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "Нет данных";
   return (
     <section class="workspace-panel users-panel">
@@ -109,7 +129,7 @@ export default function UsersPage(options) {
                     aria-label={"Информация об участнике: " + user.full_name}
                     aria-expanded={options.userInfo === user.id}
                     aria-haspopup="dialog"
-                    onClick={() => options.setUserInfo((current) => (current === user.id ? null : user.id))}
+                    onClick={() => openSummary(user.id)}
                   >
                     <Info />
                   </IconButton>
@@ -135,7 +155,7 @@ export default function UsersPage(options) {
                         <span class="user-summary-pill"><span>В школе</span><b>{user.created_at ? Math.max(0, Math.floor((Date.now() - Date.parse(user.created_at)) / 86400000)) + " дн." : "Нет данных"}</b></span>
                         <span class="user-summary-pill"><span>Код доступа</span><b>{user.has_access_code ? "Создан" : "Нет"}</b></span>
                         <span class="user-summary-pill"><span>ID</span><b>{user.id}</b></span>
-                        {summary.loading ? <span class="user-summary-pill">Загрузка сводки…</span> : summary.error ? <span class="user-summary-pill">Сводка недоступна</span> : summary() && <>
+                        {summaryLoading() ? <span class="user-summary-pill">Загрузка сводки…</span> : summaryError() ? <span class="user-summary-pill">Сводка недоступна</span> : summary() && <>
                           <span class="user-summary-pill"><span>Последний сохранённый вход</span><b>{dateTime(summary().last_session_at)}</b></span>
                           <span class="user-summary-pill"><span>Ближайший урок</span><b>{dateTime(summary().next_lesson_at)}</b></span>
                           <span class="user-summary-pill"><span>Последний урок</span><b>{dateTime(summary().last_lesson_at)}</b></span>
