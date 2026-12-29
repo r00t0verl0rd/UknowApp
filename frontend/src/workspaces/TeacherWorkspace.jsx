@@ -75,8 +75,30 @@ function TeacherStructurePage(options) {
   const [lessonTotals, setLessonTotals] = createSignal({});
   const [selectedStudent, setSelectedStudent] = createSignal(null);
   const [note, setNote] = createSignal("");
+  const noteExamples = [
+    "Повторить Past Simple на следующем уроке.",
+    "Проверить неправильные глаголы.",
+    "Потренировать произношение звука th.",
+    "Добавить больше разговорной практики.",
+    "Вернуться к теме путешествий.",
+    "Повторить лексику прошлого урока.",
+    "Разобрать ошибки в домашнем задании.",
+    "Подготовить небольшое аудирование.",
+    "Проверить понимание Present Perfect.",
+    "Подобрать текст по интересам ученика.",
+    "Потренировать вопросы в диалоге.",
+    "Повторить правила чтения.",
+    "Подготовить игру на новую лексику.",
+    "Уделить больше времени артиклям.",
+    "Обсудить любимый фильм на английском.",
+    "Проверить прогресс в устной речи.",
+    "Повторить сложные слова с прошлого занятия.",
+    "Подготовить задания на закрепление темы."
+  ];
+  const [noteExample, setNoteExample] = createSignal(-1);
   let studentDialog;
   function openStudent(student) {
+    setNoteExample(previous => (previous + 1 + Math.floor(Math.random() * (noteExamples.length - 1))) % noteExamples.length);
     setSelectedStudent(student);
     setNote(persistentViewValue(account(), `student.note.${student.id}`, ""));
     studentDialog.showModal();
@@ -183,7 +205,7 @@ function TeacherStructurePage(options) {
           <label class="teacher-student-note">
             <strong>Заметка для себя</strong>
             <textarea rows="5" maxLength={4000} value={note()} onInput={changeNote}
-              placeholder="Например: повторить Past Simple на следующем уроке." />
+              placeholder={`Например: ${noteExamples[noteExample()] ?? noteExamples[0]}`} />
           </label>
         </div>
       </dialog>
