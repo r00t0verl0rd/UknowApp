@@ -458,10 +458,10 @@
   font-weight:500;
 }
 .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
-  color:#24754c;
+  color:#087d58;
 }
 :root[data-theme="dark-soft"] .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
-  color:#8ed8ac;
+  color:#55d9a2;
 }
 .schedule-free-time-block.is-past > small {
   order:-1;
