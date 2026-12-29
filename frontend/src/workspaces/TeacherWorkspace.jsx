@@ -1,3 +1,4 @@
+import { equalJson } from "../shared/services/snapshotRows.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "../features/schedule/scheduleEvents.js";
 import { request } from "../shared/services/api.js";
 import "../shared/styles/workspace/boards.scss";
@@ -105,7 +106,8 @@ function TeacherStructurePage(options) {
           counterTimer = scheduleCounterRefresh(data.next_counter_change_at, data.server_now, () => {
             if (!document.hidden) loadTotals();
           });
-          setLessonTotals({ past: data.past, active: data.active || {}, queue: data.queue || {} });
+          const next = { past: data.past, active: data.active || {}, queue: data.queue || {} };
+          setLessonTotals(previous => equalJson(previous, next) ? previous : next);
         }
       }).catch(() => {});
     };

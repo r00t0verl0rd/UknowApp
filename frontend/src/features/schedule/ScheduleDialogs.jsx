@@ -147,8 +147,8 @@ export default function ScheduleDialogs(options) {
         <ConfirmDialog
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
-          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на занятие?" : "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?" }[options.confirmation().action]}
-          confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить" }[options.confirmation().action]}
+          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на занятие?" : "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедшее занятие?" }[options.confirmation().action]}
+          confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить и вернуть занятие" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
@@ -158,6 +158,10 @@ export default function ScheduleDialogs(options) {
             if (await options.changeSlot(block, action, start, true, target, studentId)) options.setConfirmation(null);
           }}
         >
+          <Show when={options.confirmation().action === "cancel_past"}>
+            <strong>{options.confirmation().studentName}</strong>
+            <span>На баланс ученика вернётся 1 занятие. Пройденных уроков станет на 1 меньше.</span>
+          </Show>
           <Show when={options.confirmation().students}>
             <strong>{options.confirmation().students.find(student => student.id === options.confirmation().studentId)?.name}</strong>
           </Show>

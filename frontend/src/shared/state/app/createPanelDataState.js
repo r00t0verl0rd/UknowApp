@@ -1,3 +1,4 @@
+import { stableRows } from "../../services/snapshotRows.js";
 import { subscribePanelInvalidation } from "../../services/panelInvalidation.js";
 import { createSignal, createEffect } from "solid-js";
 import { activateViewPreferences } from "../../services/viewPreferenceSync.js";
@@ -189,7 +190,7 @@ export function createPanelDataState(options) {
         const revision = refreshRevision;
         task = request("/api/admin/users")
           .then((users) => {
-            if (active && revision === refreshRevision && Array.isArray(users)) options.setUsers(users);
+            if (active && revision === refreshRevision && Array.isArray(users)) options.setUsers(previous => stableRows(previous, users));
           })
           .catch(() => {})
           .finally(() => { task = null; });

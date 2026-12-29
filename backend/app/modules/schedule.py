@@ -89,14 +89,14 @@ class SlotInput(BaseModel):
 
 class SlotChange(BaseModel):
     revision: Annotated[int, Field(ge=1)]
-    action: Literal["move", "close", "book", "cancel", "cancel_and_close"]
+    action: Literal["move", "close", "book", "cancel", "cancel_and_close", "cancel_past"]
     starts_at: AwareDatetime | None = None
     target_id: UUID | None = None
     target_revision: Annotated[int, Field(ge=1)] | None = None
     student_id: int | None = None
 
 
-ADMIN_SLOT_ACTIONS = frozenset({"move", "close", "book", "cancel_and_close"})
+ADMIN_SLOT_ACTIONS = frozenset({"move", "close", "book", "cancel_and_close", "cancel_past"})
 
 
 def require_role(principal, role):
@@ -113,10 +113,14 @@ def lock_participants(db, *ids):
             raise HTTPException(404, "Участник не найден")
 
 
-def commit(db, *, teacher_id=None, student_id=None):
+def commit(db, *, teacher_id=None, student_id=None, refresh_balance=False):
     assignment = active_assignments()
     if teacher_id is not None:
         teachers = (teacher_id,)
+        if refresh_balance:
+            # The student’s available balance is shared across assigned teachers.
+            teachers = sorted({teacher_id, *db.scalars(assignment.with_only_columns(Assignment.teacher_id)
+                                                       .where(Assignment.student_id == student_id))})
         students = set(db.scalars(assignment.with_only_columns(Assignment.student_id)
                                  .where(Assignment.teacher_id == teacher_id)))
         if student_id is not None:
@@ -421,7 +425,10 @@ def move_lesson(db, slot, payload):
 
 @router.patch("/slots/{slot_id}")
 def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db):
-    staff_cancel = payload.action == "cancel_and_close"
+    refund = payload.action == "cancel_past"
+    if refund and principal["role"] != "admin":
+        raise HTTPException(403, "Только администратор может отменить прошедшее занятие")
+    staff_cancel = refund or payload.action == "cancel_and_close"
     moving = payload.action == "move"
     staff_booking = payload.action == "book" and principal["role"] in {"admin", "teacher"}
     teacher_action = staff_cancel or payload.action == "close" or moving or staff_booking
@@ -462,7 +469,9 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         if not allowed:
             raise HTTPException(404, "Слот не найден")
     now = time()
-    if (slot.revision != payload.revision or (slot.starts_at <= now and not (
+    if refund and (slot.status != "booked" or slot.student_id is None or slot.ends_at > now):
+        raise HTTPException(409, "Можно отменить только завершённое занятие с учеником")
+    if (slot.revision != payload.revision or (slot.starts_at <= now and not refund and not (
                 slot.status == "open" and teacher_action and not admin_override and not staff_cancel))
             or ((staff_cancel or moving) and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
@@ -470,7 +479,9 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         notice = change_notice_hours(db)
         if notice and slot.starts_at - now < notice * 3600:
             raise HTTPException(409, {"code": "change_notice", "message": change_notice_message(notice)})
-    if payload.action in {"cancel", "cancel_and_close"}:
+    if staff_cancel or payload.action == "cancel":
+        # Removing the booking restores one available lesson in student_totals.
+        # A separate grant would count the refund twice.
         if slot.status != "booked":
             raise HTTPException(409, "Запись уже отменена")
         slot.student_id = None
@@ -489,9 +500,9 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         slot.status = "booked"
     slot.revision += 1
     notification_start = int(payload.starts_at.timestamp()) if moving else slot.starts_at
-    commit(db, teacher_id=teacher_id, student_id=student_id)
-    if student_id is not None and payload.action in {"book", "move", "cancel", "cancel_and_close"}:
-        lesson_push(db, "booking" if payload.action == "book" else "change", payload.action,
+    commit(db, teacher_id=teacher_id, student_id=student_id, refresh_balance=refund)
+    if student_id is not None and (staff_cancel or payload.action in {"book", "move", "cancel"}):
+        lesson_push(db, "booking" if payload.action == "book" else "change", "cancel_and_close" if refund else payload.action,
                     teacher_id, student_id, notification_start,
                     (principal["role"], principal["admin_id"] if admin_override else actor))
     return {"ok": True}

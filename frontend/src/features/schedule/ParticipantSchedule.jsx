@@ -1,3 +1,4 @@
+import { equalJson } from "../../shared/services/snapshotRows.js";
 import { effectiveTimezone } from "../../shared/services/timezone.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
@@ -94,6 +95,10 @@ export default function ParticipantSchedule(props) {
         // Commit the participant and their data together; never pair a new
         // name with the previous student's balance or an empty calendar.
         if (requestedParticipantId() !== id) return;
+        const previousSlots = scheduleData()?.slots;
+        if (selectedParticipantId() === id && equalJson(previousSlots, data.slots)) {
+          data = { ...data, slots: previousSlots };
+        }
         updateSelection(previous => ({ ...previous, id, pendingId: "", snapshot: { participantId: id, data } }));
         setLoadError(null);
         setBalanceRefreshing(false);
@@ -113,7 +118,7 @@ export default function ParticipantSchedule(props) {
     setScheduleNotice("");
     try {
       await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
-      if (path.startsWith("/students/")) setBalanceRefreshing(true);
+      if (path.startsWith("/students/") || body?.action === "cancel_past") setBalanceRefreshing(true);
       return true;
     } catch (error) {
       if (error.status === 409 && error.code === "change_notice") {
@@ -140,9 +145,16 @@ export default function ParticipantSchedule(props) {
   const isAdminBooking = block => props.canCancelBookings && block.status === "booked" && block.can_change;
   const canMove = block => canManageOpen(block) || isAdminBooking(block) || (props.canEditSlots
     && block.status === "booked" && block.can_change && !isWithinChangeNotice(block.starts_at, now().getTime(), noticeHours()));
-  const canCancelAsStaff = block => isAdminBooking(block) || (props.canEditSlots && block.status === "booked" && block.can_change);
+  const canRefundPast = block => props.canCancelBookings && block.status === "past";
+  const canCancelAsStaff = block => canRefundPast(block) || isAdminBooking(block) || (props.canEditSlots && block.status === "booked" && block.can_change);
   const openAction = (block) => {
-    if (switchingParticipant() || !block.can_change) return;
+    if (switchingParticipant()) return;
+    if (canRefundPast(block)) {
+      setFormError("");
+      setConfirmation({ block, action: "cancel_past", studentName: block.student_name || selectedParticipant()?.full_name });
+      return;
+    }
+    if (!block.can_change) return;
     if (!isAdminBooking(block) && props.participant && block.status === "booked" && isWithinChangeNotice(block.starts_at, Date.now(), noticeHours())) {
       setRestriction(scheduleData()?.change_notice_message || "Изменить запись сейчас нельзя.");
       return;
@@ -223,7 +235,8 @@ export default function ParticipantSchedule(props) {
       subscription = undefined;
     };
   });
-  createEffect(() => [props.open && calendarVisible(), scheduleData()?.slots], ([visible, slots]) => {
+  const calendarSlots = createMemo(() => scheduleData()?.slots);
+  createEffect(() => [props.open && calendarVisible(), calendarSlots()], ([visible, slots]) => {
     if (!visible) return;
     let timer;
     function updateClock() {

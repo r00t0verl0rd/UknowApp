@@ -1,11 +1,13 @@
+import { stableRows } from "./snapshotRows.js";
+
 export function mergeInboxSnapshot(snapshot, current, preserveIds) {
-  if (!current.length || preserveIds?.size === 0) return snapshot;
+  if (!current.length || preserveIds?.size === 0) return stableRows(current, snapshot);
   const liveById = new Map();
   for (const item of current) {
     const id = Number(item.id);
     if (!preserveIds || preserveIds.has(id)) liveById.set(id, item);
   }
-  if (!liveById.size) return snapshot;
+  if (!liveById.size) return stableRows(current, snapshot);
   const matched = new Set();
   const merged = snapshot.map(item => {
     const id = Number(item.id);
@@ -16,7 +18,7 @@ export function mergeInboxSnapshot(snapshot, current, preserveIds) {
   for (const [id, item] of liveById) {
     if (!matched.has(id)) merged.push(item);
   }
-  return merged;
+  return stableRows(current, merged);
 }
 
 // The admin participant list is an observer inbox, not the participants' unread inbox.

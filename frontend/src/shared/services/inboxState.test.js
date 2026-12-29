@@ -63,3 +63,13 @@ test("observer unread is independent from participant unread and personal inbox"
   assert.deepEqual([{ ...older, admin_unread_count: 0 }, newer]
     .sort((a,b) => compareInboxChats(a,b,"admin")).map(row => row.id), [2,1]);
 });
+
+test("periodic refresh keeps identical inbox rows and applies real changes", () => {
+  const old = [{ id: 1, last: { text: "hello" } }, { id: 2, unread_count: 1 }];
+  const fresh = structuredClone(old);
+  assert.equal(mergeInboxSnapshot(fresh, old, new Set()), old);
+  fresh[1].unread_count = 0;
+  const next = mergeInboxSnapshot(fresh.reverse(), old, new Set());
+  assert.equal(next[1], old[0]);
+  assert.equal(next[0].unread_count, 0);
+});

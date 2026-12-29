@@ -691,3 +691,34 @@ def test_teacher_books_only_assigned_students_in_own_slots(school, lesson_time):
     assert send(school, "PATCH", 11, own, payload).status_code == 409
     assert send(school, "GET", 12).json()["counters"]["available"] == 0
     assert not send(school, "GET", 11).json()["counter_details"]["queue"]
+
+
+def test_admin_refunds_finished_lesson_once(school, lesson_time, monkeypatch):
+    slot = open_lesson(school, lesson_time)
+    path = f"/slots/{slot}"
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
+    refund = {"action": "cancel_past", "revision": 2}
+    assert send(school, "PATCH", 1, path, refund).status_code == 409
+    end = lesson_time.timestamp() + schedule.DURATION
+    monkeypatch.setattr(schedule, "time", lambda: end - 1)
+    assert send(school, "PATCH", 1, path, refund).status_code == 409
+    monkeypatch.setattr(schedule, "time", lambda: end)
+    for actor in (11, 12):
+        assert send(school, "PATCH", actor, path, refund).status_code == 403
+    assert send(school, "PATCH", 1, path, {**refund, "revision": 1}).status_code == 409
+    assert send(school, "GET", 12).json()["counters"] == {
+        "purchased": 1, "available": 0, "active": 0, "past": 1,
+    }
+    assert send(school, "GET", 11).json()["counters"]["past"] == 1
+    assert send(school, "PATCH", 1, path, refund).is_success
+    for revision in (2, 3):
+        assert send(school, "PATCH", 1, path, {**refund, "revision": revision}).status_code == 409
+    student = send(school, "GET", 1, "?participant_id=12").json()
+    assert student["slots"] == []
+    assert student["counters"] == {"purchased": 1, "available": 1, "active": 0, "past": 0}
+    teacher = send(school, "GET", 11).json()
+    assert teacher["slots"] == []
+    assert teacher["counters"] == {"open": 0, "past": 0, "active": 0, "queue": 1}
+    totals = send(school, "GET", 11, "/student-past").json()
+    assert (totals["queue"]["12"], totals["past"]["12"], totals["active"]["12"]) == (1, 0, 0)

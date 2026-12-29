@@ -74,19 +74,29 @@ export default function ScheduleCalendar(options) {
     if (drag?.touch) return { dayKey: drag.target.dayKey, minute: drag.target.startMinute, side: drag.tooltipSide };
     return cursorPosition();
   });
+  let calendarCache;
   const scheduledDays = createMemo(() => {
-    const byDay = new Map();
     const timestamp = options.now().getTime();
-    for (const slot of options.scheduleData()?.slots ?? []) {
+    const slots = options.scheduleData()?.slots;
+    const zone = effectiveTimezone();
+    // The minute marker moves independently of lesson start/end transitions.
+    if (calendarCache && calendarCache.slots === slots && calendarCache.zone === zone &&
+        timestamp >= calendarCache.from && timestamp < calendarCache.until) return calendarCache.byDay;
+    const byDay = new Map();
+    let until = Infinity;
+    for (const slot of slots ?? []) {
       const start = new Date(slot.starts_at);
       const canChange = slot.can_change !== false && start.getTime() > timestamp;
       if (slot.status === "open" && start.getTime() <= timestamp) continue;
       const end = slot.ends_at ? Date.parse(slot.ends_at) : start.getTime() + freeTimeDuration * 60_000;
+      if (start.getTime() > timestamp) until = Math.min(until, start.getTime());
+      if (slot.status === "booked" && end > timestamp) until = Math.min(until, end);
       const status = slot.status === "booked" && end <= timestamp ? "past" : slot.status;
       const block = { ...slot, status, can_change: canChange, dayKey: calendarDateKey(start), startMinute: Math.floor(calendarMinute(start)) };
       if (!byDay.has(block.dayKey)) byDay.set(block.dayKey, []);
       byDay.get(block.dayKey).push(block);
     }
+    calendarCache = { slots, zone, from: timestamp, until, byDay };
     return byDay;
   });
   // Reuse every unaffected day while dragging; date conversion stays outside the pointer path.
