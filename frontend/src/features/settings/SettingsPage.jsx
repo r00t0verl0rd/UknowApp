@@ -71,6 +71,7 @@ function MixerRange(props) {
     set(props.min + (local.x - 16) / 208 * (props.max - props.min));
   };
   return <div class="theme-mixer-fader">
+    <DigitalReadout value={props.value} unit={props.min < 0 ? "°" : "%"} />
     <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 104"
       role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
       aria-valuemax={props.max} aria-valuenow={props.value}
@@ -111,7 +112,7 @@ function MixerRange(props) {
       </g>
     </svg>
     <div class="theme-mixer-fader-caption" aria-hidden="true">
-      <span>{props.label}</span><DigitalReadout value={props.value} unit={props.min < 0 ? "°" : "%"} />
+      <span>{props.label}</span>
     </div>
   </div>;
 }
