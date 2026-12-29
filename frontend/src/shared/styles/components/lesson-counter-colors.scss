@@ -7,14 +7,14 @@
   --lesson-queue-border:oklch(66% .12 285);
   --lesson-queue-accent:#554582;
   --lesson-open-bg:#e3ebe1;
-  --lesson-open-border:var(--purple);
+  --lesson-open-border:oklch(from var(--purple) calc(l + (1 - l) * .18) c h);
   --lesson-open-accent:#087b49;
   --lesson-active-bg:#f5e9db;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#a84700;
   --lesson-past-bg:#f0e4ed;
-  --lesson-past-border:var(--red);
-  --lesson-past-accent:var(--red);
+  --lesson-past-border:oklch(from var(--red) calc(l * .92) c h);
+  --lesson-past-accent:oklch(from var(--red) calc(l * .92) c h);
 }
 :root[data-theme="dark-soft"] {
   --lesson-remaining-bg:#352f44;
@@ -24,14 +24,14 @@
   --lesson-queue-border:oklch(66% .12 285);
   --lesson-queue-accent:#ded4ff;
   --lesson-open-bg:#303d36;
-  --lesson-open-border:var(--purple);
+  --lesson-open-border:oklch(from var(--purple) calc(l + (1 - l) * .18) c h);
   --lesson-open-accent:#42c982;
   --lesson-active-bg:#39332f;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#ff9b4d;
   --lesson-past-bg:#38303e;
-  --lesson-past-border:var(--red);
-  --lesson-past-accent:var(--red);
+  --lesson-past-border:oklch(from var(--red) calc(l * .92) c h);
+  --lesson-past-accent:oklch(from var(--red) calc(l * .92) c h);
 }
 .ui-lesson-counter[data-counter="remaining"] {
   --schedule-counter-bg:var(--lesson-remaining-bg);
