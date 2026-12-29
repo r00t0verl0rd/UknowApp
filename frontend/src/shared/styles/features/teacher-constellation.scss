@@ -312,7 +312,7 @@
   overflow:auto;
   border:1px solid var(--ui-border);
   border-radius:24px;
-  background:color-mix(in srgb, var(--panel) 90%, transparent);
+  background:color-mix(in srgb, var(--surface) 94%, transparent);
   color:var(--ink);
   -webkit-backdrop-filter:blur(16px);
   backdrop-filter:blur(16px);
@@ -326,14 +326,24 @@
 }
 .teacher-student-island-body {
   display:grid;
-  gap:14px;
+  gap:12px;
   padding:16px;
   > header {
     display:flex;
     align-items:center;
     gap:10px;
-    h2 { flex:1; min-width:0; margin:0; font-size:17px; overflow-wrap:anywhere; }
-    > button { flex:none; }
+    h2 { flex:1; min-width:0; margin:0; font-size:15px; font-weight:650; line-height:1.35; overflow-wrap:anywhere; }
+    > .teacher-student-island-close {
+      flex:none;
+      width:32px;
+      height:32px;
+      min-width:32px;
+      min-height:32px;
+      padding:0;
+      border-radius:10px;
+      font-size:18px;
+      font-weight:400;
+    }
   }
 }
 .teacher-student-island-metrics {
@@ -343,20 +353,21 @@
   margin:0;
   > div {
     display:grid;
-    gap:6px;
-    padding:8px;
-    border:1px solid var(--ui-border);
-    border-radius:12px;
-    background:var(--surface-soft);
+    gap:4px;
+    padding:8px 4px;
+    border:1px solid color-mix(in srgb, var(--schedule-counter-border) 35%, var(--ui-border));
+    border-radius:10px;
+    background:color-mix(in srgb, var(--schedule-counter-bg) 24%, var(--surface-soft));
     text-align:center;
   }
   dt { font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
-  dd { margin:0; font-size:18px; font-weight:650; }
+  dd { margin:0; font-size:16px; font-weight:650; color:color-mix(in srgb, var(--schedule-counter-accent) 65%, var(--ink)); }
 }
 .teacher-student-note {
   display:grid;
   gap:6px;
-  small { color:var(--muted); font-size:12px; }
+  strong { font-size:13px; font-weight:650; }
+  small { color:var(--muted); font-size:11px; line-height:1.4; }
   textarea {
     box-sizing:border-box;
     width:100%;
@@ -365,11 +376,18 @@
     padding:12px;
     border:1px solid var(--ui-border);
     border-radius:12px;
-    background:var(--surface-input);
+    background:var(--surface-soft);
     color:var(--ink);
     font:inherit;
-    font-size:16px;
+    font-size:14px;
+    line-height:1.5;
     resize:vertical;
+    &::placeholder {
+      color:color-mix(in srgb, var(--muted) 72%, var(--surface-soft));
+      font-style:italic;
+      opacity:1;
+    }
+    @media (pointer:coarse) { font-size:16px; }
   }
 }
 @media (prefers-reduced-motion:reduce) {
