@@ -314,8 +314,8 @@ export default function ParticipantSchedule(props) {
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
-            {!props.participant && <div class="schedule-summary-heading">
-              <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>
+            {!props.participant && <div class="schedule-summary-heading" data-role={selectedRole()}>
+              <h2 class="schedule-statistics-title" title={selectedParticipant()?.full_name}>{selectedParticipant()?.full_name}</h2>
               <Show when={selectedRole() === "teacher" && scheduleData()}>
                 <div class="schedule-student-menu-anchor">
                   <button type="button" class="schedule-teacher-link" aria-haspopup="dialog"
@@ -352,17 +352,17 @@ export default function ParticipantSchedule(props) {
                   </div>
                 </div>
               </Show>
-            </div>}
-            <Show when={!props.participant && selectedRole() === "student" && scheduleData()}>
+            <Show when={selectedRole() === "student" && scheduleData()}>
               <div class="schedule-assigned-teachers">
-                <span>Преподаватель{(scheduleData()?.assigned_teachers?.length ?? 0) > 1 ? "и" : ""}:</span>
+                <span class="schedule-assigned-label">Преподаватель{(scheduleData()?.assigned_teachers?.length ?? 0) > 1 ? "и" : ""}:</span>
                 <For each={scheduleData()?.assigned_teachers ?? []} fallback={<span>Не назначен</span>}>
-                  {teacher => <button type="button" class="schedule-teacher-link"
+                  {teacher => <button type="button" class="schedule-teacher-link" title={teacher.full_name}
                     disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(teacher.id) && person.role === "teacher")}
                     onClick={() => jumpToParticipant(teacher.id, "teacher")}>{teacher.full_name}</button>}
                 </For>
               </div>
             </Show>
+            </div>}
             <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания" ref={element => { counterList = element; }}>
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter ui-lesson-counter" data-counter={key}>
