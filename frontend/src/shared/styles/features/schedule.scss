@@ -1049,3 +1049,5 @@ body.schedule-pointer-lock {
   text-overflow:ellipsis;
   white-space:nowrap;
 }
+
+.schedule-calendar-day { top:var(--schedule-date-sticky-top, 0px); }
