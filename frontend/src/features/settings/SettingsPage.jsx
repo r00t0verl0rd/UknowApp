@@ -292,7 +292,7 @@ function ScheduleSettings() {
     <SectionHeading id="settings-schedule-title" title="Расписание" description="Правила отмены и переноса" icon={Clock} />
     <div class="settings-device-copy">
       <strong id="schedule-change-notice-label">Лимит времени</strong>
-      <p>За сколько до начала урока учитель и ученик могут изменить запись</p>
+      <p>За сколько до начала урока можно изменить запись</p>
     </div>
     <div class="settings-move-limits" role="group" aria-labelledby="schedule-change-notice-label">
       <For each={[["student_change_notice_hours", "Ученик"], ["teacher_change_notice_hours", "Учитель"]]}>{([field, label]) =>
@@ -305,7 +305,7 @@ function ScheduleSettings() {
     </div>
     <div class="settings-device-copy">
       <strong>Лимит переносов</strong>
-      <p>На 30 дней с даты регистрации, без накопления. Переносы админа не считаются.</p>
+      <p>Сколько раз в месяц можно изменить запись</p>
     </div>
     <div class="settings-move-limits">
       <For each={moveLimits}>{([field, label]) =>
