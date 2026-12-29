@@ -160,7 +160,7 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <div style={{display:"grid","grid-template-columns":"repeat(auto-fit, minmax(min(150px, 100%), 1fr))",gap:"12px",width:"100%","justify-self":"center","align-items":"center"}}>
+    <div style={{display:"grid","grid-template-columns":"repeat(2, minmax(0, 1fr))",gap:"6px",width:"100%","justify-self":"center","align-items":"center"}}>
     <MixerRange id="theme-mixer-range" label="Сдвиг" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
     <MixerRange id="theme-mixer-variation" label="Разброс" min={0} max={100} value={draft().variation}
