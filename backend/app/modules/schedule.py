@@ -360,7 +360,7 @@ def new_start(value):
     return start
 
 
-def ensure_no_overlap(db, column, participant_id, start, excluded=None):
+def ensure_no_overlap(db, column, participant_id, start, excluded=None, *, role):
     query = select(LessonSlot.id).where(
         column == participant_id,
         or_(LessonSlot.status == "booked", and_(LessonSlot.status == "open", LessonSlot.starts_at > time())),
@@ -369,7 +369,12 @@ def ensure_no_overlap(db, column, participant_id, start, excluded=None):
     if excluded is not None:
         query = query.where(LessonSlot.id != excluded)
     if db.scalar(query.limit(1)):
-        raise HTTPException(409, "Это время пересекается с другим слотом учителя")
+        messages = {
+            "teacher": ("Это время пересекается с другим слотом", "У ученика уже есть занятие в это время"),
+            "student": ("Учитель занят в это время", "Это время пересекается с другим вашим занятием"),
+            "admin": ("Это время пересекается с другим слотом учителя", "Это время пересекается с другим занятием ученика"),
+        }
+        raise HTTPException(409, messages[role][int(column is LessonSlot.student_id)])
 
 
 @router.post("/slots")
@@ -393,16 +398,16 @@ def create_slot(payload: SlotInput, principal: PanelUser, db: Db):
             raise HTTPException(409, "Слот с таким идентификатором уже существует")
         return {"ok": True}
     start = new_start(payload.starts_at)
-    ensure_no_overlap(db, LessonSlot.teacher_id, teacher_id, start)
+    ensure_no_overlap(db, LessonSlot.teacher_id, teacher_id, start, role=principal["role"])
     db.add(LessonSlot(id=slot_id, teacher_id=teacher_id, starts_at=start, ends_at=start + DURATION))
     commit(db, teacher_id=teacher_id)
     return {"ok": True}
 
 
-def move_lesson(db, slot, payload):
+def move_lesson(db, slot, payload, role):
     start = new_start(payload.starts_at)
     if slot.status == "booked":
-        ensure_no_overlap(db, LessonSlot.student_id, slot.student_id, start, slot.id)
+        ensure_no_overlap(db, LessonSlot.student_id, slot.student_id, start, slot.id, role=role)
         target = db.scalar(select(LessonSlot).where(
             LessonSlot.teacher_id == slot.teacher_id, LessonSlot.starts_at == start,
             LessonSlot.status == "open",
@@ -419,7 +424,7 @@ def move_lesson(db, slot, payload):
             return
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже закрыт или запись отменена")
-    ensure_no_overlap(db, LessonSlot.teacher_id, slot.teacher_id, start, slot.id)
+    ensure_no_overlap(db, LessonSlot.teacher_id, slot.teacher_id, start, slot.id, role=role)
     slot.starts_at, slot.ends_at = start, start + DURATION
 
 
@@ -487,7 +492,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         slot.student_id = None
         slot.status = "closed" if staff_cancel else "open"
     elif moving:
-        move_lesson(db, slot, payload)
+        move_lesson(db, slot, payload, principal["role"])
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже занят или закрыт")
     elif payload.action == "close":
@@ -495,7 +500,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     else:
         if student_totals(db, [student_id], int(time()))[student_id]["available"] <= 0:
             raise HTTPException(409, "Нет доступных занятий для записи")
-        ensure_no_overlap(db, LessonSlot.student_id, student_id, slot.starts_at)
+        ensure_no_overlap(db, LessonSlot.student_id, student_id, slot.starts_at, role=principal["role"])
         slot.student_id = student_id
         slot.status = "booked"
     slot.revision += 1
