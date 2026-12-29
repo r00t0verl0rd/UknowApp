@@ -29,7 +29,7 @@
   text-align:right;
 }
 .data-stats-loading > span:not(.is-loading) {
-  display:none;
+  visibility:hidden;
 }
 .data-refresh .data-action-btn[aria-busy="true"] svg {
   animation:data-refresh-spin 1s linear infinite;

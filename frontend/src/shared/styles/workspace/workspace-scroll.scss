@@ -380,8 +380,9 @@
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
     /* Overlay the history padding and composer border without reserving a row. */
-    flex:0 0 calc(var(--workspace-gutter) + var(--panel-resize-overlap));
-    margin-block:calc(-1 * var(--workspace-gutter)) calc(-1 * var(--panel-resize-overlap));
+    --composer-grip:max(var(--workspace-gutter), 16px - var(--panel-resize-overlap));
+    flex:0 0 calc(var(--composer-grip) + var(--panel-resize-overlap));
+    margin-block:calc(-1 * var(--composer-grip)) calc(-1 * var(--panel-resize-overlap));
     width:100%;
     max-width:none;
     align-self:stretch;

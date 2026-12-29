@@ -60,7 +60,7 @@ test("participant archive and permanent deletion are distinct actions on desktop
       let dialog = page.getByRole("alertdialog");
       for (const [label, descriptionId, description] of [
         ["В архив", "participant-archive-description", "История сохранится. Можно восстановить участника."],
-        ["Удалить полностью", "participant-purge-description", "Профиль, занятия и чаты удалятся навсегда."],
+        ["Удалить полностью", "participant-purge-description", "Профиль, уроки и чаты удалятся навсегда."],
       ]) {
         const card = dialog.getByRole("button", { name: label, exact: true });
         assert.equal(await card.getAttribute("aria-describedby"), descriptionId);
@@ -87,6 +87,7 @@ test("participant archive and permanent deletion are distinct actions on desktop
       await page.getByRole("alertdialog").getByRole("button", { name: "Назад" }).click();
       assert.deepEqual(changes, []);
       await dialog.getByRole("button", { name: "В архив" }).click();
+      await page.getByRole("alertdialog").waitFor({ state: "hidden" });
       await page.getByText("History user", { exact: true }).waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Архив", exact: true }).click();
       await page.getByRole("button", { name: "Восстановить History user" }).click();
@@ -97,6 +98,7 @@ test("participant archive and permanent deletion are distinct actions on desktop
       dialog = page.getByRole("alertdialog");
       await dialog.getByRole("button", { name: "Удалить полностью", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Удалить", exact: true }).click();
+      await page.getByRole("alertdialog").waitFor({ state: "hidden" });
       await page.getByText("Empty user", { exact: true }).waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Архивировать или удалить History user" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "В архив" }).click();
@@ -104,6 +106,7 @@ test("participant archive and permanent deletion are distinct actions on desktop
       await page.getByRole("button", { name: "Удалить полностью History user" }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Удалить полностью", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("button", { name: "Удалить", exact: true }).click();
+      await page.getByRole("alertdialog").waitFor({ state: "hidden" });
       await page.getByText("History user", { exact: true }).waitFor({ state: "hidden" });
       assert.deepEqual(changes, ["archive", "restore", "delete:12", "archive", "delete:11"]);
       await page.close();

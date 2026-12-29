@@ -105,6 +105,7 @@ def add_role_change_notice(connection):
     for name in ("teacher_change_notice_hours", "student_change_notice_hours"):
         if name not in existing:
             operations.add_column(table.name, table.c[name])
+            connection.execute(table.update().values({name: table.c.change_notice_hours}))
 
 
 def migrate_teacher_student_notes(connection):

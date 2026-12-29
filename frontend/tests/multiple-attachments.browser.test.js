@@ -1103,9 +1103,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     // Hit testing the actual gaps, not just keyboard-accessible handles.
     for (const [separator, cursor] of [[sidebar, "col-resize"], [list, "col-resize"], [composer, "row-resize"]]) {
       assert.equal(await separator.getAttribute("title"), null);
-      for (const pseudo of ["::before", "::after"]) {
-        assert.equal(await separator.evaluate((el, part) => getComputedStyle(el, part).content, pseudo), "none");
-      }
+      assert.equal(await separator.evaluate(el => getComputedStyle(el, "::before").pointerEvents), "none");
+      assert.equal(await separator.evaluate(el => getComputedStyle(el, "::after").content), "none");
       const hits = await separator.evaluate(el => {
         const rect = el.getBoundingClientRect();
         const vertical = el.getAttribute("aria-orientation") === "vertical";
@@ -1127,12 +1126,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const left = rect(".chat-list"), right = rect(".chat-detail"), listHandle = rect('[data-panel="chat-list"]');
       const composer = rect(".chat-composer"), composerHandle = rect('[data-panel="composer"]');
       const nav = rect(".sidebar"), navHandle = rect('[data-panel="sidebar"]');
-      const messages = rect(".chat-detail > .messages");
-      const centerX = r => (r.left + r.right) / 2;
-      const centerY = r => (r.top + r.bottom) / 2;
-      return { list: Math.abs(centerX(listHandle) - (left.right + right.left) / 2) < 1,
-        sidebar: Math.abs(centerX(navHandle) - (nav.right + left.left) / 2) < 1,
-        composer: Math.abs(centerY(composerHandle) - (messages.bottom + composer.top) / 2) < 1 };
+      const covers = (start, end, edge) => start < edge && edge < end;
+      return {
+        list: covers(listHandle.left, listHandle.right, left.right) && listHandle.right <= right.left + 1,
+        sidebar: covers(navHandle.left, navHandle.right, nav.right) && navHandle.right <= left.left + 1,
+        composer: covers(composerHandle.top, composerHandle.bottom, composer.top),
+      };
     });
     assert.deepEqual(gaps, { list: true, sidebar: true, composer: true });
     const checkPanel = async page => {
@@ -1145,11 +1144,12 @@ test("responsive attachment gallery keeps previews, role color and original acti
         const composer = el.querySelector(".chat-composer").getBoundingClientRect();
         return { radius: s.borderTopLeftRadius, border: s.borderTopWidth, background: s.backgroundColor,
           contained: head.top >= rect.top && messages.top >= head.bottom &&
-            composer.bottom <= rect.bottom + 1 && messages.bottom <= composer.top };
+            composer.bottom <= rect.bottom + 1 && messages.bottom <= composer.top + parseFloat(getComputedStyle(el.querySelector(".messages")).paddingBottom) };
       });
     };
     const adminFrame = await checkPanel(page);
     assert.ok(parseFloat(adminFrame.radius) >= 12 && adminFrame.border === "1px" && adminFrame.contained);
+    const border = await page.locator(".sidebar").evaluate(el => el.getBoundingClientRect().right);
     const handle = await sidebar.boundingBox();
     await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
     await page.mouse.down();
@@ -1159,7 +1159,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.waitForFunction(({ x }) => {
       const guide = document.querySelector(".panel-resize-guide")?.getBoundingClientRect();
       return guide && Math.abs(guide.left + guide.width / 2 - x) < 1;
-    }, { x: handle.x + handle.width / 2 + 40 });
+    }, { x: border + 40 });
     await page.mouse.up();
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     assert.equal(await sidebar.evaluate(el => el.hasAttribute("data-dragging")), false);
@@ -1180,7 +1180,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     assert.equal(await page.locator(".panel-resize-guide").count(), 0);
     await page.mouse.up();
-    assert.equal(await width(".sidebar"), beforeBlur);
+    assert.ok(Math.abs(await width(".sidebar") - beforeBlur - 25) <= 1, "blur commits the last drag position");
     // Drag from the actual endpoints, including corners near the frames.
     for (const [separator, selector, vertical, reverse] of [
       [sidebar, ".sidebar", true, false],

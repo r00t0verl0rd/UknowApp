@@ -160,7 +160,12 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
         assert.equal(await refresh.locator("svg").evaluate(svg => getComputedStyle(svg).animationName), "data-refresh-spin");
         const loading = await status.boundingBox();
         const button = await refresh.boundingBox();
-        assert.ok(loading.x + loading.width <= button.x + 1, `${width}px: loading status is left of refresh`);
+        if (width >= 820) {
+          assert.ok(loading.y >= button.y + button.height - 1, "desktop status is below refresh");
+          assert.ok(Math.abs(loading.x + loading.width / 2 - button.x - button.width / 2) <= 1);
+        } else {
+          assert.ok(loading.x + loading.width <= button.x + 1, `${width}px: status is left of refresh`);
+        }
         assert.deepEqual(await headerGeometry(), before, `${width}px: refresh does not shift layout`);
       } finally {
         release();

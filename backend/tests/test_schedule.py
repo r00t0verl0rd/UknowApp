@@ -578,8 +578,18 @@ def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson
         runtime.dispose()
 
 
+def shared_notice_policy(hours, teacher_limit=5, student_limit=5):
+    return {
+        "change_notice_hours": hours,
+        "teacher_change_notice_hours": hours,
+        "student_change_notice_hours": hours,
+        "teacher_move_limit": teacher_limit,
+        "student_move_limit": student_limit,
+    }
+
+
 def test_global_schedule_settings_are_admin_only(school):
-    assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": 5, "teacher_move_limit": 5, "student_move_limit": 5}
+    assert send(school, "GET", 1, "/settings").json() == shared_notice_policy(5)
     for actor in (11, 12):
         assert send(school, "GET", actor, "/settings").status_code in (401, 403)
         assert send(school, "PUT", actor, "/settings", {"change_notice_hours": 0}).status_code in (401, 403)
@@ -588,8 +598,8 @@ def test_global_schedule_settings_are_admin_only(school):
 
     for hours in (*range(25), 48, 72):
         cursor = current_event_id()
-        assert send(school, "PUT", 1, "/settings", {"change_notice_hours": hours}).json() == {"change_notice_hours": hours, "teacher_move_limit": 5, "student_move_limit": 5}
-        assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": hours, "teacher_move_limit": 5, "student_move_limit": 5}
+        assert send(school, "PUT", 1, "/settings", {"change_notice_hours": hours}).json() == shared_notice_policy(hours)
+        assert send(school, "GET", 1, "/settings").json() == shared_notice_policy(hours)
         for role, actor in (("admin", None), ("teacher", 11), ("teacher", 14), ("student", 12)):
             [(_, payload)] = replay_ram_updates({"role": role, "user_id": actor}, cursor)
             assert json.loads(payload)["schedule_changed"] is True
@@ -791,7 +801,7 @@ def test_personal_move_limits(school, lesson_time, monkeypatch):
         assert send(school, "PUT", 1, "/settings", {**policy, "teacher_move_limit": invalid}).status_code == 422
     for limit in [0, 60, 90, 2]:
         assert send(school, "PUT", 1, "/settings", {**policy, "teacher_move_limit": limit}).is_success
-    assert send(school, "GET", 1, "/settings").json() == policy
+    assert send(school, "GET", 1, "/settings").json() == shared_notice_policy(0, teacher_limit=2, student_limit=1)
     source = open_lesson(school, lesson_time)
     later = lesson_time + timedelta(hours=2)
     dest = open_lesson(school, later)
@@ -833,12 +843,14 @@ def test_move_limit_race(school, lesson_time):
 def test_upgrade_move_counters_on_existing_school(school):
     with school.state.engine.begin() as conn:
         conn.execute(text("INSERT INTO schedule_settings (id, change_notice_hours) VALUES (1, 24)"))
-        conn.execute(text("DELETE FROM schema_migrations WHERE version='2026-12-30-move-limits'"))
+        conn.execute(text("DELETE FROM schema_migrations WHERE version IN "
+                          "('2026-12-30-move-limits', '2026-12-30-role-change-notice')"))
         for table, field in (("schedule_settings", "student_move_limit"), ("schedule_settings", "teacher_move_limit"),
+                             ("schedule_settings", "student_change_notice_hours"),
+                             ("schedule_settings", "teacher_change_notice_hours"),
                              ("users", "moves_used"), ("users", "move_period")):
             conn.exec_driver_sql(f"ALTER TABLE {table} DROP COLUMN {field}")
         upgrade_schema(conn)
         upgrade_schema(conn)
-    assert send(school, "GET", 1, "/settings").json() == {
-        "teacher_move_limit": 5, "student_move_limit": 5, "change_notice_hours": 24}
+    assert send(school, "GET", 1, "/settings").json() == shared_notice_policy(24)
     assert send(school, "GET", 12).json()["move_quota"]["remaining"] == 5
