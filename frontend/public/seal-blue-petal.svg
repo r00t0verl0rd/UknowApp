@@ -1,1 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-600 -170 300 340"><path transform="rotate(-65)" fill="#7862c7" stroke="#a99ae1" stroke-width="8" d="m234-563-79 34C77-498 24-437 13-342l162 70c86-50 139-106 94-208z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-610 -170 260 340">
+  <g transform="rotate(-114)">
+    <path fill="#42288d" stroke="#fff" stroke-width="8" d="m234-563-79 34C77-498 24-437 13-342l162 70c86-50 139-106 94-208z"/>
+  </g>
+</svg>
