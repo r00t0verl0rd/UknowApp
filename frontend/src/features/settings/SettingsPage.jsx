@@ -253,40 +253,51 @@ const moveCounts = [1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90, 0];
 
 function ScheduleSettings() {
   const [policy, setPolicy] = createSignal(null);
-  const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
-  const [saved, setSaved] = createSignal(false);
+  let pending = Promise.resolve();
+  const revisions = new Map();
+  const confirmed = new Map();
   const [loadVersion, setLoadVersion] = createSignal(0);
   createEffect(() => loadVersion(), () => {
     const controller = new AbortController();
     setError("");
     request("/api/schedule/settings", { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setPolicy(data);
+      if (!controller.signal.aborted) {
+        Object.entries(data).forEach(([field, value]) => confirmed.set(field, value));
+        setPolicy(data);
+      }
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
   });
-  async function save(event) {
+  function save(event) {
     const select = event.currentTarget;
     const value = Number(select.value);
     const field = select.name;
-    if (busy() || value === policy()[field]) return;
-    setBusy(true);
+    if (!policy() || value === policy()[field]) return;
+    const revision = (revisions.get(field) || 0) + 1;
+    revisions.set(field, revision);
+    setPolicy(current => ({ ...current, [field]: value }));
     setError("");
-    setSaved(false);
-    try {
-      const data = await request("/api/schedule/settings", {
-        method: "PUT", body: JSON.stringify({ [field]: value }),
-      });
-      setPolicy(data);
-      setSaved(true);
-    } catch (err) {
-      select.value = String(policy()[field]);
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
+    pending = pending.then(async () => {
+      try {
+        const data = await request("/api/schedule/settings", {
+          method: "PUT", body: JSON.stringify({ [field]: value }),
+        });
+        confirmed.set(field, data[field]);
+        if (revisions.get(field) === revision) {
+          setPolicy(current => ({ ...current, [field]: data[field] }));
+        }
+      } catch (err) {
+        if (revisions.get(field) === revision) {
+          const previous = confirmed.get(field) ?? 5;
+          setPolicy(current => ({ ...current, [field]: previous }));
+          select.value = String(previous);
+        }
+        setError(err.message);
+      }
+    });
   }
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
     <SectionHeading id="settings-schedule-title" title="Расписание" description="Правила отмены и переноса" icon={Clock} />
@@ -297,7 +308,7 @@ function ScheduleSettings() {
     <div class="settings-move-limits" role="group" aria-labelledby="schedule-change-notice-label">
       <For each={[["student_change_notice_hours", "Ученик"], ["teacher_change_notice_hours", "Учитель"]]}>{([field, label]) =>
         <label>{label}
-          <ToolbarSelect name={field} disabled={!policy() || busy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
+          <ToolbarSelect name={field} disabled={!policy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
             <For each={noticeOptions}>{option => <option value={String(option.value)}>{option.label}</option>}</For>
           </ToolbarSelect>
         </label>
@@ -310,14 +321,13 @@ function ScheduleSettings() {
     <div class="settings-move-limits">
       <For each={moveLimits}>{([field, label]) =>
         <label>{label}
-          <ToolbarSelect name={field} disabled={!policy() || busy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
+          <ToolbarSelect name={field} disabled={!policy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
             <For each={moveCounts}>{count => <option value={String(count)}>{count || "Без лимита"}</option>}</For>
           </ToolbarSelect>
         </label>
       }</For>
     </div>
     {error() && <p role="alert">{error()} {!policy() && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
-    {saved() && <p role="status">Настройка сохранена</p>}
   </section>;
 }
 
