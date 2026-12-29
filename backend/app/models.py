@@ -559,6 +559,15 @@ class ViewPreference(Base):
     )
 
 
+class TeacherStudentNote(Base):
+    """Private note owned by a teacher for a student."""
+    __tablename__ = "teacher_student_notes"
+
+    teacher_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class ScheduleSettings(Base):
     """Single school-wide policy for changing booked lessons."""
     __tablename__ = "schedule_settings"
