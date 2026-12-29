@@ -1,5 +1,5 @@
 import { telegramId, maxId } from "./services/usersApi.js";
-import { For } from "solid-js";
+import { For, createResource } from "solid-js";
 import {
   IconArchive as Archive,
   IconGraduationCap as GraduationCap,
@@ -21,6 +21,8 @@ const messengers = [
 ];
 
 export default function UsersPage(options) {
+  const [summary] = createResource(() => options.userInfo || false, id => options.request(`/api/admin/users/${id}/summary`));
+  const dateTime = value => value ? new Date(typeof value === "number" ? value * 1000 : value).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }) : "Нет данных";
   return (
     <section class="workspace-panel users-panel">
       <div class="toolbar user-toolbar">
@@ -130,6 +132,16 @@ export default function UsersPage(options) {
                         {["teacher", "student"].includes(user.role) && <span class="user-summary-pill"><span>Логин</span><b>{user.web_username || user.full_name}</b></span>}
                         {user.role === "student" && options.overview?.teachers && <span class="user-summary-pill"><span>Преподаватель</span><b>{options.overview.teachers.find(teacher => teacher.students?.some(student => String(student.id) === String(user.id)))?.full_name || "Не назначен"}</b></span>}
                         {user.role === "teacher" && options.overview?.teachers && <span class="user-summary-pill"><span>Ученики</span><CountBadge value={options.overview.teachers.find(teacher => String(teacher.id) === String(user.id))?.students?.length ?? 0} label="учеников" /></span>}
+                        <span class="user-summary-pill"><span>В школе</span><b>{user.created_at ? Math.max(0, Math.floor((Date.now() - Date.parse(user.created_at)) / 86400000)) + " дн." : "Нет данных"}</b></span>
+                        <span class="user-summary-pill"><span>Код доступа</span><b>{user.has_access_code ? "Создан" : "Нет"}</b></span>
+                        <span class="user-summary-pill"><span>ID</span><b>{user.id}</b></span>
+                        {summary.loading ? <span class="user-summary-pill">Загрузка сводки…</span> : summary.error ? <span class="user-summary-pill">Сводка недоступна</span> : summary() && <>
+                          <span class="user-summary-pill"><span>Последний сохранённый вход</span><b>{dateTime(summary().last_session_at)}</b></span>
+                          <span class="user-summary-pill"><span>Ближайший урок</span><b>{dateTime(summary().next_lesson_at)}</b></span>
+                          <span class="user-summary-pill"><span>Последний урок</span><b>{dateTime(summary().last_lesson_at)}</b></span>
+                          <span class="user-summary-pill"><span>Часовой пояс</span><b>{summary().timezone === "auto" ? "Авто" : summary().timezone}</b></span>
+                          <span class="user-summary-pill"><span>Push (все устройства)</span><b style={{color: summary().push_enabled ? "var(--success)" : "var(--muted)"}}>{summary().push_enabled ? "Включены" : "Нет активных подписок"}</b></span>
+                        </>}
                         {user.additional_info && <span class="user-summary-note"><span>Доп. информация</span><b>{user.additional_info}</b></span>}
                       </div>
                       <section class="user-details-section">
