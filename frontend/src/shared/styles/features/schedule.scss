@@ -421,17 +421,23 @@
 }
 .schedule-free-time-block.is-past {
   border-color:var(--schedule-counter-border);
-  background:
-    linear-gradient(
-      90deg,
-      var(--schedule-counter-bg) 76%,
-      color-mix(in srgb, var(--schedule-counter-bg) 94%, transparent) 80%,
-      color-mix(in srgb, var(--schedule-counter-bg) 82%, transparent)
-    ),
-    url("/pixel-logo.svg") right -42px center / auto 340% no-repeat,
-    var(--schedule-counter-bg);
+  background:var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
   box-shadow:none;
+  overflow:hidden;
+}
+.schedule-free-time-block.is-past::before {
+  content:"";
+  position:absolute;
+  inset:0 0 0 80%;
+  background:url("/pixel-logo.svg") left center / auto 340% no-repeat;
+  opacity:.22;
+  mask-image:linear-gradient(90deg, transparent, #000 25%);
+  pointer-events:none;
+}
+.schedule-free-time-block.is-past > span,
+.schedule-free-time-block.is-past > small {
+  position:relative;
 }
 .schedule-free-time-block.is-live {
   border-color:#e85b00;
