@@ -69,6 +69,7 @@
 }
 
 /* Counter outlines follow the softer workspace surface treatment. */
-.ui-lesson-counter[data-counter] {
+.ui-lesson-counter[data-counter],
+.schedule-free-time-block:not(.is-live) {
   border-color:color-mix(in srgb, var(--schedule-counter-border) 58%, var(--schedule-counter-bg));
 }
