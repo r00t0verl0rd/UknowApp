@@ -40,16 +40,20 @@ function pastGlitchStyle(id) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  const deep = "#42288d";
+  const lavender = "#c499ff";
+  const red = "#f73031";
   return Array.from({ length: 4 }, (_, index) => {
     const width = 12 + Math.floor(next() * 32);
     const y = Math.round(12 + next() * 72);
     const x = index % 2 ? 100 : 0;
     const offset = Math.min(98, y + 2);
-    const violet = "var(--schedule-counter-accent)";
-    const spark = index % 2 ? "#e5ad76" : violet;
+    const spark = index % 2 ? red : lavender;
+    const trace = `linear-gradient(90deg, transparent 0%, ${deep} 12%, ${lavender} 24%, ${lavender} 46%, transparent 48%, transparent 60%, ${spark} 62%, transparent 100%)`;
+    const echo = `linear-gradient(90deg, transparent, ${spark} 35%, ${deep} 65%, transparent)`;
     return [
-      `linear-gradient(90deg, transparent 0%, ${violet} 18%, ${violet} 46%, transparent 48%, transparent 60%, ${spark} 62%, transparent 100%) ${x}% ${y}% / ${width}px 1px no-repeat`,
-      `linear-gradient(90deg, transparent, ${spark}, transparent) ${x}% ${offset}% / ${Math.round(width * .55)}px 2px no-repeat`,
+      `${trace} ${x}% ${y}% / ${width}px 1px no-repeat`,
+      `${echo} ${x}% ${offset}% / ${Math.round(width * .55)}px 2px no-repeat`,
     ].join(", ");
   }).join(", ");
 }
