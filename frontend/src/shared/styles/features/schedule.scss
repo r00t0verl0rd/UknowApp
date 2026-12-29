@@ -132,7 +132,17 @@
   border-radius:999px;
   background:var(--schedule-counter-bg, var(--ui-control-bg));
 }
+.schedule-fit-text {
+  display:block;
+  min-width:0;
+  width:100%;
+  white-space:nowrap;
+  overflow:hidden;
+}
+.schedule-fit-text > span { display:inline-block; white-space:nowrap; }
 .schedule-counter dt {
+  flex:1;
+  white-space:nowrap;
   color:var(--schedule-counter-accent, var(--muted));
   min-width:0;
   font-size:12.5px;
@@ -900,14 +910,15 @@ body.schedule-pointer-lock {
 }
 .schedule-summary-heading[data-role="student"] {
   display:grid;
-  grid-template-columns:minmax(0,1fr) fit-content(50%) minmax(0,1fr);
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:4px;
 }
 .schedule-summary-heading[data-role="student"] .schedule-statistics-title {
-  grid-column:2;
+  grid-column:1;
   color:var(--role-student);
 }
 .schedule-assigned-teachers {
-  grid-column:3;
+  grid-column:2;
   display:flex;
   min-width:0;
   justify-content:safe flex-end;
@@ -917,7 +928,7 @@ body.schedule-pointer-lock {
 }
 .schedule-assigned-teachers::-webkit-scrollbar { display:none; }
 .schedule-teacher-link {
-  flex:none;
+  flex:0 1 auto;
   min-width:0;
   max-width:100%;
   overflow:hidden;
