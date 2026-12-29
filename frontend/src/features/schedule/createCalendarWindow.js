@@ -12,6 +12,8 @@ export function createCalendarWindow(options) {
   let initializedLink = false;
   let adjusting = false;
   let frame;
+  let savedView;
+  let observedElement;
 
   const windowBounds = () => {
     const { minDayOffset, maxDayOffset } = options.navigationBounds();
@@ -51,11 +53,11 @@ export function createCalendarWindow(options) {
     return dayWidth;
   }
 
-  function goToToday() {
+  function goToToday(resetScale = true) {
     if (!dayWidth) return;
-    if (options.scrollElement().style.getPropertyValue("--schedule-scale")) setCalendarScale(1);
+    if (resetScale !== false && options.scrollElement().style.getPropertyValue("--schedule-scale")) setCalendarScale(1);
     const today = options.navigationBounds().todayOffset;
-    position(today - shiftDays, shiftDays * dayWidth, calendarDefaultHour * calendarHourHeight);
+    position(today - shiftDays, shiftDays * dayWidth, calendarDefaultHour * calendarHourHeight * (Number(options.scrollElement().style.getPropertyValue("--schedule-scale")) || 1));
   }
 
   function handleCalendarScroll() {
@@ -75,6 +77,12 @@ export function createCalendarWindow(options) {
   createEffect(() => [options.calendarActive(), options.dayRangeStart()], ([active]) => {
     if (!active) return;
     const element = options.scrollElement();
+    if (savedView && observedElement !== element) {
+      element.style.setProperty("--schedule-scale", savedView.scale);
+      element.scrollTop = savedView.top;
+      element.scrollLeft = savedView.left;
+    }
+    observedElement = element;
     const firstDay = element?.querySelector("[data-calendar-date]");
     if (!firstDay) return;
     const measure = () => {
@@ -106,7 +114,10 @@ export function createCalendarWindow(options) {
     observer.observe(element);
     observer.observe(firstDay);
     measure();
-    return () => observer.disconnect();
+    onCleanup(() => {
+      observer.disconnect();
+      savedView = { scale: Number(element.style.getPropertyValue("--schedule-scale")) || 1, top: element.scrollTop, left: element.scrollLeft };
+    });
   });
   // Update the limits when the local calendar day or selected timezone changes,
   // even if the workspace stays open across midnight.
