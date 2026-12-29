@@ -82,22 +82,22 @@
   --ui-radius-lg: 16px;
   --ui-border: #CDB9AC;
   --ui-border-strong: #A68A80;
-  --ui-control-bg: #F4E9DE;
-  --ui-control-hover: #E9D6DB;
-  --ui-control-text: #46333F;
-  --ui-selected-bg: #DCC3DF;
-  --ui-selected-border: #B490B7;
-  --ui-selected-text: #502D59;
+  --ui-control-bg: #E8DAD0;
+  --ui-control-hover: #E4CDDA;
+  --ui-control-text: #51364D;
+  --ui-selected-bg: #D9BED8;
+  --ui-selected-border: #B38CAB;
+  --ui-selected-text: #502847;
   --ui-selected-outline: rgba(94, 72, 112, 0.07);
   --ui-shadow-soft: 0 1px 3px rgba(52, 46, 62, 0.035);
   --ui-shadow-card: 0 4px 14px rgba(54, 46, 66, 0.045);
   --ui-focus-color: #694396;
   --ui-focus: 0 0 0 2px rgba(100, 116, 139, 0.24);
-  --button-bg: #F4E9DE;
-  --button-bg-hover: #E9D6DB;
-  --button-border: #CDB9AC;
-  --button-border-hover: #A68A80;
-  --button-text: #46333F;
+  --button-bg: #E7D7CD;
+  --button-bg-hover: #E3C9D8;
+  --button-border: #CDB5B4;
+  --button-border-hover: #B08AA6;
+  --button-text: #59374F;
   --button-primary: #704577;
   --button-primary-hover: #59355F;
   --button-danger-bg: #D1B5BE;
@@ -222,4 +222,11 @@
     --ui-transition-fast:0s;
     --ui-hover-transition:0s;
   }
+}
+
+:root[data-theme="light"] {
+  --menu-bg: color-mix(in srgb, var(--purple) 5%, var(--surface));
+  --menu-border: color-mix(in srgb, var(--purple) 14%, var(--surface));
+  --menu-text: var(--button-text);
+  --ui-shadow-soft: none;
 }
