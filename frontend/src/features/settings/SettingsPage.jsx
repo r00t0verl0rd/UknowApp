@@ -317,7 +317,7 @@ export default function SettingsPage(props) {
           </div>
           {props.pushToggle}
         </div>
-        <NotificationPreferences role={props.profile?.role} deviceEnabled={Boolean(props.pushState?.enabled)}
+        <NotificationPreferences account={viewAccountKey(props.profile)} role={props.profile?.role} deviceEnabled={Boolean(props.pushState?.enabled)}
           deviceBusy={props.pushBusy} />
       </section>
       <div class="settings-personal">
