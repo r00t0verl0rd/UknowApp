@@ -322,7 +322,7 @@ export default function ParticipantSchedule(props) {
                   <button type="button" class="schedule-teacher-link" aria-haspopup="dialog"
                     aria-expanded="false" disabled={busy() || switchingParticipant()}
                     onClick={() => { setStudentSearch(""); studentMenu?.togglePopover(); }}>
-                    Ученики ({scheduleData()?.assigned_students?.length ?? 0}) ▾
+                    Ученики <CountBadge as="span" value={scheduleData()?.assigned_students?.length ?? 0} label="учеников" /> ▾
                   </button>
                   <div class="schedule-student-menu" popover="auto" role="dialog" aria-label="Ученики преподавателя"
                     ref={element => { studentMenu = element; }}
