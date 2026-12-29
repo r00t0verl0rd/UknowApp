@@ -13,9 +13,7 @@ import {
 } from "../../shared/components/Icons.jsx";
 import Modal from "../../shared/components/Modal.jsx";
 import Button from "../../shared/components/Button.jsx";
-import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
-import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 const messengers = [
   { platform: "telegram", label: "Telegram", accountId: telegramId },
   { platform: "max", label: "MAX", accountId: maxId },
@@ -40,9 +38,9 @@ export default function UsersPage(options) {
             onInput={(e) => options.setSearch(e.target.value)}
           />
         </div>
-        <ToolbarSelect
-          class="user-sort-field"
-          selectClassName="user-sort"
+        <span class="user-sort-field" title="Сортировка пользователей">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6" /></svg>
+          <select class="user-sort"
           aria-label="Сортировка пользователей"
           value={options.userSort}
           onChange={(e) => options.setUserSort(e.target.value)}
@@ -51,7 +49,8 @@ export default function UsersPage(options) {
           <option value="name-desc">Имя: Я — А</option>
           <option value="teachers">Сначала учителя</option>
           <option value="students">Сначала ученики</option>
-        </ToolbarSelect>
+        </select>
+        </span>
         {!options.archived && <Button
           variant="primary"
           class="user-add-btn ui-toolbar-control"
@@ -61,8 +60,8 @@ export default function UsersPage(options) {
           <Plus aria-hidden="true" />
           <span class="user-add-label">Добавить</span>
         </Button>}
-        <span class="user-total ui-toolbar-control ui-toolbar-total">
-          Всего <CountBadge as="b" value={options.visibleUsers.length} label="пользователей" />
+        <span class="user-total ui-lesson-counter" data-counter="queue" title="Всего пользователей" aria-label={`${options.visibleUsers.length} пользователей`}>
+          <Users aria-hidden="true" /><b>{options.visibleUsers.length}</b>
         </span>
       </div>
       <div class="user-list" role="region" aria-label={options.archived ? "Архив участников" : "Список пользователей"} aria-busy={options.archived && options.archiveLoading}>
@@ -123,17 +122,11 @@ export default function UsersPage(options) {
                           <X size={14} />
                         </IconButton>
                       </div>
-                      <p class="user-details-role">{user.role === "student" ? "Ученик" : user.role === "teacher" ? "Преподаватель" : "Администратор"}</p>
-                      {["teacher", "student"].includes(user.role) && (
-                        <section class="user-details-section">
-                          <h3>Вход в UknowSchool</h3>
-                          <div class="user-info-login"><span>Логин</span><b>{user.web_username || user.full_name}</b></div>
-                          <p class="hint">Для входа используется единый код доступа.</p>
-                        </section>
-                      )}
+                      <div class="user-details-summary">
+                        <span>{user.role === "student" ? "Ученик" : user.role === "teacher" ? "Преподаватель" : "Администратор"}</span>
+                        {["teacher", "student"].includes(user.role) && <span>Логин: <b>{user.web_username || user.full_name}</b></span>}
+                      </div>
                       <section class="user-details-section">
-                        <h3>Мессенджеры</h3>
-                        <p class="hint">Управление подключениями к ботам школы.</p>
                         <For each={messengers}>
                           {({ platform, label, accountId }) => {
                             const connected = () => Boolean(accountId(user));
@@ -142,18 +135,18 @@ export default function UsersPage(options) {
                                 <div class="user-messenger-heading">
                                   <b>{label}</b>
                                   <span class={"user-messenger-status" + (connected() ? " is-connected" : "")}>{connected() ? "Подключён" : "Не подключён"}</span>
+                                  {connected() && <span class="user-messenger-id">ID: {accountId(user)}</span>}
                                 </div>
-                                {connected() && <div class="user-messenger-id">ID: {accountId(user)}</div>}
-                                <Button variant={connected() ? "outline" : "primary"} onClick={() => {
+                                <Button class={connected() ? "messenger-disconnect" : "messenger-connect"} variant={connected() ? "outline" : "primary"} onClick={() => {
                                   options.setUserInfo(null);
                                   if (connected()) options.disconnectTelegram(user, false, platform);
                                   else options.openTelegram(user, platform);
-                                }}>{connected() ? "Отключить" : "Подключить"} {label}</Button>
+                                }} aria-label={(connected() ? "Отключить " : "Подключить ") + label}>{connected() ? "Отключить" : "Подключить"}</Button>
                                 {platform === "telegram" && user.role === "student" && connected() && (
-                                  <Button variant="ghost" onClick={() => {
+                                  <Button class="messenger-reset" variant="ghost" onClick={() => {
                                     options.setUserInfo(null);
                                     options.disconnectTelegram(user, true);
-                                  }}>Сбросить тему Telegram</Button>
+                                  }}>Сбросить тему</Button>
                                 )}
                               </div>
                             );
