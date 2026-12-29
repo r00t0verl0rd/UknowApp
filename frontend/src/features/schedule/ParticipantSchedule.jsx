@@ -15,6 +15,27 @@ import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
 
+function FitScheduleText(props) {
+  let host, label;
+  createEffect(() => props.text, () => {
+    if (!host || !label) return;
+    let disposed = false;
+    const fit = () => {
+      if (disposed || !host.clientWidth) return;
+      label.style.fontSize = "";
+      const base = parseFloat(getComputedStyle(label).fontSize);
+      const width = label.getBoundingClientRect().width;
+      if (width > host.clientWidth) label.style.fontSize = (base * host.clientWidth / width) + "px";
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(host);
+    document.fonts?.ready.then(fit);
+    fit();
+    return () => { disposed = true; observer.disconnect(); };
+  });
+  return <span class="schedule-fit-text" ref={host}><span ref={label}>{props.text}</span></span>;
+}
+
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Проведённые уроки"],
@@ -317,7 +338,7 @@ export default function ParticipantSchedule(props) {
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
             {!props.participant && <div class="schedule-summary-heading" data-role={selectedRole()}>
-              <h2 class="schedule-statistics-title" title={selectedParticipant()?.full_name}>{selectedParticipant()?.full_name}</h2>
+              <h2 class="schedule-statistics-title" title={selectedParticipant()?.full_name}><FitScheduleText text={selectedParticipant()?.full_name} /></h2>
               
             <Show when={selectedRole() === "student" && scheduleData()}>
               <div class="schedule-assigned-teachers" role="group" aria-label="Преподаватели ученика">
@@ -325,7 +346,7 @@ export default function ParticipantSchedule(props) {
                 <For each={scheduleData()?.assigned_teachers ?? []} fallback={<span>Не назначен</span>}>
                   {teacher => <button type="button" class="schedule-teacher-link" title={teacher.full_name}
                     disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(teacher.id) && person.role === "teacher")}
-                    onClick={() => jumpToParticipant(teacher.id, "teacher")}>{teacher.full_name}</button>}
+                    onClick={() => jumpToParticipant(teacher.id, "teacher")}><FitScheduleText text={teacher.full_name} /></button>}
                 </For>
               </div>
             </Show>
@@ -333,7 +354,7 @@ export default function ParticipantSchedule(props) {
             <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания" ref={element => { counterList = element; }}>
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter ui-lesson-counter" data-counter={key}>
-                  <dt>{label}</dt>
+                  <dt><FitScheduleText text={label} /></dt>
                   <dd>
                     {!scheduleData() ? <span class="ui-count-badge schedule-counter-placeholder" aria-label={loadError() ? "Нет данных" : "Загрузка"}>{loadError() ? "—" : ""}</span> : <CountBadge as="b" value={key === "remaining"
                       ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)
