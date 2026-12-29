@@ -243,6 +243,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     )
     counter_details = {}
     assigned_teachers = []
+    assigned_students = []
     if participant.role == "teacher":
         slots = slots.where(LessonSlot.teacher_id == participant.id)
         attached = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
@@ -265,6 +266,8 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         ).group_by(User.id, User.full_name).order_by(User.full_name, User.id)).all()
         queue_rows = db.execute(select(User.id, User.full_name).where(User.id.in_(attached), User.archived_at.is_(None))
                                 .order_by(User.full_name, User.id)).all()
+        if role == "admin":
+            assigned_students = [{"id": user_id, "full_name": name} for user_id, name in queue_rows]
         counter_details = {
             "active": [{"name": name, "count": count} for name, count in active_rows],
             "queue": [{"id": user_id, "name": name, "count": totals[user_id]["available"]}
@@ -293,7 +296,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
     notice_hours = change_notice_hours(db)
-    return {"counters": counters, "counter_details": counter_details, "assigned_teachers": assigned_teachers, "server_now": server_now,
+    return {"counters": counters, "counter_details": counter_details, "assigned_teachers": assigned_teachers, "assigned_students": assigned_students, "server_now": server_now,
             "change_notice_hours": notice_hours,
             "change_notice_message": change_notice_message(notice_hours) if notice_hours else None,
             "next_counter_change_at": next_change, "slots": [{
