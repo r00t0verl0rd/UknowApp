@@ -638,3 +638,14 @@
     small { font-size:9px; }
   }
 }
+
+/* Fader names sit in the lower-right corner, clear of the track. */
+.theme-mixer-fader > .theme-mixer-fader-caption {
+  position:absolute;
+  right:8px;
+  bottom:6px;
+  z-index:1;
+  min-height:0;
+  line-height:1;
+  pointer-events:none;
+}
