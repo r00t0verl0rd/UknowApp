@@ -1,4 +1,6 @@
 import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
+import { readViewSnapshot, saveViewSnapshot } from "../../shared/services/viewPreferenceSync.js";
+import { equalJson } from "../../shared/services/snapshotRows.js";
 import { request } from "../../shared/services/api.js";
 import Button from "../../shared/components/Button.jsx";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
@@ -57,7 +59,7 @@ function ParticipantFilter(props) {
             placeholder="Имя участника" aria-label={"Поиск: " + props.label} />
         </label>
         <div class="workspace-timezone-results" role="group" aria-label={"Выбор участников: " + props.label}>
-          <For each={filtered()}>{person => <label class="workspace-notification-person">
+          <For each={selected() !== null ? filtered() : []}>{person => <label class="workspace-notification-person">
             <input type="checkbox" checked={selected()?.includes(person.id) || false}
               disabled={props.busy} onChange={() => choose(person.id)} />
             <span>{person.full_name}<small>{person.role === "teacher" ? "Преподаватель" : "Ученик"}</small></span>
@@ -70,11 +72,15 @@ function ParticipantFilter(props) {
 }
 
 export default function NotificationPreferences(props) {
-  const [data, setData] = createSignal(null);
+  const account = () => props.account;
+  const [data, setData] = createSignal(readViewSnapshot(account(), endpoint));
+  const [ready, setReady] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [retry, setRetry] = createSignal(0);
-  createEffect(retry, () => {
+  createEffect(() => [account(), retry()], ([key]) => {
+    setReady(false);
+    setData(readViewSnapshot(key, endpoint));
     const controller = new AbortController();
     setError("");
     request(endpoint, { signal: controller.signal }).then(value => {
@@ -82,16 +88,18 @@ export default function NotificationPreferences(props) {
       if (!value?.categories || !Array.isArray(value.participants)) {
         throw new Error("Некорректные настройки уведомлений");
       }
-      setData(value);
+      setData(current => equalJson(current, value) ? current : value);
+      saveViewSnapshot(key, endpoint, { ...value, participants: [] });
+      setReady(true);
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });
     return () => controller.abort();
   });
-  const incomingDisabled = () => !props.deviceEnabled || props.deviceBusy || busy();
+  const incomingDisabled = () => !ready() || !props.deviceEnabled || props.deviceBusy || busy();
   const save = async (category, patch) => {
     const outgoing = category === "lesson_recipients";
-    if (busy() || !data() || (!outgoing && incomingDisabled())) return;
+    if (!ready() || busy() || !data() || (!outgoing && incomingDisabled())) return;
     const previous = outgoing ? { recipients: data().recipients } : data().categories[category];
     const next = { ...previous, ...patch };
     const update = value => setData(current => outgoing
@@ -105,6 +113,7 @@ export default function NotificationPreferences(props) {
         method: "PUT", body: JSON.stringify(next),
       });
       update(value);
+      saveViewSnapshot(account(), endpoint, { ...data(), participants: [] });
     } catch (err) {
       update(previous);
       setError(err.message);
@@ -120,7 +129,7 @@ export default function NotificationPreferences(props) {
             <strong id="lesson-recipients">Кому отправлять пуши</strong>
             <p>При вашей записи, переносе или отмене урока. Получатели должны включить эту категорию и уведомления на своём устройстве.</p>
           </div>
-          <ToolbarSelect aria-labelledby="lesson-recipients" disabled={busy()} value={data().recipients}
+          <ToolbarSelect aria-labelledby="lesson-recipients" disabled={!ready() || busy()} value={data().recipients}
             onChange={event => save("lesson_recipients", { recipients: event.currentTarget.value })}>
             <option value="student">Ученику</option>
             <option value="teacher">Учителю</option>
