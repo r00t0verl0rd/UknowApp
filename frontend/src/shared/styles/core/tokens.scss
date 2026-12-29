@@ -40,17 +40,17 @@
   --control-transition:background-color var(--ui-transition-fast),
     border-color var(--ui-transition-fast), color var(--ui-transition-fast);
   --ui-hover-transition: 180ms ease;
-  /* Warm paper surfaces with plum and berry accents. */
-  --ui-card-hover-bg: #E7D6DF;
-  --ui-card-hover-border: #B79BAF;
+  /* Light lavender surfaces with plum and berry accents. */
+  --ui-card-hover-bg: #EDE4F5;
+  --ui-card-hover-border: #BBA9CF;
   --ui-panel-hover-bg: var(--ui-control-hover);
   --ui-panel-hover-border: var(--ui-border-strong);
   --app-foreground: var(--ink);
   --app-background: var(--surface);
-  --surface-input: #FCF5EC;
-  --surface-soft: #FCF3E9;
-  --panel: #F3E9DD;
-  --placeholder: #695553;
+  --surface-input: #FDFBFF;
+  --surface-soft: #FAF7FD;
+  --panel: #F7F3FB;
+  --placeholder: #695D75;
   --danger: #783040;
   --feedback-error: #7A421C;
   --feedback-error-border: #B4987A;
@@ -68,10 +68,10 @@
   --purple2: #63418A;
   --red: #8F3152;
   --ink: #30232D;
-  --muted: #5E4E50;
-  --line: #C9B5A7;
-  --surface: #E9DCCD;
-  --canvas: #E2D2C4;
+  --muted: #60546C;
+  --line: #D2C7DF;
+  --surface: #EEE8F5;
+  --canvas: #E5DDED;
   --lavender-soft: #DCC3DE;
   --purple-glow: rgba(101, 79, 124, 0.09);
   --red-glow: rgba(179, 92, 107, 0.13);
@@ -80,10 +80,10 @@
   --ui-radius-sm: 9px;
   --ui-radius-md: 12px;
   --ui-radius-lg: 16px;
-  --ui-border: #CEBAAF;
-  --ui-border-strong: #A68A80;
-  --ui-control-bg: #F0E4D9;
-  --ui-control-hover: #E4CDDA;
+  --ui-border: #D8CDE5;
+  --ui-border-strong: #A89AB9;
+  --ui-control-bg: #F4EFF9;
+  --ui-control-hover: #E8DEF3;
   --ui-control-text: #51364D;
   --ui-selected-bg: #D9BED8;
   --ui-selected-border: #B38CAB;
@@ -91,11 +91,11 @@
   --ui-selected-outline: rgba(94, 72, 112, 0.07);
   --ui-shadow-soft: 0 1px 3px rgba(52, 46, 62, 0.035);
   --ui-shadow-card: 0 4px 14px rgba(54, 46, 66, 0.045);
-  --ui-focus-color: #78655F;
-  --ui-focus: 0 0 0 2px rgba(120, 101, 95, 0.24);
-  --button-bg: #EBDDD3;
-  --button-bg-hover: #E3C9D8;
-  --button-border: #CDB5B4;
+  --ui-focus-color: #78658E;
+  --ui-focus: 0 0 0 2px rgba(120, 101, 142, 0.24);
+  --button-bg: #F2EBF8;
+  --button-bg-hover: #E8DEF3;
+  --button-border: #D3C4E1;
   --button-border-hover: #B08AA6;
   --button-text: #59374F;
   --button-primary: #704577;
@@ -107,9 +107,9 @@
   --button-danger-hover-border: #9E6F81;
   --button-danger-hover-text: #672938;
   --ui-shadow-raised: 0 8px 22px rgba(52, 46, 62, 0.11);
-  --role-student: #77362A;
-  --role-student-soft: #F5D6BF;
-  --role-student-border: #D6AC93;
+  --role-student: #73531A;
+  --role-student-soft: #FBE8A6;
+  --role-student-border: #D8BD65;
   --role-teacher: #632D62;
   --teacher-avatar-text: #543054;
   --teacher-avatar-background: #D4AFD0;
@@ -135,7 +135,7 @@
   --menu-hover-bg: var(--ui-control-hover);
   --menu-hover-border: var(--ui-border-strong);
   --workspace-gutter: 8px;
-  --workspace-chat-surface: #EFE3D6;
+  --workspace-chat-surface: #F6F1FA;
   --workspace-chat-border: var(--ui-border);
   --workspace-background: var(--surface);
 }
