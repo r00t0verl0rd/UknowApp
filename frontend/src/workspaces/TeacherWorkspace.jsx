@@ -73,6 +73,19 @@ function TeacherStructurePage(options) {
   const initialSort = persistentViewValue(account(), "graph.studentSort", "name");
   const [sort, setSort] = createSignal(Object.hasOwn(STUDENT_SORTS, initialSort) ? initialSort : "name");
   const [lessonTotals, setLessonTotals] = createSignal({});
+  const [selectedStudent, setSelectedStudent] = createSignal(null);
+  const [note, setNote] = createSignal("");
+  let studentDialog;
+  function openStudent(student) {
+    setSelectedStudent(student);
+    setNote(persistentViewValue(account(), `student.note.${student.id}`, ""));
+    studentDialog.showModal();
+  }
+  function changeNote(event) {
+    const value = event.currentTarget.value;
+    setNote(value);
+    if (selectedStudent()) savePersistentViewValue(account(), `student.note.${selectedStudent().id}`, value);
+  }
   const counter = (id, metric) => lessonTotals()[metric]?.[id];
   const students = createMemo(() => {
     const order = sort();
@@ -154,6 +167,27 @@ function TeacherStructurePage(options) {
           <For each={Object.entries(STUDENT_SORTS)}>{([value, label]) => <option value={value}>{label}</option>}</For>
         </IconFilterSelect>
       </header>
+      <dialog ref={studentDialog} class="teacher-student-island" aria-labelledby="teacher-student-island-title"
+        onClick={event => { if (event.target === studentDialog) studentDialog.close(); }}>
+        <div class="teacher-student-island-body">
+          <header>
+            <span class="teacher-constellation-student-avatar"><Smile size={15} aria-hidden="true" /></span>
+            <h2 id="teacher-student-island-title">{selectedStudent()?.full_name}</h2>
+            <button type="button" class="btn" aria-label="Закрыть" onClick={() => studentDialog.close()}>×</button>
+          </header>
+          <dl class="teacher-student-island-metrics">
+            <For each={STUDENT_METRICS}>{metric =>
+              <div><dt>{STUDENT_SORTS[metric]}</dt><dd>{counter(selectedStudent()?.id, metric) ?? "—"}</dd></div>
+            }</For>
+          </dl>
+          <label class="teacher-student-note">
+            <strong>Личная заметка</strong>
+            <small>Только для вас · автосохранение</small>
+            <textarea rows="5" maxLength={4000} value={note()} onInput={changeNote}
+              placeholder="Цели, особенности обучения, что повторить…" />
+          </label>
+        </div>
+      </dialog>
 
       <div class="teacher-constellation-stage" ref={stage} role="group" aria-label="Ученики преподавателя">
         <div
@@ -193,6 +227,15 @@ function TeacherStructurePage(options) {
                 <li
                   class="teacher-constellation-student"
                   tabindex="0"
+                  role="button"
+                  aria-haspopup="dialog"
+                  onClick={() => openStudent(chat.student)}
+                  onKeyDown={event => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      openStudent(chat.student);
+                    }
+                  }}
                   style={layout() ? { "--orbit-x": layout().nodes[index()].x + "px", "--orbit-y": layout().nodes[index()].y + "px" } : undefined}
                   title={chat.student.full_name}
                 >
