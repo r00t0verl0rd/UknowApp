@@ -277,7 +277,7 @@ function ScheduleSettings() {
     setSaved(false);
     try {
       const data = await request("/api/schedule/settings", {
-        method: "PUT", body: JSON.stringify({ change_notice_hours: policy().change_notice_hours, [field]: value }),
+        method: "PUT", body: JSON.stringify({ [field]: value }),
       });
       setPolicy(data);
       setSaved(true);
@@ -291,14 +291,18 @@ function ScheduleSettings() {
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
     <SectionHeading id="settings-schedule-title" title="Расписание" description="Правила отмены и переноса" icon={Clock} />
     <div class="settings-device-copy">
-      <strong id="schedule-change-notice-label">Отмена и перенос</strong>
-      <p>За сколько до урока можно изменить запись. Без ограничений для админа.</p>
+      <strong id="schedule-change-notice-label">Лимит времени</strong>
+      <p>За сколько до начала урока учитель и ученик могут изменить запись</p>
     </div>
-    <ToolbarSelect aria-labelledby="schedule-change-notice-label" disabled={!policy() || busy()}
-        name="change_notice_hours" value={String(policy()?.change_notice_hours ?? "")} onChange={save}>
-        {!policy() && <option value="">Загрузка…</option>}
-        <For each={noticeOptions}>{option => <option value={String(option.value)}>{option.label}</option>}</For>
-    </ToolbarSelect>
+    <div class="settings-move-limits" role="group" aria-labelledby="schedule-change-notice-label">
+      <For each={[["student_change_notice_hours", "Ученик"], ["teacher_change_notice_hours", "Учитель"]]}>{([field, label]) =>
+        <label>{label}
+          <ToolbarSelect name={field} disabled={!policy() || busy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
+            <For each={noticeOptions}>{option => <option value={String(option.value)}>{option.label}</option>}</For>
+          </ToolbarSelect>
+        </label>
+      }</For>
+    </div>
     <div class="settings-device-copy">
       <strong>Лимит переносов</strong>
       <p>На 30 дней с даты регистрации, без накопления. Переносы админа не считаются.</p>
