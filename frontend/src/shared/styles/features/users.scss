@@ -555,3 +555,104 @@
 }
 .user-details .user-messenger-status.is-connected { color:var(--success); }
 .user-details .user-messenger-card > .btn { width:100%; white-space:normal; }
+
+/* Compact directory toolbar and account dialog. */
+:root .workspace-shell .users-panel > .user-toolbar {
+  grid-template-columns:minmax(0, 1fr) auto auto auto;
+  grid-template-areas:"tabs tabs tabs tabs" "search sort count add";
+}
+:root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
+  grid-template-columns:minmax(0, 1fr) auto auto;
+  grid-template-areas:"tabs tabs tabs" "search sort count";
+}
+:root .users-panel .user-toolbar > .user-sort-field {
+  position:relative;
+  display:grid;
+  place-items:center;
+  width:var(--workspace-control-height);
+  height:var(--workspace-control-height);
+  border:1px solid var(--ui-border);
+  border-radius:var(--workspace-control-radius);
+  background:var(--ui-control-bg);
+  color:var(--ink);
+  box-sizing:border-box;
+}
+.user-sort-field > svg { width:20px; height:20px; pointer-events:none; }
+.user-sort-field > select {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+  cursor:pointer;
+}
+.user-sort-field:focus-within { outline:2px solid var(--ui-focus-color); outline-offset:2px; }
+:root .workspace-shell .users-panel > .user-toolbar > .user-total {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  width:auto;
+  min-width:var(--workspace-control-height);
+  height:var(--workspace-control-height);
+  padding:0 10px;
+  border:1px solid var(--lesson-queue-border);
+  border-radius:var(--workspace-control-radius);
+  background:var(--lesson-queue-bg);
+  color:var(--lesson-queue-accent);
+  font-variant-numeric:tabular-nums;
+}
+.user-total > svg { width:16px; height:16px; flex:none; }
+@container (max-width: 420px) {
+  :root .workspace-shell .users-panel > .user-toolbar {
+    grid-template-columns:minmax(0, 1fr) auto auto;
+    grid-template-areas:"tabs tabs tabs" "search search sort" "add count count";
+  }
+  :root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
+    grid-template-areas:"tabs tabs tabs" "search sort count";
+  }
+}
+.user-details .user-details-summary {
+  display:flex;
+  flex-wrap:wrap;
+  gap:4px 12px;
+  color:var(--muted);
+  font-size:12px;
+  overflow-wrap:anywhere;
+}
+.user-details .user-details-section { gap:0; margin-top:8px; }
+.user-details .user-messenger-card {
+  grid-template-columns:minmax(0, 1fr) auto;
+  align-items:center;
+  gap:4px 10px;
+  padding:12px 0;
+  border:0;
+  border-top:1px solid var(--ui-border);
+  border-radius:0;
+  background:transparent;
+}
+.user-details .user-messenger-heading {
+  display:grid;
+  justify-content:start;
+  gap:3px;
+  min-width:0;
+}
+.user-details .user-messenger-card > .btn {
+  width:auto;
+  min-height:34px;
+  padding:6px 12px;
+}
+.user-details .user-messenger-card > .messenger-disconnect {
+  color:var(--button-danger-text);
+  border-color:var(--button-danger-border);
+  background:transparent;
+}
+.user-details .user-messenger-card > .messenger-reset {
+  grid-column:1 / -1;
+  justify-self:start;
+  padding-inline:0;
+  color:var(--muted);
+  border:0;
+  background:transparent;
+  font-size:12px;
+}
