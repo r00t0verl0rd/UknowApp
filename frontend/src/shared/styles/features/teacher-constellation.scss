@@ -384,7 +384,7 @@
     line-height:1.5;
     resize:vertical;
     &::placeholder {
-      color:color-mix(in srgb, var(--ink) 48%, var(--surface-soft));
+      color:color-mix(in srgb, var(--ink) 40%, var(--surface-soft));
       font-family:system-ui, -apple-system, "Segoe UI", sans-serif;
       font-size:11px;
       font-weight:400;
