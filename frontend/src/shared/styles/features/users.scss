@@ -440,3 +440,118 @@
   }
   .participant-action-icon { width:32px; height:32px; }
 }
+
+/* Participant directory: compact controls, one-line names and clear account settings. */
+:root .workspace-shell .users-panel > .user-toolbar {
+  grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-areas:"tabs tabs add" "search sort count";
+}
+:root .workspace-shell .users-panel > .user-toolbar > .user-total {
+  grid-area:count;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+  color:var(--muted);
+  padding-inline:8px;
+}
+:root .users-panel .user-total .ui-count-badge {
+  background:var(--ui-selected-bg);
+  border-color:var(--ui-selected-border);
+  color:var(--purple);
+  font-variant-numeric:tabular-nums;
+}
+:root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
+  grid-template-areas:"tabs tabs tabs" "search sort count";
+}
+:root .users-panel .user-list > .user-row:not(.is-archived) {
+  display:grid;
+  grid-template-columns:auto minmax(0, 1fr) auto;
+  align-items:center;
+  gap:8px;
+  padding-inline:8px;
+}
+:root .users-panel .user-row .user-person-info {
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  font-size:clamp(12px, 3.8cqi, 15px);
+}
+:root .users-panel .user-row .user-actions {
+  gap:4px;
+  margin:0;
+}
+:root .users-panel .user-row .user-action-btn {
+  --icon-action-size:36px;
+  width:36px;
+  height:36px;
+  min-width:36px;
+  min-height:36px;
+  flex-basis:36px;
+  border-radius:var(--ui-radius-sm);
+}
+:root .users-panel .user-row .user-info-btn {
+  color:var(--purple);
+}
+@container (max-width: 480px) {
+  :root .workspace-shell .users-panel > .user-toolbar {
+    grid-template-columns:minmax(0, 1fr) auto;
+    grid-template-areas:"tabs tabs" "search search" "sort sort" "add count";
+  }
+  :root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
+    grid-template-areas:"tabs tabs" "search search" "sort count";
+  }
+  :root .users-panel .user-list > .user-row:not(.is-archived) {
+    gap:5px;
+    padding-inline:2px;
+  }
+  :root .users-panel .user-row > .avatar {
+    width:28px;
+    height:28px;
+    min-width:28px;
+  }
+  :root .users-panel .user-row > .avatar svg { width:17px; height:17px; }
+}
+@container (max-width: 300px) {
+  :root .users-panel .user-list > .user-row:not(.is-archived) {
+    grid-template-columns:minmax(0, 1fr) auto;
+  }
+  :root .users-panel .user-row:not(.is-archived) > .avatar { display:none; }
+}
+.user-details .user-details-role {
+  color:var(--purple);
+  margin:0 0 12px;
+  font-size:var(--type-body);
+}
+.user-details .user-details-section {
+  display:grid;
+  gap:8px;
+  min-width:0;
+  margin-top:12px;
+}
+.user-details .user-details-section h3,
+.user-details .user-details-section p { margin:0; }
+.user-details .user-info-login { margin:0; padding:8px 0; border-top:0; }
+.user-details .user-messenger-card {
+  display:grid;
+  gap:8px;
+  min-width:0;
+  padding:12px;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  background:var(--ui-control-bg);
+}
+.user-details .user-messenger-heading {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.user-details .user-messenger-status,
+.user-details .user-messenger-id {
+  color:var(--muted);
+  font-size:12px;
+  overflow-wrap:anywhere;
+}
+.user-details .user-messenger-status.is-connected { color:var(--success); }
+.user-details .user-messenger-card > .btn { width:100%; white-space:normal; }
