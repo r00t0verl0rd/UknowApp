@@ -1,5 +1,5 @@
 import { activeTimezone, compactOffsetLabel, effectiveTimezone, timezoneCity, timezoneOffsetMinutes, wallDate } from "../../shared/services/timezone.js";
-import { For, createEffect, createMemo, createSignal } from "solid-js";
+import { For, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw, IconUsers as Users } from "../../shared/components/Icons.jsx";
@@ -41,6 +41,19 @@ export default function ScheduleCalendar(options) {
   const [filterSearch, setFilterSearch] = createSignal("");
   const [filterOpen, setFilterOpen] = createSignal(false);
   let filterPanel;
+  let filterAnchor;
+  const dismissFilter = event => {
+    if (filterPanel?.matches(":popover-open") && !filterAnchor?.contains(event.target)) filterPanel.hidePopover();
+  };
+  const escapeFilter = event => {
+    if (event.key === "Escape" && filterPanel?.matches(":popover-open")) filterPanel.hidePopover();
+  };
+  document.addEventListener("pointerdown", dismissFilter, true);
+  document.addEventListener("keydown", escapeFilter);
+  onCleanup(() => {
+    document.removeEventListener("pointerdown", dismissFilter, true);
+    document.removeEventListener("keydown", escapeFilter);
+  });
   const filterStudents = createMemo(() => options.scheduleData()?.assigned_students ?? []);
   const selectFilter = id => { cancelDrag(); setStudentFilter(id); filterPanel?.hidePopover?.(); };
   createEffect(() => options.selectedParticipantId(), () => { setStudentFilter(""); filterPanel?.hidePopover?.(); });
@@ -191,23 +204,22 @@ export default function ScheduleCalendar(options) {
           onClick={goToToday}
         ><RotateCw /></IconButton>
         <CalendarRangeLabel label={calendarVisible() ? visibleRange() : "Календарь"} />
-        {props.canFilterStudents && calendarVisible() && <div class="schedule-calendar-filter-anchor">
+        {props.canFilterStudents && calendarVisible() && <div class="schedule-calendar-filter-anchor" ref={element => { filterAnchor = element; }}>
           <IconButton tone="neutral" class={studentFilter() ? "schedule-calendar-filter is-active" : "schedule-calendar-filter"}
             aria-label={studentFilter() ? "Фильтр: " + (filterStudents().find(student => String(student.id) === studentFilter())?.full_name ?? "Ученик") : "Фильтр по ученикам"}
             aria-haspopup="dialog" aria-expanded={String(filterOpen())}
-            onPointerDown={event => { if (filterPanel?.matches(":popover-open")) event.preventDefault(); }}
             onClick={event => {
               setFilterSearch("");
               const rect = event.currentTarget.getBoundingClientRect();
               if (filterPanel?.matches(":popover-open")) { filterPanel.hidePopover(); return; }
-              filterPanel?.showPopover({ source: event.currentTarget });
+              filterPanel?.showPopover();
               if (filterPanel?.matches(":popover-open")) {
                 filterPanel.style.left = Math.max(8, Math.min(rect.right - filterPanel.offsetWidth, window.innerWidth - filterPanel.offsetWidth - 8)) + "px";
                 filterPanel.style.top = (rect.bottom + 6 + filterPanel.offsetHeight <= window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - filterPanel.offsetHeight - 6)) + "px";
                 // Do not autofocus search: mobile keyboards should open only on explicit input interaction.
               }
             }}><Users /></IconButton>
-          <div class="schedule-student-menu" popover="auto" role="dialog" aria-label="Фильтр по ученикам"
+          <div class="schedule-student-menu" popover="manual" role="dialog" aria-label="Фильтр по ученикам"
             ref={element => { filterPanel = element; }} onToggle={event => setFilterOpen(event.newState === "open")}>
             <input type="search" placeholder="Поиск ученика" aria-label="Поиск ученика" value={filterSearch()}
               onInput={event => setFilterSearch(event.currentTarget.value)} />
