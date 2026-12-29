@@ -420,7 +420,7 @@
   box-shadow:0 1px 4px rgb(112 174 106 / 14%);
 }
 .schedule-free-time-block.is-past {
-  padding-right:calc(6px + 12px * var(--schedule-text-scale));
+  padding-right:calc(12px + 12px * var(--schedule-text-scale));
   border-color:var(--schedule-counter-border);
   background:var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
@@ -442,18 +442,20 @@
 .schedule-free-time-block.is-past::after {
   content:"";
   position:absolute;
-  right:5px;
+  right:8px;
   top:50%;
-  width:calc(5px * var(--schedule-text-scale));
-  height:calc(9px * var(--schedule-text-scale));
-  border:solid #fff;
-  border-width:0 1.5px 1.5px 0;
-  border-radius:0 0 1px 0;
-  transform:translateY(-65%) rotate(45deg);
+  width:calc(12px * var(--schedule-text-scale));
+  height:calc(12px * var(--schedule-text-scale));
+  background-color:#fff;
+  clip-path:polygon(
+    8% 49%, 19% 38%, 40% 59%, 81% 18%,
+    92% 29%, 40% 81%
+  );
+  transform:translateY(-50%);
   pointer-events:none;
 }
 :root[data-theme="light"] .schedule-free-time-block.is-past::after {
-  border-color:#85838a;
+  background-color:#85838a;
 }
 .schedule-free-time-block.is-live {
   border-color:#e85b00;
