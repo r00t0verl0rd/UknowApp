@@ -981,3 +981,11 @@ body.schedule-pointer-lock {
 .schedule-summary-heading .schedule-statistics-title { max-width:100%; flex:none; text-align:center; }
 .schedule-summary-heading .schedule-assigned-teachers { max-width:100%; flex:none; justify-content:safe center; }
 .schedule-summary-heading .schedule-student-menu-anchor { align-self:center; }
+
+/* Teacher navigation sits to the right; student navigation sits above the selected name. */
+.schedule-summary-heading[data-role="teacher"] {
+  flex-direction:row;
+  gap:8px;
+}
+.schedule-summary-heading[data-role="teacher"] .schedule-statistics-title { flex:0 1 auto; min-width:0; }
+.schedule-summary-heading[data-role="student"] { flex-direction:column-reverse; }
