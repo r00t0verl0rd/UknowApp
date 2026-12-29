@@ -47,6 +47,11 @@ export default function AppToast(options) {
           tabIndex={-1}
           aria-labelledby={headingId}
           aria-live={isError() ? "assertive" : "polite"}
+          onClick={(event) => {
+            if (!isError()) return;
+            event.stopPropagation();
+            options.onDismiss?.();
+          }}
           onCancel={(event) => {
             event.preventDefault();
             options.onDismiss?.();
@@ -69,7 +74,10 @@ export default function AppToast(options) {
                 size="large"
                 class="toast-close"
                 aria-label="Закрыть уведомление об ошибке"
-                onClick={options.onDismiss}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  options.onDismiss?.();
+                }}
               >
                 <X aria-hidden="true" />
               </IconButton>
