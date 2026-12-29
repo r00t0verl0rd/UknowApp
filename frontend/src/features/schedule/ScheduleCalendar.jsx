@@ -202,7 +202,7 @@ export default function ScheduleCalendar(options) {
               if (filterPanel?.matches(":popover-open")) {
                 filterPanel.style.left = Math.max(8, Math.min(rect.right - filterPanel.offsetWidth, window.innerWidth - filterPanel.offsetWidth - 8)) + "px";
                 filterPanel.style.top = (rect.bottom + 6 + filterPanel.offsetHeight <= window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - filterPanel.offsetHeight - 6)) + "px";
-                filterPanel.querySelector("input")?.focus();
+                // Do not autofocus search: mobile keyboards should open only on explicit input interaction.
               }
             }}><Users /></IconButton>
           <div class="schedule-student-menu" popover="auto" role="dialog" aria-label="Фильтр по ученикам"
