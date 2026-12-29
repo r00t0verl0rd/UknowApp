@@ -1059,13 +1059,5 @@ body.schedule-pointer-lock {
   box-shadow:none;
 }
 
-/* Date pills overlay the first hour instead of reserving a separate row. */
-.schedule-calendar-scroll { --schedule-header-height:0px; }
-.schedule-calendar-day {
-  grid-row:1 / 3;
-  align-self:start;
-  height:var(--schedule-hour-height);
-  align-items:start;
-  padding-top:3px;
-  z-index:20;
-}
+/* Keep grid auto-placement intact; visually align dates with midnight. */
+.schedule-calendar-day > span { transform:translateY(var(--schedule-date-label-shift, 0px)); }
