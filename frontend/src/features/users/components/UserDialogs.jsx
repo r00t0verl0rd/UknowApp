@@ -305,7 +305,7 @@ export default function UserDialogs(options) {
               <span class="participant-action-icon"><Trash2 aria-hidden="true" /></span>
               <span class="participant-action-copy">
                 <span class="participant-action-title" id="participant-purge-label">Удалить полностью</span>
-                <span class="hint" id="participant-purge-description">Профиль, занятия и чаты удалятся навсегда.</span>
+                <span class="hint" id="participant-purge-description">Профиль, уроки и чаты удалятся навсегда.</span>
               </span>
             </button>
             <Button class="participant-action-cancel" variant="ghost" disabled={options.deletingUser}
@@ -321,9 +321,9 @@ export default function UserDialogs(options) {
           onClose={() => setPermanentCandidate(null)}
           onConfirm={() => options.confirmRemoveUser(false)}>
           <b>{options.deleteCandidate.full_name}</b>
-          {" — профиль, занятия и переписки в приложении будут удалены. Восстановление невозможно."}
+          {" — профиль, уроки и переписки в приложении будут удалены. Восстановление невозможно."}
           {options.deleteCandidate.role === "teacher" && (
-            <span class="participant-delete-notice">У учеников изменятся баланс и число пройденных занятий.</span>
+            <span class="participant-delete-notice">У учеников изменятся баланс и число пройденных уроков.</span>
           )}
         </ConfirmDialog>
       )}
