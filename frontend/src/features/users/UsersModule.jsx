@@ -26,6 +26,7 @@ export default function UsersModule(options) {
         <UsersPage
           visibleUsers={state.visibleUsers}
           overview={state.overview}
+          request={options.request}
           archived={state.archived}
           selectArchive={state.selectArchive}
           archiveLoading={state.archiveLoading}
