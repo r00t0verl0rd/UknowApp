@@ -950,3 +950,23 @@ body.schedule-pointer-lock {
   .schedule-teacher-link { font-size:11px; padding:4px 7px; }
   .schedule-assigned-teachers { max-width:58%; }
 }
+
+/* The selected participant is the primary heading; related people are navigation. */
+.schedule-summary-heading .schedule-statistics-title {
+  font-size:clamp(15px, 2vw, 18px);
+  font-weight:700;
+  line-height:1.25;
+}
+.schedule-summary-heading .schedule-teacher-link {
+  font-size:11px;
+  font-weight:500;
+  padding:3px 7px;
+  background:color-mix(in srgb, var(--role-teacher-soft) 55%, transparent);
+}
+.schedule-summary-heading .schedule-student-menu-anchor > .schedule-teacher-link {
+  background:color-mix(in srgb, var(--role-student-soft) 55%, transparent);
+}
+@media (max-width:640px) {
+  .schedule-summary-heading .schedule-statistics-title { font-size:15px; }
+  .schedule-summary-heading .schedule-teacher-link { font-size:10px; }
+}
