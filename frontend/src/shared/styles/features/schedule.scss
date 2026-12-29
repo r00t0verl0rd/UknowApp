@@ -285,9 +285,9 @@
   background:color-mix(in srgb, var(--surface) 82%, var(--purple) 18%);
 }
 .schedule-calendar-day.is-today > span {
-  background:#ff9500;
+  background:color-mix(in srgb, var(--surface) 78%, transparent);
   border-color:#ff9500;
-  color:#171717;
+  color:var(--ink);
   box-shadow:none;
 }
 .schedule-calendar-time-track {
@@ -443,7 +443,7 @@
   border-color:#e85b00;
   background:#ff8228;
   color:#351600;
-  box-shadow:0 0 7px rgb(255 116 0 / 32%);
+  box-shadow:0 0 8px rgb(255 130 40 / 70%), 0 0 18px rgb(255 130 40 / 35%);
 }
 .schedule-free-time-block > span,
 .schedule-free-time-block > small {
