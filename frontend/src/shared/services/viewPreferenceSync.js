@@ -50,6 +50,14 @@ async function flush() {
   }
 }
 
+// Read-only API snapshots use the existing account-scoped storage, not the PATCH queue.
+export function readViewSnapshot(account, name) {
+  return account ? read("snapshot:" + account)[name] ?? null : null;
+}
+export function saveViewSnapshot(account, name, value) {
+  if (account) write("snapshot:" + account, { ...read("snapshot:" + account), [name]: value });
+}
+
 export function activeViewAccount() { return active; }
 
 export function syncedViewValues(account) {
