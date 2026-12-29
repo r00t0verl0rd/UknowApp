@@ -188,7 +188,6 @@ function SectionHeading(props) {
     <span class="settings-section-icon"><Icon size={20} aria-hidden="true" /></span>
     <div>
       <h2 id={props.id}>{props.title}</h2>
-      {props.description && <p>{props.description}</p>}
     </div>
   </header>;
 }
@@ -215,7 +214,7 @@ function TimezoneSettings(props) {
     </span><span class="workspace-timezone-clock">{details().time}</span></>;
   };
   return <section class="settings-section settings-timezone" aria-labelledby="workspace-timezone-label">
-    <SectionHeading id="workspace-timezone-label" title="Часовой пояс" description="Время в расписании" icon={Clock} />
+    <SectionHeading id="workspace-timezone-label" title="Часовой пояс" icon={Clock} />
     <div class="workspace-timezone-control">
       <button type="button" class="workspace-timezone-trigger" aria-expanded={String(expanded())}
         aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
@@ -338,7 +337,7 @@ function ScheduleSettings() {
     });
   }
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
-    <SectionHeading id="settings-schedule-title" title="Расписание" description="Правила отмены и переноса" icon={Clock} />
+    <SectionHeading id="settings-schedule-title" title="Расписание" icon={Clock} />
     <div class="settings-rule-zone settings-rule-time">
     <div class="settings-device-copy">
       <strong id="schedule-change-notice-label">Лимит времени</strong>
@@ -378,7 +377,7 @@ export default function SettingsPage(props) {
     <div class="settings-layout">
       <div class="settings-left">
       <section class="settings-section settings-notifications" aria-labelledby="settings-notifications-title">
-        <SectionHeading id="settings-notifications-title" title="Уведомления" description="Пуши и события" icon={Bell} />
+        <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />
         <div class="settings-device">
           <div class="settings-device-copy">
             <strong>Пуши на устройстве</strong>
@@ -391,7 +390,7 @@ export default function SettingsPage(props) {
           deviceBusy={props.pushBusy} />
       </section>
         <section class="settings-section settings-appearance" aria-labelledby="settings-appearance-title">
-          <SectionHeading id="settings-appearance-title" title="Микшер темы" description="Цвета и оформление" icon={Sun} />
+          <SectionHeading id="settings-appearance-title" title="Микшер темы" icon={Sun} />
           <ThemeMixer toggleTheme={props.toggleTheme} theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
       </div>
