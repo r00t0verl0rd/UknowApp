@@ -420,7 +420,7 @@
   box-shadow:0 1px 4px rgb(112 174 106 / 14%);
 }
 .schedule-free-time-block.is-past {
-  padding-right:calc(12px + 12px * var(--schedule-text-scale));
+  
   border-color:var(--schedule-counter-border);
   background:
     linear-gradient(
@@ -434,30 +434,6 @@
   color:var(--schedule-counter-accent);
   box-shadow:none;
 
-}
-.schedule-free-time-block.is-past::before {
-  content:"";
-  position:absolute;
-  inset:0;
-  pointer-events:none;
-  background:var(--past-glitch, none);
-  opacity:.65;
-  filter:drop-shadow(0 0 1px var(--schedule-counter-accent));
-}
-.schedule-free-time-block.is-past::after {
-  content:"";
-  position:absolute;
-  right:8px;
-  top:50%;
-  width:calc(12px * var(--schedule-text-scale));
-  height:calc(12px * var(--schedule-text-scale));
-  background-color:var(--schedule-counter-accent);
-  clip-path:polygon(
-    8% 49%, 19% 38%, 40% 59%, 81% 18%,
-    92% 29%, 40% 81%
-  );
-  transform:translateY(-50%);
-  pointer-events:none;
 }
 .schedule-free-time-block.is-live {
   border-color:#e85b00;
