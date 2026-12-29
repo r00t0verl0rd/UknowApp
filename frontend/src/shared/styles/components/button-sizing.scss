@@ -98,3 +98,11 @@
 }
 
 }
+
+/* Short sign-out choices can keep the full mobile touch target and type size. */
+@media (max-width:1024px) {
+  :root dialog.native-dialog[aria-labelledby="sign-out-title"] .modal-actions > .btn {
+    min-height:50px;
+    font-size:15px;
+  }
+}

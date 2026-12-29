@@ -5,8 +5,8 @@ import { persistentViewValue, savePersistentViewValue } from "../services/viewSe
 const PREFIX = "uknowapp-panel-size:v1:";
 const DESKTOP = "(min-width:1025px)";
 
-// Invisible CSS hit zones provide the cursor. Only an active drag installs
-// listeners or animates a guide; the layout is changed once, on release.
+// The splitters cover the visible borders. An active drag moves only a guide;
+// commit the size once, including when the pointer leaves the browser.
 export default function PanelResizer(options) {
   let handle, target, media, drag = null, guide = null, frame = 0, pending = null;
   const key = () => PREFIX + options.name;
@@ -62,22 +62,38 @@ export default function PanelResizer(options) {
   };
   const move = event => {
     if (!drag || event.pointerId !== drag.id) return;
-    if (event.pointerType === "mouse" && !(event.buttons & 1)) { cancel(); return; }
+    if (drag.pointerType === "mouse" && !(event.buttons & 1)) {
+      // Safari/other browsers may omit pointerup outside the viewport.
+      // Do not jump to the re-entry position: keep the last dragged size.
+      commit();
+      return;
+    }
     const next = sizeAt(event);
     if (next === pending) return;
     pending = next;
     if (!frame) frame = requestAnimationFrame(paint);
   };
-  const visibility = () => { if (document.hidden) cancel(); };
-  const escape = event => { if (event.key === "Escape") cancel(); };
+  const visibility = () => { if (document.hidden) commit(); };
+  const escape = event => {
+    if (event.key === "Escape" && drag) { event.preventDefault(); cancel(); }
+  };
+  const mouseUp = event => {
+    if (drag?.pointerType === "mouse" && event.button === 0) commit(sizeAt(event));
+  };
+  const lostCapture = event => {
+    if (drag?.id === event.pointerId) commit();
+  };
+  const interrupt = () => commit();
   const listen = enabled => {
     const method = enabled ? "addEventListener" : "removeEventListener";
     window[method]("pointermove", move, true);
     window[method]("pointerup", finish, true);
     window[method]("pointercancel", finish, true);
-    window[method]("blur", cancel);
-    window[method]("pagehide", cancel);
-    window[method]("resize", cancel);
+    window[method]("mouseup", mouseUp, true);
+    handle[method]("lostpointercapture", lostCapture);
+    window[method]("blur", interrupt);
+    window[method]("pagehide", interrupt);
+    window[method]("resize", interrupt);
     window[method]("keydown", escape);
     document[method]("visibilitychange", visibility);
   };
@@ -92,16 +108,28 @@ export default function PanelResizer(options) {
     guide?.remove();
     guide = null;
     handle.removeAttribute("data-dragging");
-    if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+    try {
+      if (handle.hasPointerCapture(id)) handle.releasePointerCapture(id);
+    } catch { /* The browser may already have released or removed the pointer. */ }
   };
   const cancel = () => stop();
+  const commit = (value = drag?.value) => {
+    if (!drag) return;
+    const initial = drag.size;
+    stop();
+    if (!media?.matches || value == null) return;
+    const range = bounds();
+    const next = clamp(value, range);
+    if (next === initial) return;
+    apply(next);
+    syncAria(range, next);
+    save(next);
+  };
   const finish = event => {
     if (!drag || event.pointerId !== drag.id) return;
-    const next = event.type === "pointerup" ? sizeAt(event) : null;
-    stop();
-    if (next === null || !media.matches) return;
-    apply(next);
-    save(next);
+    // A genuine pointerup has final coordinates; cancellation does not.
+    if (event.type === "pointerup") commit(sizeAt(event));
+    else commit();
   };
   createEffect(() => [], () => {
     target = handle.closest(options.container);
@@ -136,21 +164,24 @@ export default function PanelResizer(options) {
       const rect = handle.getBoundingClientRect();
       const range = bounds();
       const size = Math.round(options.verticalSize ? panel.height : panel.width);
-      drag = { id: event.pointerId, last: axis(event), size, value: clamp(size, range), range };
+      drag = { id: event.pointerId, pointerType: event.pointerType, last: axis(event), size, value: clamp(size, range), range };
       pending = size;
-      // Window listeners also cover engines that reject pointer capture.
-      try { handle.setPointerCapture(event.pointerId); } catch { /* Continue with window listeners. */ }
       guide = document.createElement("div");
       guide.className = "panel-resize-guide";
       guide.setAttribute("aria-hidden", "true");
+      // Hit zones overlap the border; the guide itself starts on the actual
+      // border, not the center of the enlarged invisible hit zone.
+      const composer = options.verticalSize ? handle.nextElementSibling?.getBoundingClientRect() : null;
       Object.assign(guide.style, options.verticalSize
-        ? { left: rect.left + "px", top: (rect.top + rect.height / 2 - 1) + "px", width: rect.width + "px", height: "2px" }
-        : { left: (rect.left + rect.width / 2 - 1) + "px", top: rect.top + "px", width: "2px", height: rect.height + "px" });
+        ? { left: (composer?.left ?? rect.left) + "px", top: ((composer?.top ?? rect.top + rect.height / 2) - 1) + "px",
+            width: (composer?.width ?? rect.width) + "px", height: "2px" }
+        : { left: (panel.right - 1) + "px", top: rect.top + "px", width: "2px", height: rect.height + "px" });
       document.body.appendChild(guide);
       handle.dataset.dragging = "true";
       listen(true);
+      // Listen before capture so lostpointercapture cannot discard progress.
+      try { handle.setPointerCapture(event.pointerId); } catch { /* Window listeners are the fallback. */ }
     }}
-    onLostPointerCapture={finish}
     onFocus={() => { if (target) syncAria(); }}
     onDblClick={() => {
       if (!target) return;

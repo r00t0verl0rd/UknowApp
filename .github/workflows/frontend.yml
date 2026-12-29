@@ -77,7 +77,7 @@ jobs:
           set -eu
           case "$BROWSER_MODE" in
             chat-styles)
-              node --test tests/chat-header-actions.browser.test.js tests/multiple-attachments.browser.test.js tests/mobile-interactions.browser.test.js tests/dialog-filters-layout.browser.test.js tests/chat-media-cache.browser.test.js tests/personal-chat-deletion.browser.test.js tests/realtime.browser.test.js tests/admin-observer-inbox.browser.test.js tests/view-restoration.browser.test.js
+              node --test tests/chat-header-actions.browser.test.js tests/multiple-attachments.browser.test.js tests/mobile-interactions.browser.test.js tests/dialog-filters-layout.browser.test.js tests/chat-media-cache.browser.test.js tests/personal-chat-deletion.browser.test.js tests/realtime.browser.test.js tests/admin-observer-inbox.browser.test.js tests/view-restoration.browser.test.js tests/panel-resize.browser.test.js
               ;;
             full)
               npm run test:browser

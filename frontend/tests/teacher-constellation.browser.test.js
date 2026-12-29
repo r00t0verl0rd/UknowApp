@@ -157,7 +157,10 @@ test("teacher graph grows around the center without extra lists and highlights i
         const rect = await button.boundingBox();
         assert.equal(rect.width, 40);
         assert.equal(rect.height, 40);
-        await page.waitForFunction(() => document.querySelectorAll(".teacher-constellation-student .ui-count-badge").length === 6);
+        await page.waitForFunction(() => {
+          const counters = [...document.querySelectorAll(".teacher-constellation-student [data-counter] dd")];
+          return counters.length === 6 && counters.every(counter => /^\\d+$/.test(counter.textContent));
+        });
         for (const [metric, firstName, firstValue] of [
           ["active", "Ученик 02", "1"],
           ["queue", "Ученик 01", "2"],

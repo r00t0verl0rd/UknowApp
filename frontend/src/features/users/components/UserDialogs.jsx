@@ -374,7 +374,7 @@ export default function UserDialogs(options) {
               </div>
               <h2>{options.issuedCredential.full_name}</h2>
             </div>
-            <IconButton onClick={() => options.setIssuedCredential(null)}>
+            <IconButton aria-label="Закрыть" onClick={() => options.setIssuedCredential(null)}>
               <X />
             </IconButton>
           </div>

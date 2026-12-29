@@ -295,10 +295,6 @@
 :root dialog.native-dialog.native-feedback-success .native-feedback-copy h2 {
   color:var(--success);
 }
-:root .ui-toolbar-select > select.ui-toolbar-select-native {
-  cursor:pointer;
-  padding-right:var(--workspace-control-padding);
-}
 @media (max-width: 480px) {
   :root dialog.native-dialog.modal[open] {
     width:min(440px, calc(100vw - 28px));

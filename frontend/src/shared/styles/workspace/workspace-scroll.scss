@@ -320,6 +320,7 @@
   .workspace-shell {
     --workspace-page-inset:16px;
     --workspace-resize-gutter:var(--workspace-page-inset);
+    --panel-resize-overlap:6px;
     --sidebar-size:clamp(200px, var(--workspace-sidebar-width, clamp(250px, 18vw, 280px)), min(420px, 35vw));
     grid-template-columns:var(--sidebar-size) var(--workspace-resize-gutter) minmax(0, 1fr);
     gap:0;
@@ -342,8 +343,17 @@
     background:transparent;
     box-shadow:none;
   }
-  .panel-resizer::before,
-  .panel-resizer::after { content:none; }
+  .panel-resizer::before {
+    content:"";
+    position:absolute;
+    pointer-events:none;
+    background:var(--purple);
+    opacity:0;
+  }
+  .panel-resizer:hover:not([data-dragging])::before,
+  .panel-resizer:focus-visible:not([data-dragging])::before {
+    opacity:0.65;
+  }
   .panel-resizer[aria-orientation="vertical"] { cursor:col-resize; }
   .panel-resizer[aria-orientation="horizontal"] { cursor:row-resize; }
   .workspace-shell > .panel-resizer[data-panel="sidebar"],
@@ -352,6 +362,13 @@
     grid-row:1;
     align-self:stretch;
     justify-self:stretch;
+    /* The hit area also covers the border itself, rather than only the gap. */
+    margin-inline-start:calc(-1 * var(--panel-resize-overlap));
+  }
+  .panel-resizer[aria-orientation="vertical"]::before {
+    inset-block:0;
+    inset-inline-start:calc(var(--panel-resize-overlap) - 1px);
+    width:2px;
   }
   .workspace-shell > .content > .workspace-content {
     /* The sidebar splitter supplies the inline start gutter. */
@@ -362,12 +379,17 @@
     max-width:none;
   }
   .chat-detail > .panel-resizer[data-panel="composer"] {
-    flex:0 0 var(--workspace-resize-gutter);
-    /* Include the padded ends up to the chat frame, not just its content. */
-    width:calc(100% + 2 * var(--workspace-gutter));
+    /* Keep the same gap, extend the hit zone over the composer's top border. */
+    flex:0 0 calc(var(--workspace-resize-gutter) + var(--panel-resize-overlap));
+    margin-block-end:calc(-1 * var(--panel-resize-overlap));
+    width:100%;
     max-width:none;
-    margin-inline:calc(-1 * var(--workspace-gutter));
-    align-self:center;
+    align-self:stretch;
+  }
+  .chat-detail > .panel-resizer[data-panel="composer"]::before {
+    inset-inline:0;
+    inset-block-end:calc(var(--panel-resize-overlap) - 1px);
+    height:2px;
   }
   .workspace-content > .panel-resizer[data-panel="chat-list"] {
     /* The vertical divider also owns the otherwise dead bottom padding. */

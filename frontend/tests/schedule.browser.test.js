@@ -791,6 +791,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     // A fresh browser context has no local settings and restores the account value from the server.
     const newDevice = await calendar("admin");
     await newDevice.getByRole("button", { name: "Настройки", exact: true }).filter({ visible: true }).click();
+    await timezoneTrigger(newDevice).filter({ hasText: "Новосибирск" }).waitFor();
     assert.match(await timezoneTrigger(newDevice).textContent(), /Новосибирск/);
     const savedAuto = newDevice.waitForResponse(response => response.url().endsWith("/api/view-preferences") &&
       response.request().method() === "PATCH" && response.request().postDataJSON().values["value:settings.timezone"] === "auto");

@@ -82,7 +82,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("dialog", { name: "Настройки" }).count(), 0);
     assert.equal(await page.locator(".desktop-sidebar-settings").getAttribute("aria-current"), "page");
     assert.equal(await page.getByRole("region", { name: "Уведомления", exact: true }).count(), 1);
-    assert.equal(await page.getByRole("region", { name: "Оформление", exact: true }).count(), 1);
+    assert.equal(await page.getByRole("region", { name: "Микшер темы", exact: true }).count(), 1);
     assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
     const change = page.getByRole("button", { name: "Перенос или отмена урока" });
     const master = page.locator(".settings-device .push-toggle");
