@@ -1,36 +1,36 @@
 /* Static shared lesson palette: one set per theme. */
 :root {
-  --lesson-remaining-bg:#e2d6ee;
+  --lesson-remaining-bg:#eae2f2;
   --lesson-remaining-border:oklch(66% .09 305);
   --lesson-remaining-accent:#573777;
-  --lesson-queue-bg:#d5daf3;
+  --lesson-queue-bg:#e2e5f4;
   --lesson-queue-border:oklch(66% .09 265);
   --lesson-queue-accent:#3d477f;
-  --lesson-open-bg:#c6def1;
+  --lesson-open-bg:#dceaf5;
   --lesson-open-border:oklch(66% .09 235);
   --lesson-open-accent:#244c70;
-  --lesson-active-bg:#f5e2c9;
+  --lesson-active-bg:#f5e9db;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#a84700;
-  --lesson-past-bg:#efdae4;
-  --lesson-past-border:oklch(66% .14 345);
+  --lesson-past-bg:#f0e4ed;
+  --lesson-past-border:oklch(66% .11 325);
   --lesson-past-accent:#77518f;
 }
 :root[data-theme="dark-soft"] {
-  --lesson-remaining-bg:#41324d;
+  --lesson-remaining-bg:#352f44;
   --lesson-remaining-border:oklch(66% .09 305);
   --lesson-remaining-accent:#e4cdf9;
-  --lesson-queue-bg:#373a59;
+  --lesson-queue-bg:#30344a;
   --lesson-queue-border:oklch(66% .09 265);
   --lesson-queue-accent:#d6dcff;
-  --lesson-open-bg:#283d56;
+  --lesson-open-bg:#26394b;
   --lesson-open-border:oklch(66% .09 235);
   --lesson-open-accent:#d0eaff;
-  --lesson-active-bg:#493b2c;
+  --lesson-active-bg:#39332f;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#ff9b4d;
-  --lesson-past-bg:#493341;
-  --lesson-past-border:oklch(66% .14 345);
+  --lesson-past-bg:#38303e;
+  --lesson-past-border:oklch(66% .11 325);
   --lesson-past-accent:#d9bce9;
 }
 .ui-lesson-counter[data-counter="remaining"] {
