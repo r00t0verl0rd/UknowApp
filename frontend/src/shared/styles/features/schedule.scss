@@ -473,6 +473,7 @@
   font-weight:var(--type-control-weight);
 }
 .schedule-free-time-block.is-past > span {
+  color:#c499ff;
   font-size:calc(10px * var(--schedule-text-scale) * var(--slot-fit, 1));
   font-weight:500;
 }
