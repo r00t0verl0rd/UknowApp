@@ -993,3 +993,18 @@ body.schedule-pointer-lock {
 .schedule-calendar-filter-anchor { flex:none; display:flex; align-items:center; }
 .schedule-calendar-filter.is-active { color:var(--role-student); background:var(--role-student-soft); border-color:var(--role-student-border); }
 .schedule-student-menu-list { --participant-border:var(--role-student-border); }
+
+.schedule-summary-heading[data-role="teacher"] {
+  flex-direction:column-reverse;
+  gap:4px;
+}
+.schedule-summary-heading[data-role="teacher"] .schedule-statistics-title { flex:none; }
+.schedule-student-menu-anchor > .schedule-teacher-link {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+}
+.schedule-student-menu-anchor .ui-count-badge {
+  --schedule-counter-accent:var(--role-student);
+  color:var(--role-student);
+}
