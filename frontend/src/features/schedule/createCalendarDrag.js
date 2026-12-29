@@ -97,6 +97,7 @@ export function createCalendarDrag(options) {
       dayKey: track.dataset.calendarDate,
       minute: (event.clientY - bounds.top) * pixelsToMinutes,
       pixelsToMinutes,
+      tooltipSide: event.clientX < bounds.left + bounds.width / 2 ? "right" : "left",
     };
   };
   const moveFreeTime = (event, point) => {
@@ -106,11 +107,11 @@ export function createCalendarDrag(options) {
     if (!hasMoved) return;
     if (!drag.hasMoved) setActiveDrag({ ...drag, hasMoved: true });
     if (!point) return;
-    const { dayKey, minute, pixelsToMinutes } = point;
+    const { dayKey, minute, pixelsToMinutes, tooltipSide } = point;
     const startMinute = snapToCalendarStep(minute - drag.pointerOffsetY * pixelsToMinutes);
     if (Date.parse(slotStart(dayKey, startMinute)) <= options.now().getTime()) return;
-    if (drag.target?.dayKey === dayKey && drag.target?.startMinute === startMinute) return;
-    setActiveDrag({ ...drag, hasMoved: true, target: { dayKey, startMinute } });
+    if (drag.target?.dayKey === dayKey && drag.target?.startMinute === startMinute && drag.tooltipSide === tooltipSide) return;
+    setActiveDrag({ ...drag, hasMoved: true, tooltipSide, target: { dayKey, startMinute } });
   };
   const finishFreeTimeDrag = (event) => {
     const drag = activeDrag();
@@ -192,7 +193,7 @@ export function createCalendarDrag(options) {
       id: block?.id ?? "new-slot", create: !block, block, track, touch, pointerId: event.pointerId,
       pointerOffsetY: block ? event.clientY - bounds.top : 0,
       originX: event.clientX, originY: event.clientY,
-      tooltipSide: event.clientX < bounds.left + bounds.width / 2 ? "right" : "left",
+      tooltipSide: event.clientX < track.getBoundingClientRect().left + track.getBoundingClientRect().width / 2 ? "right" : "left",
       hasMoved: false,
       lockPageScroll: touch || window.matchMedia("(max-width: 640px)").matches,
     };
