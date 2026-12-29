@@ -1051,3 +1051,10 @@ body.schedule-pointer-lock {
 }
 
 .schedule-calendar-day { top:var(--schedule-date-sticky-top, 0px); }
+
+.schedule-calendar-day.is-today > span {
+  background:#ff9500;
+  border-color:#ff9500;
+  color:#171717;
+  box-shadow:none;
+}
