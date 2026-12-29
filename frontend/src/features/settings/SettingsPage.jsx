@@ -248,7 +248,7 @@ function TimezoneSettings(props) {
   </section>;
 }
 
-const moveLimits = [["student_move_limit", "Ученик"], ["teacher_move_limit", "Преподаватель"]];
+const moveLimits = [["student_move_limit", "Ученик"], ["teacher_move_limit", "Учитель"]];
 const moveCounts = [1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90, 0];
 
 function ScheduleSettings() {
