@@ -242,6 +242,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         LessonSlot.starts_at < int(end.timestamp()),
     )
     counter_details = {}
+    assigned_teachers = []
     if participant.role == "teacher":
         slots = slots.where(LessonSlot.teacher_id == participant.id)
         attached = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
@@ -276,6 +277,10 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
             LessonSlot.status == "open", LessonSlot.starts_at > now, LessonSlot.teacher_id.in_(teachers),
         )))
         counters = student_totals(db, [participant.id], now)[participant.id]
+        if role == "admin":
+            assigned_teachers = [{"id": user_id, "full_name": name} for user_id, name in db.execute(
+                select(User.id, User.full_name).where(User.id.in_(teachers), User.role == "teacher",
+                    User.archived_at.is_(None)).order_by(User.full_name, User.id)).all()]
     # Counters cover the full schedule, including dates outside the requested window.
     boundary = case((LessonSlot.status == "open", LessonSlot.starts_at), else_=LessonSlot.ends_at)
     upcoming = select(func.min(boundary)).where(
@@ -288,7 +293,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
     notice_hours = change_notice_hours(db)
-    return {"counters": counters, "counter_details": counter_details, "server_now": server_now,
+    return {"counters": counters, "counter_details": counter_details, "assigned_teachers": assigned_teachers, "server_now": server_now,
             "change_notice_hours": notice_hours,
             "change_notice_message": change_notice_message(notice_hours) if notice_hours else None,
             "next_counter_change_at": next_change, "slots": [{
