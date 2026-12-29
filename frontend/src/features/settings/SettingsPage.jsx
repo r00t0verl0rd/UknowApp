@@ -5,6 +5,7 @@ import { normalizeMix } from "../../shared/state/settings/themeMixer.js";
 import Button from "../../shared/components/Button.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import { request } from "../../shared/services/api.js";
+import { subscribeScheduleUpdates } from "../schedule/scheduleEvents.js";
 import { noticeOptions } from "../schedule/changeNotice.js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, timezoneSummary, searchTimezones, timezoneCatalogReady, timezoneCatalogFailed, loadTimezoneCatalog } from "../../shared/services/timezone.js";
@@ -258,18 +259,40 @@ function ScheduleSettings() {
   const revisions = new Map();
   const confirmed = new Map();
   const [loadVersion, setLoadVersion] = createSignal(0);
-  createEffect(() => loadVersion(), () => {
-    const controller = new AbortController();
-    setError("");
-    request("/api/schedule/settings", { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) {
-        Object.entries(data).forEach(([field, value]) => confirmed.set(field, value));
-        setPolicy(data);
-      }
-    }).catch(err => {
-      if (!controller.signal.aborted) setError(err.message);
-    });
-    return () => controller.abort();
+  const saving = new Map();
+  let active = true;
+  let refreshVersion = 0;
+  let controller;
+  async function refreshPolicy() {
+    const version = ++refreshVersion;
+    controller?.abort();
+    const currentController = new AbortController();
+    controller = currentController;
+    try {
+      const data = await request("/api/schedule/settings", { signal: currentController.signal });
+      if (!active || version !== refreshVersion) return;
+      setPolicy(current => {
+        const next = { ...data };
+        for (const [field, value] of Object.entries(data)) {
+          if (saving.has(field)) next[field] = current[field];
+          else confirmed.set(field, value);
+        }
+        return next;
+      });
+      setError("");
+    } catch (err) {
+      if (active && !currentController.signal.aborted && !policy()) setError(err.message);
+    }
+  }
+  createEffect(() => {
+    loadVersion();
+    void refreshPolicy();
+  });
+  const updates = subscribeScheduleUpdates(refreshPolicy);
+  onCleanup(() => {
+    active = false;
+    controller?.abort();
+    updates.dispose();
   });
   function save(event) {
     const select = event.currentTarget;
@@ -278,6 +301,7 @@ function ScheduleSettings() {
     if (!policy() || value === policy()[field]) return;
     const revision = (revisions.get(field) || 0) + 1;
     revisions.set(field, revision);
+    saving.set(field, revision);
     setPolicy(current => ({ ...current, [field]: value }));
     setError("");
     pending = pending.then(async () => {
@@ -296,6 +320,9 @@ function ScheduleSettings() {
           select.value = String(previous);
         }
         setError(err.message);
+      } finally {
+        if (saving.get(field) === revision) saving.delete(field);
+        if (active && !saving.size) void refreshPolicy();
       }
     });
   }
