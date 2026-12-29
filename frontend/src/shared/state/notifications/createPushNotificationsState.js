@@ -9,7 +9,7 @@ const INITIAL_STATE = {
   supported: false,
   enabled: false,
   permission: "default",
-  reason: "Проверяем поддержку уведомлений…",
+  reason: "Пуши выключены",
 };
 export function createPushNotificationsState(options) {
   const [pushState, setPushState] = createSignal(INITIAL_STATE);
@@ -48,9 +48,9 @@ export function createPushNotificationsState(options) {
         } finally {
           try {
             const state = await getPushNotificationState();
-            if (active) setPushState(state);
+            if (active && !pushBusy()) setPushState(state);
           } catch {
-            if (active) setPushState({ ...INITIAL_STATE, reason: "Не удалось проверить подписку" });
+            if (active && !pushBusy()) setPushState({ ...INITIAL_STATE, reason: "Не удалось проверить подписку" });
           }
           if (active) synchronizing = false;
         }
@@ -111,8 +111,8 @@ export function createPushNotificationsState(options) {
       return () => navigator.serviceWorker?.removeEventListener("message", respondToPush);
     },
   );
+  let requestedEnabled;
   const togglePushNotifications = async () => {
-    if (pushBusy() || synchronizing) return;
     if (!pushState().supported) {
       options.notify(pushState().reason, { kind: "info" });
       return;
@@ -121,17 +121,27 @@ export function createPushNotificationsState(options) {
       options.notify("Уведомления отключены в настройках устройства. Разрешите их для UknowSchool и попробуйте снова.", { kind: "info" });
       return;
     }
+    requestedEnabled = !pushState().enabled;
+    setPushState(current => ({ ...current, enabled: requestedEnabled }));
+    if (pushBusy()) return;
     setPushBusy(true);
     try {
-      if (pushState().enabled) {
+      while (synchronizing) await new Promise(resolve => setTimeout(resolve, 50));
+      while (requestedEnabled !== undefined) {
+      const target = requestedEnabled;
+      requestedEnabled = undefined;
+      if (!target) {
         await disablePushNotifications();
-        options.notify("Push-уведомления отключены");
+
       } else {
         await enablePushNotifications();
-        options.notify("Push-уведомления включены");
+
       }
-      setPushState(await getPushNotificationState());
+      const state = await getPushNotificationState();
+      if (requestedEnabled === undefined) setPushState(state);
+      }
     } catch (error) {
+      requestedEnabled = undefined;
       options.setError(error.message || "Пока не получилось изменить настройки уведомлений. Попробуйте ещё раз.");
       try {
         setPushState(await getPushNotificationState());
