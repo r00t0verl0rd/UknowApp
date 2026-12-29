@@ -110,36 +110,40 @@ export function createChatsController(options) {
       return true;
     });
   });
+  // Keep the sorted list stable while typing and skip the inactive admin inbox.
+  const orderedChats = createMemo(() => {
+    const role = options.profile?.role;
+    const admin = role === "admin";
+    const personalOnly = admin && options.personalState.chatSection === "personal";
+    const regular = personalOnly ? [] : role === "student"
+      ? options.chatState.chats.slice(0, 1) : options.chatState.chats;
+    const personal = admin && !personalOnly ? [] : options.personalState.personalChats;
+    return [...regular, ...personal].sort((a, b) => compareInboxChats(a, b, role));
+  });
+  const chatSearchIndex = createMemo(() => {
+    const role = options.profile?.role;
+    return orderedChats().map(chat => {
+      if (chat.type === "personal") return chat.title.toLocaleLowerCase("ru");
+      if (role === "student") return "";
+      const names = role === "admin"
+        ? chat.teacher.full_name + " " + chat.student.full_name
+        : chat.student.full_name + " " + chat.teacher.full_name;
+      return names.toLocaleLowerCase("ru");
+    });
+  });
   const visibleChats = createMemo(() => {
     const role = options.profile?.role;
     const query = options.chatState.chatSearch.trim().toLocaleLowerCase("ru");
-    const personal = options.personalState.personalChats.filter(
-      (chat) =>
-        (!query || chat.title.toLocaleLowerCase("ru").includes(query)) &&
-        (options.chatState.chatFilter === "all" || chatUnreadCount(chat, role) > 0),
-    );
-    const regular =
-      options.profile?.role === "student"
-        ? options.chatState.chats.slice(0, 1)
-        : options.chatState.chats.filter((chat) => {
-            const names =
-              options.profile?.role === "admin"
-                ? chat.teacher.full_name + " " + chat.student.full_name
-                : chat.student.full_name + " " + chat.teacher.full_name;
-            const matchesSearch = !query || names.toLocaleLowerCase("ru").includes(query);
-            const matchesFilter =
-              options.profile?.role !== "teacher" ||
-              options.chatState.chatFilter === "all" ||
-              chatUnreadCount(chat, role) > 0;
-            return matchesSearch && matchesFilter;
-          });
-    const rows =
-      options.profile?.role === "admin"
-        ? options.personalState.chatSection === "personal"
-          ? personal
-          : regular
-        : [...regular, ...personal];
-    return rows.sort((a, b) => compareInboxChats(a, b, role));
+    const rows = orderedChats();
+    const unreadOnly = options.chatState.chatFilter !== "all";
+    if (!query && !unreadOnly) return rows;
+    const names = query ? chatSearchIndex() : null;
+    return rows.filter((chat, index) => {
+      const personal = chat.type === "personal";
+      if (!personal && role === "student") return true;
+      if (unreadOnly && (personal || role === "teacher") && !chatUnreadCount(chat, role)) return false;
+      return !names || names[index].includes(query);
+    });
   });
   const viewport = createMessageViewport(options, activeChatKey, () => openingChatRequest);
   const openChat = async (chat, { restoring = false } = {}) => {
