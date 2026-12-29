@@ -63,6 +63,7 @@
 }
 
 /* Softer counter labels; calendar blocks retain their full accent. */
-:root[data-theme="dark-soft"] .ui-lesson-counter[data-counter] {
-  color:color-mix(in srgb, var(--schedule-counter-accent) 72%, var(--schedule-counter-bg));
+:root[data-theme="dark-soft"] .ui-lesson-counter[data-counter="queue"] {
+  --schedule-counter-accent:#a99acb;
+  color:var(--schedule-counter-accent);
 }
