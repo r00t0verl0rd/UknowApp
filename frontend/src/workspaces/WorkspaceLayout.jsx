@@ -8,6 +8,18 @@ import { viewAccountKey, installViewRestoration } from "../shared/services/viewS
 
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage.jsx"));
 
+// Begin loading the requested module during the press, before click navigation.
+function preparePage(page) {
+  switch (page) {
+    case "settings": return import("../features/settings/SettingsPage.jsx");
+    case "schedule": return import("../features/schedule/ParticipantSchedule.jsx");
+    case "chats": return import("./ChatsView.jsx");
+    case "users":
+    case "graph": return import("../features/users/index.js");
+    case "additional": return import("../features/administration/index.js");
+  }
+}
+
 // Одна разметка и один источник состояния для всех пунктов меню.
 function SidebarControl(options) {
   const Icon = dynamic(() => options.icon);
@@ -16,6 +28,11 @@ function SidebarControl(options) {
       type="button"
       class={["ui-menu-control", options.class ?? ""].filter(Boolean).join(" ")}
       aria-current={(options.current ?? false) ? "page" : undefined}
+      onPointerDown={event => {
+        if (event.isPrimary && event.button === 0 && !options.current) {
+          preparePage(options.page)?.catch(() => {});
+        }
+      }}
       onClick={options.onClick}
     >
       <Icon size={18} aria-hidden="true" />
@@ -120,7 +137,7 @@ export default function WorkspaceLayout(options) {
               <SidebarControl
                 icon={item.icon}
                 current={options.page === item.page}
-                onClick={() => navigate(item.page)}
+                page={item.page === "graph" && options.role !== "admin" ? undefined : item.page} onClick={() => navigate(item.page)}
               >
                 {item.label}
               </SidebarControl>
@@ -128,7 +145,7 @@ export default function WorkspaceLayout(options) {
           </For>
         </nav>
         <div class="sidebar-bottom">
-          <SidebarControl icon={Settings} class="desktop-sidebar-settings" current={options.page === "settings"} onClick={() => navigate("settings")}>
+          <SidebarControl page="settings" icon={Settings} class="desktop-sidebar-settings" current={options.page === "settings"} onClick={() => navigate("settings")}>
             Настройки
           </SidebarControl>
           {additionalItem() && (
@@ -136,7 +153,7 @@ export default function WorkspaceLayout(options) {
               icon={Info}
               class="desktop-admin-extra"
               current={options.page === additionalItem().page}
-              onClick={() => navigate(additionalItem().page)}
+              page="additional" onClick={() => navigate(additionalItem().page)}
             >
               {additionalItem().label}
             </SidebarControl>
