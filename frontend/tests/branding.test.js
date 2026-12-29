@@ -45,7 +45,7 @@ test("login and workspace share the original theme colors and local brand typogr
   }
 });
 
-test("light theme uses warm paper surfaces and readable brand accents", () => {
+test("light theme uses light lavender surfaces and readable brand accents", () => {
   const tokens = readFileSync(new URL("../src/shared/styles/core/tokens.scss", import.meta.url), "utf8");
   const light = tokens.split(':root[data-theme="dark-soft"]')[0];
   const rgb = name => {
@@ -58,8 +58,10 @@ test("light theme uses warm paper surfaces and readable brand accents", () => {
     .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
   for (const name of ["surface", "surface-input", "surface-soft", "canvas", "panel", "ui-control-bg", "workspace-chat-surface"]) {
     const [r, g, b] = rgb(name);
-    assert.ok(r > g && g > b && r - b >= 12 && b <= 238, `${name} must remain visibly warm and tinted, not white`);
+    assert.ok(b > r && r >= g && b - g >= 4 && g >= 215, `${name} must remain light lavender, not beige or white`);
   }
+  const [sr, sg, sb] = rgb("role-student-soft");
+  assert.ok(sr >= sg && sg > sb && sg - sb >= 35, "student surface must remain yellow");
   assert.ok(luminance("surface-input") > luminance("surface"));
   assert.ok(luminance("surface-soft") > luminance("panel"));
   assert.ok(luminance("panel") > luminance("surface"));
