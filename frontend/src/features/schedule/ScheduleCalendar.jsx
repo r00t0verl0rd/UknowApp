@@ -56,7 +56,7 @@ function CalendarSlotText(props) {
     fit();
     return () => { disposed = true; observer.disconnect(); };
   });
-  return <><span ref={name}>{props.name}</span><small ref={time}>{props.time}</small></>;
+  return <><span ref={name} hidden={!props.name}>{props.name}</span><small ref={time}>{props.time}</small></>;
 }
 
 export default function ScheduleCalendar(options) {
@@ -355,7 +355,7 @@ export default function ScheduleCalendar(options) {
                       const slotLabel = () => block().status === "open" ? "Свободное" : block().student_name ||
                         (props.role === "student" && props.canGrantLessons
                           ? props.people?.().find(person => String(person.id) === String(options.selectedParticipantId()))?.full_name || "Ученик"
-                          : block().status === "past" ? "Прошло" : "Вы записаны");
+                          : block().status === "past" ? "" : "Вы записаны");
                       const canEdit = () => options.canMove(block());
                       const isLive = () => {
                         if (block().status !== "booked") return false;
