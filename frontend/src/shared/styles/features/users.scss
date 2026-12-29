@@ -734,3 +734,61 @@
   border-color:color-mix(in srgb, var(--success) 45%, var(--ui-border));
   background:color-mix(in srgb, var(--success) 10%, var(--surface));
 }
+
+/* Align account facts instead of wrapping a cloud of capsules. */
+.user-details .user-details-summary {
+  display:grid;
+  gap:12px;
+  align-items:stretch;
+  font-size:13px;
+}
+.user-details .user-summary-identity {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+}
+.user-details .user-summary-identity .user-summary-pill > span { display:none; }
+.user-details .user-summary-group {
+  display:grid;
+  gap:7px;
+  min-width:0;
+  padding-top:10px;
+  border-top:1px solid var(--ui-border);
+}
+.user-details .user-summary-group h3,
+.user-details .user-summary-section-title {
+  margin:0;
+  color:var(--ink);
+  font-size:13px;
+  font-weight:650;
+}
+.user-details .user-summary-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 180px),1fr));
+  gap:9px 16px;
+}
+.user-details .user-summary-grid .user-summary-pill {
+  display:grid;
+  align-content:start;
+  gap:3px;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  font-size:12px;
+}
+.user-details .user-summary-grid .user-summary-pill > b {
+  font-size:13px;
+  font-weight:550;
+  font-variant-numeric:tabular-nums;
+}
+.user-details .user-summary-message { color:var(--muted); }
+.user-details .user-summary-note { font-size:12px; }
+.user-details .user-details-section { margin-top:12px; }
+.user-details .user-summary-section-title { padding:10px 0 6px; border-top:1px solid var(--ui-border); }
+.user-details .user-messenger-card:first-of-type { border-top:0; }
+.user-details .user-messenger-card > .messenger-reset {
+  white-space:normal;
+  text-align:left;
+  justify-content:flex-start;
+}
