@@ -434,6 +434,7 @@
   pointer-events:none;
   background:var(--past-glitch, none);
   opacity:.65;
+  filter:drop-shadow(0 0 1px var(--schedule-counter-accent));
 }
 .schedule-free-time-block.is-past::after {
   content:"";
@@ -442,16 +443,13 @@
   top:50%;
   width:calc(12px * var(--schedule-text-scale));
   height:calc(12px * var(--schedule-text-scale));
-  background-color:#fff;
+  background-color:var(--schedule-counter-accent);
   clip-path:polygon(
     8% 49%, 19% 38%, 40% 59%, 81% 18%,
     92% 29%, 40% 81%
   );
   transform:translateY(-50%);
   pointer-events:none;
-}
-:root[data-theme="light"] .schedule-free-time-block.is-past::after {
-  background-color:#85838a;
 }
 .schedule-free-time-block.is-live {
   border-color:#e85b00;
