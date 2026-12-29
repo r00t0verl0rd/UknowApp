@@ -77,3 +77,13 @@
 :root .schedule-calendar-day.is-today > span {
   background-color: color-mix(in srgb, #ff9500 88%, transparent);
 }
+
+
+// Match capsule-triggered detail panels to the frosted capsule surfaces.
+:root :is(.schedule-counter-popover, .schedule-balance-popover, .message-delivery-popover:popover-open) {
+  background-color: color-mix(in srgb, var(--surface) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, currentColor 12%, transparent),
+    0 8px 24px rgb(0 0 0 / 16%);
+}
