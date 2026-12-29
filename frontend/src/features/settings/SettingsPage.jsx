@@ -33,7 +33,7 @@ function DigitalReadout(props) {
       <For each={digits()}>{(digit, index) =>
         <g transform={`translate(${index() * 22} 0)`}>
           <For each={segments}>{(points, segment) =>
-            <polygon points={points} classList={{lit:digitSegments[digit]?.includes(String(segment()))}} />
+            <polygon points={points} class={digitSegments[digit]?.includes(String(segment())) ? "lit" : ""} />
           }</For>
         </g>
       }</For>
@@ -100,7 +100,7 @@ function MixerRange(props) {
         <For each={Array.from({ length: 21 }, (_, i) => i / 20)}>{t => {
           const p = position(t);
           return <rect x={p.x - 2} y={p.y + 13} width="4" height={Math.round(t * 20) % 5 === 0 ? 9 : 5}
-            rx="1" classList={{lit:t <= fraction()}} transform={`rotate(-16 ${p.x} ${p.y + 13})`} />;
+            rx="1" class={t <= fraction() ? "lit" : ""} transform={`rotate(-16 ${p.x} ${p.y + 13})`} />;
         }}</For>
       </g>
       <path class="theme-mixer-track" d={path()} />
