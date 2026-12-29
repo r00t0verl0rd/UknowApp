@@ -52,7 +52,7 @@ const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
   ["active", "Активные записи"], ["past", "Уроков завершено"],
 ];
-const teacherCounters = [["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
+const teacherCounters = [["open", "Открытые слоты"], ["queue", "В очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
   const origin = new Date();
   const link = readScheduleLink(window.location.search);
