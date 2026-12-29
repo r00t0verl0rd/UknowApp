@@ -13,7 +13,7 @@ export default function ScheduleParticipantPicker(options) {
   const participants = createMemo(() => (props.people?.() ?? []).slice().sort((a, b) =>
     participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
   let results;
-  createEffect(() => options.teacherJump?.(), jump => {
+  createEffect(() => options.participantJump?.(), jump => {
     if (!jump) return;
     setParticipantSearch("");
     savePersistentViewValue(props.viewAccountKey, searchKey, "");
