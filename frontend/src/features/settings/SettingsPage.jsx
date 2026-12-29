@@ -12,6 +12,36 @@ import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
+// Seven-segment numerals for the mixer readout.
+const segments = [
+  "3,1 13,1 15,3 13,5 3,5 1,3",
+  "14,5 16,3 18,5 18,12 16,14 14,12",
+  "14,16 16,14 18,16 18,23 16,25 14,23",
+  "3,23 13,23 15,25 13,27 3,27 1,25",
+  "0,16 2,14 4,16 4,23 2,25 0,23",
+  "0,5 2,3 4,5 4,12 2,14 0,12",
+  "3,12 13,12 15,14 13,16 3,16 1,14"
+];
+const digitSegments = {
+  "0":"012345", "1":"12", "2":"01643", "3":"01236", "4":"1256",
+  "5":"02536", "6":"023456", "7":"012", "8":"0123456", "9":"012356", "-":"6"
+};
+function DigitalReadout(props) {
+  const digits = () => String(props.value).split("");
+  return <span class="theme-mixer-readout" aria-hidden="true">
+    <svg viewBox={`0 0 ${digits().length * 22 - 4} 28`} style={{width:`${(digits().length * 22 - 4) / 28}em`}}>
+      <For each={digits()}>{(digit, index) =>
+        <g transform={`translate(${index() * 22} 0)`}>
+          <For each={segments}>{(points, segment) =>
+            <polygon points={points} classList={{lit:digitSegments[digit]?.includes(String(segment()))}} />
+          }</For>
+        </g>
+      }</For>
+    </svg>
+    <small>{props.unit}</small>
+  </span>;
+}
+
 // Sloped, softly curved faders with pointer and keyboard control.
 function MixerRange(props) {
   const fraction = () => (props.value - props.min) / (props.max - props.min);
@@ -44,6 +74,7 @@ function MixerRange(props) {
     <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 104"
       role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
       aria-valuemax={props.max} aria-valuenow={props.value}
+      aria-valuetext={`${props.value}${props.min < 0 ? "°" : "%"}`}
       onPointerDown={event => {
         if (event.button !== 0 || !event.isPrimary) return;
         activePointer = event.pointerId;
@@ -66,20 +97,21 @@ function MixerRange(props) {
         }
       }}>
       <g class="theme-mixer-ticks" aria-hidden="true">
-        <For each={Array.from({ length: 17 }, (_, i) => i / 16)}>{t => {
+        <For each={Array.from({ length: 21 }, (_, i) => i / 20)}>{t => {
           const p = position(t);
-          return <line x1={p.x} x2={p.x} y1={p.y + 13} y2={p.y + (Math.round(t * 16) % 4 === 0 ? 21 : 17)} />;
+          return <rect x={p.x - 2} y={p.y + 13} width="4" height={Math.round(t * 20) % 5 === 0 ? 9 : 5}
+            rx="1" classList={{lit:t <= fraction()}} transform={`rotate(-16 ${p.x} ${p.y + 13})`} />;
         }}</For>
       </g>
       <path class="theme-mixer-track" d={path()} />
       <path class="theme-mixer-live" d={path(fraction())} />
       <g class="theme-mixer-knob" transform={`translate(${point().x} ${point().y})`}>
-        <circle r="10" />
-        <path d="M -3 4 L 3 -4" />
+        <rect x="-9" y="-11" width="18" height="22" rx="4" />
+        <path d="M 0 -6 L 0 6" />
       </g>
     </svg>
     <div class="theme-mixer-fader-caption" aria-hidden="true">
-      <span>{props.label}</span><output>{props.value}{props.min < 0 ? "°" : "%"}</output>
+      <span>{props.label}</span><DigitalReadout value={props.value} unit={props.min < 0 ? "°" : "%"} />
     </div>
   </div>;
 }
