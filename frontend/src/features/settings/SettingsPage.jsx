@@ -72,7 +72,7 @@ function MixerRange(props) {
   };
   return <div class="theme-mixer-fader">
     <DigitalReadout value={props.value} unit={props.min < 0 ? "°" : "%"} />
-    <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 104"
+    <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 112"
       role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
       aria-valuemax={props.max} aria-valuenow={props.value}
       aria-valuetext={`${props.value}${props.min < 0 ? "°" : "%"}`}
