@@ -1,5 +1,9 @@
 # UknowApp
 
+[![SolidJS release watch](https://github.com/r00t0verl0rd/UknowApp/actions/workflows/solid-release-watch.yml/badge.svg)](https://github.com/r00t0verl0rd/UknowApp/actions/workflows/solid-release-watch.yml) · [Задачи по обновлению SolidJS](https://github.com/r00t0verl0rd/UknowApp/issues?q=is%3Aissue+is%3Aopen+SolidJS)
+
+Открытая задача SolidJS означает, что новый релиз требует анализа применимости к нашему коду. Проверка выполняется ежечасно; patch-обновления проходят тесты перед отправкой в `test`.
+
 Приложение онлайн-школы: веб-кабинет, чаты, файлы и уведомления. Telegram и MAX подключаются отдельными контейнерами. Веб-кабинет работает и без ботов.
 
 ## Новая установка

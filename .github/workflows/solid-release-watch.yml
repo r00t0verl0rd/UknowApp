@@ -1,0 +1,92 @@
+name: SolidJS release watch
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: solid-release-watch
+  cancel-in-progress: false
+jobs:
+  watch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: test
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Detect stable release and create review task
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: frontend
+        shell: bash
+        run: |
+          set -euo pipefail
+          current=$(node -p "require('./package.json').dependencies['solid-js']")
+          latest=$(npm view solid-js dist-tags.latest)
+          [[ "$current" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$latest" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$current" == "$latest" || "$(printf '%s\n' "$current" "$latest" | sort -V | tail -1)" != "$latest" ]]; then
+            exit 0
+          fi
+          title="SolidJS $latest: проверить возможности оптимизации"
+          existing=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&per_page=100" --jq '.[] | select(.pull_request == null) | .title' | grep -Fx "$title" || true)
+          if [[ -z "$existing" ]]; then
+            cat > /tmp/solid-review.md <<EOF
+          Обнаружен стабильный релиз SolidJS: $current → $latest.
+          Целевая ветка: test. Автоматически обновляются только patch-релизы после проверок.
+
+          [Официальные релизы](https://github.com/solidjs/solid/releases)
+          [npm solid-js](https://www.npmjs.com/package/solid-js)
+
+          **Задача для любого агента (ChatGPT, Codex, Copilot):**
+          1. Изучи все release notes между $current и $latest, включая signals и web.
+          2. Сопоставь изменения с фактическим использованием API в frontend/src.
+          3. Укажи конкретные файлы и функции, которые выиграют от новых API или исправлений.
+          4. Внеси только обоснованные изменения в test, сохрани поведение интерфейса.
+          5. Проверь сборку, unit и browser tests; измерь производительность до и после, если заявляется ускорение.
+          6. Если применимых изменений нет, укажи это и закрой задачу.
+
+          Это сигнал к анализу, а не доказательство наличия оптимизаций.
+          EOF
+            gh issue create --title "$title" --body-file /tmp/solid-review.md
+          fi
+          echo "version=$latest" >> "$GITHUB_OUTPUT"
+          if [[ "${current%.*}" == "${latest%.*}" ]]; then
+            echo "patch=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Update matching patch versions
+        if: steps.release.outputs.patch == 'true'
+        working-directory: frontend
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          npm view "@solidjs/web@$VERSION" version
+          npm view "@solidjs/signals@$VERSION" version
+          npm install --save-exact "solid-js@$VERSION" "@solidjs/web@$VERSION"
+          npm ci
+          npm run build
+          npm test
+      - name: Browser checks
+        if: steps.release.outputs.patch == 'true'
+        working-directory: frontend
+        run: |
+          npm install --no-save --package-lock=false playwright@1.56.1
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:browser
+      - name: Commit verified update to test
+        if: steps.release.outputs.patch == 'true'
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/package.json frontend/package-lock.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Upgrade SolidJS to $VERSION"
+          git push origin HEAD:refs/heads/test
