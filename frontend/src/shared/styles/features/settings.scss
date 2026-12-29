@@ -618,3 +618,23 @@
   svg { height:11px; }
   small { font-size:9px; }
 }
+
+/* Readout sits inside the upper-left corner of the fader. */
+.theme-mixer-fader {
+  position:relative;
+  > .theme-mixer-readout {
+    position:absolute;
+    top:6px;
+    left:8px;
+    z-index:1;
+    box-sizing:border-box;
+    min-height:20px;
+    height:20px;
+    padding:2px 4px;
+    gap:2px;
+    font-size:11px;
+    pointer-events:none;
+    svg { height:11px; }
+    small { font-size:9px; }
+  }
+}
