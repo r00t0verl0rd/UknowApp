@@ -401,14 +401,28 @@
 .theme-mixer-calendar [data-counter="open"] {
   --preview-bg:var(--lesson-open-bg);
   --preview-border:var(--lesson-open-border);
+  --preview-ink:var(--lesson-open-border);
 }
 .theme-mixer-calendar [data-counter="active"] {
   --preview-bg:var(--lesson-active-bg);
   --preview-border:var(--lesson-active-border);
+  --preview-ink:var(--lesson-active-accent);
 }
 .theme-mixer-calendar [data-counter="past"] {
   --preview-bg:var(--lesson-past-bg);
   --preview-border:var(--lesson-past-border);
+  --preview-ink:var(--lesson-past-accent);
+}
+.theme-mixer-calendar [data-counter="queue"],
+.theme-mixer-calendar [data-counter="remaining"] {
+  --preview-bg:var(--schedule-counter-bg);
+  --preview-border:var(--schedule-counter-border);
+  --preview-ink:var(--schedule-counter-accent);
+  border-radius:999px;
+}
+.theme-mixer-calendar span[data-counter] {
+  color:var(--preview-ink);
+  border-color:color-mix(in srgb, var(--preview-border) 58%, var(--preview-bg));
 }
 .theme-mixer input[type="range"] {
   width:100%;
