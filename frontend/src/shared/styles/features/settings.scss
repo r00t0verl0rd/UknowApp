@@ -722,3 +722,44 @@
   .settings-layout { grid-template-columns:minmax(0, 1.15fr) repeat(2, minmax(0, 1fr)); }
   .settings-left { display:contents; }
 }
+
+
+/* Identical semantic zones at every workspace width. */
+.settings-page {
+  --settings-zone-padding:12px;
+  --settings-zone-radius:var(--ui-radius-md);
+}
+.settings-notifications { --settings-accent:var(--role-student, #b58bdf); }
+.settings-timezone { --settings-accent:var(--role-teacher, #729cdb); }
+.settings-schedule { --settings-accent:var(--role-admin, #c59a65); }
+.settings-appearance { --settings-accent:var(--purple, #a58bd8); }
+.settings-device { --zone-accent:var(--role-student); }
+.settings-notification-list { --zone-accent:var(--role-teacher); }
+.settings-outgoing { --zone-accent:var(--role-admin); }
+.workspace-timezone-control { --zone-accent:var(--role-teacher); }
+.settings-rule-time { --zone-accent:var(--role-teacher); }
+.settings-rule-moves { --zone-accent:var(--role-admin); }
+.theme-mixer { --zone-accent:var(--purple); }
+.settings-page :is(.settings-device, .settings-notification-list, .settings-outgoing,
+  .workspace-timezone-control, .settings-rule-zone, .theme-mixer) {
+  box-sizing:border-box;
+  min-width:0;
+  padding:var(--settings-zone-padding);
+  border:1px solid color-mix(in srgb, var(--zone-accent, var(--settings-accent)) 25%, var(--ui-border));
+  border-radius:var(--settings-zone-radius);
+  background:color-mix(in srgb, var(--zone-accent, var(--settings-accent)) 8%, var(--surface-soft));
+}
+.settings-page .settings-rule-zone {
+  display:grid;
+  gap:10px;
+}
+.settings-page .settings-notification-list .workspace-settings-row {
+  padding-inline:0;
+}
+.settings-page .settings-zone-label { padding-inline:0; }
+.settings-page .settings-outgoing { margin-bottom:10px; }
+.settings-page .settings-section-icon {
+  background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
+  color:var(--settings-accent);
+}
+.settings-page .settings-device > .btn.push-toggle { flex:0 0 50px; width:50px; }
