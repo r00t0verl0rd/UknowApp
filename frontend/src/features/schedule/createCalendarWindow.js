@@ -1,4 +1,4 @@
-import { createEffect, onCleanup } from "solid-js";
+import { createEffect, flush, onCleanup } from "solid-js";
 import { calendarDefaultHour, calendarHourHeight } from "./calendarDates.js";
 
 export const windowDays = 42;
@@ -21,18 +21,26 @@ export function createCalendarWindow(options) {
   };
   // Browsers round scrollLeft even when responsive columns have fractional widths.
   const dayIndex = left => Math.floor((left + 0.5) / dayWidth);
-  function position(start, left, resetTime = null) {
+  function position(start, left, resetTime = null, followScroll = false) {
     const { minStart, maxStart } = windowBounds();
     const clampedStart = Math.max(minStart, Math.min(maxStart, start));
     // Preserve the visible date if the final virtual window shifts by fewer
     // than fourteen days at either hard boundary.
     const clampedLeft = left + (start - clampedStart) * dayWidth;
     adjusting = true;
-    options.setDayRangeStart(clampedStart);
+    const element = options.scrollElement();
+    const previousStart = options.dayRangeStart();
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
-      const element = options.scrollElement();
-      element.scrollLeft = clampedLeft;
+      if (element !== options.scrollElement() || !options.calendarActive()) {
+        adjusting = false;
+        return;
+      }
+      // Move the keyed columns and compensate the scroll position in the same
+      // frame. Keep any travel that occurred while waiting for this frame.
+      const nextLeft = followScroll ? element.scrollLeft + (previousStart - clampedStart) * dayWidth : clampedLeft;
+      flush(() => options.setDayRangeStart(clampedStart));
+      element.scrollLeft = nextLeft;
       if (resetTime !== null) element.scrollTop = resetTime;
       if (options.initialOffset != null && !initializedLink) {
         initializedLink = true;
@@ -46,6 +54,7 @@ export function createCalendarWindow(options) {
 
   function setCalendarScale(scale) {
     const element = options.scrollElement();
+    if ((Number(element.style.getPropertyValue("--schedule-scale")) || 1) === scale) return dayWidth;
     element.style.setProperty("--schedule-scale", scale);
     // Update before ResizeObserver runs so it won't scale the gesture offset twice.
     dayWidth = element.querySelector("[data-calendar-date]").getBoundingClientRect().width;
@@ -68,13 +77,13 @@ export function createCalendarWindow(options) {
     if (options.activeDrag()) return;
     const { minStart, maxStart } = windowBounds();
     if (left < dayWidth * edgeDays && start > minStart) {
-      position(start - shiftDays, left + shiftDays * dayWidth);
+      position(start - shiftDays, left + shiftDays * dayWidth, null, true);
     } else if (maxScroll - left < dayWidth * edgeDays && start < maxStart) {
-      position(start + shiftDays, left - shiftDays * dayWidth);
+      position(start + shiftDays, left - shiftDays * dayWidth, null, true);
     }
   }
 
-  createEffect(() => [options.calendarActive(), options.dayRangeStart()], ([active]) => {
+  createEffect(options.calendarActive, (active) => {
     if (!active) return;
     const element = options.scrollElement();
     if (savedView && observedElement !== element) {
@@ -83,10 +92,10 @@ export function createCalendarWindow(options) {
       element.scrollLeft = savedView.left;
     }
     observedElement = element;
-    const firstDay = element?.querySelector("[data-calendar-date]");
-    if (!firstDay) return;
+    const grid = element?.querySelector(".schedule-calendar");
+    if (!grid) return;
     const measure = () => {
-      const width = firstDay.getBoundingClientRect().width;
+      const width = grid.querySelector("[data-calendar-date]")?.getBoundingClientRect().width;
       if (!width || !element.clientWidth) return;
       // Classic scrollbars take up space; account for the horizontal one so
       // the last hour is visible without moving the default starting hour.
@@ -112,10 +121,12 @@ export function createCalendarWindow(options) {
     };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
-    observer.observe(firstDay);
+    observer.observe(grid);
     measure();
     onCleanup(() => {
       observer.disconnect();
+      cancelAnimationFrame(frame);
+      adjusting = false;
       savedView = { scale: Number(element.style.getPropertyValue("--schedule-scale")) || 1, top: element.scrollTop, left: element.scrollLeft };
     });
   });

@@ -112,7 +112,7 @@ function pinCalendarDates(calendar) {
   };
 }
 
-export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, suppressClick, cancelDrag, setCalendarScale }) {
+export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, suppressClick, cancelDrag, setCalendarScale, dayRangeStart }) {
   const doc = calendar.ownerDocument;
   const win = doc.defaultView;
   const releasePosition = preserveCalendarPosition(calendar);
@@ -121,6 +121,8 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   let frame = 0;
   let touchFrame = 0;
   let pendingDelta = 0;
+  let zoomFrame = 0;
+  let wheelZoom;
   let remainder = 0;
   function travel(state, delta) {
     // Carry fractional pixels across frames, including the slow end of a fling.
@@ -146,13 +148,13 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     const width = calendar.querySelector("[data-calendar-date]").getBoundingClientRect().width;
     const scale = Number(calendar.style.getPropertyValue("--schedule-scale")) || 1;
     return { scale, left, top,
-      day: (calendar.scrollLeft + start.x - left) / width,
+      day: dayRangeStart() + (calendar.scrollLeft + start.x - left) / width,
       baseY: (calendar.scrollTop + start.y - top) / scale };
   }
   function zoomAt(anchor, point, factor) {
     const next = Math.max(0.65, Math.min(2, anchor.scale * Math.pow(factor, zoomSensitivity)));
     const width = setCalendarScale(next);
-    calendar.scrollLeft = anchor.day * width - (point.x - anchor.left);
+    calendar.scrollLeft = (anchor.day - dayRangeStart()) * width - (point.x - anchor.left);
     calendar.scrollTop = anchor.baseY * next - (point.y - anchor.top);
   }
   function flushTouch() {
@@ -163,12 +165,27 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     } else if (pendingDelta && gesture) travel(gesture, pendingDelta);
     pendingDelta = 0;
   }
+  function flushWheelZoom() {
+    win.cancelAnimationFrame(zoomFrame);
+    zoomFrame = 0;
+    if (!wheelZoom) return;
+    const { anchor, point, factor } = wheelZoom;
+    wheelZoom = null;
+    zoomAt(anchor, point, factor);
+  }
+  function queueZoom(anchor, point, factor) {
+    wheelZoom = { anchor, point, factor };
+    if (!zoomFrame) zoomFrame = win.requestAnimationFrame(flushWheelZoom);
+  }
   function stopMomentum() {
     win.cancelAnimationFrame(frame);
     frame = 0;
   }
   function stop() {
     stopMomentum();
+    win.cancelAnimationFrame(zoomFrame);
+    zoomFrame = 0;
+    wheelZoom = null;
     win.cancelAnimationFrame(touchFrame);
     touchFrame = 0;
     pendingDelta = 0;
@@ -177,16 +194,17 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   }
   function wheel(event) {
     stopMomentum();
-    flushTouch();
+    if (touchFrame) flushTouch();
     if (activeDrag() || !event.cancelable || event.shiftKey) return;
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? calendar.clientHeight : 1;
     const delta = event.deltaY * unit;
     if ((event.ctrlKey || event.metaKey) && delta) {
       event.preventDefault();
       const point = { x: event.clientX, y: event.clientY };
-      zoomAt(zoomAnchor(point), point, Math.exp(-delta * 0.002));
+      queueZoom(wheelZoom?.anchor ?? zoomAnchor(point), point, (wheelZoom?.factor ?? 1) * Math.exp(-delta * 0.002));
       return;
     }
+    flushWheelZoom();
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
     scrollVertical(scrollChain(calendar), delta);
@@ -200,8 +218,9 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     const point = { x: event.clientX, y: event.clientY };
     if (event.type === "gesturestart") {
       stopMomentum();
+      flushWheelZoom();
       trackpad = zoomAnchor(point);
-    } else if (trackpad) zoomAt(trackpad, point, event.scale);
+    } else if (trackpad) queueZoom(trackpad, point, event.scale);
   }
   function touchStart(event) {
     if (event.touches.length !== 1) {

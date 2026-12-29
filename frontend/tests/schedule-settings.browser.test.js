@@ -37,6 +37,29 @@ test("only administrators can configure the school-wide lesson change notice", {
     };
     const control = page => page.locator(".settings-rule-time select");
     const admin = await settings("admin");
+    await admin.getByRole("button", { name: "Светлая", exact: true }).click();
+    for (const width of [390, 1440]) {
+      await admin.setViewportSize({ width, height: 900 });
+      assert.ok(await admin.locator(".settings-page").evaluate(page => {
+        // Resolve CSS color-mix and relative colors through the canvas color parser.
+        const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently:true });
+        const luminance = color => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          const rgb = [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3).map(n => n / 255)
+            .map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4);
+          return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722;
+        };
+        const bg = node => luminance(getComputedStyle(node).backgroundColor);
+        const base = luminance(getComputedStyle(document.documentElement).getPropertyValue("--surface"));
+        const zones = [...page.querySelectorAll(".settings-device, .settings-notification-list, .settings-outgoing, .workspace-timezone-control, .settings-rule-zone, .theme-mixer")];
+        const fields = [...page.querySelectorAll(".workspace-timezone-trigger, .settings-rule-zone select")];
+        return zones.length >= 5 && zones.every(zone => bg(zone) > base && bg(zone) >= bg(zone.closest(".settings-section"))) &&
+          fields.length >= 5 && fields.every(field => (bg(field) + .05) / (luminance(getComputedStyle(field).color) + .05) >= 4.5);
+      }), "light theme panels are brighter than the background and controls stay readable");
+    }
+    await admin.setViewportSize({ width:390, height:800 });
     const updates = { student_change_notice_hours: 72, teacher_change_notice_hours: 12,
       teacher_move_limit: 90, student_move_limit: 0 };
     for (const [field, value] of Object.entries(updates)) {

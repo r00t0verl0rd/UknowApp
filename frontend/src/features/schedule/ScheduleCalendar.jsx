@@ -36,7 +36,9 @@ function CalendarRangeLabel(props) {
 // operations forces a style recalculation for every lesson during a pinch.
 function createSlotObserver() {
   const observer = new ResizeObserver(entries => {
-    for (const { target } of entries) target.style.removeProperty("--slot-fit");
+    for (const { target } of entries) {
+      if (target.style.getPropertyValue("--slot-fit")) target.style.removeProperty("--slot-fit");
+    }
     const changes = [];
     for (const { target, contentRect: { width, height } } of entries) {
       if (!width || !height) continue;
@@ -163,7 +165,7 @@ export default function ScheduleCalendar(options) {
     onInitialDate: options.onInitialDate,
   });
   createEffect(calendarActive, (active) => {
-    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag, { resetClickGuard, suppressClick, cancelDrag, setCalendarScale });
+    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag, { resetClickGuard, suppressClick, cancelDrag, setCalendarScale, dayRangeStart });
     cancelDrag();
   });
   createEffect(() => [options.selectedParticipantId(), effectiveTimezone()], () => {
@@ -364,7 +366,7 @@ export default function ScheduleCalendar(options) {
             <For each={dates()} keyed={dayKey}>
               {(day) => (
                 <div
-                  class={["schedule-calendar-day-track", { "is-weekend": day().isWeekend }]}
+                  class={["schedule-calendar-day-track", { "is-weekend": day().isWeekend, "is-past-day": day().key < todayKey(), "is-today": day().key === todayKey() }]}
                   style={{ "--schedule-past-height": day().key < todayKey() ? "100%" : day().key === todayKey() ? `${currentMinute() / 1440 * 100}%` : "0%" }}
                   data-calendar-date={day().key}
                   aria-label={day().label}

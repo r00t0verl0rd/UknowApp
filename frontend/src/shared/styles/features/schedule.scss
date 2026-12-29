@@ -317,10 +317,8 @@
   grid-row:2;
   height:var(--schedule-day-height);
   min-width:0;
-  // Fixed track dimensions keep scroll distances stable when offscreen lessons are skipped.
-  @media (pointer: coarse) {
-    &:not(:has(.schedule-cursor-time-indicator, .is-dragging)) { content-visibility:auto; }
-  }
+  // Keep the day grid painted even just outside the viewport. Skipping entire
+  // columns causes visible rasterization flashes as they enter the scrollport.
   touch-action:pan-x pan-y pinch-zoom;
 }
 .schedule-calendar-day-track.is-weekend {
@@ -795,6 +793,11 @@ body.schedule-pointer-lock {
       transparent 1px var(--schedule-five-minute-height)
     );
   border-left:1px solid var(--ui-border);
+}
+.schedule-calendar-day-track.is-past-day::before {
+  display:none;
+}
+.schedule-calendar-day-track.is-today::before {
   clip-path:inset(var(--schedule-past-height, 0%) 0 0 0);
 }
 

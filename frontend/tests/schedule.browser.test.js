@@ -546,6 +546,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       await admin.waitForTimeout(250);
       const client = await admin.context().newCDPSession(admin);
       await client.send("Emulation.setTouchEmulationEnabled", {enabled:true, maxTouchPoints:2});
+      assert.ok(await grid.evaluate(el => [...el.querySelectorAll("[data-calendar-date]")]
+        .every(track => getComputedStyle(track).contentVisibility === "visible")),
+        "offscreen grid columns remain paintable on touch devices");
       const origin = await grid.evaluate(el => {
         const rect = el.getBoundingClientRect();
         return { x:Math.round(rect.left + rect.width * 0.58), y:Math.round(Math.max(rect.top, 160) + 140) };
@@ -568,11 +571,28 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       const beforeZoom = await readAnchor();
       for (const modifier of ["ctrlKey", "metaKey"]) {
         await grid.dispatchEvent("wheel", { [modifier]: true, deltaY: -100, clientX: origin.x, clientY: origin.y });
+        await admin.waitForFunction(width => document.querySelector("[data-calendar-date]").getBoundingClientRect().width > width, beforeZoom.width);
         const zoomed = await readAnchor();
         assert.ok(zoomed.width > beforeZoom.width && zoomed.height > beforeZoom.height);
         assert.ok(Math.abs(zoomed.day - beforeZoom.day) < 0.02);
         await grid.dispatchEvent("wheel", { [modifier]: true, deltaY: 100, clientX: origin.x, clientY: origin.y });
+        await admin.waitForFunction(width => Math.abs(document.querySelector("[data-calendar-date]").getBoundingClientRect().width - width) < 1, beforeZoom.width);
       }
+      // High-frequency trackpad events in one frame accumulate without losing
+      // their zoom distance, and preserve the date/time under the pointer.
+      const burst = delta => grid.evaluate(async (el, { point, delta }) => {
+        for (let i = 0; i < 24; i++) el.dispatchEvent(new WheelEvent("wheel", {
+          ctrlKey:true, deltaY:delta, clientX:point.x, clientY:point.y, cancelable:true, bubbles:true,
+        }));
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      }, { point:origin, delta });
+      await burst(-5);
+      const burstZoom = await readAnchor();
+      assert.ok(Math.abs(burstZoom.width / beforeZoom.width - Math.exp(.144)) < .02);
+      assert.ok(Math.abs(burstZoom.day - beforeZoom.day) < .02);
+      assert.ok(Math.abs(burstZoom.time - beforeZoom.time) < .002);
+      await burst(5);
+      assert.ok(Math.abs((await readAnchor()).width - beforeZoom.width) < 1);
       await pinch(55, 100);
       const enlarged = await readAnchor();
       const expectedZoom = (100 / 55) ** 0.6;
@@ -1072,7 +1092,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         region.scrollLeft = side > 0 ? region.scrollWidth - region.clientWidth : 0;
         const tracks = [...region.querySelectorAll("[data-calendar-date]")];
         const width = tracks[0].getBoundingClientRect().width;
-        return tracks[Math.floor(region.scrollLeft / width)].dataset.calendarDate;
+        const track = tracks[Math.floor(region.scrollLeft / width)];
+        window.rebaseAnchor = track;
+        return { date: track.dataset.calendarDate, left: track.getBoundingClientRect().left };
       }, direction);
       await student.waitForFunction(
         (initial) => document.querySelector("[data-calendar-date]")?.dataset.calendarDate !== initial,
@@ -1082,7 +1104,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         const region = document.querySelector(".schedule-calendar-scroll");
         const tracks = [...region.querySelectorAll("[data-calendar-date]")];
         const width = tracks[0].getBoundingClientRect().width;
-        return tracks[Math.floor(region.scrollLeft / width)]?.dataset.calendarDate === wanted;
+        return tracks[Math.floor(region.scrollLeft / width)]?.dataset.calendarDate === wanted.date &&
+          Math.abs(window.rebaseAnchor.getBoundingClientRect().left - wanted.left) <= 1 &&
+          window.rebaseAnchor.isConnected;
       }, target);
       assert.equal(await days.count(), 42);
     }

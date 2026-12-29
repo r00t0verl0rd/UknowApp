@@ -61,8 +61,9 @@ test("light theme uses warm paper surfaces and readable brand accents", () => {
     assert.ok(r > g && g > b && r - b >= 12 && b <= 238, `${name} must remain visibly warm and tinted, not white`);
   }
   assert.ok(luminance("surface-input") > luminance("surface"));
-  assert.ok(luminance("surface") > luminance("surface-soft"));
-  assert.ok(luminance("surface-soft") > luminance("canvas"));
+  assert.ok(luminance("surface-soft") > luminance("panel"));
+  assert.ok(luminance("panel") > luminance("surface"));
+  assert.ok(luminance("surface") > luminance("canvas"));
   for (const [fg, bg] of [
     ["ink", "surface"], ["muted", "surface-soft"], ["placeholder", "surface-input"],
     ["purple", "surface"], ["red", "surface"], ["button-text", "button-bg"],

@@ -766,9 +766,9 @@
   box-sizing:border-box;
   min-width:0;
   padding:var(--settings-zone-padding);
-  border:1px solid color-mix(in srgb, var(--zone-accent, var(--settings-accent)) 25%, var(--ui-border));
+  border:1px solid color-mix(in srgb, var(--zone-accent, var(--settings-accent)) var(--settings-zone-border-mix, 12%), var(--ui-border));
   border-radius:var(--settings-zone-radius);
-  background:color-mix(in srgb, var(--zone-accent, var(--settings-accent)) 8%, var(--surface-soft));
+  background:color-mix(in srgb, var(--zone-accent, var(--settings-accent)) var(--settings-zone-tint, 3%), var(--surface-soft));
 }
 .settings-page .settings-rule-zone {
   display:grid;
@@ -840,17 +840,24 @@
 }
 
 
-/* Match dropdowns to the inactive switch track in settings. */
+/* Keep the input surface readable and separate from the inactive switch. */
 :root[data-theme] .settings-page {
-  --settings-control-bg:color-mix(in srgb, var(--muted) 32%, var(--surface));
+  --settings-control-bg:var(--surface-input);
+  --settings-switch-off:color-mix(in srgb, var(--muted) 25%, var(--surface));
   --settings-control-text:var(--ink);
   --settings-control-arrow:var(--muted);
 }
 :root[data-theme="dark-soft"] .settings-page {
+  --settings-zone-tint:8%;
+  --settings-zone-border-mix:25%;
+  --settings-control-bg:color-mix(in srgb, var(--muted) 32%, var(--surface));
+  --settings-switch-off:var(--settings-control-bg);
   --settings-control-text:color-mix(in srgb, var(--ink) 82%, white);
   --settings-control-arrow:color-mix(in srgb, var(--muted) 85%, white);
 }
-:root[data-theme] .settings-page .btn.push-toggle:not([aria-pressed="true"]),
+:root[data-theme] .settings-page .btn.push-toggle:not([aria-pressed="true"]) {
+  background:var(--settings-switch-off);
+}
 :root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native,
 :root[data-theme] .settings-page .workspace-timezone-trigger {
   background:var(--settings-control-bg);

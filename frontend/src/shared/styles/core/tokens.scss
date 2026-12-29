@@ -47,9 +47,9 @@
   --ui-panel-hover-border: var(--ui-border-strong);
   --app-foreground: var(--ink);
   --app-background: var(--surface);
-  --surface-input: #F7EFE5;
-  --surface-soft: #DFD1C5;
-  --panel: #F2E7DB;
+  --surface-input: #FCF5EC;
+  --surface-soft: #FCF3E9;
+  --panel: #F3E9DD;
   --placeholder: #695553;
   --danger: #783040;
   --feedback-error: #7A421C;
@@ -70,8 +70,8 @@
   --ink: #30232D;
   --muted: #5E4E50;
   --line: #C9B5A7;
-  --surface: #EDE1D3;
-  --canvas: #D7C6B9;
+  --surface: #E9DCCD;
+  --canvas: #E2D2C4;
   --lavender-soft: #DCC3DE;
   --purple-glow: rgba(101, 79, 124, 0.09);
   --red-glow: rgba(179, 92, 107, 0.13);
@@ -82,7 +82,7 @@
   --ui-radius-lg: 16px;
   --ui-border: #CEBAAF;
   --ui-border-strong: #A68A80;
-  --ui-control-bg: #E8DAD0;
+  --ui-control-bg: #F0E4D9;
   --ui-control-hover: #E4CDDA;
   --ui-control-text: #51364D;
   --ui-selected-bg: #D9BED8;
@@ -93,7 +93,7 @@
   --ui-shadow-card: 0 4px 14px rgba(54, 46, 66, 0.045);
   --ui-focus-color: #78655F;
   --ui-focus: 0 0 0 2px rgba(120, 101, 95, 0.24);
-  --button-bg: #E7D7CD;
+  --button-bg: #EBDDD3;
   --button-bg-hover: #E3C9D8;
   --button-border: #CDB5B4;
   --button-border-hover: #B08AA6;
@@ -135,7 +135,7 @@
   --menu-hover-bg: var(--ui-control-hover);
   --menu-hover-border: var(--ui-border-strong);
   --workspace-gutter: 8px;
-  --workspace-chat-surface: #E6D7C9;
+  --workspace-chat-surface: #EFE3D6;
   --workspace-chat-border: var(--ui-border);
   --workspace-background: var(--surface);
 }
