@@ -199,6 +199,7 @@
   --schedule-label-height:26px;
   box-sizing:border-box;
   --schedule-scale:1;
+  --schedule-text-scale:clamp(.9, calc(.75 + var(--schedule-scale) * .25), 1.3);
   --schedule-hour-height:calc(var(--schedule-base-hour) * var(--schedule-scale));
   --schedule-five-minute-height:calc(var(--schedule-hour-height) / 12);
   --schedule-day-height:calc(var(--schedule-hour-height) * 24);
@@ -249,7 +250,7 @@
   place-items:center;
   min-width:0;
   pointer-events:none;
-  font-size:12px;
+  font-size:calc(12px * var(--schedule-text-scale));
 }
 .schedule-calendar-day > span,
 .schedule-calendar-time > span {
@@ -288,7 +289,7 @@
   display:grid;
   grid-template-rows:var(--schedule-label-height);
   place-items:center;
-  font-size:11px;
+  font-size:calc(11px * var(--schedule-text-scale));
 }
 .schedule-calendar-time > span {
   padding:2px 5px;
@@ -354,7 +355,7 @@
   padding:2px 5px;
   border-radius:5px;
   color:#fff;
-  font-size:10px;
+  font-size:calc(10px * var(--schedule-text-scale));
   font-weight:var(--type-heading-weight);
   line-height:1.2;
   white-space:nowrap;
@@ -434,15 +435,15 @@
   max-width:100%;
   overflow:hidden;
   overflow-wrap:anywhere;
-  font-size:11.5px;
+  font-size:calc(11.5px * var(--schedule-text-scale));
   font-weight:var(--type-control-weight);
-  line-height:13.5px;
+  line-height:calc(13.5px * var(--schedule-text-scale));
 }
 .schedule-free-time-block > small {
   flex:none;
-  font-size:11px;
+  font-size:calc(11px * var(--schedule-text-scale));
   font-weight:500;
-  line-height:11px;
+  line-height:calc(11px * var(--schedule-text-scale));
   white-space:nowrap;
 }
 .schedule-free-time-block.is-dragging {
@@ -523,10 +524,10 @@ body.schedule-pointer-lock {
     grid-template-columns:44px repeat(var(--schedule-day-count), var(--schedule-day-width));
   }
   .schedule-calendar-day {
-    font-size:11px;
+    font-size:calc(11px * var(--schedule-text-scale));
   }
   .schedule-calendar-time {
-    font-size:10px;
+    font-size:calc(10px * var(--schedule-text-scale));
   }
   .schedule-calendar-time > span {
     padding-inline:4px;
@@ -540,13 +541,13 @@ body.schedule-pointer-lock {
     padding:0 4px;
   }
   .schedule-free-time-block > small {
-    font-size:10.5px;
+    font-size:calc(10.5px * var(--schedule-text-scale));
   }
   .schedule-current-time-indicator > span,
   .schedule-cursor-time-indicator > span {
     top:-9px;
     padding:1px 3px;
-    font-size:8px;
+    font-size:calc(8px * var(--schedule-text-scale));
   }
   .schedule-cursor-time-indicator > span {
     right:2px;
