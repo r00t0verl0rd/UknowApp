@@ -892,3 +892,61 @@ body.schedule-pointer-lock {
 }
 .schedule-student-menu-list { max-height:240px; overflow:auto; }
 .schedule-student-menu-list button { display:block; width:100%; text-align:left; }
+
+/* Compact relationship navigation, using the existing role palette. */
+.schedule-summary-heading {
+  flex-wrap:nowrap;
+  min-width:0;
+  max-width:100%;
+  gap:clamp(4px, 1vw, 12px);
+  white-space:nowrap;
+}
+.schedule-summary-heading .schedule-statistics-title {
+  flex:0 1 auto;
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  color:var(--role-teacher);
+}
+.schedule-summary-heading[data-role="student"] .schedule-statistics-title { color:var(--role-student); }
+.schedule-assigned-teachers {
+  flex:0 1 auto;
+  min-width:0;
+  flex-wrap:nowrap;
+  justify-content:flex-start;
+  align-items:center;
+  margin:0;
+  gap:4px;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.schedule-assigned-teachers::-webkit-scrollbar { display:none; }
+.schedule-assigned-label { flex:none; color:var(--muted); }
+.schedule-teacher-link {
+  flex:none;
+  white-space:nowrap;
+  border:1px solid var(--role-teacher-border);
+  background:var(--role-teacher-soft);
+  color:var(--role-teacher);
+  border-radius:999px;
+  padding:4px 9px;
+  text-decoration:none;
+  font-size:12px;
+}
+.schedule-student-menu-anchor { flex:none; }
+.schedule-student-menu-anchor > .schedule-teacher-link {
+  border-color:var(--role-student-border);
+  background:var(--role-student-soft);
+  color:var(--role-student);
+}
+.schedule-teacher-link:hover:not(:disabled) { box-shadow:inset 0 0 0 1px currentColor; }
+.schedule-teacher-link:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:2px; }
+.schedule-student-menu { border-color:var(--ui-border); color:var(--ink); }
+.schedule-student-menu input { border-color:var(--ui-border); }
+.schedule-student-menu-list { --participant-accent:var(--role-student); --participant-soft:var(--role-student-soft); }
+@media (max-width:640px) {
+  .schedule-summary-heading .schedule-statistics-title { font-size:12px; }
+  .schedule-assigned-label { display:none; }
+  .schedule-teacher-link { font-size:11px; padding:4px 7px; }
+  .schedule-assigned-teachers { max-width:58%; }
+}
