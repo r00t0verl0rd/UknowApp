@@ -15,6 +15,7 @@ import Modal from "../../shared/components/Modal.jsx";
 import Button from "../../shared/components/Button.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
+import IconFilterSelect from "../../shared/components/IconFilterSelect.jsx";
 const messengers = [
   { platform: "telegram", label: "Telegram", accountId: telegramId },
   { platform: "max", label: "MAX", accountId: maxId },
@@ -61,9 +62,7 @@ export default function UsersPage(options) {
             onInput={(e) => options.setSearch(e.target.value)}
           />
         </div>
-        <span class="user-sort-field" title="Сортировка пользователей">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h6" /></svg>
-          <select class="user-sort"
+        <IconFilterSelect title="Сортировка пользователей"
           aria-label="Сортировка пользователей"
           value={options.userSort}
           onChange={(e) => options.setUserSort(e.target.value)}
@@ -72,8 +71,7 @@ export default function UsersPage(options) {
           <option value="name-desc">Имя: Я — А</option>
           <option value="teachers">Сначала учителя</option>
           <option value="students">Сначала ученики</option>
-        </select>
-        </span>
+        </IconFilterSelect>
         {!options.archived && <Button
           variant="primary"
           class="user-add-btn ui-toolbar-control"
