@@ -247,8 +247,10 @@
 .schedule-calendar-day {
   position:sticky;
   top:0;
-  // Grid labels float above the grid background, but below slots and time markers.
-  z-index:1;
+  // Keep date pills above lessons and time markers throughout vertical scrolling.
+  z-index:20;
+  align-self:start;
+  height:var(--schedule-header-height);
   display:grid;
   place-items:center;
   min-width:0;
