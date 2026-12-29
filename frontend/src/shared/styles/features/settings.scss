@@ -844,3 +844,37 @@
     align-self:start;
   }
 }
+
+
+/* Match dropdowns to the inactive switch track in settings. */
+:root[data-theme] .settings-page {
+  --settings-control-bg:color-mix(in srgb, var(--muted) 32%, var(--surface));
+  --settings-control-text:var(--ink);
+  --settings-control-arrow:var(--muted);
+}
+:root[data-theme="dark-soft"] .settings-page {
+  --settings-control-text:color-mix(in srgb, var(--ink) 82%, white);
+  --settings-control-arrow:color-mix(in srgb, var(--muted) 85%, white);
+}
+:root[data-theme] .settings-page .btn.push-toggle:not([aria-pressed="true"]),
+:root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native,
+:root[data-theme] .settings-page .workspace-timezone-trigger {
+  background:var(--settings-control-bg);
+}
+:root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native,
+:root[data-theme] .settings-page .workspace-timezone-trigger {
+  color:var(--settings-control-text);
+}
+:root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native option {
+  background:var(--surface);
+  color:var(--settings-control-text);
+}
+:root[data-theme] .settings-page .ui-toolbar-select::after,
+:root[data-theme] .settings-page .workspace-timezone-trigger > svg {
+  color:var(--settings-control-arrow);
+}
+:root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native:not(:disabled):hover,
+:root[data-theme] .settings-page .workspace-timezone-trigger:hover {
+  background:var(--ui-control-hover);
+  color:var(--settings-control-text);
+}
