@@ -41,7 +41,7 @@ export function saveTimezone(account, value) {
   savePersistentViewValue(account, preferenceKey, value);
 }
 export function installBrowserTimezoneTracking() {
-  const refresh = () => { setBrowserZone(browserZoneKey()); setClock(Date.now()); };
+  const refresh = () => { if (document.hidden) return; setBrowserZone(browserZoneKey()); setClock(Date.now()); };
   window.addEventListener("focus", refresh);
   document.addEventListener("visibilitychange", refresh);
   const timer = window.setInterval(refresh, 60_000);
@@ -52,17 +52,26 @@ export function installBrowserTimezoneTracking() {
   };
 }
 const zoneFormatters = new Map();
-const zoneFormatter = (zone, options) => {
-  const key = zone + "|" + JSON.stringify(options);
-  if (!zoneFormatters.has(key)) zoneFormatters.set(key, new Intl.DateTimeFormat("en-GB", { ...options, timeZone: zone }));
+const zoneFormatter = (zone, options, locale = "en-GB") => {
+  const key = locale + "|" + zone + "|" + JSON.stringify(options);
+  if (!zoneFormatters.has(key)) zoneFormatters.set(key, new Intl.DateTimeFormat(locale, { ...options, timeZone: zone }));
   return zoneFormatters.get(key);
 };
+// Cache by exact second so DST transitions retain their original boundaries.
+const offsetsByInstant = new Map();
 export function timezoneOffsetMinutes(zone, instant = new Date()) {
   const date = new Date(instant);
+  const second = Math.floor(date.getTime() / 1000);
+  const key = zone + "|" + second;
+  const cached = offsetsByInstant.get(key);
+  if (cached !== undefined) return cached;
   const parts = zoneFormatter(zone, { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(date);
   const values = Object.fromEntries(parts.filter(p => p.type !== "literal").map(p => [p.type, Number(p.value)]));
   const equivalent = Date.UTC(values.year, values.month - 1, values.day, values.hour, values.minute, values.second);
-  return Math.round((equivalent - Math.floor(date.getTime() / 1000) * 1000) / 60_000);
+  const offset = Math.round((equivalent - second * 1000) / 60_000);
+  if (offsetsByInstant.size >= 2048) offsetsByInstant.delete(offsetsByInstant.keys().next().value);
+  offsetsByInstant.set(key, offset);
+  return offset;
 }
 export function offsetLabel(minutes) {
   const absolute = Math.abs(minutes);
@@ -90,7 +99,7 @@ function supportedGeographicZones(data) {
   if (geographicZones) return geographicZones;
   const supported = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
   const canonical = new Set();
-  geographicZones = ["UTC", ...data.zoneIds, ...supported].filter(zone => {
+  geographicZones = [...new Set(["UTC", ...data.zoneIds, ...supported])].filter(zone => {
     try {
       const key = new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
       if (canonical.has(key)) return false;
@@ -132,8 +141,7 @@ export function searchTimezones(search, date = new Date()) {
     .map(entry => entry.zone);
 }
 export function timezoneSummary(zone, date = new Date()) {
-  timezoneEntries(date);
-  const entry = catalogByZone?.get(zone);
+  const entry = catalogMinute === Math.floor(new Date(date).getTime() / 60_000) ? catalogByZone?.get(zone) : undefined;
   return { city: entry?.city ?? timezoneCity(zone), offset: offsetLabel(entry?.offset ?? timezoneOffsetMinutes(zone, date)) };
 }
 function wallDateInZone(date, zone) {
@@ -143,7 +151,7 @@ export function wallDate(date) {
   return wallDateInZone(new Date(date), activeTimezone());
 }
 export function formatZoned(date, options) {
-  return new Intl.DateTimeFormat("ru-RU", { ...options, timeZone: activeTimezone() }).format(new Date(date));
+  return zoneFormatter(activeTimezone(), options, "ru-RU").format(new Date(date));
 }
 export function zonedSlotStart(day, minute, zone = activeTimezone()) {
   const [year, month, dayOfMonth] = day.split("-").map(Number);
