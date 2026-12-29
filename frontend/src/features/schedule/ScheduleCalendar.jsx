@@ -66,7 +66,7 @@ export default function ScheduleCalendar(options) {
     activeDrag, cancelDrag, startDrag, calendarPoint,
     moveFreeTime, finishFreeTimeDrag, consumeDragClick, resetClickGuard, suppressClick, hasTouchPress,
   } = createCalendarDrag({ ...options, scrollElement: () => calendarScroll });
-  const { goToToday, handleCalendarScroll } = createCalendarWindow({
+  const { goToToday, handleCalendarScroll, setCalendarScale } = createCalendarWindow({
     calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
     navigationBounds, scrollElement: () => calendarScroll, activeDrag,
     initialOffset: options.initialDate ? calendarDayOffset(options.initialDate, options.origin) : null,
@@ -74,7 +74,7 @@ export default function ScheduleCalendar(options) {
     onInitialDate: options.onInitialDate,
   });
   createEffect(calendarActive, (active) => {
-    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag, { resetClickGuard, suppressClick });
+    if (active && calendarScroll) return installCalendarScroll(calendarScroll, activeDrag, { resetClickGuard, suppressClick, cancelDrag, setCalendarScale });
     cancelDrag();
   });
   createEffect(() => [options.selectedParticipantId(), effectiveTimezone()], () => {
@@ -251,7 +251,7 @@ export default function ScheduleCalendar(options) {
           id={`schedule-calendar-${props.viewKey}`}
           class="schedule-calendar-scroll"
           data-view-scroll-key={props.viewKey}
-          style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour, "--schedule-hour-height": `${calendarHourHeight}px` }}
+          style={{ "--schedule-visible-hour-count": hours.length - calendarDefaultHour, "--schedule-base-hour": `${calendarHourHeight}px` }}
           role="region"
           aria-label="Календарь по датам"
           aria-hidden={String(!calendarVisible())}
@@ -271,7 +271,7 @@ export default function ScheduleCalendar(options) {
               <For each={hours}>{(hour) => <div class="schedule-calendar-time"><span>{hour}</span></div>}</For>
               <div
                 class="schedule-current-time-indicator"
-                style={{ top: `${currentMinute() / 60 * calendarHourHeight}px` }}
+                style={{ top: `${currentMinute() / 1440 * 100}%` }}
                 aria-label={`Текущее время ${formatCalendarTime(Math.floor(currentMinute()))}`}
               ><span>{formatCalendarTime(Math.floor(currentMinute()))}</span></div>
             </div>
@@ -305,7 +305,7 @@ export default function ScheduleCalendar(options) {
                   {indicator()?.dayKey === day().key && !isPast(day().key, indicator().minute) && (
                     <div
                       class={["schedule-cursor-time-indicator", { "is-left": indicator().side === "left" }]}
-                      style={{ top: `${indicator().minute / 60 * calendarHourHeight}px` }}
+                      style={{ top: `${indicator().minute / 1440 * 100}%` }}
                       aria-hidden="true"
                     ><span>{formatCalendarTime(indicator().minute)}</span></div>
                   )}
@@ -338,8 +338,8 @@ export default function ScheduleCalendar(options) {
                           aria-label={`${slotLabel()}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
                           aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block())))}
                           style={{
-                            top: `${block().startMinute / 60 * calendarHourHeight}px`,
-                            height: `${freeTimeDuration / 60 * calendarHourHeight}px`,
+                            top: `${block().startMinute / 1440 * 100}%`,
+                            height: `${freeTimeDuration / 1440 * 100}%`,
                           }}
                           onPointerDown={(event) => {
                             if (!canEdit() || options.busy()) return;

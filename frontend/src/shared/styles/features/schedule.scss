@@ -197,10 +197,12 @@
 .schedule-calendar-scroll {
   --schedule-label-height:26px;
   box-sizing:border-box;
+  --schedule-scale:1;
+  --schedule-hour-height:calc(var(--schedule-base-hour) * var(--schedule-scale));
   --schedule-five-minute-height:calc(var(--schedule-hour-height) / 12);
   --schedule-day-height:calc(var(--schedule-hour-height) * 24);
   /* Dates overlay the hours. Only the border and scrollbar need extra space. */
-  height:calc(var(--schedule-visible-hour-count) * var(--schedule-hour-height) + 1px + var(--schedule-horizontal-scrollbar-height, 0px));
+  height:calc(var(--schedule-visible-hour-count) * var(--schedule-base-hour) + 1px + var(--schedule-horizontal-scrollbar-height, 0px));
   overflow-anchor:none;
   max-width:100%;
   overflow:auto;
@@ -208,13 +210,8 @@
   background:var(--surface);
   overscroll-behavior-x:contain;
   overscroll-behavior-y:none;
-  touch-action:pan-x pinch-zoom;
-}
-@media (max-width:1366px) {
-  // Take over one-finger swipes without disabling two-finger browser zoom.
-  .schedule-calendar-scroll {
-    touch-action:pinch-zoom;
-  }
+  // Calendar gestures are local. Browser zoom remains available outside the grid.
+  touch-action:none;
 }
 .schedule-calendar-frame > .ui-disclosure-panel {
   overflow-anchor:none;
@@ -233,7 +230,9 @@
 .schedule-calendar {
   isolation:isolate;
   display:grid;
-  grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 184px));
+  --schedule-base-width:184px;
+  --schedule-day-width:calc(var(--schedule-base-width) * var(--schedule-scale));
+  grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width));
   grid-template-rows:0 auto;
   width:max-content;
   min-width:100%;
@@ -515,9 +514,9 @@ body.schedule-pointer-lock {
     font-size:12px;
   }
   .schedule-calendar {
-    --schedule-day-width:clamp(136px, 33vw, 154px);
+    --schedule-base-width:clamp(136px, 33vw, 154px);
     @supports (width:round(1vw, 1px)) {
-      --schedule-day-width:clamp(136px, round(33vw, 1px), 154px);
+      --schedule-base-width:clamp(136px, round(33vw, 1px), 154px);
     }
     grid-template-columns:44px repeat(var(--schedule-day-count), var(--schedule-day-width));
   }

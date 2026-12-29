@@ -42,8 +42,18 @@ export function createCalendarWindow(options) {
     });
   }
 
+  function setCalendarScale(scale) {
+    const element = options.scrollElement();
+    element.style.setProperty("--schedule-scale", scale);
+    // Update before ResizeObserver runs so it won't scale the gesture offset twice.
+    dayWidth = element.querySelector("[data-calendar-date]").getBoundingClientRect().width;
+    maxScroll = element.scrollWidth - element.clientWidth;
+    return dayWidth;
+  }
+
   function goToToday() {
     if (!dayWidth) return;
+    if (options.scrollElement().style.getPropertyValue("--schedule-scale")) setCalendarScale(1);
     const today = options.navigationBounds().todayOffset;
     position(today - shiftDays, shiftDays * dayWidth, calendarDefaultHour * calendarHourHeight);
   }
@@ -108,5 +118,5 @@ export function createCalendarWindow(options) {
   });
   onCleanup(() => cancelAnimationFrame(frame));
 
-  return { goToToday, handleCalendarScroll };
+  return { goToToday, handleCalendarScroll, setCalendarScale };
 }

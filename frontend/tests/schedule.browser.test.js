@@ -515,6 +515,55 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await filterInput.evaluate(el => document.activeElement === el), false);
     await filterButton.click();
     await filterInput.waitFor({ state: "hidden" });
+    {
+      const grid = admin.locator(".schedule-calendar-scroll");
+      await grid.evaluate(el => { el.scrollIntoView({block:"start"}); el.scrollTop = 240; });
+      await admin.waitForTimeout(250);
+      const client = await admin.context().newCDPSession(admin);
+      await client.send("Emulation.setTouchEmulationEnabled", {enabled:true, maxTouchPoints:2});
+      const origin = await grid.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        return { x:Math.round(rect.left + rect.width * 0.58), y:Math.round(Math.max(rect.top, 160) + 140) };
+      });
+      const readAnchor = () => grid.evaluate((el, point) => {
+        const times = el.querySelector(".schedule-calendar-time-track").getBoundingClientRect();
+        const width = el.querySelector("[data-calendar-date]").getBoundingClientRect().width;
+        return {day:(el.scrollLeft + point.x - times.right) / width, time:(point.y - times.top) / times.height,
+          width, height:times.height, pageScale:visualViewport.scale};
+      }, origin);
+      const pinch = async (from, to) => {
+        for (let step = 0; step <= 6; step++) {
+          const radius = from + (to - from) * step / 6;
+          await client.send("Input.dispatchTouchEvent", { type:step ? "touchMove" : "touchStart",
+            touchPoints:[-1,1].map((sign,id) => ({id, x:origin.x + sign * radius, y:origin.y})) });
+        }
+        await client.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
+        await admin.waitForTimeout(120);
+      };
+      const beforeZoom = await readAnchor();
+      for (const modifier of ["ctrlKey", "metaKey"]) {
+        await grid.dispatchEvent("wheel", { [modifier]: true, deltaY: -100, clientX: origin.x, clientY: origin.y });
+        const zoomed = await readAnchor();
+        assert.ok(zoomed.width > beforeZoom.width && zoomed.height > beforeZoom.height);
+        assert.ok(Math.abs(zoomed.day - beforeZoom.day) < 0.02);
+        await grid.dispatchEvent("wheel", { [modifier]: true, deltaY: 100, clientX: origin.x, clientY: origin.y });
+      }
+      await pinch(55, 100);
+      const enlarged = await readAnchor();
+      assert.ok(enlarged.width > beforeZoom.width * 1.5 && enlarged.height > beforeZoom.height * 1.5);
+      await pinch(115, 50);
+      const reduced = await readAnchor();
+      assert.ok(reduced.width < beforeZoom.width && reduced.height < beforeZoom.height);
+      for (const point of [enlarged, reduced]) {
+        assert.ok(Math.abs(point.day - beforeZoom.day) < 0.02);
+        assert.ok(Math.abs(point.time - beforeZoom.time) < 0.002);
+        assert.equal(point.pageScale, beforeZoom.pageScale);
+      }
+      await client.send("Emulation.setTouchEmulationEnabled", {enabled:false});
+      await client.detach();
+      await admin.locator(".schedule-calendar-nav-return").click();
+      await admin.waitForFunction(() => document.querySelector(".schedule-calendar-scroll").scrollTop === 480);
+    }
     const teacherColumnCounts = new Set();
     for (const width of [320, 375, 390, 540, 768, 1280, 1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });

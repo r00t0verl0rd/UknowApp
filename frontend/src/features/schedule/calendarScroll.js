@@ -94,7 +94,7 @@ function pinCalendarDates(calendar) {
       calendar.style.setProperty("--schedule-date-sticky-top", offset + "px");
     }
   }
-  function queue() { if (!frame) frame = win.requestAnimationFrame(update); }
+  function queue(event) { if (event?.target !== calendar && !frame) frame = win.requestAnimationFrame(update); }
   doc.addEventListener("scroll", queue, { capture: true, passive: true });
   win.addEventListener("resize", queue);
   const observer = new ResizeObserver(queue);
@@ -111,7 +111,7 @@ function pinCalendarDates(calendar) {
   };
 }
 
-export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, suppressClick }) {
+export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, suppressClick, cancelDrag, setCalendarScale }) {
   const doc = calendar.ownerDocument;
   const win = doc.defaultView;
   const releasePosition = preserveCalendarPosition(calendar);
@@ -120,14 +120,46 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   let frame = 0;
   let touchFrame = 0;
   let pendingDelta = 0;
+  let remainder = 0;
+  function travel(state, delta) {
+    // Carry fractional pixels across frames, including the slow end of a fling.
+    const distance = delta + remainder;
+    const pixels = Math.round(distance);
+    remainder = distance - pixels;
+    if (!pixels) return true;
+    if (state.direction === "vertical") return scrollVertical(state.chain, pixels) !== 0;
+    const before = calendar.scrollLeft;
+    calendar.scrollLeft += pixels;
+    return calendar.scrollLeft !== before;
+  }
+  function pinchPoint([a, b]) {
+    return {
+      x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2,
+      distance: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+    };
+  }
+  function zoomAnchor(start) {
+    const rect = calendar.getBoundingClientRect();
+    const left = calendar.querySelector(".schedule-calendar-time-track").getBoundingClientRect().right;
+    const top = rect.top + calendar.clientTop;
+    const width = calendar.querySelector("[data-calendar-date]").getBoundingClientRect().width;
+    const scale = Number(calendar.style.getPropertyValue("--schedule-scale")) || 1;
+    return { scale, left, top,
+      day: (calendar.scrollLeft + start.x - left) / width,
+      baseY: (calendar.scrollTop + start.y - top) / scale };
+  }
+  function zoomAt(anchor, point, factor) {
+    const next = Math.max(0.8, Math.min(2, anchor.scale * factor));
+    const width = setCalendarScale(next);
+    calendar.scrollLeft = anchor.day * width - (point.x - anchor.left);
+    calendar.scrollTop = anchor.baseY * next - (point.y - anchor.top);
+  }
   function flushTouch() {
     win.cancelAnimationFrame(touchFrame);
     touchFrame = 0;
-    if (pendingDelta && gesture?.direction === "horizontal") {
-      calendar.scrollLeft += pendingDelta;
-    } else if (gesture?.chain && pendingDelta) {
-      scrollVertical(gesture.chain, pendingDelta);
-    }
+    if (gesture?.direction === "pinch") {
+      zoomAt(gesture, gesture.point, gesture.point.distance / gesture.start.distance);
+    } else if (pendingDelta && gesture) travel(gesture, pendingDelta);
     pendingDelta = 0;
   }
   function stopMomentum() {
@@ -139,26 +171,51 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     win.cancelAnimationFrame(touchFrame);
     touchFrame = 0;
     pendingDelta = 0;
+    remainder = 0;
     gesture = null;
   }
   function wheel(event) {
     stopMomentum();
     flushTouch();
-    // Keep horizontal/diagonal date swipes and browser zoom native.
-    if (activeDrag() || event.ctrlKey || event.shiftKey || !event.cancelable ||
-        Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+    if (activeDrag() || !event.cancelable || event.shiftKey) return;
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? calendar.clientHeight : 1;
+    const delta = event.deltaY * unit;
+    if ((event.ctrlKey || event.metaKey) && delta) {
+      event.preventDefault();
+      const point = { x: event.clientX, y: event.clientY };
+      zoomAt(zoomAnchor(point), point, Math.exp(-delta * 0.002));
+      return;
+    }
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
-    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? calendar.clientHeight : 1;
-    scrollVertical(scrollChain(calendar), event.deltaY * scale);
+    scrollVertical(scrollChain(calendar), delta);
+  }
+  // Safari sends trackpad pinches as gesture events instead of Ctrl+wheel.
+  let trackpad;
+  function trackpadZoom(event) {
+    if (activeDrag()) return;
+    event.preventDefault();
+    if (gesture) return;
+    const point = { x: event.clientX, y: event.clientY };
+    if (event.type === "gesturestart") {
+      stopMomentum();
+      trackpad = zoomAnchor(point);
+    } else if (trackpad) zoomAt(trackpad, point, event.scale);
   }
   function touchStart(event) {
-    if (event.touches.length !== 1) { suppressClick(); return; }
+    if (event.touches.length !== 1) {
+      cancelDrag();
+      suppressClick();
+      if (event.touches.length !== 2 || !calendar.contains(event.touches[0].target)) return;
+      const start = pinchPoint(event.touches);
+      gesture = { direction:"pinch", start, point:start, ...zoomAnchor(start) };
+      return;
+    }
     if (activeDrag()) return;
     resetClickGuard();
     const touch = event.touches[0];
-    gesture = { id: touch.identifier, x: touch.clientX, y: touch.clientY,
+    gesture = { x: touch.clientX, y: touch.clientY,
       lastX: touch.clientX, horizontalScale: horizontalTouchScale(win.innerWidth),
-      fromEditableSlot: Boolean(event.target.closest(".schedule-free-time-block.is-editable")),
       lastY: touch.clientY, lastTime: performance.now(), velocity: 0, direction: null };
   }
   function touchMove(event) {
@@ -167,9 +224,17 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       stop();
       return;
     }
-    if (!gesture || event.touches.length !== 1) return;
-    const touch = event.touches[0];
-    if (touch.identifier !== gesture.id) return;
+    if (gesture?.direction === "pinch" && event.touches.length === 2) {
+      if (event.cancelable) event.preventDefault();
+      gesture.point = pinchPoint(event.touches);
+      if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
+      return;
+    }
+  }
+  // Pointer events arrive before the browser's touchmove threshold on phones.
+  function pan(touch) {
+    if (touch.pointerType !== "touch" || !touch.isPrimary || !gesture ||
+        gesture.direction === "pinch" || activeDrag()) return;
     if (!gesture.direction) {
       const dx = Math.abs(touch.clientX - gesture.x);
       const dy = Math.abs(touch.clientY - gesture.y);
@@ -177,19 +242,11 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       gesture.direction = dy > dx ? "vertical" : "horizontal";
       if (gesture.direction === "vertical") gesture.chain = scrollChain(calendar);
     }
-    if (!event.cancelable) return;
-    if (gesture.direction === "horizontal") {
-      // Larger touch screens travel further per swipe; no uncontrolled fling.
-      if (win.innerWidth > 1366 && !gesture.fromEditableSlot) return;
-      event.preventDefault();
-      pendingDelta += (gesture.lastX - touch.clientX) * gesture.horizontalScale;
-      gesture.lastX = touch.clientX;
-      if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
-      return;
-    }
-    event.preventDefault();
     const now = performance.now();
-    const delta = gesture.lastY - touch.clientY;
+    const delta = gesture.direction === "horizontal"
+      ? (gesture.lastX - touch.clientX) * gesture.horizontalScale
+      : gesture.lastY - touch.clientY;
+    gesture.lastX = touch.clientX;
     const sample = Math.max(-2.5, Math.min(2.5, delta / Math.max(8, now - gesture.lastTime)));
     gesture.velocity = gesture.velocity * 0.35 + sample * 0.65;
     gesture.lastTime = now;
@@ -202,17 +259,16 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     const ended = gesture;
     gesture = null;
     if (ended?.direction) suppressClick();
-    if (ended?.direction !== "vertical" || performance.now() - ended.lastTime > 90 ||
+    if (!ended?.direction || ended.direction === "pinch" || performance.now() - ended.lastTime > 90 ||
         win.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let velocity = ended.velocity;
     let last = performance.now();
     function glide(now) {
-      const dt = Math.min(32, now - last);
+      const dt = Math.max(0, Math.min(48, now - last));
       last = now;
-      velocity *= Math.pow(0.94, dt / 16);
+      velocity *= Math.pow(ended.direction === "horizontal" ? 0.88 : 0.94, dt / 16);
       if (Math.abs(velocity) < 0.04 || activeDrag()) { frame = 0; return; }
-      const moved = scrollVertical(ended.chain, velocity * dt);
-      frame = Math.abs(moved) > 0.01 ? win.requestAnimationFrame(glide) : 0;
+      frame = travel(ended, velocity * dt) ? win.requestAnimationFrame(glide) : 0;
     }
     frame = win.requestAnimationFrame(glide);
   }
@@ -222,6 +278,9 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   }
   // Cancel ongoing momentum on any new touch, including outside this calendar.
   doc.addEventListener("touchstart", stop, { capture: true, passive: true });
+  calendar.addEventListener("gesturestart", trackpadZoom, { passive: false });
+  calendar.addEventListener("gesturechange", trackpadZoom, { passive: false });
+  calendar.addEventListener("pointermove", pan, { passive: false });
   calendar.addEventListener("wheel", wheel, { passive: false });
   calendar.addEventListener("touchstart", touchStart, { passive: true });
   calendar.addEventListener("touchmove", touchMove, { passive: false });
@@ -232,6 +291,9 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     releaseDates();
     stop();
     doc.removeEventListener("touchstart", stop, true);
+    calendar.removeEventListener("gesturestart", trackpadZoom);
+    calendar.removeEventListener("gesturechange", trackpadZoom);
+    calendar.removeEventListener("pointermove", pan);
     calendar.removeEventListener("wheel", wheel);
     calendar.removeEventListener("touchstart", touchStart);
     calendar.removeEventListener("touchmove", touchMove);
