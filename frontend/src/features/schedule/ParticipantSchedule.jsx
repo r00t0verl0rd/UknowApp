@@ -75,7 +75,7 @@ export default function ParticipantSchedule(props) {
   const calendarConfig = {
     get open() { return props.open && Boolean(selectedParticipantId()); },
     get role() { return selectedRole(); },
-    get canFilterStudents() { return Boolean(props.participant && props.role === "teacher"); },
+    get canFilterStudents() { return selectedRole() === "teacher" && Boolean(props.participant ? props.role === "teacher" : props.canManageSlots); },
     get canGrantLessons() { return props.canGrantLessons; },
     get canEditSlots() { return teacherSlotsEditable(); },
     get canManageSlots() { return props.canManageSlots; },
