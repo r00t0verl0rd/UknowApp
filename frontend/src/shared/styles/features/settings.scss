@@ -591,3 +591,30 @@
     font-weight:700;
   }
 }
+
+/* Keep each fader label and digital readout on one compact line. */
+.theme-mixer-fader-caption {
+  display:flex;
+  flex-wrap:nowrap;
+  align-items:center;
+  justify-content:space-between;
+  gap:4px;
+  min-height:20px;
+  font-size:clamp(9px, 2.5vw, 11px);
+  line-height:20px;
+  letter-spacing:0;
+  white-space:nowrap;
+  > span:first-child { min-width:0; }
+}
+.theme-mixer-fader-caption .theme-mixer-readout {
+  flex:0 0 auto;
+  box-sizing:border-box;
+  min-height:20px;
+  height:20px;
+  padding:2px 4px;
+  gap:2px;
+  font-size:11px;
+  line-height:1;
+  svg { height:11px; }
+  small { font-size:9px; }
+}
