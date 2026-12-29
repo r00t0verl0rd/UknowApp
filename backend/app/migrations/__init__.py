@@ -107,6 +107,39 @@ def add_role_change_notice(connection):
             operations.add_column(table.name, table.c[name])
 
 
+def migrate_teacher_student_notes(connection):
+    import json
+
+    from app.models import TeacherStudentNote, User, ViewPreference
+
+    notes = TeacherStudentNote.__table__
+    prefs = ViewPreference.__table__
+    users = User.__table__
+    notes.create(connection, checkfirst=True)
+    roles = dict(connection.execute(users.select().with_only_columns(users.c.id, users.c.role)).all())
+    prefix = "value:student.note."
+    rows = connection.execute(prefs.select().where(prefs.c.name.startswith(prefix))).mappings().all()
+    for row in rows:
+        teacher_id = row["user_id"]
+        suffix = row["name"][len(prefix):]
+        if not suffix.isdecimal() or roles.get(teacher_id) != "teacher":
+            continue
+        student_id = int(suffix)
+        if roles.get(student_id) != "student" or row["account_key"] != f"teacher:{teacher_id}":
+            continue
+        value = json.loads(row["value"])
+        if not isinstance(value, str):
+            continue
+        existing = connection.execute(notes.select().where(
+            notes.c.teacher_id == teacher_id, notes.c.student_id == student_id,
+        )).first()
+        if existing is None:
+            connection.execute(notes.insert().values(teacher_id=teacher_id, student_id=student_id, note=value))
+        connection.execute(prefs.delete().where(
+            prefs.c.account_key == row["account_key"], prefs.c.name == row["name"],
+        ))
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -136,6 +169,7 @@ MIGRATIONS = (
     ("2026-12-28-schedule-settings", create_schedule_settings),
     ("2026-12-30-move-limits", add_move_limits),
     ("2026-12-30-role-change-notice", add_role_change_notice),
+    ("2026-12-30-teacher-student-notes", migrate_teacher_student_notes),
 )
 
 
