@@ -69,7 +69,7 @@ export default function ScheduleCalendar(options) {
   const {
     activeDrag, cancelDrag, startDrag, calendarPoint,
     moveFreeTime, finishFreeTimeDrag, consumeDragClick, resetClickGuard, suppressClick, hasTouchPress,
-  } = createCalendarDrag({ ...options, scrollElement: () => calendarScroll });
+  } = createCalendarDrag({ ...options, scrollElement: () => calendarScroll, createSlot: (key, minute) => createSlot(key, minute) });
   const { goToToday, handleCalendarScroll, setCalendarScale } = createCalendarWindow({
     calendarActive, dayRangeStart, setDayRangeStart: options.setDayRangeStart, setVisibleDayOffset,
     navigationBounds, scrollElement: () => calendarScroll, activeDrag,
@@ -177,10 +177,8 @@ export default function ScheduleCalendar(options) {
   const isPast = (dayKey, minute) => {
     return dayKey < todayKey() || (dayKey === todayKey() && minute <= currentMinute());
   };
-  const addFreeTime = (event, day) => {
-    if (consumeDragClick()) return;
-    const bounds = event.currentTarget.getBoundingClientRect();
-    const startMinute = snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 24 * 60);
+  const createSlot = (key, startMinute) => {
+    const day = { key };
     if (options.busy() || isPast(day.key, startMinute)) return;
     const participantId = options.selectedParticipantId();
     if (!participantId) {
@@ -200,6 +198,11 @@ export default function ScheduleCalendar(options) {
     } catch (error) {
       options.setScheduleNotice(error.message);
     }
+  };
+  const addFreeTime = (event, day) => {
+    if (consumeDragClick() || event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    createSlot(day.key, snapToCalendarStep((event.clientY - bounds.top) / bounds.height * 1440));
   };
   return (
     <div class="schedule-calendar-frame">
@@ -267,7 +270,7 @@ export default function ScheduleCalendar(options) {
           ref={(element) => { calendarScroll = element; }}
           onScroll={handleCalendarScroll}
           onPointerDown={event => {
-            if (event.isPrimary) resetClickGuard();
+            if (event.isPrimary && !hasTouchPress()) resetClickGuard();
             if (event.pointerType === "touch") setCursorPosition(null);
           }}
         >
@@ -289,6 +292,10 @@ export default function ScheduleCalendar(options) {
                   style={{ "--schedule-past-height": day().key < todayKey() ? "100%" : day().key === todayKey() ? `${currentMinute() / 1440 * 100}%` : "0%" }}
                   data-calendar-date={day().key}
                   aria-label={day().label}
+                  onPointerDown={event => {
+                    if (props.canEditSlots && !options.busy() && event.pointerType === "touch" && !event.target.closest(".schedule-free-time-block")) startDrag(event);
+                  }}
+                  onContextMenu={event => { if (hasTouchPress() || event.pointerType === "touch") event.preventDefault(); }}
                   onClick={props.canEditSlots ? (event) => addFreeTime(event, day()) : undefined}
                   onPointerMove={(event) => {
                     if (event.pointerType === "touch") return;
@@ -358,6 +365,11 @@ export default function ScheduleCalendar(options) {
                           onClick={(event) => {
                             event.stopPropagation();
                             if (event.detail !== 0 && consumeDragClick()) return;
+                            if (!options.busy() && (event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents) && options.canDeleteOpen(block())) {
+                              options.setFormError("");
+                              options.setConfirmation({ block: block(), action: "close" });
+                              return;
+                            }
                             if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canEdit())) options.openAction(block());
                           }}
                         >
