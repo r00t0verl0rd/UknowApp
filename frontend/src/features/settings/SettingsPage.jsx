@@ -12,17 +12,16 @@ import { viewAccountKey } from "../../shared/services/viewSession.js";
 import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
-// Independent mirrored serpentine sliders with continuous horizontal dragging.
+// Sloped, softly curved faders with pointer and keyboard control.
 function MixerRange(props) {
-  const lower = () => props.min === 0;
   const fraction = () => (props.value - props.min) / (props.max - props.min);
-  const wavePoint = t => ({
+  const position = t => ({
     x: 16 + 208 * t,
-    y: 58 + (lower() ? 1 : -1) * 32 * Math.sin(2 * Math.PI * t)
+    y: 83 - 62 * t + 5 * Math.sin(2 * Math.PI * t)
   });
-  const point = () => wavePoint(fraction());
-  const path = (end = 1) => Array.from({ length: 97 }, (_, i) => {
-    const p = wavePoint(end * i / 96);
+  const point = () => position(fraction());
+  const path = (end = 1) => Array.from({ length: 65 }, (_, i) => {
+    const p = position(end * i / 64);
     return (i ? "L" : "M") + p.x + " " + p.y;
   }).join(" ");
   const set = value => props.onInput(Math.max(props.min, Math.min(props.max, Math.round(value))));
@@ -34,42 +33,55 @@ function MixerRange(props) {
   };
   const move = event => {
     const svg = event.currentTarget;
+    const matrix = svg.getScreenCTM();
+    if (!matrix) return;
     const p = svg.createSVGPoint();
     p.x = event.clientX; p.y = event.clientY;
-    const local = p.matrixTransform(svg.getScreenCTM().inverse());
+    const local = p.matrixTransform(matrix.inverse());
     set(props.min + (local.x - 16) / 208 * (props.max - props.min));
   };
-  return <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 116"
-    role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
-    aria-valuemax={props.max} aria-valuenow={props.value}
-    style={{"width":"100%","min-width":"0","display":"block","justify-self":"center","touch-action":"none","cursor":"pointer","color":"var(--purple)"}}
-    onPointerDown={event => {
-      if (event.button !== 0 || !event.isPrimary) return;
-      activePointer = event.pointerId;
-      event.currentTarget.focus();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      move(event);
-    }}
-    onPointerMove={event => {
-      if (activePointer !== event.pointerId) return;
-      if (event.pointerType === "mouse" && !(event.buttons & 1)) { release(event); return; }
-      move(event);
-    }}
-    onPointerUp={release}
-    onPointerCancel={release}
-    onLostPointerCapture={() => { activePointer = null; }}
-    onKeyDown={event => {
-      const delta = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-10, PageUp:10}[event.key];
-      if (delta !== undefined || event.key === "Home" || event.key === "End") {
-        event.preventDefault();
-        set(event.key === "Home" ? props.min : event.key === "End" ? props.max : props.value + delta);
-      }
-    }}>
-    <path d={path()} fill="none" stroke="currentColor" opacity=".22" stroke-width="8" stroke-linecap="round"/>
-    <path d={path(fraction())}
-      fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round"/>
-    <circle cx={point().x} cy={point().y} r="10" fill="currentColor"/>
-  </svg>;
+  return <div class="theme-mixer-fader">
+    <svg id={props.id} class="theme-mixer-arc" viewBox="0 0 240 104"
+      role="slider" tabindex="0" aria-label={props.label} aria-valuemin={props.min}
+      aria-valuemax={props.max} aria-valuenow={props.value}
+      onPointerDown={event => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        activePointer = event.pointerId;
+        event.currentTarget.focus();
+        event.currentTarget.setPointerCapture(event.pointerId);
+        move(event);
+      }}
+      onPointerMove={event => {
+        if (activePointer !== event.pointerId) return;
+        if (event.pointerType === "mouse" && !(event.buttons & 1)) { release(event); return; }
+        move(event);
+      }}
+      onPointerUp={release} onPointerCancel={release}
+      onLostPointerCapture={() => { activePointer = null; }}
+      onKeyDown={event => {
+        const delta = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-10, PageUp:10}[event.key];
+        if (delta !== undefined || event.key === "Home" || event.key === "End") {
+          event.preventDefault();
+          set(event.key === "Home" ? props.min : event.key === "End" ? props.max : props.value + delta);
+        }
+      }}>
+      <g class="theme-mixer-ticks" aria-hidden="true">
+        <For each={Array.from({ length: 17 }, (_, i) => i / 16)}>{t => {
+          const p = position(t);
+          return <line x1={p.x} x2={p.x} y1={p.y + 13} y2={p.y + (Math.round(t * 16) % 4 === 0 ? 21 : 17)} />;
+        }}</For>
+      </g>
+      <path class="theme-mixer-track" d={path()} />
+      <path class="theme-mixer-live" d={path(fraction())} />
+      <g class="theme-mixer-knob" transform={`translate(${point().x} ${point().y})`}>
+        <circle r="10" />
+        <path d="M -3 4 L 3 -4" />
+      </g>
+    </svg>
+    <div class="theme-mixer-fader-caption" aria-hidden="true">
+      <span>{props.label}</span><output>{props.value}{props.min < 0 ? "°" : "%"}</output>
+    </div>
+  </div>;
 }
 
 function ThemeMixer(props) {
@@ -97,7 +109,7 @@ function ThemeMixer(props) {
         <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
       </div>
     </div>
-    <div style={{display:"grid","grid-template-columns":"minmax(0, 1fr) minmax(0, 1fr)",gap:"0",width:"min(100%, 320px)","justify-self":"center","align-items":"center"}}>
+    <div style={{display:"grid","grid-template-columns":"repeat(auto-fit, minmax(min(150px, 100%), 1fr))",gap:"12px",width:"100%","justify-self":"center","align-items":"center"}}>
     <MixerRange id="theme-mixer-range" label="Сдвиг оттенков" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
     <MixerRange id="theme-mixer-variation" label="Разнообразие" min={0} max={100} value={draft().variation}
