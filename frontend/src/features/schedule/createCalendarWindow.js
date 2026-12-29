@@ -29,7 +29,12 @@ export function createCalendarWindow(options) {
     frame = requestAnimationFrame(() => {
       const element = options.scrollElement();
       element.scrollLeft = clampedLeft;
-      if (resetTime !== null) element.scrollTop = resetTime;
+      if (resetTime !== null) {
+        const track = element.querySelector(".schedule-calendar-time-track");
+        const grid = element.querySelector(".schedule-calendar");
+        const header = track && grid ? track.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
+        element.scrollTop = resetTime + header;
+      }
       if (options.initialOffset != null && !initializedLink) {
         initializedLink = true;
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
