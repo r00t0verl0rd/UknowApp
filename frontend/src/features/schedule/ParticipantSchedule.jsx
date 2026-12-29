@@ -317,42 +317,7 @@ export default function ParticipantSchedule(props) {
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
             {!props.participant && <div class="schedule-summary-heading" data-role={selectedRole()}>
               <h2 class="schedule-statistics-title" title={selectedParticipant()?.full_name}>{selectedParticipant()?.full_name}</h2>
-              <Show when={selectedRole() === "teacher" && scheduleData()}>
-                <div class="schedule-student-menu-anchor">
-                  <button type="button" class="schedule-teacher-link" aria-haspopup="dialog"
-                    aria-expanded="false" disabled={busy() || switchingParticipant()}
-                    onClick={() => { setStudentSearch(""); studentMenu?.togglePopover(); }}>
-                    Ученики <CountBadge as="span" value={scheduleData()?.assigned_students?.length ?? 0} label="учеников" /> ▾
-                  </button>
-                  <div class="schedule-student-menu" popover="auto" role="dialog" aria-label="Ученики преподавателя"
-                    ref={element => { studentMenu = element; }}
-                    onToggle={event => {
-                      const panel = event.currentTarget;
-                      const trigger = panel.previousElementSibling;
-                      const open = event.newState === "open";
-                      trigger?.setAttribute("aria-expanded", String(open));
-                      if (open && trigger) {
-                        const rect = trigger.getBoundingClientRect();
-                        panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8)) + "px";
-                        panel.style.top = (rect.bottom + 6 + panel.offsetHeight <= window.innerHeight
-                          ? rect.bottom + 6 : Math.max(8, rect.top - panel.offsetHeight - 6)) + "px";
-                        panel.querySelector("input")?.focus();
-                      }
-                    }}>
-                    <input type="search" aria-label="Поиск ученика преподавателя" placeholder="Поиск ученика"
-                      value={studentSearch()} onInput={event => setStudentSearch(event.currentTarget.value)} />
-                    <div class="schedule-student-menu-list">
-                      <For each={(scheduleData()?.assigned_students ?? []).filter(student =>
-                        student.full_name.toLocaleLowerCase("ru").includes(studentSearch().trim().toLocaleLowerCase("ru")))}
-                        fallback={<p>Ученики не найдены</p>}>
-                        {student => <button type="button" class="schedule-participant-option"
-                          disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(student.id) && person.role === "student")}
-                          onClick={() => jumpToParticipant(student.id, "student")}>{student.full_name}</button>}
-                      </For>
-                    </div>
-                  </div>
-                </div>
-              </Show>
+              
             <Show when={selectedRole() === "student" && scheduleData()}>
               <div class="schedule-assigned-teachers" role="group" aria-label="Преподаватели ученика">
                 
