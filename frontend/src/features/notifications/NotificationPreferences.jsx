@@ -96,7 +96,7 @@ export default function NotificationPreferences(props) {
     });
     return () => controller.abort();
   });
-  const incomingDisabled = () => !ready() || !props.deviceEnabled || props.deviceBusy || busy();
+  const incomingDisabled = () => !ready() || !props.deviceEnabled || busy();
   const save = async (category, patch) => {
     const outgoing = category === "lesson_recipients";
     if (!ready() || busy() || !data() || (!outgoing && incomingDisabled())) return;
