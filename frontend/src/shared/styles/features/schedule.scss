@@ -425,11 +425,11 @@
   background:
     linear-gradient(
       90deg,
-      var(--schedule-counter-bg) 12%,
-      color-mix(in srgb, var(--schedule-counter-bg) 90%, transparent) 55%,
-      color-mix(in srgb, var(--schedule-counter-bg) 76%, transparent)
+      var(--schedule-counter-bg) 25%,
+      color-mix(in srgb, var(--schedule-counter-bg) 94%, transparent) 55%,
+      color-mix(in srgb, var(--schedule-counter-bg) 82%, transparent)
     ),
-    url("/pixel-logo.svg") right -24px center / auto 240% no-repeat,
+    url("/pixel-logo.svg") right -42px center / auto 340% no-repeat,
     var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
   box-shadow:none;
