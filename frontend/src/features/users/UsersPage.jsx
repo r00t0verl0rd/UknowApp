@@ -13,6 +13,7 @@ import {
 } from "../../shared/components/Icons.jsx";
 import Modal from "../../shared/components/Modal.jsx";
 import Button from "../../shared/components/Button.jsx";
+import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 const messengers = [
   { platform: "telegram", label: "Telegram", accountId: telegramId },
@@ -60,8 +61,8 @@ export default function UsersPage(options) {
           <Plus aria-hidden="true" />
           <span class="user-add-label">Добавить</span>
         </Button>}
-        <span class="user-total ui-lesson-counter" data-counter="queue" title="Всего пользователей" aria-label={`${options.visibleUsers.length} пользователей`}>
-          <Users aria-hidden="true" /><b>{options.visibleUsers.length}</b>
+        <span class="user-total schedule-counter ui-lesson-counter" data-counter="queue" title="Всего пользователей">
+          <span>Всего</span><CountBadge as="b" value={options.visibleUsers.length} label="пользователей" />
         </span>
       </div>
       <div class="user-list" role="region" aria-label={options.archived ? "Архив участников" : "Список пользователей"} aria-busy={options.archived && options.archiveLoading}>
