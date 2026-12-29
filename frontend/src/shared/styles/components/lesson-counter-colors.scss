@@ -9,11 +9,11 @@
   --lesson-open-bg:#c6def1;
   --lesson-open-border:oklch(66% .09 235);
   --lesson-open-accent:#244c70;
-  --lesson-active-bg:#e1e4c4;
+  --lesson-active-bg:#f5e2c9;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#a84700;
-  --lesson-past-bg:#f2ded0;
-  --lesson-past-border:oklch(66% .14 305);
+  --lesson-past-bg:#efdae4;
+  --lesson-past-border:oklch(66% .14 345);
   --lesson-past-accent:#77518f;
 }
 :root[data-theme="dark-soft"] {
@@ -26,11 +26,11 @@
   --lesson-open-bg:#283d56;
   --lesson-open-border:oklch(66% .09 235);
   --lesson-open-accent:#d0eaff;
-  --lesson-active-bg:#44472e;
+  --lesson-active-bg:#493b2c;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#ff9b4d;
-  --lesson-past-bg:#503b32;
-  --lesson-past-border:oklch(66% .14 305);
+  --lesson-past-bg:#493341;
+  --lesson-past-border:oklch(66% .14 345);
   --lesson-past-accent:#d9bce9;
 }
 .ui-lesson-counter[data-counter="remaining"] {
