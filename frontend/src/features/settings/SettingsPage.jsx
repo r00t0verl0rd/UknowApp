@@ -54,10 +54,27 @@ function MixerRange(props) {
     const p = position(end * i / 64);
     return (i ? "L" : "M") + p.x + " " + p.y;
   }).join(" ");
-  const set = value => props.onInput(Math.max(props.min, Math.min(props.max, Math.round(value))));
+  const set = value => {
+    const next = Math.max(props.min, Math.min(props.max, Math.round(value)));
+    if (next !== props.value) props.onInput(next);
+  };
+  let frame = null;
+  let pending = null;
+  const flushMove = () => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    const event = pending;
+    pending = null;
+    if (event) move(event);
+  };
+  onCleanup(() => {
+    if (frame !== null) cancelAnimationFrame(frame);
+    pending = null;
+  });
   let activePointer = null;
   const release = event => {
     if (activePointer !== event.pointerId) return;
+    flushMove();
     activePointer = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
@@ -86,10 +103,11 @@ function MixerRange(props) {
       onPointerMove={event => {
         if (activePointer !== event.pointerId) return;
         if (event.pointerType === "mouse" && !(event.buttons & 1)) { release(event); return; }
-        move(event);
+        pending = { currentTarget:event.currentTarget, clientX:event.clientX, clientY:event.clientY };
+        if (frame === null) frame = requestAnimationFrame(flushMove);
       }}
       onPointerUp={release} onPointerCancel={release}
-      onLostPointerCapture={() => { activePointer = null; }}
+      onLostPointerCapture={release}
       onKeyDown={event => {
         const delta = {ArrowLeft:-1, ArrowDown:-1, ArrowRight:1, ArrowUp:1, PageDown:-10, PageUp:10}[event.key];
         if (delta !== undefined || event.key === "Home" || event.key === "End") {
