@@ -158,7 +158,13 @@ function ThemeMixer(props) {
         <span data-role="admin">Здравствуйте, коллеги!</span>
       </div>
       <div class="theme-mixer-calendar" role="group" aria-label="Расписание">
-        <div><span data-counter="open">09:00</span><span data-counter="active">10:00</span><span data-counter="past">11:00</span></div>
+        <div>
+          <span data-counter="open">09:00</span>
+          <span data-counter="active">10:00</span>
+          <span data-counter="past">11:00</span>
+          <span class="ui-lesson-counter" data-counter="queue">В очереди</span>
+          <span class="ui-lesson-counter" data-counter="remaining">Доступно</span>
+        </div>
       </div>
     </div>
     <div class="theme-mixer-controls">
