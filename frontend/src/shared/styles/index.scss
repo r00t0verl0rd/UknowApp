@@ -55,7 +55,7 @@
   background-color: color-mix(in srgb, color-mix(in srgb, var(--surface) 82%, var(--purple) 18%) 78%, transparent);
 }
 :root .schedule-calendar-day.is-today > span {
-  background-color: color-mix(in srgb, #ff9500 88%, transparent);
+  background-color: color-mix(in srgb, var(--surface) 78%, transparent);
 }
 
 
