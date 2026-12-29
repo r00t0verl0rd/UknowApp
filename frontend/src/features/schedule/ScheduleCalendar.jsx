@@ -2,7 +2,7 @@ import { activeTimezone, compactOffsetLabel, effectiveTimezone, timezoneCity, ti
 import { For, createEffect, createMemo, createSignal } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
-import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw } from "../../shared/components/Icons.jsx";
+import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw, IconUsers as Users } from "../../shared/components/Icons.jsx";
 import {
   calendarDateKey, calendarDayOffset, calendarMinute, calendarDefaultHour, calendarHourHeight, calendarNavigationBounds, dayKey, dayStart, entryId, formatCalendarTime,
   formatDayMonth, formatMonth, freeTimeDuration, hours, slotStart,
@@ -37,6 +37,13 @@ export default function ScheduleCalendar(options) {
   const { calendarVisible, setCalendarVisible, dayRangeStart } = options;
   const [calendarMounted, setCalendarMounted] = createSignal(calendarVisible());
   createEffect(calendarVisible, visible => { if (visible) setCalendarMounted(true); });
+  const [studentFilter, setStudentFilter] = createSignal("");
+  const [filterSearch, setFilterSearch] = createSignal("");
+  const [filterOpen, setFilterOpen] = createSignal(false);
+  let filterPanel;
+  const filterStudents = createMemo(() => options.scheduleData()?.assigned_students ?? []);
+  const selectFilter = id => { cancelDrag(); setStudentFilter(id); filterPanel?.hidePopover?.(); };
+  createEffect(() => options.selectedParticipantId(), () => { setStudentFilter(""); filterPanel?.hidePopover?.(); });
   const [cursorPosition, setCursorPosition] = createSignal(null);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
   const calendarActive = () => props.open && calendarVisible() && calendarMounted();
@@ -118,6 +125,7 @@ export default function ScheduleCalendar(options) {
     preview.set(target.dayKey, [...(preview.get(target.dayKey) ?? []), { ...source, ...target }]);
     return preview;
   });
+  const visibleBlocks = key => (blocksByDay().get(key) ?? []).filter(block => !studentFilter() || String(block.student_id) === studentFilter());
   const dates = createMemo(() => Array.from({ length: windowDays }, (_, index) => {
     const instant = dayStart(dayRangeStart() + index, options.origin);
     const key = calendarDateKey(instant);
@@ -183,6 +191,35 @@ export default function ScheduleCalendar(options) {
           onClick={goToToday}
         ><RotateCw /></IconButton>
         <CalendarRangeLabel label={calendarVisible() ? visibleRange() : "Календарь"} />
+        {props.canFilterStudents && calendarVisible() && <div class="schedule-calendar-filter-anchor">
+          <IconButton tone="neutral" class={studentFilter() ? "schedule-calendar-filter is-active" : "schedule-calendar-filter"}
+            aria-label={studentFilter() ? "Фильтр: " + (filterStudents().find(student => String(student.id) === studentFilter())?.full_name ?? "Ученик") : "Фильтр по ученикам"}
+            aria-haspopup="dialog" aria-expanded={String(filterOpen())}
+            onClick={event => {
+              setFilterSearch("");
+              const rect = event.currentTarget.getBoundingClientRect();
+              filterPanel?.togglePopover();
+              if (filterPanel?.matches(":popover-open")) {
+                filterPanel.style.left = Math.max(8, Math.min(rect.right - filterPanel.offsetWidth, window.innerWidth - filterPanel.offsetWidth - 8)) + "px";
+                filterPanel.style.top = (rect.bottom + 6 + filterPanel.offsetHeight <= window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - filterPanel.offsetHeight - 6)) + "px";
+                filterPanel.querySelector("input")?.focus();
+              }
+            }}><Users /></IconButton>
+          <div class="schedule-student-menu" popover="auto" role="dialog" aria-label="Фильтр по ученикам"
+            ref={element => { filterPanel = element; }} onToggle={event => setFilterOpen(event.newState === "open")}>
+            <input type="search" placeholder="Поиск ученика" aria-label="Поиск ученика" value={filterSearch()}
+              onInput={event => setFilterSearch(event.currentTarget.value)} />
+            <div class="schedule-student-menu-list">
+              <button type="button" class={studentFilter() ? "schedule-participant-option" : "schedule-participant-option is-selected"}
+                aria-pressed={String(!studentFilter())} onClick={() => selectFilter("")}>Все ученики</button>
+              <For each={filterStudents().filter(student => student.full_name.toLocaleLowerCase("ru").includes(filterSearch().trim().toLocaleLowerCase("ru")))}
+                fallback={<p>Ученики не найдены</p>}>
+                {student => <button type="button" class={studentFilter() === String(student.id) ? "schedule-participant-option is-selected" : "schedule-participant-option"}
+                  aria-pressed={String(studentFilter() === String(student.id))} onClick={() => selectFilter(String(student.id))}>{student.full_name}</button>}
+              </For>
+            </div>
+          </div>
+        </div>}
         <IconButton
           class="schedule-calendar-expand ui-expand-chevron"
           tone="neutral"
@@ -258,7 +295,7 @@ export default function ScheduleCalendar(options) {
                       aria-hidden="true"
                     ><span>{formatCalendarTime(indicator().minute)}</span></div>
                   )}
-                  <For each={blocksByDay().get(day().key)} keyed={entryId}>
+                  <For each={visibleBlocks(day().key)} keyed={entryId}>
                     {(block) => {
                       const slotLabel = () => block().status === "open" ? "Свободное" : block().student_name ||
                         (props.role === "student" && props.canGrantLessons
