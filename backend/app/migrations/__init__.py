@@ -93,6 +93,20 @@ def add_move_limits(connection):
                 operations.add_column(table.name, table.c[name])
 
 
+def add_role_change_notice(connection):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    from app.models import ScheduleSettings
+
+    table = ScheduleSettings.__table__
+    operations = Operations(MigrationContext.configure(connection))
+    existing = {column["name"] for column in inspect(connection).get_columns(table.name)}
+    for name in ("teacher_change_notice_hours", "student_change_notice_hours"):
+        if name not in existing:
+            operations.add_column(table.name, table.c[name])
+
+
 # Не меняйте старые ID миграций; новые добавляйте в конец.
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
@@ -121,6 +135,7 @@ MIGRATIONS = (
     ("2026-12-26-lesson-slot-status-start-index", create_lesson_slot_status_start_index),
     ("2026-12-28-schedule-settings", create_schedule_settings),
     ("2026-12-30-move-limits", add_move_limits),
+    ("2026-12-30-role-change-notice", add_role_change_notice),
 )
 
 
