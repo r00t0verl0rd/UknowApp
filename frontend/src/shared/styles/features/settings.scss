@@ -763,3 +763,57 @@
   color:var(--settings-accent);
 }
 .settings-page .settings-device > .btn.push-toggle { flex:0 0 50px; width:50px; }
+
+
+/* Shared spacing rhythm, independent of screen size. */
+.settings-page {
+  --settings-gap:12px;
+  --settings-zone-padding:12px;
+}
+.settings-page :is(.settings-layout, .settings-personal, .settings-section) {
+  gap:var(--settings-gap);
+}
+.settings-page .settings-section {
+  padding:16px;
+  align-content:start;
+}
+.settings-page .settings-section-heading { gap:12px; }
+.settings-page .settings-section-icon { flex-basis:42px; height:42px; }
+.settings-page .settings-notifications > .workspace-notification-options {
+  display:grid;
+  gap:var(--settings-gap);
+}
+.settings-page .settings-outgoing { margin:0; }
+.settings-page .settings-notification-list .workspace-settings-row {
+  padding-block:12px;
+}
+.settings-page .settings-notification-list .workspace-settings-row:last-child {
+  padding-bottom:0;
+}
+.settings-page .settings-rule-zone { gap:10px; }
+.settings-page .settings-move-limits { gap:8px; }
+.settings-page .theme-mixer { margin:0; }
+@container (min-width:720px) and (max-width:1119.98px) {
+  .settings-page .settings-layout {
+    grid-template-areas:none;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    align-items:start;
+  }
+  .settings-page .settings-left {
+    display:grid;
+    grid-column:1;
+    grid-row:1;
+    gap:var(--settings-gap);
+    min-width:0;
+  }
+  .settings-page .settings-personal {
+    grid-column:2;
+    grid-row:1;
+    grid-template-rows:auto;
+    align-self:start;
+  }
+  .settings-page :is(.settings-notifications,.settings-appearance) {
+    grid-area:auto;
+    align-self:start;
+  }
+}
