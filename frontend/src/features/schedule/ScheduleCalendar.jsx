@@ -32,6 +32,23 @@ function CalendarRangeLabel(props) {
   </span>;
 }
 
+// Stable pseudo-random scan fragments: no flicker on reactive updates.
+function pastGlitchStyle(id) {
+  let seed = 2166136261;
+  for (const char of String(id)) seed = Math.imul(seed ^ char.charCodeAt(0), 16777619);
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: 5 }, (_, index) => {
+    const width = 8 + Math.floor(next() * 24);
+    const y = Math.round(10 + next() * 80);
+    const x = index % 2 ? 100 : 0;
+    const color = index % 3 ? "var(--schedule-counter-accent)" : "#d98b54";
+    return `linear-gradient(90deg, transparent, ${color}, transparent) ${x}% ${y}% / ${width}px 1px no-repeat`;
+  }).join(", ");
+}
+
 function CalendarSlotText(props) {
   let name, time;
   createEffect(() => [props.name, props.time], () => {
@@ -381,6 +398,7 @@ export default function ScheduleCalendar(options) {
                           style={{
                             top: `${block().startMinute / 1440 * 100}%`,
                             height: `${freeTimeDuration / 1440 * 100}%`,
+                            "--past-glitch": block().status === "past" ? pastGlitchStyle(block().id) : undefined,
                           }}
                           onPointerDown={(event) => {
                             if (!canEdit() || options.busy()) return;
