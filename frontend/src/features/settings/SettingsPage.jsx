@@ -166,7 +166,7 @@ function ThemeMixer(props) {
     <MixerRange id="theme-mixer-variation" label="Разброс" min={0} max={100} value={draft().variation}
       onInput={variation => preview({ variation })} />
     </div>
-    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
+    <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить цвета</Button>
   </div>;
 }
 
@@ -202,8 +202,8 @@ function TimezoneSettings(props) {
       <small>{automatic ? `${details().city} · ${details().offset}` : details().offset}</small>
     </span><span class="workspace-timezone-clock">{details().time}</span></>;
   };
-  return <section class="settings-section" aria-labelledby="workspace-timezone-label">
-    <SectionHeading id="workspace-timezone-label" title="Часовой пояс" icon={Clock} />
+  return <section class="settings-section settings-timezone" aria-labelledby="workspace-timezone-label">
+    <SectionHeading id="workspace-timezone-label" title="Часовой пояс" description="Время в расписании" icon={Clock} />
     <div class="workspace-timezone-control">
       <button type="button" class="workspace-timezone-trigger" aria-expanded={String(expanded())}
         aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
@@ -289,10 +289,10 @@ function ScheduleSettings() {
     }
   }
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
-    <SectionHeading id="settings-schedule-title" title="Расписание" icon={Clock} />
+    <SectionHeading id="settings-schedule-title" title="Расписание" description="Правила отмены и переноса" icon={Clock} />
     <div class="settings-device-copy">
-      <strong id="schedule-change-notice-label">Лимит отмены и переноса урока</strong>
-      <p>Минимальное время до начала урока для учеников и учителей. Для администратора лимит не действует.</p>
+      <strong id="schedule-change-notice-label">Отмена и перенос</strong>
+      <p>За сколько до урока можно изменить запись. Без ограничений для админа.</p>
     </div>
     <ToolbarSelect aria-labelledby="schedule-change-notice-label" disabled={!policy() || busy()}
         name="change_notice_hours" value={String(policy()?.change_notice_hours ?? "")} onChange={save}>
@@ -300,8 +300,8 @@ function ScheduleSettings() {
         <For each={noticeOptions}>{option => <option value={String(option.value)}>{option.label}</option>}</For>
     </ToolbarSelect>
     <div class="settings-device-copy">
-      <strong>Переносы записанных занятий</strong>
-      <p>Личный лимит обновляется каждые 30 дней с момента регистрации. Остаток не накапливается. Переносы администратора не учитываются.</p>
+      <strong>Лимит переносов</strong>
+      <p>На 30 дней с даты регистрации, без накопления. Переносы админа не считаются.</p>
     </div>
     <div class="settings-move-limits">
       <For each={moveLimits}>{([field, label]) =>
@@ -321,13 +321,13 @@ export default function SettingsPage(props) {
   return <section class="settings-page">
     <div class="settings-layout">
       <section class="settings-section settings-notifications" aria-labelledby="settings-notifications-title">
-        <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />
+        <SectionHeading id="settings-notifications-title" title="Уведомления" description="Пуши и события" icon={Bell} />
         <div class="settings-device">
           <div class="settings-device-copy">
-            <strong>Пуши на этом устройстве</strong>
+            <strong>Пуши на устройстве</strong>
             <p role="status">{props.pushBusy ? "Проверяем уведомления…"
               : props.pushState?.enabled ? "Уведомления включены"
-                : props.pushState?.reason || "Выключены. Включите, чтобы получать пуши здесь."}</p>
+                : props.pushState?.reason || "Пуши выключены"}</p>
           </div>
           {props.pushToggle}
         </div>
@@ -337,8 +337,8 @@ export default function SettingsPage(props) {
       <div class="settings-personal">
         <TimezoneSettings profile={props.profile} />
         {props.profile?.role === "admin" && <ScheduleSettings />}
-        <section class="settings-section" aria-labelledby="settings-appearance-title">
-          <SectionHeading id="settings-appearance-title" title="Микшер темы" icon={Sun} />
+        <section class="settings-section settings-appearance" aria-labelledby="settings-appearance-title">
+          <SectionHeading id="settings-appearance-title" title="Микшер темы" description="Цвета и оформление" icon={Sun} />
           <ThemeMixer toggleTheme={props.toggleTheme} theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
       </div>

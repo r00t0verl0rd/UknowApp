@@ -16,17 +16,17 @@ const labels = {
 };
 const descriptions = {
   chat: "Общие и личные чаты",
-  balance: "Начисление и ручная корректировка уроков",
+  balance: "Начисления и корректировки",
 };
 const bookingDescriptions = {
   student: "Когда вас записали учитель или админ",
   teacher: "Когда ученик записался сам или его записал админ",
-  admin: "Действия учеников, учителей и других админов",
+  admin: "Действия участников и других админов",
 };
 const changeDescriptions = {
   student: "Когда ваш урок изменили учитель или админ",
   teacher: "Когда урок изменили ученик или админ",
-  admin: "Действия учеников, учителей и других админов",
+  admin: "Действия участников и других админов",
 };
 const minutes = [5, 10, 15, 30, 60, 120];
 const endpoint = "/api/push/preferences";
@@ -51,8 +51,8 @@ function ParticipantFilter(props) {
     <DisclosurePanel open={selected() !== null}>
       <div class="workspace-timezone-choices">
         <p class="notification-filter-hint" role="status">{selected()?.length
-          ? "Пуш придёт, если в уроке участвует хотя бы один выбранный человек."
-          : "Никто не выбран — пуши этой категории не придут."}</p>
+          ? "Пуши об уроках с любым из выбранных участников."
+          : "Нет участников — нет пушей."}</p>
         <label class="search workspace-search ui-toolbar-control">
           <Search aria-hidden="true" />
           <input type="search" disabled={props.busy} value={query()} onInput={event => setQuery(event.currentTarget.value)}
@@ -124,10 +124,10 @@ export default function NotificationPreferences(props) {
   return <>
     <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
       <Show when={data().recipients}>
-        <div class="workspace-settings-row">
+        <div class="workspace-settings-row settings-outgoing">
           <div class="settings-device-copy">
             <strong id="lesson-recipients">Кому отправлять пуши</strong>
-            <p>При вашей записи, переносе или отмене урока. Получатели должны включить эту категорию и уведомления на своём устройстве.</p>
+            <p>При записи, переносе и отмене. У получателей должны быть включены пуши этой категории.</p>
           </div>
           <ToolbarSelect aria-labelledby="lesson-recipients" disabled={!ready() || busy()} value={data().recipients}
             onChange={event => save("lesson_recipients", { recipients: event.currentTarget.value })}>
@@ -138,6 +138,7 @@ export default function NotificationPreferences(props) {
         </div>
       </Show>
       <div class="settings-notification-list" role="group" aria-label="Входящие уведомления">
+        <h3 class="settings-zone-label">Входящие пуши</h3>
         <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
           const value = () => data().categories[category];
           const enabled = () => props.deviceEnabled && value().enabled;
