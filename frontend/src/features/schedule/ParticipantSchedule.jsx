@@ -338,7 +338,7 @@ export default function ParticipantSchedule(props) {
               class={balancePending() ? "is-loading" : undefined}
               aria-busy={String(balancePending() || switchingParticipant())} aria-haspopup="dialog"
               aria-expanded={String(Boolean(grant()))} aria-controls={grant() ? "schedule-balance-popover" : undefined}
-              onClick={openGrant}>Занятие +/−</Button>
+              onClick={openGrant}>Урок+-</Button>
           </div>
         } balance={
           <Show when={grant()}>
