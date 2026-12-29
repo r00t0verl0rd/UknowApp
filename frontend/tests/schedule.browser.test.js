@@ -64,7 +64,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         return route.fulfill({ json: [
           { id: 12, role: "student", full_name: "Тестовый ученик" },
           { id: 13, role: "student", full_name: "Другой ученик" },
-          { id: 15, role: "student", full_name: "Ученик без занятий" },
+          { id: 15, role: "student", full_name: "Ученик без уроков" },
           { id: 11, role: "teacher", full_name: "Тестовый учитель" },
         ] });
       }
@@ -265,13 +265,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await mover.close();
 
     const admin = await calendar("admin");
-    const balanceButton = admin.getByRole("button", { name: "Занятие +/−", exact: true });
+    const balanceButton = admin.getByRole("button", { name: "Урок+-", exact: true });
     const picker = admin.getByRole("group", { name: "Список участников" });
     const search = admin.getByRole("searchbox", { name: "Поиск участника по имени" });
     await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).waitFor();
     assert.ok(await balanceButton.isDisabled());
     assert.deepEqual(await picker.getByRole("button").allTextContents(),
-      ["Другой ученик", "Тестовый ученик", "Ученик без занятий", "Тестовый учитель"]);
+      ["Другой ученик", "Тестовый ученик", "Ученик без уроков", "Тестовый учитель"]);
     assert.equal(await picker.locator(".schedule-participant-group-label").count(), 0);
     assert.deepEqual(await picker.locator(".schedule-participant-group").evaluateAll(groups => groups.map(group => group.dataset.role)), ["student", "teacher"]);
     assert.ok((await balanceButton.boundingBox()).width >= 160, "Balance button has a wider touch target");
@@ -658,12 +658,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await balanceButton.evaluate(button => button.click());
     assert.equal(await admin.locator(".schedule-balance-popover").count(), 0);
     // Selecting a third participant cancels the pending response for the second.
-    await picker.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
-    await admin.getByRole("heading", { name: "Ученик без занятий", exact: true }).waitFor();
+    await picker.getByRole("button", { name: "Ученик без уроков", exact: true }).click();
+    await admin.getByRole("heading", { name: "Ученик без уроков", exact: true }).waitFor();
     assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), ["0", "0", "0", "0"]);
     releaseParticipantLoad();
     await admin.waitForTimeout(150);
-    assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Ученик без занятий");
+    assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Ученик без уроков");
     assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), ["0", "0", "0", "0"]);
     await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
     const namedSlot = adminCalendar.getByRole("button", { name: /Александрова Александра.*14:00/ });
@@ -708,12 +708,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.getByRole("heading", { name: "Изменить баланс" }).waitFor();
     assert.equal(await popover.locator("#schedule-balance-name").textContent(), "Другой ученик");
     await admin.getByRole("dialog").getByRole("button", { name: "Отмена", exact: true }).click();
-    await picker.getByRole("button", { name: "Ученик без занятий", exact: true }).click();
-    await admin.getByRole("heading", { name: "Ученик без занятий", exact: true }).waitFor();
+    await picker.getByRole("button", { name: "Ученик без уроков", exact: true }).click();
+    await admin.getByRole("heading", { name: "Ученик без уроков", exact: true }).waitFor();
     await balanceButton.click();
     const emptyPopover = admin.locator("#schedule-balance-popover");
     await emptyPopover.getByRole("heading", { name: "Изменить баланс" }).waitFor();
-    assert.equal(await emptyPopover.locator("#schedule-balance-name").textContent(), "Ученик без занятий");
+    assert.equal(await emptyPopover.locator("#schedule-balance-name").textContent(), "Ученик без уроков");
     assert.ok(await emptyPopover.getByRole("button", { name: "Снять 50 минут" }).isDisabled());
     await emptyPopover.getByRole("button", { name: "Добавить 50 минут" }).click();
     assert.ok(await emptyPopover.getByRole("button", { name: "Применить" }).isEnabled());
@@ -950,7 +950,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: "Назад" }).click();
     assert.deepEqual(actions, ["grant", "open"]);
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
-    assert.doesNotMatch(await student.getByRole("alertdialog", { name: "Записаться на занятие?" }).textContent(),
+    assert.doesNotMatch(await student.getByRole("alertdialog", { name: "Записаться на урок?" }).textContent(),
       /Будет использовано|На баланс.*верн[её]тся/i);
     await student.getByRole("button", { name: "Записаться", exact: true }).click();
     const teacherBooked = teacher.locator(".schedule-free-time-block.is-booked");
@@ -960,7 +960,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const teacherCancel = teacher.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
     await teacherCancel.waitFor();
     assert.doesNotMatch(await teacherCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
-    assert.equal(await teacherCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
+    assert.equal(await teacherCancel.getByRole("button", { name: "Перенести урок", exact: true }).count(), 0);
     await teacherCancel.getByRole("button", { name: "Назад" }).click();
     // A real touch gesture is distinct from a mouse drag: tap to close,
     // swipe to scroll, hold to lift. Moving is never enabled by a quick swipe.
@@ -1012,7 +1012,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       if (side === "right") await touch("touchMove", { x: point.x, y: point.y + point.hour });
       await touch("touchEnd");
       if (side === "right") {
-        const confirmation = teacher.getByRole("alertdialog", { name: "Перенести занятие?" });
+        const confirmation = teacher.getByRole("alertdialog", { name: "Перенести урок?" });
         await confirmation.waitFor();
         assert.deepEqual(await confirmation.locator(".schedule-lesson-range").allTextContents(), ["12:00 – 12:50", "13:00 – 13:50"]);
         await confirmation.getByRole("button", { name: "Назад" }).click();
@@ -1035,7 +1035,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await teacher.mouse.down();
     await teacher.mouse.move(dragPoint.x, dragPoint.y + dragPoint.hour, { steps: 10 });
     await teacher.mouse.up();
-    const moveBooking = teacher.getByRole("alertdialog", { name: "Перенести занятие?" });
+    const moveBooking = teacher.getByRole("alertdialog", { name: "Перенести урок?" });
     await moveBooking.waitFor();
     assert.deepEqual(await moveBooking.locator(".schedule-lesson-range").allTextContents(), ["12:00 – 12:50", "13:00 – 13:50"]);
     await moveBooking.getByRole("button", { name: "Перенести", exact: true }).click();
@@ -1048,7 +1048,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const studentCancel = student.getByRole("alertdialog", { name: "Отменить запись?" });
     await studentCancel.waitFor();
     assert.doesNotMatch(await studentCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
-    assert.equal(await studentCancel.getByRole("button", { name: "Перенести занятие", exact: true }).count(), 0);
+    assert.equal(await studentCancel.getByRole("button", { name: "Перенести урок", exact: true }).count(), 0);
     await student.setViewportSize({ width: 320, height: 800 });
     const cancelBooking = studentCancel.getByRole("button", { name: "Отменить", exact: true });
     assert.ok(await cancelBooking.evaluate(button => button.scrollWidth <= button.clientWidth + 1));
@@ -1119,7 +1119,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await bookingTeacher.getByRole("button", { name: /Свободное,.*13:00/ }).click();
     await bookingTeacher.getByRole("combobox", { name: "Ученик для записи" }).selectOption("12");
     await bookingTeacher.getByRole("button", { name: "Записать ученика" }).click();
-    const confirmBooking = bookingTeacher.getByRole("alertdialog", { name: "Записать ученика на занятие?" });
+    const confirmBooking = bookingTeacher.getByRole("alertdialog", { name: "Записать ученика на урок?" });
     await confirmBooking.getByText("Тестовый ученик", { exact: true }).waitFor();
     await confirmBooking.getByRole("button", { name: "Записать", exact: true }).click();
     await confirmBooking.waitFor({ state: "hidden" });
@@ -1142,7 +1142,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await adminEditor.mouse.down();
     await adminEditor.mouse.move(adminDrag.x, adminDrag.y + adminDrag.hour, { steps: 10 });
     await adminEditor.mouse.up();
-    const adminMove = adminEditor.getByRole("alertdialog", { name: "Перенести занятие?" });
+    const adminMove = adminEditor.getByRole("alertdialog", { name: "Перенести урок?" });
     await adminMove.waitFor();
     assert.deepEqual(await adminMove.locator(".schedule-lesson-range").allTextContents(), ["13:00 – 13:50", "14:00 – 14:50"]);
     await adminMove.getByRole("button", { name: "Перенести", exact: true }).click();
@@ -1185,7 +1185,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       // Live lessons are locked. Administrators can still request a refund for past lessons.
       await elapsedSlot.click({ force: true });
       if (minutesAgo === 60) {
-        await adminEditor.getByText("Отменить прошедшее занятие?", { exact: true }).waitFor();
+        await adminEditor.getByText("Отменить прошедший урок?", { exact: true }).waitFor();
         await adminEditor.keyboard.press("Escape");
       }
       await adminEditor.getByRole("alertdialog").waitFor({ state: "hidden" });
