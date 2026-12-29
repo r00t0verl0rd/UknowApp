@@ -378,6 +378,7 @@
 }
 .schedule-free-time-block {
   position:absolute;
+  box-sizing:border-box;
   z-index:2;
   right:4px;
   left:4px;
@@ -450,7 +451,7 @@
   cursor:grabbing;
 }
 .schedule-free-time-block.is-touch-dragging {
-  transform:translateY(-3px) scale(1.015);
+  transform:none;
 }
 @media (prefers-reduced-motion:no-preference) {
   .schedule-free-time-block.is-editable {
