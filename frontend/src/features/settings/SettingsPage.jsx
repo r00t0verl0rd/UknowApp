@@ -284,15 +284,15 @@ function ScheduleSettings() {
       if (active && !currentController.signal.aborted && !policy()) setError(err.message);
     }
   }
-  createEffect(() => {
-    loadVersion();
+  createEffect(() => loadVersion(), () => {
+    active = true;
     void refreshPolicy();
-  });
-  const updates = subscribeScheduleUpdates(refreshPolicy);
-  onCleanup(() => {
-    active = false;
-    controller?.abort();
-    updates.dispose();
+    const updates = subscribeScheduleUpdates(refreshPolicy);
+    return () => {
+      active = false;
+      controller?.abort();
+      updates.dispose();
+    };
   });
   function save(event) {
     const select = event.currentTarget;
