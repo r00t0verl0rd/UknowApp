@@ -1873,7 +1873,14 @@
   }
   .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
     position:relative;
-    z-index:1;
+    z-index:3;
+    isolation:isolate;
+  }
+  :root .workspace-shell .workspace-content > .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
+    /* Solid backing below the themed surface prevents attachment bleed-through. */
+    background-color:var(--surface);
+    background-image:none;
+    background-clip:border-box;
   }
   .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer:not(:focus-within) {
     box-shadow:0 -4px 8px -5px rgb(0 0 0 / 24%);
