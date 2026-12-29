@@ -329,7 +329,7 @@
 :root dialog.native-dialog .modal-actions.credential-actions,
 :root dialog.native-dialog.confirm-delete-modal .modal-actions {
   display:flex;
-  flex-wrap:nowrap;
+  flex-wrap:wrap;
   justify-content:flex-end;
   align-items:center;
 }

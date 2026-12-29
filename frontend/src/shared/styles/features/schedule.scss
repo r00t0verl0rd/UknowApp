@@ -551,6 +551,42 @@ body.schedule-pointer-lock {
   }
 }
 
+
+/* Compact balance changes before the lesson time. */
+.schedule-refund-summary {
+  display:block;
+  margin-bottom:12px;
+}
+.schedule-refund-name {
+  display:block;
+  margin-bottom:5px;
+  color:var(--ink);
+  font-size:var(--type-body);
+  font-weight:var(--type-heading-weight);
+  overflow-wrap:anywhere;
+}
+.schedule-refund-counters {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:4px 16px;
+  color:var(--muted);
+  font-variant-numeric:tabular-nums;
+  > span {
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    white-space:nowrap;
+  }
+  strong {
+    color:var(--ink);
+    font-weight:var(--type-heading-weight);
+  }
+  .schedule-refund-credit {
+    color:var(--success);
+  }
+}
+
 .schedule-lesson-time {
   display:flex;
   align-items:center;
