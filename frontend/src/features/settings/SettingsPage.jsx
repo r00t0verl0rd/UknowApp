@@ -345,7 +345,7 @@ function ScheduleSettings() {
     </div>
     <div class="settings-rule-zone settings-rule-moves">
     <div class="settings-device-copy">
-      <strong>Лимит переносов</strong>
+      <strong>Лимит изменений</strong>
       <p>Сколько раз в месяц можно изменить запись</p>
     </div>
     <div class="settings-move-limits">
