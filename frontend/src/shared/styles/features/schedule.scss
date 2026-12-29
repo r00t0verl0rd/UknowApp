@@ -436,7 +436,8 @@
   border-color:var(--schedule-counter-border);
   background:var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
-  box-shadow:none;
+  box-shadow:1px 0 0 color-mix(in srgb, #d98b54 26%, transparent),
+    -1px 1px 0 color-mix(in srgb, #a77aab 22%, transparent);
 }
 .schedule-free-time-block.is-past::after {
   content:"";
