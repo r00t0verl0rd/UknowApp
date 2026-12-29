@@ -432,10 +432,27 @@
   box-shadow:0 1px 4px rgb(112 174 106 / 14%);
 }
 .schedule-free-time-block.is-past {
+  padding-right:calc(6px + 12px * var(--schedule-text-scale));
   border-color:var(--schedule-counter-border);
   background:var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
   box-shadow:none;
+}
+.schedule-free-time-block.is-past::after {
+  content:"";
+  position:absolute;
+  right:5px;
+  top:50%;
+  width:calc(5px * var(--schedule-text-scale));
+  height:calc(9px * var(--schedule-text-scale));
+  border:solid #fff;
+  border-width:0 1.5px 1.5px 0;
+  border-radius:0 0 1px 0;
+  transform:translateY(-65%) rotate(45deg);
+  pointer-events:none;
+}
+:root[data-theme="light"] .schedule-free-time-block.is-past::after {
+  border-color:#85838a;
 }
 .schedule-free-time-block.is-live {
   border-color:#e85b00;
