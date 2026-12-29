@@ -269,13 +269,12 @@ function Application(options) {
     <Button
       class="push-toggle"
       onClick={push.togglePushNotifications}
-      disabled={push.pushBusy}
-      title={push.pushBusy ? "Обновляем настройки уведомлений…" : push.pushButtonTitle}
+      title={push.pushButtonTitle}
       aria-label={push.pushButtonTitle}
       aria-pressed={String(push.pushState.enabled)}
     >
       {push.pushState.enabled ? <workspaceIcons.PushOn size={17} /> : <workspaceIcons.PushOff size={17} />}
-      {push.pushBusy ? "Обновление…" : push.pushState.enabled ? "Включены" : "Выключены"}
+      {push.pushState.enabled ? "Включены" : "Выключены"}
     </Button>
   );
   return (
