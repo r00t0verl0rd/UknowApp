@@ -1,11 +1,9 @@
 import { telegramId, maxId } from "./services/usersApi.js";
 import { For } from "solid-js";
 import {
-  IconCheck as Check,
   IconArchive as Archive,
   IconGraduationCap as GraduationCap,
   IconInfo as Info,
-  IconLink2 as Link2,
   IconPencil as Pencil,
   IconPlus as Plus,
   IconSearch as Search,
@@ -99,33 +97,6 @@ export default function UsersPage(options) {
                 >
                   <Pencil />
                 </IconButton>
-                <For each={messengers}>
-                  {({ platform, label, accountId }) => {
-                    const connected = () => Boolean(accountId(user));
-                    const action = () => connected()
-                      ? `${label} подключён. Отключить ${label}`
-                      : `${label} не подключён. Подключить ${label}`;
-                    return (
-                      <IconButton
-                        class={"user-action-btn user-messenger-btn" + (connected() ? " is-connected" : "")}
-                        onClick={() => connected()
-                          ? options.disconnectTelegram(user, false, platform)
-                          : options.openTelegram(user, platform)}
-                        title={action()}
-                        aria-label={`${action()} · ${user.full_name}`}
-                        aria-haspopup="dialog"
-                      >
-                        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                          {platform === "telegram" ? (
-                            <path d="M21.4 3.8 2.8 11c-.8.3-.8 1.1 0 1.4l4.8 1.5L18 7.4l-8.4 8.1-.3 4 2.4-2.3 4.8 3.5c.6.4 1.2.2 1.4-.6l4-15.5c.2-.7-.1-1.1-.5-.8Z" />
-                          ) : (
-                            <path fill-rule="evenodd" d="M12 2.5a9.5 9.5 0 0 0-9.5 9.5v8.8l4.4-1.2A9.5 9.5 0 1 0 12 2.5Zm0 3a6.5 6.5 0 0 0-6.5 6.5v4.9l2-.6A6.5 6.5 0 1 0 12 5.5Z" />
-                          )}
-                        </svg>
-                      </IconButton>
-                    );
-                  }}
-                </For>
                 <div class="user-info-wrap">
                   <IconButton
                     class={
@@ -152,36 +123,48 @@ export default function UsersPage(options) {
                           <X size={14} />
                         </IconButton>
                       </div>
-                      <div class={"user-info-line" + (telegramId(user) ? " is-connected" : "")}>
-                        {telegramId(user) ? <Check aria-hidden="true" /> : <Link2 aria-hidden="true" />}
-                        <span>{telegramId(user) ? "Telegram подключён" : "Telegram не подключён"}</span>
-                      </div>
-                      <div class="user-info-login">
-                        <span>Telegram ID</span>
-                        <b class={telegramId(user) ? "" : "is-unconnected"}>{telegramId(user) || "Не подключён"}</b>
-                      </div>
-                      <div class="user-info-login">
-                        <span>MAX ID</span>
-                        <b class={maxId(user) ? "" : "is-unconnected"}>{maxId(user) || "Не подключён"}</b>
-                      </div>
-                      {user.role === "student" && telegramId(user) && (
-                        <div class="user-info-login">
-                          <Button variant="ghost" onClick={() => options.disconnectTelegram(user, true)}>
-                            Сбросить тему Telegram
-                          </Button>
-                        </div>
-                      )}
+                      <p class="user-details-role">{user.role === "student" ? "Ученик" : user.role === "teacher" ? "Преподаватель" : "Администратор"}</p>
                       {["teacher", "student"].includes(user.role) && (
-                        <div class="user-info-login">
-                          <span>Логин</span>
-                          <b>{user.web_username || user.full_name}</b>
-                        </div>
+                        <section class="user-details-section">
+                          <h3>Вход в UknowSchool</h3>
+                          <div class="user-info-login"><span>Логин</span><b>{user.web_username || user.full_name}</b></div>
+                          <p class="hint">Для входа используется единый код доступа.</p>
+                        </section>
                       )}
+                      <section class="user-details-section">
+                        <h3>Мессенджеры</h3>
+                        <p class="hint">Управление подключениями к ботам школы.</p>
+                        <For each={messengers}>
+                          {({ platform, label, accountId }) => {
+                            const connected = () => Boolean(accountId(user));
+                            return (
+                              <div class="user-messenger-card">
+                                <div class="user-messenger-heading">
+                                  <b>{label}</b>
+                                  <span class={"user-messenger-status" + (connected() ? " is-connected" : "")}>{connected() ? "Подключён" : "Не подключён"}</span>
+                                </div>
+                                {connected() && <div class="user-messenger-id">ID: {accountId(user)}</div>}
+                                <Button variant={connected() ? "outline" : "primary"} onClick={() => {
+                                  options.setUserInfo(null);
+                                  if (connected()) options.disconnectTelegram(user, false, platform);
+                                  else options.openTelegram(user, platform);
+                                }}>{connected() ? "Отключить" : "Подключить"} {label}</Button>
+                                {platform === "telegram" && user.role === "student" && connected() && (
+                                  <Button variant="ghost" onClick={() => {
+                                    options.setUserInfo(null);
+                                    options.disconnectTelegram(user, true);
+                                  }}>Сбросить тему Telegram</Button>
+                                )}
+                              </div>
+                            );
+                          }}
+                        </For>
+                      </section>
                     </Modal>
                   )}
                 </div>
                 <IconButton
-                  class="user-action-btn"
+                  class="user-action-btn user-archive-btn"
                   onClick={() => options.removeUser(user)}
                   title="Архивировать или удалить"
                   aria-label={`Архивировать или удалить ${user.full_name}`}
