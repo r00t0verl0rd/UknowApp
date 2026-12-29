@@ -1,19 +1,19 @@
 /* Static shared lesson palette: one set per theme. */
 :root {
-  --lesson-remaining-bg:#eae2f2;
+  --lesson-remaining-bg:#E0C6FF;
   --lesson-remaining-border:oklch(66% .09 305);
   --lesson-remaining-accent:#573777;
-  --lesson-queue-bg:#e9e3f5;
+  --lesson-queue-bg:#D9CFF8;
   --lesson-queue-border:oklch(66% .12 285);
   --lesson-queue-accent:#554582;
-  --lesson-open-bg:#e0edeb;
-  --lesson-open-border:oklch(from var(--purple) calc(l + (1 - l) * .18) c h);
+  --lesson-open-bg:#D6E8C4;
+  --lesson-open-border:var(--purple2);
   --lesson-open-label:var(--purple);
-  --lesson-open-accent:#426900;
-  --lesson-active-bg:#f5e9db;
+  --lesson-open-accent:#365C00;
+  --lesson-active-bg:#FFD6AD;
   --lesson-active-border:oklch(66% .15 55);
   --lesson-active-accent:#993F00;
-  --lesson-past-bg:#f0e4ed;
+  --lesson-past-bg:#F4CDD7;
   --lesson-past-border:oklch(from var(--red) calc(l * .92) c h);
   --lesson-past-accent:var(--red);
 }
