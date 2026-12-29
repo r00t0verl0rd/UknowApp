@@ -257,7 +257,7 @@
   grid-area:search;
   width:100%;
 }
-.user-toolbar > .user-sort-field {
+.user-toolbar > .ui-icon-select {
   grid-area:sort;
   width:100%;
   min-width:0;
@@ -565,28 +565,6 @@
   grid-template-columns:minmax(0, 1fr) auto auto;
   grid-template-areas:"tabs tabs tabs" "search sort count";
 }
-:root .users-panel .user-toolbar > .user-sort-field {
-  position:relative;
-  display:grid;
-  place-items:center;
-  width:var(--workspace-control-height);
-  height:var(--workspace-control-height);
-  border:1px solid var(--ui-border);
-  border-radius:var(--workspace-control-radius);
-  background:var(--ui-control-bg);
-  color:var(--ink);
-  box-sizing:border-box;
-}
-.user-sort-field > svg { width:20px; height:20px; pointer-events:none; }
-.user-sort-field > select {
-  position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  opacity:0;
-  cursor:pointer;
-}
-.user-sort-field:focus-within { outline:2px solid var(--ui-focus-color); outline-offset:2px; }
 :root .workspace-shell .users-panel > .user-toolbar > .user-total {
   display:inline-flex;
   align-items:center;
