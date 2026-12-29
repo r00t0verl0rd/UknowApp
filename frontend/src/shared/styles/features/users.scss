@@ -230,17 +230,28 @@
 }
 .toolbar.user-toolbar {
   display:grid;
-  grid-template-columns:repeat(2, minmax(0, 1fr));
-  grid-template-areas:"tabs tabs" "search sort" "add count";
+  grid-template-columns:minmax(0, 1fr) auto auto auto;
+  grid-template-areas:"tabs tabs tabs tabs" "search sort count add";
   align-items:center;
   gap:var(--workspace-control-gap);
   width:100%;
   margin:0;
   flex:none;
 }
-@container (max-width: 18rem) {
+.toolbar.user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
+  grid-template-columns:minmax(0, 1fr) auto auto;
+  grid-template-areas:"tabs tabs tabs" "search sort count";
+}
+@container (max-width:480px) {
   .toolbar.user-toolbar {
-    grid-template-areas:"tabs tabs" "search search" "sort sort" "add count";
+    grid-template-columns:minmax(0, 1fr) auto auto;
+    grid-template-areas:"tabs tabs count" "search sort add";
+  }
+}
+@container (max-width:315px) {
+  .toolbar.user-toolbar {
+    grid-template-columns:minmax(0, 3fr) minmax(0, 2fr) auto;
+    grid-template-areas:"tabs tabs tabs" "search search sort" "add count count";
   }
 }
 .toolbar.user-toolbar > * {
@@ -249,9 +260,6 @@
 }
 .user-toolbar > .participant-status-tabs {
   grid-area:tabs;
-}
-.user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) > .user-total {
-  grid-column:1 / -1;
 }
 .user-toolbar > .search {
   grid-area:search;
@@ -442,10 +450,6 @@
 }
 
 /* Participant directory: compact controls, one-line names and clear account settings. */
-:root .workspace-shell .users-panel > .user-toolbar {
-  grid-template-columns:minmax(0, 1fr) minmax(0, 1fr) auto;
-  grid-template-areas:"tabs tabs add" "search sort count";
-}
 :root .workspace-shell .users-panel > .user-toolbar > .user-total {
   grid-area:count;
   border:0;
@@ -459,9 +463,6 @@
   border-color:var(--ui-selected-border);
   color:var(--purple);
   font-variant-numeric:tabular-nums;
-}
-:root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
-  grid-template-areas:"tabs tabs tabs" "search sort count";
 }
 :root .users-panel .user-list > .user-row:not(.is-archived) {
   display:grid;
@@ -493,13 +494,6 @@
   color:var(--purple);
 }
 @container (max-width: 480px) {
-  :root .workspace-shell .users-panel > .user-toolbar {
-    grid-template-columns:minmax(0, 1fr) auto;
-    grid-template-areas:"tabs tabs" "search search" "sort sort" "add count";
-  }
-  :root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
-    grid-template-areas:"tabs tabs" "search search" "sort count";
-  }
   :root .users-panel .user-list > .user-row:not(.is-archived) {
     gap:5px;
     padding-inline:2px;
@@ -557,14 +551,6 @@
 .user-details .user-messenger-card > .btn { width:100%; white-space:normal; }
 
 /* Compact directory toolbar and account dialog. */
-:root .workspace-shell .users-panel > .user-toolbar {
-  grid-template-columns:minmax(0, 1fr) auto auto auto;
-  grid-template-areas:"tabs tabs tabs tabs" "search sort count add";
-}
-:root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
-  grid-template-columns:minmax(0, 1fr) auto auto;
-  grid-template-areas:"tabs tabs tabs" "search sort count";
-}
 :root .workspace-shell .users-panel > .user-toolbar > .user-total {
   display:inline-flex;
   align-items:center;
@@ -581,15 +567,6 @@
   font-variant-numeric:tabular-nums;
 }
 .user-total > svg { width:16px; height:16px; flex:none; }
-@container (max-width: 420px) {
-  :root .workspace-shell .users-panel > .user-toolbar {
-    grid-template-columns:minmax(0, 1fr) auto auto;
-    grid-template-areas:"tabs tabs tabs" "search search sort" "add count count";
-  }
-  :root .workspace-shell .users-panel > .user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
-    grid-template-areas:"tabs tabs tabs" "search sort count";
-  }
-}
 .user-details .user-details-summary {
   display:flex;
   flex-wrap:wrap;

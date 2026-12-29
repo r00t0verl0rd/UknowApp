@@ -169,7 +169,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         open: b > g && g > r && b - g >= 12 && g - r >= 12,
         booked: g > r && r > b && g - r < 50,
         live: r > 230 && r > g && g > b && r - b > 180,
-        past: r - g > 25 && g - b > 15 && r - b < 110,
+        past: (r === 246 && g === 207 && b === 186) || (r === 105 && g === 64 && b === 53),
       };
       assert.ok(matches[status], `Unexpected ${status} color: ${r}, ${g}, ${b}`);
       assert.equal(glow === "none", status === "past");
@@ -287,7 +287,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         if (!hour) return false;
         const hourHeight = hour.getBoundingClientRect().height;
         return Math.abs(region.scrollTop - 10 * hourHeight) < 1 &&
-          Math.abs(region.clientHeight - (14 * hourHeight + region.querySelector(".schedule-calendar-day").getBoundingClientRect().height)) <= 1 &&
+          Math.abs(region.clientHeight - 14 * hourHeight) <= 1 &&
           region.scrollHeight - region.scrollTop - region.clientHeight <= 1;
       });
       const region = page.locator(".schedule-calendar-scroll");
@@ -330,26 +330,51 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           return getComputedStyle(calendar).isolation === "isolate" &&
             getComputedStyle(day).isolation === "auto" &&
             getComputedStyle(day).zIndex === "auto" &&
-            layer(header) < slotLayer && slotLayer < layer(slot) &&
-            layer(slot) < layer(cursor) && layer(cursor) < layer(times);
+            slotLayer < layer(slot) && layer(slot) < layer(cursor) &&
+            layer(cursor) < layer(header) && layer(header) < layer(times);
         } finally {
           slot.remove();
           cursor.remove();
         }
-      }), "Date labels stay behind slots, cursor and fixed time labels on every viewport");
+      }), "Dates stay visible above lessons without obscuring fixed times");
       await region.evaluate(el => { el.scrollTop = 0; });
-      assert.equal(await region.evaluate(el => el.scrollTop), 0);
+      const checkAlignment = hour => region.evaluate((el, hour) => {
+        const center = node => {
+          const rect = node.getBoundingClientRect();
+          return rect.top + rect.height / 2;
+        };
+        const time = el.querySelectorAll(".schedule-calendar-time > span")[hour];
+        const date = el.querySelector(".schedule-calendar-day > span");
+        return Math.abs(center(time) - center(date)) < 1 &&
+          Math.abs(time.parentElement.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop) < 1;
+      }, hour);
+      assert.ok(await checkAlignment(0), "Midnight shares the date row");
       await page.getByRole("button", { name: "Вернуться к текущей дате" }).click();
       await page.waitForFunction(() => Math.abs(document.querySelector(".schedule-calendar-scroll").scrollTop - 10 * document.querySelector(".schedule-calendar-time").getBoundingClientRect().height) < 1);
+      assert.ok(await checkAlignment(10), "Reset aligns 10:00 with dates");
     }
     await checkDefaultCalendarHours(admin);
     await admin.setViewportSize({ width: 390, height: 900 });
     await checkDefaultCalendarHours(admin);
+    await admin.setViewportSize({ width: 414, height: 812 });
+    await checkDefaultCalendarHours(admin);
+    await admin.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await admin.waitForFunction(() => {
+      const region = document.querySelector(".schedule-calendar-scroll");
+      const today = region.querySelector(".schedule-calendar-day.is-today > span");
+      const rect = today.getBoundingClientRect();
+      const top = document.querySelector(".sidebar").getBoundingClientRect().bottom;
+      const times = region.querySelector(".schedule-calendar-time-track").getBoundingClientRect();
+      const column = today.parentElement.getBoundingClientRect();
+      return rect.top >= top && rect.bottom <= innerHeight && getComputedStyle(today).boxShadow === "none" &&
+        Math.abs(column.left - times.right) < 1;
+    });
+    await admin.evaluate(() => window.scrollTo(0, 0));
     await admin.setViewportSize({ width: 1280, height: 900 });
     const statisticsTitle = admin.getByRole("heading", { name: "Тестовый ученик" });
     await statisticsTitle.waitFor();
     assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).textAlign), "center");
-    assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).fontSize), "14px");
+    assert.equal(await statisticsTitle.evaluate(el => getComputedStyle(el).fontSize), "18px");
     await balanceButton.click();
     const popover = admin.locator("#schedule-balance-popover");
     const apply = popover.getByRole("button", { name: "Применить", exact: true });
@@ -477,8 +502,21 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.ok(await balanceButton.isDisabled());
     await admin.getByRole("heading", { name: "Тестовый учитель", exact: true }).waitFor();
     const adminTeacherPalette = await checkCounterPalette(admin);
+    await admin.setViewportSize({ width: 375, height: 812 });
+    const details = admin.locator('[data-counter="queue"] .schedule-counter-trigger');
+    await details.click();
+    await admin.locator(".schedule-counter-popover:popover-open").waitFor();
+    await details.click();
+    await admin.locator(".schedule-counter-popover:popover-open").waitFor({ state: "hidden" });
+    const filterButton = admin.locator(".schedule-calendar-filter");
+    await filterButton.click();
+    const filterInput = admin.getByRole("searchbox", { name: "Поиск ученика" });
+    await filterInput.waitFor();
+    assert.equal(await filterInput.evaluate(el => document.activeElement === el), false);
+    await filterButton.click();
+    await filterInput.waitFor({ state: "hidden" });
     const teacherColumnCounts = new Set();
-    for (const width of [320, 390, 540, 768, 1280, 1500, 1800, 2100]) {
+    for (const width of [320, 375, 390, 540, 768, 1280, 1500, 1800, 2100]) {
       await admin.setViewportSize({ width, height: 900 });
       await admin.waitForTimeout(150);
       assert.equal(await admin.locator(".schedule-calendar-frame").count(), 1);
@@ -490,6 +528,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         }).sort((a, b) => a.top - b.top || a.left - b.left).map(el => el.key),
       }));
       teacherColumnCounts.add(layout.columns);
+      if (width === 375 || width === 390) assert.equal(layout.columns, 2);
       const expectedOrder = layout.columns === 2 ? ["active", "queue", "open", "past"] : ["open", "active", "queue", "past"];
       assert.deepEqual(layout.order, expectedOrder, `Teacher statistic order at ${width}px`);
       assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
@@ -1068,10 +1107,15 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       await checkLessonColor(elapsedSlot, minutesAgo === 10 ? "live" : "past");
       assert.equal(await elapsedSlot.locator("small").textContent() === "идёт урок", minutesAgo === 10);
       assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-live")), minutesAgo === 10);
-      assert.equal(await elapsedSlot.getAttribute("aria-disabled"), "true");
+      assert.equal(await elapsedSlot.getAttribute("aria-disabled"), String(minutesAgo === 10));
       assert.equal(await elapsedSlot.evaluate(el => el.classList.contains("is-editable")), false);
+      // Live lessons are locked. Administrators can still request a refund for past lessons.
       await elapsedSlot.click({ force: true });
-      assert.equal(await adminEditor.getByRole("alertdialog").count(), 0);
+      if (minutesAgo === 60) {
+        await adminEditor.getByText("Отменить прошедшее занятие?", { exact: true }).waitFor();
+        await adminEditor.keyboard.press("Escape");
+      }
+      await adminEditor.getByRole("alertdialog").waitFor({ state: "hidden" });
     }
 
     // A saved outer scroll position must not be replayed when the user

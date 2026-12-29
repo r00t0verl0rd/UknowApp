@@ -97,14 +97,6 @@
   color:var(--muted);
   font-size:13px;
 }
-.schedule-statistics-title {
-  margin:0;
-  font-weight:var(--type-control-weight);
-  font-size:var(--type-body);
-  text-align:center;
-  line-height:1.3;
-  overflow-wrap:anywhere;
-}
 .schedule-participant-detail {
   display:grid;
   gap:var(--workspace-control-gap);
@@ -127,6 +119,7 @@
   margin:0;
 }
 .schedule-counter {
+  position:relative;
   display:flex;
   min-width:0;
   align-items:center;
@@ -202,11 +195,12 @@
   transform:scale(var(--range-scale, 1));
 }
 .schedule-calendar-scroll {
-  --schedule-header-height:36px;
+  --schedule-label-height:26px;
+  box-sizing:border-box;
   --schedule-five-minute-height:calc(var(--schedule-hour-height) / 12);
   --schedule-day-height:calc(var(--schedule-hour-height) * 24);
-  /* Visible hours plus the sticky date row, border and horizontal scrollbar. */
-  height:calc(var(--schedule-visible-hour-count) * var(--schedule-hour-height) + var(--schedule-header-height) + 1px + var(--schedule-horizontal-scrollbar-height, 0px));
+  /* Dates overlay the hours. Only the border and scrollbar need extra space. */
+  height:calc(var(--schedule-visible-hour-count) * var(--schedule-hour-height) + 1px + var(--schedule-horizontal-scrollbar-height, 0px));
   overflow-anchor:none;
   max-width:100%;
   overflow:auto;
@@ -240,17 +234,17 @@
   isolation:isolate;
   display:grid;
   grid-template-columns:58px repeat(var(--schedule-day-count), var(--schedule-day-width, 184px));
-  grid-template-rows:var(--schedule-header-height) auto;
+  grid-template-rows:0 auto;
   width:max-content;
   min-width:100%;
 }
 .schedule-calendar-day {
   position:sticky;
-  top:var(--schedule-date-inset, 0px);
+  top:var(--schedule-date-sticky-top, 0px);
   // Keep date pills above lessons and time markers throughout vertical scrolling.
-  z-index:20;
+  z-index:5;
   align-self:start;
-  height:var(--schedule-header-height);
+  height:var(--schedule-label-height);
   display:grid;
   place-items:center;
   min-width:0;
@@ -273,10 +267,16 @@
 .schedule-calendar-day.is-weekend > span {
   background:color-mix(in srgb, var(--surface) 82%, var(--purple) 18%);
 }
+.schedule-calendar-day.is-today > span {
+  background:#ff9500;
+  border-color:#ff9500;
+  color:#171717;
+  box-shadow:none;
+}
 .schedule-calendar-time-track {
   position:sticky;
   left:0;
-  z-index:5;
+  z-index:6;
   display:grid;
   grid-column:1;
   grid-row:2;
@@ -286,9 +286,8 @@
 }
 .schedule-calendar-time {
   display:grid;
-  justify-items:center;
-  align-items:start;
-  padding-top:3px;
+  grid-template-rows:var(--schedule-label-height);
+  place-items:center;
   font-size:11px;
 }
 .schedule-calendar-time > span {
@@ -473,12 +472,12 @@ body.schedule-pointer-lock {
     grid-template-columns:repeat(4, minmax(0, 1fr));
   }
 }
-@container (max-width:379px) {
+@container (max-width:299px) {
   .schedule-participant-counters {
     grid-template-columns:minmax(0, 1fr);
   }
 }
-@container (379px < width < 800px) {
+@container (299px < width < 800px) {
   .schedule-participant-counters--teacher [data-counter="active"] {
     order:-2;
   }
@@ -486,7 +485,7 @@ body.schedule-pointer-lock {
     order:-1;
   }
 }
-@container (max-width:379px) or (min-width:800px) {
+@container (max-width:299px) or (min-width:800px) {
   .schedule-participant-counters [data-counter="active"] {
     order:1;
   }
@@ -502,7 +501,8 @@ body.schedule-pointer-lock {
     gap:6px;
   }
   .schedule-counter {
-    padding:6px 8px;
+    padding:4px 7px;
+    gap:4px;
   }
   .schedule-counter dt {
     font-size:12px;
@@ -516,6 +516,9 @@ body.schedule-pointer-lock {
   }
   .schedule-calendar {
     --schedule-day-width:clamp(136px, 33vw, 154px);
+    @supports (width:round(1vw, 1px)) {
+      --schedule-day-width:clamp(136px, round(33vw, 1px), 154px);
+    }
     grid-template-columns:44px repeat(var(--schedule-day-count), var(--schedule-day-width));
   }
   .schedule-calendar-day {
@@ -756,9 +759,6 @@ body.schedule-pointer-lock {
 }
 
 
-.schedule-counter {
-  position:relative;
-}
 .schedule-counter-trigger {
   position:absolute;
   inset:0;
@@ -838,35 +838,71 @@ body.schedule-pointer-lock {
   pointer-events:none;
 }
 
-.schedule-assigned-teachers {
-  display:flex;
-  flex-wrap:wrap;
-  justify-content:center;
-  align-items:baseline;
-  gap:4px 8px;
-  margin:0 0 8px;
-  font-size:12px;
-}
-.schedule-teacher-link {
-  border:0;
-  background:none;
-  color:inherit;
-  font:inherit;
-  font-weight:600;
-  text-decoration:underline;
-  text-underline-offset:3px;
-  cursor:pointer;
-  padding:2px 4px;
-}
-.schedule-teacher-link:disabled { opacity:.6; cursor:default; }
-
+/* Equal side columns keep the student's name centered even with a long teacher name. */
 .schedule-summary-heading {
   display:flex;
-  flex-wrap:wrap;
   align-items:center;
   justify-content:center;
-  gap:4px 12px;
+  min-width:0;
+  gap:4px;
+  white-space:nowrap;
 }
+.schedule-statistics-title {
+  margin:0;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  text-align:center;
+  color:var(--role-teacher);
+  font-size:clamp(15px, 2vw, 18px);
+  font-weight:700;
+  line-height:1.25;
+}
+.schedule-summary-heading[data-role="student"] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) fit-content(50%) minmax(0,1fr);
+}
+.schedule-summary-heading[data-role="student"] .schedule-statistics-title {
+  grid-column:2;
+  color:var(--role-student);
+}
+.schedule-assigned-teachers {
+  grid-column:3;
+  display:flex;
+  min-width:0;
+  justify-content:safe flex-end;
+  gap:4px;
+  overflow-x:auto;
+  scrollbar-width:none;
+}
+.schedule-assigned-teachers::-webkit-scrollbar { display:none; }
+.schedule-teacher-link {
+  flex:none;
+  min-width:0;
+  max-width:100%;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  border:1px solid var(--role-teacher-border);
+  border-radius:999px;
+  padding:3px 7px;
+  background:color-mix(in srgb, var(--role-teacher-soft) 55%, transparent);
+  color:var(--role-teacher);
+  font:inherit;
+  font-size:11px;
+  font-weight:500;
+  cursor:pointer;
+}
+.schedule-teacher-link:disabled { opacity:.6; cursor:default; }
+.schedule-teacher-link:hover:not(:disabled) { box-shadow:inset 0 0 0 1px currentColor; }
+.schedule-teacher-link:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:2px; }
+@media (max-width:640px) {
+  .schedule-teacher-link { font-size:10px; }
+}
+
+.schedule-calendar-filter-anchor { flex:none; display:flex; align-items:center; }
+.schedule-calendar-filter.is-active { color:var(--role-student); background:var(--role-student-soft); border-color:var(--role-student-border); }
 .schedule-student-menu {
   position:fixed;
   inset:auto;
@@ -876,10 +912,10 @@ body.schedule-pointer-lock {
   box-sizing:border-box;
   overflow:auto;
   padding:10px;
-  border:1px solid var(--border, #64748b);
+  border:1px solid var(--ui-border);
   border-radius:12px;
   background:var(--surface);
-  color:inherit;
+  color:var(--ink);
   box-shadow:0 8px 24px #0004;
 }
 .schedule-student-menu input {
@@ -887,181 +923,16 @@ body.schedule-pointer-lock {
   box-sizing:border-box;
   margin-bottom:8px;
   padding:8px;
-  border:1px solid var(--border, #64748b);
+  border:1px solid var(--ui-border);
   border-radius:8px;
   background:var(--surface-soft);
-  color:inherit;
+  color:var(--ink);
 }
-.schedule-student-menu-list { max-height:240px; overflow:auto; }
+.schedule-student-menu-list {
+  --participant-accent:var(--role-student);
+  --participant-soft:var(--role-student-soft);
+  --participant-border:var(--role-student-border);
+  max-height:240px;
+  overflow:auto;
+}
 .schedule-student-menu-list button { display:block; width:100%; text-align:left; }
-
-/* Compact relationship navigation, using the existing role palette. */
-.schedule-summary-heading {
-  flex-wrap:nowrap;
-  min-width:0;
-  max-width:100%;
-  gap:clamp(4px, 1vw, 12px);
-  white-space:nowrap;
-}
-.schedule-summary-heading .schedule-statistics-title {
-  flex:0 1 auto;
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  color:var(--role-teacher);
-}
-.schedule-summary-heading[data-role="student"] .schedule-statistics-title { color:var(--role-student); }
-.schedule-assigned-teachers {
-  flex:0 1 auto;
-  min-width:0;
-  flex-wrap:nowrap;
-  justify-content:flex-start;
-  align-items:center;
-  margin:0;
-  gap:4px;
-  overflow-x:auto;
-  scrollbar-width:none;
-}
-.schedule-assigned-teachers::-webkit-scrollbar { display:none; }
-.schedule-assigned-label { flex:none; color:var(--muted); }
-.schedule-teacher-link {
-  flex:none;
-  white-space:nowrap;
-  border:1px solid var(--role-teacher-border);
-  background:var(--role-teacher-soft);
-  color:var(--role-teacher);
-  border-radius:999px;
-  padding:4px 9px;
-  text-decoration:none;
-  font-size:12px;
-}
-.schedule-student-menu-anchor { flex:none; }
-.schedule-student-menu-anchor > .schedule-teacher-link {
-  border-color:var(--role-student-border);
-  background:var(--role-student-soft);
-  color:var(--role-student);
-}
-.schedule-teacher-link:hover:not(:disabled) { box-shadow:inset 0 0 0 1px currentColor; }
-.schedule-teacher-link:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:2px; }
-.schedule-student-menu { border-color:var(--ui-border); color:var(--ink); }
-.schedule-student-menu input { border-color:var(--ui-border); }
-.schedule-student-menu-list { --participant-accent:var(--role-student); --participant-soft:var(--role-student-soft); }
-@media (max-width:640px) {
-  .schedule-summary-heading .schedule-statistics-title { font-size:12px; }
-  .schedule-assigned-label { display:none; }
-  .schedule-teacher-link { font-size:11px; padding:4px 7px; }
-  .schedule-assigned-teachers { max-width:58%; }
-}
-
-/* The selected participant is the primary heading; related people are navigation. */
-.schedule-summary-heading .schedule-statistics-title {
-  font-size:clamp(15px, 2vw, 18px);
-  font-weight:700;
-  line-height:1.25;
-}
-.schedule-summary-heading .schedule-teacher-link {
-  font-size:11px;
-  font-weight:500;
-  padding:3px 7px;
-  background:color-mix(in srgb, var(--role-teacher-soft) 55%, transparent);
-}
-.schedule-summary-heading .schedule-student-menu-anchor > .schedule-teacher-link {
-  background:color-mix(in srgb, var(--role-student-soft) 55%, transparent);
-}
-@media (max-width:640px) {
-  .schedule-summary-heading .schedule-statistics-title { font-size:15px; }
-  .schedule-summary-heading .schedule-teacher-link { font-size:10px; }
-}
-
-/* Center the selected participant above secondary navigation on every screen. */
-.schedule-summary-heading {
-  flex-direction:column;
-  align-items:center;
-  justify-content:center;
-  gap:4px;
-}
-.schedule-summary-heading .schedule-statistics-title { max-width:100%; flex:none; text-align:center; }
-.schedule-summary-heading .schedule-assigned-teachers { max-width:100%; flex:none; justify-content:safe center; }
-.schedule-summary-heading .schedule-student-menu-anchor { align-self:center; }
-
-/* Teacher navigation sits to the right; student navigation sits above the selected name. */
-.schedule-summary-heading[data-role="teacher"] {
-  flex-direction:row;
-  gap:8px;
-}
-.schedule-summary-heading[data-role="teacher"] .schedule-statistics-title { flex:0 1 auto; min-width:0; }
-.schedule-summary-heading[data-role="student"] { flex-direction:column-reverse; }
-
-.schedule-calendar-filter-anchor { flex:none; display:flex; align-items:center; }
-.schedule-calendar-filter.is-active { color:var(--role-student); background:var(--role-student-soft); border-color:var(--role-student-border); }
-.schedule-student-menu-list { --participant-border:var(--role-student-border); }
-
-.schedule-summary-heading[data-role="teacher"] {
-  flex-direction:column-reverse;
-  gap:4px;
-}
-.schedule-summary-heading[data-role="teacher"] .schedule-statistics-title { flex:none; }
-.schedule-student-menu-anchor > .schedule-teacher-link {
-  display:inline-flex;
-  align-items:center;
-  gap:5px;
-}
-.schedule-student-menu-anchor .ui-count-badge {
-  --schedule-counter-accent:var(--role-student);
-  color:var(--role-student);
-}
-
-.schedule-summary-heading[data-role="student"] {
-  flex-direction:row;
-  align-items:center;
-  justify-content:center;
-  gap:8px;
-}
-.schedule-summary-heading[data-role="student"] .schedule-statistics-title { flex:0 1 auto; min-width:0; }
-.schedule-summary-heading[data-role="student"] .schedule-assigned-teachers { flex:0 1 auto; min-width:0; }
-
-/* Keep the student centered independently of the teacher link width. */
-.schedule-summary-heading[data-role="student"] {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);
-  align-items:center;
-  gap:4px;
-}
-.schedule-summary-heading[data-role="student"] .schedule-statistics-title {
-  grid-column:2;
-  grid-row:1;
-  justify-self:center;
-  text-align:center;
-  max-width:100%;
-}
-.schedule-summary-heading[data-role="student"] .schedule-assigned-teachers {
-  grid-column:3;
-  grid-row:1;
-  justify-self:end;
-  justify-content:flex-end;
-  max-width:100%;
-  min-width:0;
-}
-.schedule-summary-heading[data-role="student"] .schedule-assigned-teachers .schedule-teacher-link {
-  min-width:0;
-  max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-
-.schedule-calendar-day { top:var(--schedule-date-sticky-top, 0px); }
-
-.schedule-calendar-day.is-today > span {
-  background:#ff9500;
-  border-color:#ff9500;
-  color:#171717;
-  box-shadow:none;
-}
-
-/* Keep grid auto-placement intact; visually align dates with midnight. */
-.schedule-calendar-day > span { transform:translateY(var(--schedule-date-label-shift, 0px)); }
-
-/* Overlay the date labels at the same vertical inset as the hour labels, without changing grid placement. */
-.schedule-calendar-day { align-items:start; padding-top:3px; }
-.schedule-calendar-day > span { transform:translateY(0); }

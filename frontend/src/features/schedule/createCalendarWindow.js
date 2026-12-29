@@ -17,6 +17,8 @@ export function createCalendarWindow(options) {
     const { minDayOffset, maxDayOffset } = options.navigationBounds();
     return { minStart: minDayOffset, maxStart: maxDayOffset - windowDays + 1 };
   };
+  // Browsers round scrollLeft even when responsive columns have fractional widths.
+  const dayIndex = left => Math.floor((left + 0.5) / dayWidth);
   function position(start, left, resetTime = null) {
     const { minStart, maxStart } = windowBounds();
     const clampedStart = Math.max(minStart, Math.min(maxStart, start));
@@ -29,19 +31,14 @@ export function createCalendarWindow(options) {
     frame = requestAnimationFrame(() => {
       const element = options.scrollElement();
       element.scrollLeft = clampedLeft;
-      if (resetTime !== null) {
-        const track = element.querySelector(".schedule-calendar-time-track");
-        const grid = element.querySelector(".schedule-calendar");
-        const header = track && grid ? track.getBoundingClientRect().top - grid.getBoundingClientRect().top : 0;
-        element.scrollTop = resetTime + header;
-      }
+      if (resetTime !== null) element.scrollTop = resetTime;
       if (options.initialOffset != null && !initializedLink) {
         initializedLink = true;
         element.scrollIntoView({ block: "nearest", inline: "nearest" });
         options.onInitialDate?.();
       }
       adjusting = false;
-      options.setVisibleDayOffset(clampedStart + Math.floor(element.scrollLeft / dayWidth));
+      options.setVisibleDayOffset(clampedStart + dayIndex(element.scrollLeft));
     });
   }
 
@@ -55,7 +52,7 @@ export function createCalendarWindow(options) {
     if (!options.calendarActive() || !dayWidth || adjusting) return;
     const left = options.scrollElement().scrollLeft;
     const start = options.dayRangeStart();
-    options.setVisibleDayOffset(start + Math.floor(left / dayWidth));
+    options.setVisibleDayOffset(start + dayIndex(left));
     if (options.activeDrag()) return;
     const { minStart, maxStart } = windowBounds();
     if (left < dayWidth * edgeDays && start > minStart) {

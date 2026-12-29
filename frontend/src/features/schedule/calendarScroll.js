@@ -85,10 +85,10 @@ function pinCalendarDates(calendar) {
       ? workspace.getBoundingClientRect().top : 0;
     const sidebarRect = sidebar?.getBoundingClientRect();
     const headerBottom = sidebarRect && sidebarRect.bottom > 0 && sidebarRect.bottom < win.innerHeight
-      && sidebarRect.width >= rect.width * 0.8 ? sidebarRect.bottom : 0;
+      && sidebarRect.right > rect.left && sidebarRect.left < rect.right ? sidebarRect.bottom : 0;
     const inset = Math.max(0, workspaceTop, headerBottom);
-    const height = calendar.querySelector(".schedule-calendar-day")?.offsetHeight ?? 36;
-    const offset = Math.max(0, Math.min(inset - rect.top, calendar.clientHeight - height));
+    const height = calendar.querySelector(".schedule-calendar-day")?.offsetHeight ?? 0;
+    const offset = Math.max(0, Math.min(inset - rect.top - calendar.clientTop, calendar.clientHeight - height));
     if (offset !== previous) {
       previous = offset;
       calendar.style.setProperty("--schedule-date-sticky-top", offset + "px");
@@ -116,27 +116,6 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   const win = doc.defaultView;
   const releasePosition = preserveCalendarPosition(calendar);
   const releaseDates = pinCalendarDates(calendar);
-  // Sticky dates must follow the visible outer viewport as well as the inner scrollport.
-  let headerFrame = 0;
-  function updateDateInset() {
-    headerFrame = 0;
-    const rect = calendar.getBoundingClientRect();
-    const workspace = calendar.closest(".workspace-content");
-    const sidebar = doc.querySelector(".workspace-shell > .sidebar");
-    const outerTop = workspace && getComputedStyle(workspace).overflowY !== "visible"
-      ? workspace.getBoundingClientRect().top
-      : Math.max(0, sidebar?.getBoundingClientRect().bottom ?? 0);
-    const inset = Math.max(0, Math.min(calendar.clientHeight - 36, outerTop - rect.top));
-    calendar.style.setProperty("--schedule-date-inset", inset + "px");
-  }
-  function queueDateInset() {
-    if (!headerFrame) headerFrame = win.requestAnimationFrame(updateDateInset);
-  }
-  doc.addEventListener("scroll", queueDateInset, { capture: true, passive: true });
-  win.addEventListener("resize", queueDateInset);
-  const headerObserver = new ResizeObserver(queueDateInset);
-  headerObserver.observe(calendar);
-  updateDateInset();
   let gesture = null;
   let frame = 0;
   let touchFrame = 0;
@@ -251,11 +230,6 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   return () => {
     releasePosition();
     releaseDates();
-    headerObserver.disconnect();
-    win.cancelAnimationFrame(headerFrame);
-    doc.removeEventListener("scroll", queueDateInset, true);
-    win.removeEventListener("resize", queueDateInset);
-    calendar.style.removeProperty("--schedule-date-inset");
     stop();
     doc.removeEventListener("touchstart", stop, true);
     calendar.removeEventListener("wheel", wheel);

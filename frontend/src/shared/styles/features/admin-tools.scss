@@ -229,7 +229,7 @@
   line-height:1.6;
 }
 .data-tools-grid {
-  grid-template-columns:repeat(2, minmax(0, 1fr));
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, max(280px, 50% - 6px)), 1fr));
   gap:12px;
 }
 .data-tools-heading {
@@ -295,11 +295,6 @@
 }
 .data-info-popover .message-delivery-popover-heading {
   margin-bottom:12px;
-}
-@media (max-width:760px) {
-  .data-tools-grid {
-    grid-template-columns:minmax(0, 1fr);
-  }
 }
 .data-tool-icon {
   display:inline-grid;
@@ -545,9 +540,6 @@
     & > .unassigned {
       padding:18px 10px 12px;
       margin:28px auto 20px;
-    }
-    & > .unassigned .unassigned-grid {
-      grid-template-columns:minmax(0, 1fr);
     }
   }
 }

@@ -179,6 +179,7 @@
 
 /* The native picker occupies the icon button, with focus on the same outline. */
 :root .workspace-shell .ui-icon-select {
+  overflow:clip;
   position:relative;
 }
 :root .workspace-shell .ui-icon-select > .ui-icon-select-field {

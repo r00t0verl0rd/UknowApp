@@ -195,17 +195,16 @@ export default function ParticipantSchedule(props) {
   const closeCounterPopup = () => {
     counterList?.querySelectorAll(".schedule-counter-popover:popover-open").forEach(panel => panel.hidePopover());
   };
-  const toggleCounterPopup = event => {
-    const trigger = event.currentTarget;
-    const panel = trigger.nextElementSibling;
-    if (panel.matches(":popover-open")) { panel.hidePopover(); return; }
-    closeCounterPopup();
+  const positionCounterPopup = event => {
+    const panel = event.currentTarget;
+    const trigger = panel.previousElementSibling;
+    trigger.setAttribute("aria-expanded", String(event.newState === "open"));
+    if (event.newState !== "open") return;
     const rect = trigger.getBoundingClientRect();
     const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 16);
     panel.style.width = width + "px";
     panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + "px";
     panel.style.top = Math.min(rect.bottom + 6, window.innerHeight - 8) + "px";
-    panel.showPopover();
     const height = panel.getBoundingClientRect().height;
     if (rect.bottom + 6 + height > window.innerHeight - 8) {
       panel.style.top = Math.max(8, rect.top - height - 6) + "px";
@@ -228,12 +227,9 @@ export default function ParticipantSchedule(props) {
     });
   };
   const [participantJump, setParticipantJump] = createSignal(null);
-  const [studentSearch, setStudentSearch] = createSignal("");
-  let studentMenu;
   const jumpToParticipant = (id, role) => {
     const person = props.people?.().find(person => String(person.id) === String(id) && person.role === role);
     if (!person || busy() || switchingParticipant()) return;
-    studentMenu?.hidePopover?.();
     setParticipantJump({ id: String(person.id) });
     chooseParticipant(person, true);
   };
@@ -241,7 +237,6 @@ export default function ParticipantSchedule(props) {
     const id = String(participant.id);
     if (busy()) return;
     const deselect = !forceOpen && id === requestedParticipantId();
-    studentMenu?.hidePopover?.();
     setGrant(null);
     closeCounterPopup();
     setConfirmation(null);
@@ -342,9 +337,9 @@ export default function ParticipantSchedule(props) {
                   <Show when={selectedRole() === "teacher" && (key === "active" || key === "queue")}>
                     <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
                       aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant()}
-                      onClick={toggleCounterPopup} />
-                      <div class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
-                        onToggle={event => event.currentTarget.previousElementSibling?.setAttribute("aria-expanded", String(event.newState === "open"))}>
+                      popovertarget={`schedule-${props.viewKey}-${key}`} />
+                      <div id={`schedule-${props.viewKey}-${key}`} class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
+                        onToggle={positionCounterPopup}>
                         <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
                           <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет занятий</td></tr>}>
                             {row => <tr><td>{row.name}</td><td>{row.count}</td></tr>}
