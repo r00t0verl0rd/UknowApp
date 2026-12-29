@@ -146,7 +146,7 @@ export default function UsersPage(options) {
                                   <Button class="messenger-reset" variant="ghost" onClick={() => {
                                     options.setUserInfo(null);
                                     options.disconnectTelegram(user, true);
-                                  }}>Сбросить тему</Button>
+                                  }}>Сбросить привязку к теме чата Telegram</Button>
                                 )}
                               </div>
                             );
