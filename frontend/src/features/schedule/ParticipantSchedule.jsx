@@ -4,7 +4,7 @@ import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEven
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { request } from "../../shared/services/api.js";
-import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
@@ -44,6 +44,18 @@ export default function ParticipantSchedule(props) {
   const refresh = () => setRefreshVersion((version) => version + 1);
   const [loadError, setLoadError] = createSignal(null);
   const [scheduleNotice, setScheduleNotice] = createSignal("");
+  const [overlapNotice, setOverlapNotice] = createSignal("");
+  let overlapTimer;
+  const clearOverlap = () => {
+    window.clearTimeout(overlapTimer);
+    setOverlapNotice("");
+  };
+  const showOverlap = message => {
+    clearOverlap();
+    setOverlapNotice(message);
+    overlapTimer = window.setTimeout(clearOverlap, 5000);
+  };
+  onCleanup(() => window.clearTimeout(overlapTimer));
   const [now, setNow] = createSignal(new Date());
   const preferenceKey = "schedule." + props.viewKey + ".participant";
   const accountKey = props.viewAccountKey ?? viewAccountKey(props.participant);
@@ -116,6 +128,7 @@ export default function ParticipantSchedule(props) {
     setBusy(true);
     setFormError("");
     setScheduleNotice("");
+    clearOverlap();
     try {
       await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
       if (path.startsWith("/students/") || body?.action === "cancel_past") setBalanceRefreshing(true);
@@ -124,6 +137,9 @@ export default function ParticipantSchedule(props) {
       if (error.status === 409 && error.code === "change_notice") {
         setConfirmation(null);
         setRestriction(error.message);
+      } else if (error.status === 409 && error.code === "schedule_overlap") {
+        setConfirmation(null);
+        showOverlap(error.message);
       } else (modal ? setFormError : setScheduleNotice)(error.message);
       return false;
     } finally {
@@ -220,6 +236,7 @@ export default function ParticipantSchedule(props) {
     setBalanceRefreshing(false);
     setLoadError(null);
     setScheduleNotice("");
+    clearOverlap();
     updateSelection(previous => {
       if (deselect) return { ...previous, id: "", pendingId: "", snapshot: null };
       if (id === previous.id) return { ...previous, pendingId: "" };
@@ -331,6 +348,11 @@ export default function ParticipantSchedule(props) {
           canMove={canMove} canCancelAsStaff={canCancelAsStaff} canDeleteOpen={canManageOpen} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
+      <Show when={props.open && overlapNotice()}>
+        <div class="schedule-overlap-pill" role="alert">
+          <span aria-hidden="true">⚠</span> {overlapNotice()}
+        </div>
+      </Show>
       <ScheduleDialogs restriction={restriction} setRestriction={setRestriction}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError}
         busy={busy} changeSlot={changeSlot} />
