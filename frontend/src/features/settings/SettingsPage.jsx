@@ -137,6 +137,9 @@ function MixerRange(props) {
 }
 
 function ThemeMixer(props) {
+  const examples = ["Hello!", "Nice!", "Great!", "Cool!", "Bravo!", "Enjoy!", "Smile!", "Ready?"];
+  const first = Math.floor(Math.random() * examples.length);
+  const second = (first + 1 + Math.floor(Math.random() * (examples.length - 1))) % examples.length;
   const draft = () => normalizeMix(props.mix);
   const save = value => props.applyMix(normalizeMix(value));
   const preview = patch => save({ ...draft(), ...patch });
@@ -162,8 +165,10 @@ function ThemeMixer(props) {
           <span data-counter="open">09:00</span>
           <span data-counter="active">10:00</span>
           <span data-counter="past">11:00</span>
-          <span class="ui-lesson-counter" data-counter="queue">В очереди</span>
-          <span class="ui-lesson-counter" data-counter="remaining">Доступно</span>
+          <div class="theme-mixer-pills">
+            <span class="ui-lesson-counter" data-counter="queue">{examples[first]}</span>
+            <span class="ui-lesson-counter" data-counter="remaining">{examples[second]}</span>
+          </div>
         </div>
       </div>
     </div>
