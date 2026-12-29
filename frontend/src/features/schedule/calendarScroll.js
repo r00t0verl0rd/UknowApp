@@ -2,6 +2,7 @@
 // excess to the nearest scrolling section (or the document in mobile Safari).
 // Horizontal touch swipes use controlled travel on phones and tablets;
 // mouse/trackpad scrolling and the existing slot drag remain independent.
+const zoomSensitivity = 0.6;
 const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.78, Math.min(1.15, width / 950));
 function scrollChain(calendar) {
   const { ownerDocument: doc } = calendar;
@@ -149,7 +150,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       baseY: (calendar.scrollTop + start.y - top) / scale };
   }
   function zoomAt(anchor, point, factor) {
-    const next = Math.max(0.65, Math.min(2, anchor.scale * factor));
+    const next = Math.max(0.65, Math.min(2, anchor.scale * Math.pow(factor, zoomSensitivity)));
     const width = setCalendarScale(next);
     calendar.scrollLeft = anchor.day * width - (point.x - anchor.left);
     calendar.scrollTop = anchor.baseY * next - (point.y - anchor.top);
@@ -226,7 +227,13 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     }
     if (gesture?.direction === "pinch" && event.touches.length === 2) {
       if (event.cancelable) event.preventDefault();
-      gesture.point = pinchPoint(event.touches);
+      const point = pinchPoint(event.touches);
+      const previous = gesture.point;
+      gesture.point = {
+        x: previous.x + (point.x - previous.x) * 0.7,
+        y: previous.y + (point.y - previous.y) * 0.7,
+        distance: previous.distance + (point.distance - previous.distance) * 0.7,
+      };
       if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
       return;
     }
