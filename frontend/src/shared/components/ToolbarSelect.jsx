@@ -4,12 +4,10 @@ import { omit } from "solid-js";
 export default function ToolbarSelect(options) {
   const props = omit(options, "class", "selectClassName", "children");
   return (
-    <span class={["ui-toolbar-select", options.class ?? ""].filter(Boolean).join(" ")}>
+    <span class={["ui-toolbar-select", options.class]}>
       <select
         {...props}
-        class={["ui-toolbar-control", "ui-toolbar-select-native", options.selectClassName ?? ""]
-          .filter(Boolean)
-          .join(" ")}
+        class={["ui-toolbar-control", "ui-toolbar-select-native", options.selectClassName]}
       >
         {options.children}
       </select>

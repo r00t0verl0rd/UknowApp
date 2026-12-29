@@ -41,6 +41,8 @@ def utcnow() -> datetime:
 
 class User(Base):
     __tablename__ = "users"
+    move_period: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    moves_used: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     full_name: Mapped[str] = mapped_column(String(160), nullable=False)
@@ -560,6 +562,8 @@ class ViewPreference(Base):
 class ScheduleSettings(Base):
     """Single school-wide policy for changing booked lessons."""
     __tablename__ = "schedule_settings"
+    teacher_move_limit: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
+    student_move_limit: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     change_notice_hours: Mapped[int] = mapped_column(Integer, nullable=False)

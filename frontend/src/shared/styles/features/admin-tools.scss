@@ -1,23 +1,12 @@
 @use "../core/primitives";
 // Один язык интерфейса для всех карточек и действий раздела «Дополнительно».
 .additional-panel {
+  container-type:inline-size;
   display:grid;
   align-content:start;
   gap:12px;
   min-width:0;
   font-family:var(--font-family-ui);
-}
-.additional-heading {
-  @include primitives.spread;
-  flex-wrap:wrap;
-  gap:12px;
-  padding-bottom:2px;
-}
-.additional-heading h2 {
-  margin:0;
-  font-size:var(--type-title);
-  font-weight:650;
-  letter-spacing:-0.02em;
 }
 .data-refresh {
   display:flex;
@@ -25,7 +14,8 @@
   gap:10px;
   min-width:0;
   max-width:100%;
-  margin-left:auto;
+  justify-content:flex-end;
+  padding:6px 10px;
 }
 .data-refresh > .data-action-btn {
   flex:none;
@@ -39,7 +29,7 @@
   text-align:right;
 }
 .data-stats-loading > span:not(.is-loading) {
-  visibility:hidden;
+  display:none;
 }
 .data-refresh .data-action-btn[aria-busy="true"] svg {
   animation:data-refresh-spin 1s linear infinite;
@@ -104,8 +94,21 @@
   min-width:0;
   padding:10px 14px;
 }
-.data-stat-card + .data-stat-card {
-  border-top:1px solid var(--ui-border);
+@container (width < 820px) {
+  .data-stat-card { border-top:1px solid var(--ui-border); }
+}
+@container (min-width:820px) {
+  .data-stats-grid {
+    grid-template-columns:repeat(2, minmax(0, 1fr)) auto;
+    align-items:start;
+  }
+  .data-refresh {
+    order:1;
+    flex-direction:column-reverse;
+    gap:0;
+    padding:10px;
+  }
+  .data-stat-card + .data-stat-card { border-left:1px solid var(--ui-border); }
 }
 .data-stat-heading {
   display:grid;

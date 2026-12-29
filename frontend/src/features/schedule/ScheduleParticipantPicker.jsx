@@ -12,6 +12,9 @@ export default function ScheduleParticipantPicker(options) {
   const [participantSearch, setParticipantSearch] = createSignal(persistentViewValue(props.viewAccountKey, searchKey, ""));
   const participants = createMemo(() => (props.people?.() ?? []).slice().sort((a, b) =>
     participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
+  const directory = createMemo(() => participants().map(person => ({
+    person, name: person.full_name.toLocaleLowerCase("ru"),
+  })));
   let results;
   createEffect(() => options.participantJump?.(), jump => {
     if (!jump) return;
@@ -29,8 +32,11 @@ export default function ScheduleParticipantPicker(options) {
   });
   const groups = createMemo(() => {
     const query = participantSearch().trim().toLocaleLowerCase("ru");
-    const visible = participants().filter(person => String(person.full_name || "").toLocaleLowerCase("ru").includes(query));
-    return roles.map(([role, label]) => ({ role, label, people: visible.filter(person => person.role === role) }))
+    const grouped = { student: [], teacher: [] };
+    for (const { person, name } of directory()) {
+      if (!query || name.includes(query)) grouped[person.role]?.push(person);
+    }
+    return roles.map(([role, label]) => ({ role, label, people: grouped[role] }))
       .filter(group => group.people.length);
   });
   return (

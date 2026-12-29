@@ -8,7 +8,7 @@ import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "so
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
-import ScheduleDialogs, { ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
+import ScheduleDialogs, { MovePills, ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
 import { calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
@@ -45,10 +45,12 @@ export default function ParticipantSchedule(props) {
   const [loadError, setLoadError] = createSignal(null);
   const [scheduleNotice, setScheduleNotice] = createSignal("");
   const [overlapNotice, setOverlapNotice] = createSignal("");
+  const [moveReceipt, setMoveReceipt] = createSignal(null);
   let overlapTimer;
   const clearOverlap = () => {
     window.clearTimeout(overlapTimer);
     setOverlapNotice("");
+    setMoveReceipt(null);
   };
   const showOverlap = message => {
     clearOverlap();
@@ -131,7 +133,11 @@ export default function ParticipantSchedule(props) {
     setScheduleNotice("");
     clearOverlap();
     try {
-      await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
+      const result = await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
+      if (result?.move_quota) {
+        setMoveReceipt(result.move_quota);
+        overlapTimer = window.setTimeout(clearOverlap, 5000);
+      }
       if (path.startsWith("/students/") || body?.action === "cancel_past") setBalanceRefreshing(true);
       return true;
     } catch (error) {
@@ -373,7 +379,13 @@ export default function ParticipantSchedule(props) {
           <span aria-hidden="true">⚠</span> {overlapNotice()}
         </div>
       </Show>
-      <ScheduleDialogs restriction={restriction} setRestriction={setRestriction}
+      <Show when={props.open && moveReceipt()}>
+        <div class="schedule-move-receipt" role="status">
+          Занятие перенесено
+          <MovePills quota={moveReceipt()} />
+        </div>
+      </Show>
+      <ScheduleDialogs scheduleData={scheduleData} restriction={restriction} setRestriction={setRestriction}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError}
         busy={busy} changeSlot={changeSlot} />
     </div>

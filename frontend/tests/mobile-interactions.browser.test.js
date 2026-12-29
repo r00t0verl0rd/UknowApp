@@ -40,7 +40,7 @@ async function checkThemeSwitch(page) {
   const hadComposer = await page.locator(".chat-composer textarea").isVisible();
   await page.getByRole("button", { name: "Настройки", exact: true }).click();
   await page.waitForURL("**/settings");
-  const settings = page.getByRole("region", { name: "Настройки", exact: true });
+  const settings = page.locator(".settings-page");
   await settings.waitFor();
   assert.equal(await page.getByRole("dialog", { name: "Настройки" }).count(), 0);
   const choices = settings.locator("#workspace-timezone-choices");

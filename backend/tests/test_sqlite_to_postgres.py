@@ -36,7 +36,9 @@ def source(tmp_path):
             {"id": 11, "full_name": "Учитель", "role": "teacher", "created_at": STAMP},
             {"id": 12, "full_name": "Student", "role": "student", "created_at": STAMP},
         ])
-        conn.execute(models.ScheduleSettings.__table__.insert().values(id=1, change_notice_hours=48))
+        conn.execute(models.User.__table__.update().where(models.User.id == 12).values(moves_used=3, move_period=7))
+        conn.execute(models.ScheduleSettings.__table__.insert().values(
+            id=1, change_notice_hours=48, student_move_limit=60, teacher_move_limit=0))
         conn.execute(models.LessonGrant.__table__.insert().values(
             id="00000000-0000-4000-8000-000000000001", student_id=12, admin_id=3,
             quantity=5, created_at=STAMP))
@@ -128,6 +130,10 @@ def test_transfer_preserves_rows_and_high_water_marks(source, target, tmp_path):
     try:
         with engine.begin() as conn:
             assert conn.scalar(select(models.ScheduleSettings.change_notice_hours)) == 48
+            assert conn.execute(select(models.ScheduleSettings.student_move_limit,
+                                       models.ScheduleSettings.teacher_move_limit)).one() == (60, 0)
+            assert conn.execute(select(models.User.moves_used, models.User.move_period)
+                                .where(models.User.id == 12)).one() == (3, 7)
             assert conn.scalar(select(models.Conversation.message_count)) == 1
             admin = conn.execute(select(models.Admin.name, models.Admin.config_key)).one()
             assert admin.name == "Настя" and admin.config_key == "1"

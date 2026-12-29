@@ -1,5 +1,5 @@
 import { wallDate } from "../../shared/services/timezone.js";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { IconClock3 } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import Modal from "../../shared/components/Modal.jsx";
@@ -106,7 +106,26 @@ export function ScheduleBalancePopover(options) {
   );
 }
 
+const moveDate = new Intl.DateTimeFormat("ru-RU", {
+  timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+});
+
+export function MovePills(props) {
+  return <span class="schedule-move-pills">
+    <span>{props.quota.limit ? `Осталось переносов · ${props.quota.remaining} из ${props.quota.limit}` : "Без лимита переносов"}</span>
+    {props.quota.limit > 0 && <span>Обновление · {moveDate.format(wallDate(new Date(props.quota.resets_at * 1000)))}</span>}
+  </span>;
+}
+
 export default function ScheduleDialogs(options) {
+  const quota = () => options.scheduleData()?.move_quota;
+  const studentChoice = () => options.confirmation()?.action === "cancel" || Boolean(options.confirmation()?.target);
+  const destinations = createMemo(() => {
+    if (!studentChoice()) return [];
+    const teacher = options.confirmation().block.teacher_id;
+    return (options.scheduleData()?.slots ?? []).filter(slot => slot.teacher_id === teacher &&
+      slot.status === "open" && slot.can_change && Date.parse(slot.starts_at) > Date.now());
+  });
   const moveLabel = block => block.status === "booked" ? "Перенести занятие" : "Перенести слот";
   return (
     <>
@@ -145,6 +164,7 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.confirmation() && options.confirmation().action !== "choose"}>
         <ConfirmDialog
+          confirmDisabled={options.confirmation().action === "move" && options.confirmation().block.status === "booked" && quota()?.remaining === 0}
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на занятие?" : "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедшее занятие?" }[options.confirmation().action]}
@@ -158,6 +178,25 @@ export default function ScheduleDialogs(options) {
             if (await options.changeSlot(block, action, start, true, target, studentId)) options.setConfirmation(null);
           }}
         >
+          <Show when={quota() && options.confirmation().block.status === "booked" &&
+              (studentChoice() || options.confirmation().action === "move")}>
+            <MovePills quota={quota()} />
+            <Show when={studentChoice() && quota().remaining !== 0}>
+              <Show when={destinations().length > 0} fallback={<span>В этом периоде нет свободного времени для переноса.</span>}>
+                <ToolbarSelect aria-label="Перенести на другое время" disabled={options.busy()}
+                  value={options.confirmation().target?.id ?? ""}
+                  onChange={event => {
+                    const target = destinations().find(slot => slot.id === event.currentTarget.value);
+                    options.setConfirmation(current => ({ ...current, target, start: target?.starts_at, action: target ? "move" : "cancel" }));
+                  }}>
+                  <option value="">Вместо отмены выбрать перенос</option>
+                  <For each={destinations()} keyed={slot => slot.id}>{slot =>
+                    <option value={slot().id}>{moveDate.format(wallDate(new Date(slot().starts_at)))}</option>}
+                  </For>
+                </ToolbarSelect>
+              </Show>
+            </Show>
+          </Show>
           <Show when={options.confirmation().action === "cancel_past"}>
             <span class="schedule-refund-summary">
               <strong class="schedule-refund-name">{options.confirmation().studentName}</strong>

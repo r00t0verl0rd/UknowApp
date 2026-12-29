@@ -1,4 +1,4 @@
-import { For, Show, createSignal, createEffect, lazy } from "solid-js";
+import { For, Show, createMemo, createSignal, createEffect, lazy } from "solid-js";
 import { dynamic } from "@solidjs/web";
 import { IconLogOut as LogOut, IconInfo as Info, IconSettings as Settings } from "../shared/components/Icons.jsx";
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
@@ -41,8 +41,8 @@ function SidebarControl(options) {
   );
 }
 export default function WorkspaceLayout(options) {
-  const additionalItem = () =>
-    options.role === "admin" ? options.navigation.find((item) => item.page === "additional") : null;
+  const additionalItem = createMemo(() =>
+    options.role === "admin" ? options.navigation.find((item) => item.page === "additional") : null);
   const [showSignOutConfirm, setShowSignOutConfirm] = createSignal(false);
   const [signingOut, setSigningOut] = createSignal(false);
   let sidebarRef = null;
@@ -132,14 +132,14 @@ export default function WorkspaceLayout(options) {
           </span>
         </div>
         <nav aria-label="Основная навигация">
-          <For each={options.navigation.filter((item) => item.page !== "additional")}>
+          <For each={options.navigation.filter((item) => item.page !== "additional")} keyed={item => item.page}>
             {(item) => (
               <SidebarControl
-                icon={item.icon}
-                current={options.page === item.page}
-                page={item.page === "graph" && options.role !== "admin" ? undefined : item.page} onClick={() => navigate(item.page)}
+                icon={item().icon}
+                current={options.page === item().page}
+                page={item().page === "graph" && options.role !== "admin" ? undefined : item().page} onClick={() => navigate(item().page)}
               >
-                {item.label}
+                {item().label}
               </SidebarControl>
             )}
           </For>

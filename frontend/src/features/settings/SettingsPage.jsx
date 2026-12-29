@@ -248,8 +248,11 @@ function TimezoneSettings(props) {
   </section>;
 }
 
+const moveLimits = [["student_move_limit", "Ученик"], ["teacher_move_limit", "Преподаватель"]];
+const moveCounts = [1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90, 0];
+
 function ScheduleSettings() {
-  const [hours, setHours] = createSignal(null);
+  const [policy, setPolicy] = createSignal(null);
   const [busy, setBusy] = createSignal(false);
   const [error, setError] = createSignal("");
   const [saved, setSaved] = createSignal(false);
@@ -258,7 +261,7 @@ function ScheduleSettings() {
     const controller = new AbortController();
     setError("");
     request("/api/schedule/settings", { signal: controller.signal }).then(data => {
-      if (!controller.signal.aborted) setHours(data.change_notice_hours);
+      if (!controller.signal.aborted) setPolicy(data);
     }).catch(err => {
       if (!controller.signal.aborted) setError(err.message);
     });
@@ -267,18 +270,19 @@ function ScheduleSettings() {
   async function save(event) {
     const select = event.currentTarget;
     const value = Number(select.value);
-    if (busy() || value === hours()) return;
+    const field = select.name;
+    if (busy() || value === policy()[field]) return;
     setBusy(true);
     setError("");
     setSaved(false);
     try {
       const data = await request("/api/schedule/settings", {
-        method: "PUT", body: JSON.stringify({ change_notice_hours: value }),
+        method: "PUT", body: JSON.stringify({ change_notice_hours: policy().change_notice_hours, [field]: value }),
       });
-      setHours(data.change_notice_hours);
+      setPolicy(data);
       setSaved(true);
     } catch (err) {
-      select.value = String(hours());
+      select.value = String(policy()[field]);
       setError(err.message);
     } finally {
       setBusy(false);
@@ -290,21 +294,31 @@ function ScheduleSettings() {
       <strong id="schedule-change-notice-label">Лимит отмены и переноса урока</strong>
       <p>Минимальное время до начала урока для учеников и учителей. Для администратора лимит не действует.</p>
     </div>
-    <ToolbarSelect aria-labelledby="schedule-change-notice-label" disabled={hours() === null || busy()}
-        value={hours() === null ? "" : String(hours())} onChange={save}>
-        {hours() === null && <option value="">Загрузка…</option>}
+    <ToolbarSelect aria-labelledby="schedule-change-notice-label" disabled={!policy() || busy()}
+        name="change_notice_hours" value={String(policy()?.change_notice_hours ?? "")} onChange={save}>
+        {!policy() && <option value="">Загрузка…</option>}
         <For each={noticeOptions}>{option => <option value={String(option.value)}>{option.label}</option>}</For>
     </ToolbarSelect>
-    {error() && <p role="alert">{error()} {hours() === null && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
+    <div class="settings-device-copy">
+      <strong>Переносы записанных занятий</strong>
+      <p>Личный лимит обновляется каждые 30 дней с момента регистрации. Остаток не накапливается. Переносы администратора не учитываются.</p>
+    </div>
+    <div class="settings-move-limits">
+      <For each={moveLimits}>{([field, label]) =>
+        <label>{label}
+          <ToolbarSelect name={field} disabled={!policy() || busy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
+            <For each={moveCounts}>{count => <option value={String(count)}>{count || "Без лимита"}</option>}</For>
+          </ToolbarSelect>
+        </label>
+      }</For>
+    </div>
+    {error() && <p role="alert">{error()} {!policy() && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
     {saved() && <p role="status">Настройка сохранена</p>}
   </section>;
 }
 
 export default function SettingsPage(props) {
-  return <section class="settings-page" aria-labelledby="settings-page-title">
-    <header class="settings-page-header">
-      <h1 id="settings-page-title">Настройки</h1>
-    </header>
+  return <section class="settings-page">
     <div class="settings-layout">
       <section class="settings-section settings-notifications" aria-labelledby="settings-notifications-title">
         <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />

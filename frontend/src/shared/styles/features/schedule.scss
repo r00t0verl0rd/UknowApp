@@ -816,6 +816,37 @@ body.schedule-pointer-lock {
   border-top:1px solid var(--ui-border);
 }
 
+.schedule-move-pills {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  margin:8px 0;
+  > span {
+    border-radius:999px;
+    background:var(--ui-selected-bg);
+    color:var(--ink);
+    padding:5px 10px;
+    font-size:12px;
+  }
+}
+.schedule-move-receipt {
+  position:fixed;
+  z-index:10000;
+  bottom:calc(16px + env(safe-area-inset-bottom));
+  left:50%;
+  transform:translateX(-50%);
+  width:max-content;
+  max-width:calc(100vw - 24px);
+  padding:12px;
+  border:1px solid var(--ui-border);
+  border-radius:16px;
+  box-sizing:border-box;
+  background:var(--surface);
+  color:var(--ink);
+  text-align:center;
+  pointer-events:none;
+  .schedule-move-pills { justify-content:center; margin-bottom:0; }
+}
 .schedule-overlap-pill {
   position:fixed;
   z-index:10000;

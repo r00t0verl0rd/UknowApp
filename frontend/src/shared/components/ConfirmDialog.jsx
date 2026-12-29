@@ -43,7 +43,7 @@ export default function ConfirmDialog(options) {
         <Button variant="ghost" onClick={options.onClose} disabled={options.busy}>
           {options.cancelLabel ?? "Отмена"}
         </Button>
-        <Button variant={options.tone ?? "danger"} onClick={options.onConfirm} disabled={options.busy}>
+        <Button variant={options.tone ?? "danger"} onClick={options.onConfirm} disabled={options.busy || options.confirmDisabled}>
           {confirmContent()}
         </Button>
       </div>

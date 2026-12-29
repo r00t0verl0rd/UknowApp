@@ -579,7 +579,7 @@ def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson
 
 
 def test_global_schedule_settings_are_admin_only(school):
-    assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": 5}
+    assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": 5, "teacher_move_limit": 5, "student_move_limit": 5}
     for actor in (11, 12):
         assert send(school, "GET", actor, "/settings").status_code in (401, 403)
         assert send(school, "PUT", actor, "/settings", {"change_notice_hours": 0}).status_code in (401, 403)
@@ -588,8 +588,8 @@ def test_global_schedule_settings_are_admin_only(school):
 
     for hours in (*range(25), 48, 72):
         cursor = current_event_id()
-        assert send(school, "PUT", 1, "/settings", {"change_notice_hours": hours}).json() == {"change_notice_hours": hours}
-        assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": hours}
+        assert send(school, "PUT", 1, "/settings", {"change_notice_hours": hours}).json() == {"change_notice_hours": hours, "teacher_move_limit": 5, "student_move_limit": 5}
+        assert send(school, "GET", 1, "/settings").json() == {"change_notice_hours": hours, "teacher_move_limit": 5, "student_move_limit": 5}
         for role, actor in (("admin", None), ("teacher", 11), ("teacher", 14), ("student", 12)):
             [(_, payload)] = replay_ram_updates({"role": role, "user_id": actor}, cursor)
             assert json.loads(payload)["schedule_changed"] is True
@@ -783,3 +783,62 @@ def test_purge_teacher_recalculates_student_balance(school, lesson_time, monkeyp
     assert send(school, "GET", 12).json()["counters"] == {
         "purchased": 2, "available": 2, "active": 0, "past": 0,
     }
+
+
+def test_personal_move_limits(school, lesson_time, monkeypatch):
+    policy = {"change_notice_hours": 0, "student_move_limit": 1, "teacher_move_limit": 2}
+    for invalid in [6, 31, 91, True, -1]:
+        assert send(school, "PUT", 1, "/settings", {**policy, "teacher_move_limit": invalid}).status_code == 422
+    for limit in [0, 60, 90, 2]:
+        assert send(school, "PUT", 1, "/settings", {**policy, "teacher_move_limit": limit}).is_success
+    assert send(school, "GET", 1, "/settings").json() == policy
+    source = open_lesson(school, lesson_time)
+    later = lesson_time + timedelta(hours=2)
+    dest = open_lesson(school, later)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
+    assert send(school, "PATCH", 12, "/slots/" + source, {"action": "book", "revision": 1}).is_success
+    move = {"action": "move", "revision": 2, "starts_at": later.isoformat(), "target_id": dest, "target_revision": 1}
+    assert send(school, "PATCH", 13, "/slots/" + source, move).status_code == 404
+    assert send(school, "PATCH", 12, "/slots/" + source, {**move, "target_revision": 3}).status_code == 409
+    quota = send(school, "PATCH", 12, "/slots/" + source, move).json()["move_quota"]
+    assert quota["remaining"] == 0
+    back = {**move, "target_id": source, "starts_at": lesson_time.isoformat(), "target_revision": 3}
+    assert send(school, "PATCH", 12, "/slots/" + dest, back).json()["detail"]["code"] == "move_limit"
+    assert send(school, "PATCH", 11, "/slots/" + dest, back).json()["move_quota"]["remaining"] == 1
+    assert send(school, "GET", 12).json()["move_quota"] == quota
+    monkeypatch.setattr(schedule, "time", lambda: quota["resets_at"] + 30 * 86400)
+    renewed = send(school, "GET", 12).json()["move_quota"]
+    assert renewed["remaining"] == 1 and renewed["resets_at"] == quota["resets_at"] + 60 * 86400
+
+
+def test_move_limit_race(school, lesson_time):
+    assert send(school, "PUT", 1, "/settings", {"change_notice_hours": 0, "teacher_move_limit": 1}).is_success
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 2}).is_success
+    paths = []
+    for index in range(2):
+        path = "/slots/" + open_lesson(school, lesson_time + timedelta(hours=index))
+        assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
+        paths.append(path)
+    gate = Barrier(2)
+
+    def transfer(index):
+        gate.wait()
+        return send(school, "PATCH", 11, paths[index], {"revision": 2, "action": "move",
+                    "starts_at": (lesson_time + timedelta(hours=4 + index)).isoformat()}).status_code
+
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(transfer, range(2))) == [200, 409]
+
+
+def test_upgrade_move_counters_on_existing_school(school):
+    with school.state.engine.begin() as conn:
+        conn.execute(text("INSERT INTO schedule_settings (id, change_notice_hours) VALUES (1, 24)"))
+        conn.execute(text("DELETE FROM schema_migrations WHERE version='2026-12-30-move-limits'"))
+        for table, field in (("schedule_settings", "student_move_limit"), ("schedule_settings", "teacher_move_limit"),
+                             ("users", "moves_used"), ("users", "move_period")):
+            conn.exec_driver_sql(f"ALTER TABLE {table} DROP COLUMN {field}")
+        upgrade_schema(conn)
+        upgrade_schema(conn)
+    assert send(school, "GET", 1, "/settings").json() == {
+        "teacher_move_limit": 5, "student_move_limit": 5, "change_notice_hours": 24}
+    assert send(school, "GET", 12).json()["move_quota"]["remaining"] == 5

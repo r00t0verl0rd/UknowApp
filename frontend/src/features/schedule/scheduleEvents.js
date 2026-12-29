@@ -9,5 +9,6 @@ export function scheduleCounterRefresh(timestamp, serverNow, refresh) {
   // Use the server's clock reference so a skewed device clock cannot trigger
   // a tight refresh loop after the actual boundary has passed.
   const delay = Math.max(0, (timestamp - serverNow) * 1000 + 100);
-  if (delay <= 2_147_483_647) return setTimeout(refresh, delay);
+  // A 30-day quota can outlast the browser timer. Refresh once to re-arm the remainder.
+  return setTimeout(refresh, Math.min(delay, 2_147_483_647));
 }

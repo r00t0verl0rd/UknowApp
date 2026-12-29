@@ -24,9 +24,32 @@ DURATION = 50 * 60
 DEFAULT_CHANGE_NOTICE_HOURS = 5
 
 
-def change_notice_hours(db):
-    value = db.scalar(select(ScheduleSettings.change_notice_hours).where(ScheduleSettings.id == 1))
-    return DEFAULT_CHANGE_NOTICE_HOURS if value is None else value
+MOVE_PERIOD = 30 * 86400
+MOVE_LIMITS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90)
+
+
+def schedule_policy(db):
+    row = db.get(ScheduleSettings, 1)
+    return {"change_notice_hours": row.change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
+            "teacher_move_limit": row.teacher_move_limit if row else 5,
+            "student_move_limit": row.student_move_limit if row else 5}
+
+
+def move_quota(user, policy, now, *, consume=False):
+    registered = user.created_at
+    if registered.tzinfo is None:
+        registered = registered.replace(tzinfo=UTC)
+    anchor = registered.timestamp()
+    period = max(0, int((now - anchor) // MOVE_PERIOD))
+    used = user.moves_used if user.move_period == period else 0
+    limit = policy[user.role + "_move_limit"]
+    if consume:
+        if limit and used >= limit:
+            raise HTTPException(409, {"code": "move_limit", "message": "Лимит переносов исчерпан"})
+        user.move_period = period
+        user.moves_used = used = used + 1
+    return {"limit": limit, "remaining": max(0, limit - used) if limit else None,
+            "resets_at": anchor + (period + 1) * MOVE_PERIOD}
 
 
 def change_notice_message(hours):
@@ -44,6 +67,16 @@ def change_notice_message(hours):
 class ScheduleSettingsInput(BaseModel):
     change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)]
 
+    teacher_move_limit: Annotated[int, Field(strict=True)] = 5
+    student_move_limit: Annotated[int, Field(strict=True)] = 5
+
+    @field_validator("teacher_move_limit", "student_move_limit")
+    @staticmethod
+    def allowed_moves(value):
+        if value not in MOVE_LIMITS:
+            raise ValueError("Недопустимый лимит переносов")
+        return value
+
     @field_validator("change_notice_hours")
     @staticmethod
     def allowed_notice(value):
@@ -54,19 +87,20 @@ class ScheduleSettingsInput(BaseModel):
 
 @router.get("/settings")
 def get_schedule_settings(principal: SchoolStructure, db: Db):
-    return {"change_notice_hours": change_notice_hours(db)}
+    return schedule_policy(db)
 
 
 @router.put("/settings")
 def update_schedule_settings(payload: ScheduleSettingsInput, principal: SchoolStructure, db: Db):
     begin_serialized_write(db)
     insert = postgres_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
-    db.execute(insert(ScheduleSettings).values(id=1, change_notice_hours=payload.change_notice_hours)
+    values = payload.model_dump(exclude_unset=True)
+    db.execute(insert(ScheduleSettings).values(id=1, **values)
                .on_conflict_do_update(index_elements=[ScheduleSettings.id],
-                                      set_={"change_notice_hours": payload.change_notice_hours}))
+                                      set_=values))
     db.commit()
     publish_schedule_settings_update()
-    return {"change_notice_hours": payload.change_notice_hours}
+    return schedule_policy(db)
 
 
 class GrantInput(BaseModel):
@@ -295,8 +329,12 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         upcoming = upcoming.where(LessonSlot.student_id == participant.id)
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
-    notice_hours = change_notice_hours(db)
-    return {"counters": counters, "counter_details": counter_details, "assigned_teachers": assigned_teachers, "assigned_students": assigned_students, "server_now": server_now,
+    policy = schedule_policy(db)
+    notice_hours = policy["change_notice_hours"]
+    quota = move_quota(participant, policy, server_now) if role != "admin" else None
+    if quota and quota["limit"] and quota["remaining"] < quota["limit"]:
+        next_change = min(next_change or quota["resets_at"], quota["resets_at"])
+    return {"move_quota": quota, "counters": counters, "counter_details": counter_details, "assigned_teachers": assigned_teachers, "assigned_students": assigned_students, "server_now": server_now,
             "change_notice_hours": notice_hours,
             "change_notice_message": change_notice_message(notice_hours) if notice_hours else None,
             "next_counter_change_at": next_change, "slots": [{
@@ -415,6 +453,8 @@ def create_slot(payload: SlotInput, principal: PanelUser, db: Db):
 
 def move_lesson(db, slot, payload, role):
     start = new_start(payload.starts_at)
+    if start == slot.starts_at:
+        raise HTTPException(409, "Выберите другое время")
     if slot.status == "booked":
         ensure_no_overlap(db, LessonSlot.student_id, slot.student_id, start, slot.id, role=role)
         target = db.scalar(select(LessonSlot).where(
@@ -429,7 +469,7 @@ def move_lesson(db, slot, payload, role):
             target.status = "booked"
             target.revision += 1
             slot.student_id = None
-            slot.status = "closed"
+            slot.status = "open" if role == "student" else "closed"
             return
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже закрыт или запись отменена")
@@ -444,8 +484,11 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         raise HTTPException(403, "Только администратор может отменить прошедшее занятие")
     staff_cancel = refund or payload.action == "cancel_and_close"
     moving = payload.action == "move"
+    student_move = moving and principal["role"] == "student"
+    if student_move and (payload.target_id is None or payload.target_revision is None):
+        raise HTTPException(403, "Выберите свободный слот своего преподавателя")
     staff_booking = payload.action == "book" and principal["role"] in {"admin", "teacher"}
-    teacher_action = staff_cancel or payload.action == "close" or moving or staff_booking
+    teacher_action = staff_cancel or payload.action == "close" or (moving and not student_move) or staff_booking
     admin_override = principal["role"] == "admin" and payload.action in ADMIN_SLOT_ACTIONS
     if admin_override:
         if not permits(principal, "school.manage"):
@@ -460,6 +503,8 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
                          .where(LessonSlot.id == str(slot_id))).one_or_none()
     if booking is None or (teacher_action and actor is not None and booking.teacher_id != actor):
         raise HTTPException(404, "Слот не найден")
+    if student_move and booking.student_id != actor:
+        raise HTTPException(404, "Запись не найдена")
     teacher_id = booking.teacher_id
     if staff_booking:
         student_id = payload.student_id
@@ -489,8 +534,10 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
                 slot.status == "open" and teacher_action and not admin_override and not staff_cancel))
             or ((staff_cancel or moving) and slot.student_id != student_id)):
         raise HTTPException(409, "Слот изменился или занятие уже началось")
+    quota = None
     if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"}:
-        notice = change_notice_hours(db)
+        policy = schedule_policy(db)
+        notice = policy["change_notice_hours"]
         if notice and slot.starts_at - now < notice * 3600:
             raise HTTPException(409, {"code": "change_notice", "message": change_notice_message(notice)})
     if staff_cancel or payload.action == "cancel":
@@ -501,6 +548,10 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         slot.student_id = None
         slot.status = "closed" if staff_cancel else "open"
     elif moving:
+        if student_move and slot.status != "booked":
+            raise HTTPException(409, "Запись уже отменена")
+        if not admin_override and slot.status == "booked":
+            quota = move_quota(db.get(User, actor), policy, now, consume=True)
         move_lesson(db, slot, payload, principal["role"])
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже занят или закрыт")
@@ -519,4 +570,4 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         lesson_push(db, "booking" if payload.action == "book" else "change", "cancel_and_close" if refund else payload.action,
                     teacher_id, student_id, notification_start,
                     (principal["role"], principal["admin_id"] if admin_override else actor))
-    return {"ok": True}
+    return {"ok": True, "move_quota": quota} if quota else {"ok": True}

@@ -8,6 +8,7 @@ test("only administrators can configure the school-wide lesson change notice", {
   const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   let browser;
   let hours = 5;
+  const policy = { teacher_move_limit: 5, student_move_limit: 5 };
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     const settings = async role => {
@@ -24,13 +25,16 @@ test("only administrators can configure the school-wide lesson change notice", {
         if (path === "/api/push/preferences") return route.fulfill({ json: { categories: {}, participants: [] } });
         if (path === "/api/schedule/settings") {
           assert.equal(role, "admin");
-          if (route.request().method() === "PUT") hours = route.request().postDataJSON().change_notice_hours;
-          return route.fulfill({ json: { change_notice_hours: hours } });
+          if (route.request().method() === "PUT") {
+            Object.assign(policy, route.request().postDataJSON());
+            hours = policy.change_notice_hours;
+          }
+          return route.fulfill({ json: { ...policy, change_notice_hours: hours } });
         }
         return route.fulfill({ json: [] });
       });
       await page.goto(`http://127.0.0.1:${port}/settings`);
-      await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
+      await page.locator(".settings-page").waitFor();
       return page;
     };
     const control = page => page.getByRole("combobox", { name: "Лимит отмены и переноса урока" });
@@ -45,9 +49,20 @@ test("only administrators can configure the school-wide lesson change notice", {
       await admin.getByRole("status").filter({ hasText: "Настройка сохранена" }).waitFor();
       assert.equal(hours, value);
     }
+    for (const [field, value] of [["teacher_move_limit", "90"], ["student_move_limit", "0"]]) {
+      const limit = admin.locator(`select[name="${field}"]`);
+      assert.equal(await limit.inputValue(), "5");
+      assert.deepEqual(await limit.locator("option").allTextContents(),
+        ["1", "2", "3", "4", "5", "10", "15", "20", "30", "60", "90", "Без лимита"]);
+      await limit.selectOption(value);
+      await admin.waitForFunction(field => !document.querySelector(`select[name="${field}"]`).disabled, field);
+      assert.equal(policy[field], Number(value));
+    }
     await admin.reload();
     await expectValue(admin, 72);
-    assert.ok(await admin.getByRole("region", { name: "Настройки", exact: true }).evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.equal(await admin.locator('[name="teacher_move_limit"]').inputValue(), "90");
+    assert.equal(await admin.locator('[name="student_move_limit"]').inputValue(), "0");
+    assert.ok(await admin.locator(".settings-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     await admin.close();
     for (const role of ["teacher", "student"]) {
       const page = await settings(role);

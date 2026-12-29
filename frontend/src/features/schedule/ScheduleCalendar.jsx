@@ -60,6 +60,10 @@ export default function ScheduleCalendar(options) {
   const [cursorPosition, setCursorPosition] = createSignal(null);
   const [visibleDayOffset, setVisibleDayOffset] = createSignal(0);
   const calendarActive = () => props.open && calendarVisible() && calendarMounted();
+  const studentResults = createMemo(() => {
+    const query = filterSearch().trim().toLocaleLowerCase("ru");
+    return query ? filterStudents().filter(student => student.full_name.toLocaleLowerCase("ru").includes(query)) : filterStudents();
+  });
   const navigationBounds = createMemo(() => calendarNavigationBounds(options.origin, options.now()));
   let calendarScroll;
   const {
@@ -138,7 +142,13 @@ export default function ScheduleCalendar(options) {
     preview.set(target.dayKey, [...(preview.get(target.dayKey) ?? []), { ...source, ...target }]);
     return preview;
   });
-  const visibleBlocks = key => (blocksByDay().get(key) ?? []).filter(block => !studentFilter() || String(block.student_id) === studentFilter());
+  const emptyDay = [];
+  const visibleBlocks = key => {
+    const blocks = blocksByDay().get(key);
+    const filter = studentFilter();
+    if (!blocks || !filter) return blocks ?? emptyDay;
+    return blocks.filter(block => String(block.student_id) === filter);
+  };
   const dates = createMemo(() => Array.from({ length: windowDays }, (_, index) => {
     const instant = dayStart(dayRangeStart() + index, options.origin);
     const key = calendarDateKey(instant);
@@ -226,10 +236,10 @@ export default function ScheduleCalendar(options) {
             <div class="schedule-student-menu-list">
               <button type="button" class={studentFilter() ? "schedule-participant-option" : "schedule-participant-option is-selected"}
                 aria-pressed={String(!studentFilter())} onClick={() => selectFilter("")}>Все ученики</button>
-              <For each={filterStudents().filter(student => student.full_name.toLocaleLowerCase("ru").includes(filterSearch().trim().toLocaleLowerCase("ru")))}
+              <For each={studentResults()} keyed={entryId}
                 fallback={<p>Ученики не найдены</p>}>
-                {student => <button type="button" class={studentFilter() === String(student.id) ? "schedule-participant-option is-selected" : "schedule-participant-option"}
-                  aria-pressed={String(studentFilter() === String(student.id))} onClick={() => selectFilter(String(student.id))}>{student.full_name}</button>}
+                {student => <button type="button" class={studentFilter() === String(student().id) ? "schedule-participant-option is-selected" : "schedule-participant-option"}
+                  aria-pressed={String(studentFilter() === String(student().id))} onClick={() => selectFilter(String(student().id))}>{student().full_name}</button>}
               </For>
             </div>
           </div>

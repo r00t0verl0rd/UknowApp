@@ -78,7 +78,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.ok(queries.length > 0 && queries.every(id => id === "12"));
     await page.getByRole("button", { name: "Настройки", exact: true }).click();
     await page.waitForURL("**/settings");
-    await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
+    await page.locator(".settings-page").waitFor();
     assert.equal(await page.getByRole("dialog", { name: "Настройки" }).count(), 0);
     assert.equal(await page.locator(".desktop-sidebar-settings").getAttribute("aria-current"), "page");
     assert.equal(await page.getByRole("region", { name: "Уведомления", exact: true }).count(), 1);
@@ -139,7 +139,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await change.getAttribute("aria-pressed"), "true");
     assert.ok(await anna.isChecked());
     await page.reload();
-    await page.getByRole("region", { name: "Настройки", exact: true }).waitFor();
+    await page.locator(".settings-page").waitFor();
     await page.waitForFunction(() => {
       const button = document.querySelector('[aria-label="Перенос или отмена урока"]');
       return button?.getAttribute("aria-pressed") === "true" && !button.disabled;

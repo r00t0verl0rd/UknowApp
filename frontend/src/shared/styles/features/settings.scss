@@ -5,34 +5,24 @@
   max-width:1100px;
   min-width:0;
   margin-inline:auto;
-  padding:clamp(8px, 2vw, 22px) 0;
-}
-.settings-page-header {
-  margin-bottom:clamp(18px, 2vw, 28px);
-  h1 {
-    margin:0;
-    font-size:clamp(24px, 3vw, 30px);
-    line-height:1.2;
-    font-weight:var(--type-heading-weight);
-    letter-spacing:-0.025em;
-  }
+  container-type:inline-size;
 }
 .settings-layout {
   display:grid;
   grid-template-columns:minmax(0, 1.4fr) minmax(0, 1fr);
   align-items:start;
-  gap:16px;
+  gap:12px;
 }
 .settings-personal {
   display:grid;
-  gap:16px;
+  gap:12px;
   min-width:0;
 }
 .settings-section {
   display:grid;
-  gap:20px;
+  gap:12px;
   min-width:0;
-  padding:clamp(16px, 2.2vw, 24px);
+  padding:clamp(12px, 1.5vw, 18px);
   border:1px solid var(--ui-border);
   border-radius:var(--ui-radius-lg);
   background:var(--panel);
@@ -120,14 +110,13 @@
   font-weight:400;
   line-height:1.5;
 }
-@media (max-width: 1180px) {
+@container (max-width: 850px) {
   .settings-layout { grid-template-columns:minmax(0, 1fr); }
-  .settings-personal { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+  .settings-personal { grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items:start; }
+  .settings-personal > :last-child:nth-child(odd) { grid-column:1 / -1; }
 }
 @media (max-width: 640px) {
-  .settings-layout, .settings-personal { grid-template-columns:minmax(0,1fr); gap:12px; }
-  .settings-section { gap:16px; }
-  .settings-page { padding:8px 0; }
+  .settings-layout, .settings-personal { grid-template-columns:minmax(0,1fr); }
   .settings-device { padding:12px; }
   .settings-device > .btn { width:100%; }
 }
@@ -287,6 +276,12 @@
 
 /* Compact iOS-inspired controls, scoped to the settings page. */
 .settings-notifications { --settings-accent:var(--role-student, #b58bdf); }
+.settings-move-limits {
+  display:grid;
+  grid-template-columns:repeat(auto-fit, minmax(min(100%, 136px), 1fr));
+  gap:8px;
+  label { display:grid; min-width:0; gap:6px; }
+}
 .settings-schedule { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-personal > .settings-section:first-child { --settings-accent:#729cdb; }
 .settings-personal > .settings-section:last-child { --settings-accent:#b58bdf; }
@@ -472,11 +467,9 @@
   }
 }
 @media (max-width: 640px) {
-  .settings-section { padding:12px; gap:12px; }
   .settings-section-heading { gap:8px; }
   .settings-section-icon { flex-basis:36px; height:36px; }
   .settings-theme-options { gap:6px; }
-  .settings-page-header { margin-bottom:12px; }
 }
 
 /* Theme selection and mixing share one compact control surface. */

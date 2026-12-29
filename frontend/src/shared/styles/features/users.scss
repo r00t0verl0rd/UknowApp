@@ -231,7 +231,7 @@
 .toolbar.user-toolbar {
   display:grid;
   grid-template-columns:minmax(0, 1fr) auto auto auto;
-  grid-template-areas:"tabs tabs tabs tabs" "search sort count add";
+  grid-template-areas:"tabs tabs tabs tabs" "search sort add count";
   align-items:center;
   gap:var(--workspace-control-gap);
   width:100%;
@@ -241,12 +241,6 @@
 .toolbar.user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) {
   grid-template-columns:minmax(0, 1fr) auto auto;
   grid-template-areas:"tabs tabs tabs" "search sort count";
-}
-@container (max-width:480px) {
-  .toolbar.user-toolbar {
-    grid-template-columns:minmax(0, 1fr) auto auto;
-    grid-template-areas:"tabs tabs count" "search sort add";
-  }
 }
 @container (max-width:315px) {
   .toolbar.user-toolbar {
@@ -288,11 +282,12 @@
 .user-toolbar > .user-add-btn svg {
   flex:none;
 }
-@container (max-width: 13rem) {
+@container (max-width: 13rem) or (315px < width < 410px) {
   :root .user-toolbar > :is(.user-add-btn, .user-total) {
     padding-inline:4px;
     gap:4px;
   }
+  .user-toolbar > .user-add-btn { min-width:44px; }
   .user-toolbar > .user-add-btn .user-add-label {
     position:absolute;
     width:1px;
@@ -618,8 +613,6 @@
   padding:4px 8px 4px 10px;
   gap:10px;
   justify-content:space-between;
-  height:auto;
-  min-height:36px;
   font-size:12px;
   font-weight:600;
 }

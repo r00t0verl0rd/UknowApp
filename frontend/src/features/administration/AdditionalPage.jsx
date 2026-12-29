@@ -72,25 +72,6 @@ export default function AdditionalPage(options) {
   return (
     <>
       <Panel class="additional-panel">
-        <div class="additional-heading">
-          <h2>Дополнительно</h2>
-          <div class="data-refresh">
-            <p class="data-stats-loading" role="status">
-              <span class={options.statsLoading ? "is-loading" : ""}>Обновляем данные…</span>
-            </p>
-            <Button
-              variant="outline"
-              class="data-action-btn"
-              onClick={refreshStats}
-              disabled={options.dataBusy}
-              aria-disabled={options.statsLoading ? "true" : undefined}
-              aria-busy={options.statsLoading ? "true" : "false"}
-            >
-              <RefreshCw size={16} aria-hidden="true" />
-              Обновить
-            </Button>
-          </div>
-        </div>
         {options.statsError && (
           <div class="data-stats-feedback" role="alert">
             <div class="data-stats-feedback-copy">
@@ -115,6 +96,22 @@ export default function AdditionalPage(options) {
           </div>
         )}
         <div class="data-stats-grid">
+          <div class="data-refresh">
+            <p class="data-stats-loading" role="status">
+              <span class={options.statsLoading ? "is-loading" : ""}>Обновляем данные…</span>
+            </p>
+            <Button
+              variant="outline"
+              class="data-action-btn"
+              onClick={refreshStats}
+              disabled={options.dataBusy}
+              aria-disabled={options.statsLoading ? "true" : undefined}
+              aria-busy={options.statsLoading ? "true" : "false"}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+              Обновить
+            </Button>
+          </div>
           <details class="data-stat-card">
             <summary class="data-stat-heading">
               <span class="data-tool-icon" aria-hidden="true"><DatabaseIcon /></span>

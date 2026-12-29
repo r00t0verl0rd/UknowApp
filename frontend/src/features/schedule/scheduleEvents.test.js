@@ -14,6 +14,8 @@ test("schedule counters refresh from the server clock instead of the device cloc
     const timer = scheduleCounterRefresh(1_000, 700, refresh);
     assert.equal(timer, 17);
     assert.equal(delay, 300_100);
+    scheduleCounterRefresh(700 + 30 * 86400, 700, refresh);
+    assert.equal(delay, 2_147_483_647);
   } finally {
     globalThis.setTimeout = originalSetTimeout;
   }

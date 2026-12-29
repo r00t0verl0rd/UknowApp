@@ -240,6 +240,30 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   }
 
   try {
+    const mover = await calendar("student", { width: 375, height: 812 });
+    const quota = { limit: 5, remaining: 5, resets_at: Date.now() / 1000 + 86400 };
+    const booking = { id: "original", revision: 1, teacher_id: 11, starts_at: tomorrow.toISOString(), status: "booked", can_change: true };
+    const destination = { ...booking, id: "next", status: "open", starts_at: new Date(tomorrow.getTime() + 7200000).toISOString() };
+    await mover.route("**/api/schedule?**", route => route.fulfill({ json: {
+      move_quota: quota, slots: [booking, destination], counters: { purchased: 1, active: 1, available: 0, past: 0 },
+    } }));
+    await mover.route("**/api/schedule/slots/original", route => {
+      const body = route.request().postDataJSON();
+      assert.equal(body.action, "move");
+      assert.equal(body.target_id, destination.id);
+      assert.equal(body.target_revision, 1);
+      quota.remaining--;
+      return route.fulfill({ json: { ok: true, move_quota: quota } });
+    });
+    await mover.reload();
+    await mover.locator(".schedule-free-time-block.is-booked").click();
+    const modal = mover.getByRole("alertdialog");
+    assert.match(await modal.locator(".schedule-move-pills").textContent(), /5 из 5.*Обновление/);
+    await modal.getByRole("combobox").selectOption("next");
+    await modal.getByRole("button", { name: "Перенести", exact: true }).click();
+    assert.match(await mover.locator(".schedule-move-receipt").textContent(), /4 из 5.*Обновление/);
+    await mover.close();
+
     const admin = await calendar("admin");
     const balanceButton = admin.getByRole("button", { name: "Занятие +/−", exact: true });
     const picker = admin.getByRole("group", { name: "Список участников" });
@@ -849,7 +873,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     };
     await settings();
     assert.match(await timezoneTrigger(admin).textContent(), /Определён автоматически/);
-    const settingsPage = admin.getByRole("region", { name: "Настройки", exact: true });
+    const settingsPage = admin.locator(".settings-page");
     await admin.waitForURL("**/settings");
     assert.equal(await admin.getByRole("dialog", { name: "Настройки" }).count(), 0);
     for (const width of [320, 390, 768, 1280]) {
