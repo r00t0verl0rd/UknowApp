@@ -835,3 +835,25 @@ body.schedule-pointer-lock {
   box-shadow:0 6px 24px #0003;
   pointer-events:none;
 }
+
+.schedule-assigned-teachers {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:baseline;
+  gap:4px 8px;
+  margin:0 0 8px;
+  font-size:12px;
+}
+.schedule-teacher-link {
+  border:0;
+  background:none;
+  color:inherit;
+  font:inherit;
+  font-weight:600;
+  text-decoration:underline;
+  text-underline-offset:3px;
+  cursor:pointer;
+  padding:2px 4px;
+}
+.schedule-teacher-link:disabled { opacity:.6; cursor:default; }
