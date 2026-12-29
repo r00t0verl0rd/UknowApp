@@ -81,6 +81,7 @@ def create_schedule_settings(connection):
 def add_move_limits(connection):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
+
     from app.models import ScheduleSettings, User
 
     operations = Operations(MigrationContext.configure(connection))
