@@ -116,7 +116,10 @@ export function createCalendarDrag(options) {
     const drag = activeDrag();
     if (!drag || drag.pointerId !== event.pointerId) return;
     const hasMoved = drag.hasMoved || Math.hypot(event.clientX - drag.originX, event.clientY - drag.originY) >= 4;
-    if (hasMoved) {
+    if (drag.create) {
+      const point = calendarPoint(event);
+      if (point) options.createSlot?.(point.dayKey, snapToCalendarStep(point.minute));
+    } else if (hasMoved) {
       const point = calendarPoint(event);
       if (point) {
         const minute = snapToCalendarStep(point.minute - drag.pointerOffsetY * point.pixelsToMinutes);
@@ -166,7 +169,7 @@ export function createCalendarDrag(options) {
     const press = touchPress;
     if (!press || event.pointerId !== press.pointerId) return;
     if (activeDrag()?.touch) finishFreeTimeDrag(event);
-    else if (press.swiping || performance.now() - press.startedAt >= touchHoldMs) suppressClick();
+    else if (press.create || press.swiping || performance.now() - press.startedAt >= touchHoldMs) suppressClick();
     // Some mobile browsers grant audio activation only on release.
     if (audioContext?.state === "suspended") prepareClick();
     clearTouchPress();
@@ -177,16 +180,17 @@ export function createCalendarDrag(options) {
   function anotherPointer(event) {
     if (event.pointerId !== touchPress?.pointerId) cancelDrag();
   }
-  const startDrag = (event, block) => {
+  const startDrag = (event, block = null) => {
     if (!event.isPrimary || event.button !== 0 || activeDrag() || touchPress) return;
     resetClickGuard();
     const touch = event.pointerType === "touch";
     const element = event.currentTarget;
     const bounds = element.getBoundingClientRect();
-    const track = element.parentElement;
+    const track = block ? element.parentElement : element;
+    if (!block && !touch) return;
     const drag = {
-      id: block.id, block, track, touch, pointerId: event.pointerId,
-      pointerOffsetY: event.clientY - bounds.top,
+      id: block?.id ?? "new-slot", create: !block, block, track, touch, pointerId: event.pointerId,
+      pointerOffsetY: block ? event.clientY - bounds.top : 0,
       originX: event.clientX, originY: event.clientY,
       tooltipSide: event.clientX < bounds.left + bounds.width / 2 ? "right" : "left",
       hasMoved: false,
@@ -207,12 +211,15 @@ export function createCalendarDrag(options) {
     document.addEventListener("pointercancel", touchPointerCancel, true);
     document.addEventListener("pointerdown", anotherPointer, true);
     press.timer = window.setTimeout(() => {
-      if (touchPress !== press || press.swiping || !element.isConnected || options.busy() || !options.canMove(block)) return;
+      if (touchPress !== press || press.swiping || !element.isConnected || options.busy() || (block && !options.canMove(block))) return;
       try { track.setPointerCapture(press.pointerId); }
       catch { cancelDrag(); return; }
       // A held slot is lifted in place; retaining the original grab offset
       // avoids jumping to a different start time before the user moves it.
-      setActiveDrag({ ...drag, target: { dayKey: block.dayKey, startMinute: block.startMinute } });
+      const target = block ? { dayKey: block.dayKey, startMinute: block.startMinute }
+        : { dayKey: track.dataset.calendarDate, startMinute: snapToCalendarStep((press.originY - track.getBoundingClientRect().top) * 1440 / track.getBoundingClientRect().height) };
+      if (Date.parse(slotStart(target.dayKey, target.startMinute)) <= options.now().getTime()) { cancelDrag(); return; }
+      setActiveDrag({ ...drag, target });
       activationFeedback();
     }, touchHoldMs);
   };
