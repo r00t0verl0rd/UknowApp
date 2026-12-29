@@ -181,8 +181,7 @@ function TeacherStructurePage(options) {
             }</For>
           </dl>
           <label class="teacher-student-note">
-            <strong>Личная заметка</strong>
-            <small>Видна только вам · сохраняется автоматически</small>
+            <strong>Заметка для себя</strong>
             <textarea rows="5" maxLength={4000} value={note()} onInput={changeNote}
               placeholder="Например: повторить Past Simple на следующем уроке." />
           </label>
