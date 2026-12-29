@@ -462,10 +462,10 @@
   font-weight:500;
 }
 .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
-  color:color-mix(in srgb, var(--lesson-open-accent) 72%, var(--muted));
+  color:var(--red);
 }
 :root[data-theme="dark-soft"] .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
-  color:color-mix(in srgb, var(--lesson-open-accent) 72%, var(--muted));
+  color:var(--red);
 }
 .schedule-free-time-block.is-past > small {
   order:-1;
