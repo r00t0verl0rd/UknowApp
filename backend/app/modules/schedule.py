@@ -374,7 +374,7 @@ def ensure_no_overlap(db, column, participant_id, start, excluded=None, *, role)
             "student": ("Это время пересекается с другим слотом учителя", "Это время пересекается с другим вашим занятием"),
             "admin": ("Это время пересекается с другим слотом учителя", "Это время пересекается с другим занятием ученика"),
         }
-        raise HTTPException(409, messages[role][int(column is LessonSlot.student_id)])
+        raise HTTPException(409, {"code": "schedule_overlap", "message": messages[role][int(column is LessonSlot.student_id)]})
 
 
 @router.post("/slots")
