@@ -504,9 +504,10 @@
 .theme-mixer-ticks {
   stroke:none;
   fill:var(--muted);
-  opacity:.35;
+  fill-opacity:.35;
   .lit {
     fill:currentColor;
+    fill-opacity:1;
     filter:drop-shadow(0 0 3px currentColor);
   }
 }
