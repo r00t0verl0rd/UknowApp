@@ -429,7 +429,7 @@
       color-mix(in srgb, var(--schedule-counter-bg) 94%, transparent) 80%,
       color-mix(in srgb, var(--schedule-counter-bg) 82%, transparent)
     ),
-    url("/pixel-logo.svg") right -170% center / 340% auto no-repeat,
+    url("/pixel-logo.svg") right -42px center / auto 340% no-repeat,
     var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
   box-shadow:none;
