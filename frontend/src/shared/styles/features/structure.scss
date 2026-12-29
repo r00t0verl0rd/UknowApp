@@ -522,3 +522,18 @@
     transition:none;
   }
 }
+
+:root[data-theme="light"] .workspace-shell .workspace-content:has(.admin-card) {
+  :is(.person-actions, .student-card, .unassigned-student-actions) .ui-icon-button:not(.danger-icon):not(:disabled):not(:hover):not(:focus-visible),
+  .person-actions .ui-icon-button.ui-icon-button--student:not(:hover):not(:focus-visible) {
+    background:color-mix(in srgb, var(--surface-input) 32%, transparent);
+    border-color:color-mix(in srgb, var(--purple) 16%, transparent);
+    color:var(--button-text);
+    box-shadow:none;
+  }
+  .person-actions .ui-icon-button.ui-icon-button--student:hover:not(:disabled) {
+    background:var(--button-bg-hover);
+    border-color:var(--button-border-hover);
+    color:var(--ui-selected-text);
+  }
+}
