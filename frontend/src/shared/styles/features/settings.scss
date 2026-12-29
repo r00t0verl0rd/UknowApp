@@ -39,12 +39,6 @@
     font-weight:var(--type-heading-weight);
     line-height:1.3;
   }
-  p {
-    margin:3px 0 0;
-    color:var(--muted);
-    font-size:var(--type-caption);
-    line-height:1.4;
-  }
 }
 .settings-section-icon {
   @include primitives.center;
@@ -414,7 +408,7 @@
 .theme-mixer-calendar [data-counter="open"] {
   --preview-bg:var(--lesson-open-bg);
   --preview-border:var(--lesson-open-border);
-  --preview-ink:var(--lesson-open-border);
+  --preview-ink:var(--lesson-open-label);
 }
 .theme-mixer-calendar [data-counter="active"] {
   --preview-bg:var(--lesson-active-bg);

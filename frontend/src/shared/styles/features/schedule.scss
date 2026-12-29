@@ -308,6 +308,7 @@
   font-size:calc(11px * var(--schedule-text-scale));
 }
 .schedule-calendar-time > span {
+  color:var(--muted);
   padding:2px 5px;
 }
 .schedule-calendar-day-track {
@@ -469,9 +470,6 @@
   font-weight:500;
 }
 .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
-  color:var(--red);
-}
-:root[data-theme="dark-soft"] .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
   color:var(--red);
 }
 .schedule-free-time-block.is-past > small {
@@ -788,12 +786,12 @@ body.schedule-pointer-lock {
   background-image:
     repeating-linear-gradient(
       to bottom,
-      var(--ui-border) 0 1px,
+      color-mix(in srgb, var(--ui-border) 78%, transparent) 0 1px,
       transparent 1px var(--schedule-hour-height)
     ),
     repeating-linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px,
+      color-mix(in srgb, var(--ui-border) 20%, transparent) 0 1px,
       transparent 1px var(--schedule-five-minute-height)
     );
   border-left:1px solid var(--ui-border);
@@ -1017,5 +1015,5 @@ body.schedule-pointer-lock {
 .schedule-student-menu-list button { display:block; width:100%; text-align:left; }
 
 .schedule-free-time-block:not(.is-booked):not(.is-past):not(.is-live) > span {
-  color:var(--lesson-open-border);
+  color:var(--lesson-open-label);
 }
