@@ -371,7 +371,7 @@ def ensure_no_overlap(db, column, participant_id, start, excluded=None, *, role)
     if db.scalar(query.limit(1)):
         messages = {
             "teacher": ("Это время пересекается с другим слотом", "У ученика уже есть занятие в это время"),
-            "student": ("Учитель занят в это время", "Это время пересекается с другим вашим занятием"),
+            "student": ("Это время пересекается с другим слотом учителя", "Это время пересекается с другим вашим занятием"),
             "admin": ("Это время пересекается с другим слотом учителя", "Это время пересекается с другим занятием ученика"),
         }
         raise HTTPException(409, messages[role][int(column is LessonSlot.student_id)])
