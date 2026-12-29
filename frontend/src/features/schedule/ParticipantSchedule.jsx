@@ -226,10 +226,11 @@ export default function ParticipantSchedule(props) {
       id: crypto.randomUUID(), ...counters,
     });
   };
-  const chooseParticipant = (participant) => {
+  const [teacherJump, setTeacherJump] = createSignal(null);
+  const chooseParticipant = (participant, forceOpen = false) => {
     const id = String(participant.id);
     if (busy()) return;
-    const deselect = id === requestedParticipantId();
+    const deselect = !forceOpen && id === requestedParticipantId();
     setGrant(null);
     closeCounterPopup();
     setConfirmation(null);
@@ -240,8 +241,8 @@ export default function ParticipantSchedule(props) {
     updateSelection(previous => {
       if (deselect) return { ...previous, id: "", pendingId: "", snapshot: null };
       if (id === previous.id) return { ...previous, pendingId: "" };
-      if (scheduleData()) return { ...previous, pendingId: id };
-      return { ...previous, id, pendingId: "", snapshot: null };
+      if (scheduleData()) return { ...previous, pendingId: id, calendarVisible: forceOpen || previous.calendarVisible };
+      return { ...previous, id, pendingId: "", snapshot: null, calendarVisible: forceOpen || previous.calendarVisible };
     });
   };
   createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
@@ -286,7 +287,7 @@ export default function ParticipantSchedule(props) {
     <div class="schedule-calendar-panel">
 
       {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={requestedParticipantId}
-        chooseParticipant={chooseParticipant} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
+        chooseParticipant={chooseParticipant} teacherJump={teacherJump} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
             <Button variant="primary" disabled={balanceDisabled()}
               class={balancePending() ? "is-loading" : undefined}
@@ -304,6 +305,21 @@ export default function ParticipantSchedule(props) {
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
             {!props.participant && <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>}
+            <Show when={!props.participant && selectedRole() === "student" && scheduleData()}>
+              <div class="schedule-assigned-teachers">
+                <span>Преподаватель{(scheduleData()?.assigned_teachers?.length ?? 0) > 1 ? "и" : ""}:</span>
+                <For each={scheduleData()?.assigned_teachers ?? []} fallback={<span>Не назначен</span>}>
+                  {teacher => <button type="button" class="schedule-teacher-link"
+                    disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(teacher.id) && person.role === "teacher")}
+                    onClick={() => {
+                      const person = props.people?.().find(person => String(person.id) === String(teacher.id) && person.role === "teacher");
+                      if (!person) return;
+                      setTeacherJump({ id: String(person.id) });
+                      chooseParticipant(person, true);
+                    }}>{teacher.full_name}</button>}
+                </For>
+              </div>
+            </Show>
             <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания" ref={element => { counterList = element; }}>
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter ui-lesson-counter" data-counter={key}>
