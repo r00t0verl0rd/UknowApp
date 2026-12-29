@@ -431,6 +431,8 @@
   position:absolute;
   inset:0 0 0 80%;
   background:url("/pixel-logo.svg") left center / auto 340% no-repeat;
+  transform:rotate(22.5deg);
+  transform-origin:100% 50%;
   opacity:.22;
   mask-image:linear-gradient(90deg, transparent, #000 25%);
   pointer-events:none;
