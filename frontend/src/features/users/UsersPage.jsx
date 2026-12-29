@@ -123,9 +123,14 @@ export default function UsersPage(options) {
                           <X size={14} />
                         </IconButton>
                       </div>
-                      <div class="user-details-summary">
-                        <span>{user.role === "student" ? "Ученик" : user.role === "teacher" ? "Преподаватель" : "Администратор"}</span>
-                        {["teacher", "student"].includes(user.role) && <span>Логин: <b>{user.web_username || user.full_name}</b></span>}
+                      <div class="user-details-summary" aria-label="Сводка об участнике">
+                        <span class="user-summary-pill"><span>Роль</span><b>{user.role === "student" ? "Ученик" : user.role === "teacher" ? "Преподаватель" : "Администратор"}</b></span>
+                        <span class="user-summary-pill"><span>Регистрация</span><b>{user.created_at && !Number.isNaN(Date.parse(user.created_at)) ? new Date(user.created_at).toLocaleDateString("ru-RU") : "Нет данных"}</b></span>
+                        <span class="user-summary-pill"><span>Статус</span><b>{user.archived_at ? "В архиве" : "Активен"}</b></span>
+                        {["teacher", "student"].includes(user.role) && <span class="user-summary-pill"><span>Логин</span><b>{user.web_username || user.full_name}</b></span>}
+                        {user.role === "student" && options.overview?.teachers && <span class="user-summary-pill"><span>Преподаватель</span><b>{options.overview.teachers.find(teacher => teacher.students?.some(student => String(student.id) === String(user.id)))?.full_name || "Не назначен"}</b></span>}
+                        {user.role === "teacher" && options.overview?.teachers && <span class="user-summary-pill"><span>Ученики</span><CountBadge value={options.overview.teachers.find(teacher => String(teacher.id) === String(user.id))?.students?.length ?? 0} label="учеников" /></span>}
+                        {user.additional_info && <span class="user-summary-note"><span>Доп. информация</span><b>{user.additional_info}</b></span>}
                       </div>
                       <section class="user-details-section">
                         <For each={messengers}>
