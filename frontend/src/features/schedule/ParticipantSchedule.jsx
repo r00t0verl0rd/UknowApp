@@ -50,7 +50,7 @@ function FitScheduleText(props) {
 
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
-  ["active", "Активные записи"], ["past", "Проведённые уроки"],
+  ["active", "Активные записи"], ["past", "Уроков завершено"],
 ];
 const teacherCounters = [["open", "Открытые слоты"], ["queue", "Уроки в очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
