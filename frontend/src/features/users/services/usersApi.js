@@ -2,7 +2,7 @@ export function createUser(request, payload) { return request("/api/admin/users"
 
 export function updateUser(request, userId, payload) { return request("/api/admin/users/" + userId, { method: "PATCH", body: JSON.stringify(payload) }); }
 
-export function deleteUser(request, userId) { return request("/api/admin/users/" + userId + "?permanent=true", { method: "DELETE" }); }
+export function deleteUser(request, userId) { return request("/api/admin/users/" + userId + "?permanent=true&purge_history=true", { method: "DELETE" }); }
 
 export function listArchivedUsers(request) { return request("/api/admin/users?archived=true"); }
 

@@ -10,7 +10,9 @@ from sqlalchemy.orm import selectinload
 
 from app.core.database import begin_serialized_write
 from app.core.security import hash_web_password
-from app.event_hub import publish_directory_update, publish_schedule_update
+from app.event_hub import publish_chat_update, publish_directory_update, publish_schedule_update
+from app.infrastructure.storage.media import delete_message_media
+from app.modules.personal_chat.operations import clean_personal_media
 from app.models import (
     Admin,
     Assignment,
@@ -24,6 +26,7 @@ from app.models import (
     MessengerAccount,
     PanelSession,
     PersonalConversation,
+    PersonalMediaCleanup,
     PersonalMessage,
     User,
 )
@@ -419,48 +422,80 @@ def restore_user(user_id: int, _: UserManagement, db: Db):
 
 
 @router.delete("/admin/users/{user_id}")
-def delete_user(user_id: int, _: UserManagement, db: Db, permanent: bool = False):
+def delete_user(user_id: int, _: UserManagement, db: Db, permanent: bool = False, purge_history: bool = False):
     user = participant_for_write(db, user_id)
     assignments = participant_assignments(db, user_id)
-    if db.scalar(select(participant_history(user_id))):
+    if purge_history and not permanent:
+        raise HTTPException(422, "Подтвердите полное удаление участника.")
+    if db.scalar(select(participant_history(user_id))) and not purge_history:
         if permanent:
-            raise HTTPException(409, "Нельзя удалить участника с историей занятий или перепиской. Отправьте его в архив.")
+            raise HTTPException(409, "Подтвердите удаление истории или отправьте участника в архив.")
         # Keep older clients safe: their original action archives instead of destroying history.
         if user.archived_at:
             return {"ok": True, "archived_user_id": user_id}
         return archive_participant(db, user, assignments)
     if user.archived_at and not permanent:
         return {"ok": True, "archived_user_id": user_id}
-    try:
-        conversation_ids = set(db.scalars(
-            select(Conversation.id).where(
-                (Conversation.teacher_id == user.id) | (Conversation.student_id == user.id),
-            ),
-        ).all())
-        conversation_ids.update(item.conversation.id for item in assignments if item.conversation)
-        conversation_ids = list(conversation_ids)
-        if conversation_ids:
-            db.query(Conversation).filter(
-                Conversation.id.in_(conversation_ids),
-            ).delete(synchronize_session=False)
 
-        # Удаляем все служебные ссылки до пользователя: SQLite теперь проверяет внешние ключи.
-        db.query(PanelSession).filter(PanelSession.user_id == user.id).delete(synchronize_session=False)
+    # Keep the affected audiences before deleting rows and foreign-key references.
+    teachers = {user_id, *(item.teacher_id for item in assignments)}
+    students = {user_id, *(item.student_id for item in assignments)}
+    related_slots = (LessonSlot.teacher_id == user_id) | (LessonSlot.student_id == user_id)
+    for teacher_id, student_id in db.execute(select(LessonSlot.teacher_id, LessonSlot.student_id).where(related_slots)):
+        teachers.add(teacher_id)
+        if student_id is not None:
+            students.add(student_id)
+    assignment_ids = [item.id for item in assignments]
+    conversations = db.execute(select(Conversation.id, Conversation.teacher_id, Conversation.student_id).where(
+        (Conversation.teacher_id == user_id) | (Conversation.student_id == user_id) |
+        Conversation.assignment_id.in_(assignment_ids))).all()
+    conversation_ids = [row.id for row in conversations]
+    personal = db.execute(select(PersonalConversation.id, PersonalConversation.admin_id).where(
+        PersonalConversation.participant_id == user_id)).all()
+    personal_ids = [row.id for row in personal]
+    media = []
+    try:
+        if conversation_ids:
+            if purge_history:
+                media = db.scalars(select(Message.metadata_json).where(
+                    Message.conversation_id.in_(conversation_ids))).all()
+                db.execute(delete(Message).where(Message.conversation_id.in_(conversation_ids)))
+            db.execute(delete(Conversation).where(Conversation.id.in_(conversation_ids)))
+        if personal_ids:
+            if purge_history:
+                db.add_all([PersonalMediaCleanup(conversation_id=chat_id) for chat_id in personal_ids])
+                db.execute(delete(PersonalMessage).where(PersonalMessage.conversation_id.in_(personal_ids)))
+            db.execute(delete(PersonalConversation).where(PersonalConversation.id.in_(personal_ids)))
+
+        if purge_history:
+            db.execute(delete(LessonSlot).where(related_slots))
+            db.execute(delete(LessonCorrection).where(LessonCorrection.student_id == user_id))
+            db.execute(delete(LessonGrant).where(LessonGrant.student_id == user_id))
+        db.execute(delete(PanelSession).where(PanelSession.user_id == user_id))
         if assignments:
-            db.query(Assignment).filter(
-                Assignment.id.in_([item.id for item in assignments]),
-            ).delete(synchronize_session=False)
-        db.execute(delete(PersonalConversation).where(PersonalConversation.participant_id == user.id))
-        db.query(ConnectionCode).filter(
-            ConnectionCode.user_id == user.id,
-        ).delete(synchronize_session=False)
-        delete_user_messenger_accounts(db, user.id)
+            db.execute(delete(Assignment).where(Assignment.id.in_(assignment_ids)).execution_options(synchronize_session=False))
+        db.execute(delete(ConnectionCode).where(ConnectionCode.user_id == user_id))
+        delete_user_messenger_accounts(db, user_id)
         db.delete(user)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, "У участника появилась связанная история. Обновите список.") from exc
+
     publish_directory_update()
+    publish_schedule_update(teachers, students)
+    for chat_id, teacher_id, student_id in conversations:
+        publish_chat_update(chat_id, action="delete_conversation",
+                            audience={"teacher_id": teacher_id, "student_id": student_id})
+    for chat_id, admin_id in personal:
+        publish_chat_update(chat_id, conversation_type="personal", action="delete_conversation",
+                            audience={"participant_id": user_id, "admin_id": admin_id})
+    # Never remove files until the database transaction has committed.
+    if purge_history:
+        for metadata in media:
+            delete_message_media(metadata)
+        for chat_id in personal_ids:
+            clean_personal_media(db, chat_id)
     return {"ok": True, "deleted_user_id": user_id, "deleted_conversations": len(conversation_ids)}
 
 

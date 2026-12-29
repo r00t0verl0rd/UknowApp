@@ -6,7 +6,7 @@ import { RESPONSIVE_VIEWPORT_WIDTHS } from "./support/responsive-viewports.js";
 
 const HOST = "http://127.0.0.1:22252";
 
-test("dialog search and select share a row at every screen size", { timeout: 120000 }, async () => {
+test("dialog search and select have readable sizing and adapt to the panel width", { timeout: 120000 }, async () => {
   const server = await preview({
     preview: { host: "127.0.0.1", port: 22252, strictPort: true }, logLevel: "error",
   });
@@ -35,7 +35,7 @@ test("dialog search and select share a row at every screen size", { timeout: 120
         await page.getByRole("combobox", { name: "Фильтр диалогов" }).waitFor();
         for (const selection of ["all", "unread"]) {
           await page.getByRole("combobox", { name: "Фильтр диалогов" }).selectOption(selection);
-          for (const rowWidth of [null, 250, 280, 320]) {
+          for (const rowWidth of [null, 250, 280, 320, 360]) {
             await page.evaluate(value => {
               const filters = document.querySelector(".chat-list-filters");
               // Тестируем узкие панели, не растягивая фильтры за пределы
@@ -46,6 +46,7 @@ test("dialog search and select share a row at every screen size", { timeout: 120
               filters.style.width = value ? Math.min(value, available) + "px" : "";
             }, rowWidth);
           const layout = await page.evaluate(() => {
+            const filters = document.querySelector('.chat-list-filters');
             const search = document.querySelector(".chat-list-filters > .search");
             const filter = document.querySelector(".chat-list-filters > .chat-filter");
             const input = search.querySelector("input");
@@ -77,14 +78,24 @@ test("dialog search and select share a row at every screen size", { timeout: 120
               a: { x:a.x, y:a.y, width:a.width, height:a.height, right:a.right },
               b: { x:b.x, y:b.y, width:b.width, height:b.height, right:b.right },
               placeholderWidth, optionWidth, usableInput, usableSelect,
+              columns: getComputedStyle(filters).gridTemplateColumns.split(' ').length,
+              inputFont: parseFloat(inputStyle.fontSize), selectFont: parseFloat(selectStyle.fontSize),
+              panelLeft: filters.getBoundingClientRect().left,
               arrowInset, textInset, textEndInset, arrowWidth,
               arrowCenterOffset: arrowTop + arrowHeight / 2 - arrowRect.height / 2,
               panelRight: document.querySelector(".chat-list").getBoundingClientRect().right,
             };
           });
-          assert.ok(Math.abs(layout.a.y - layout.b.y) < 2,
-            `${role} ${width}px: search and select must share a row: ${JSON.stringify(layout)}`);
-          assert.ok(layout.b.x >= layout.a.right - 1);
+          if (layout.columns === 1) {
+            assert.ok(layout.b.y >= layout.a.y + layout.a.height - 1);
+            assert.ok(Math.abs(layout.a.x - layout.b.x) < 2);
+            assert.ok(Math.abs(layout.a.width - layout.b.width) < 2);
+          } else {
+            assert.ok(Math.abs(layout.a.y - layout.b.y) < 2);
+            assert.ok(layout.b.x >= layout.a.right - 1);
+          }
+          assert.ok(layout.a.x >= layout.panelLeft - 1);
+          assert.ok(layout.inputFont >= 13 && layout.selectFont >= 13);
           assert.ok(layout.b.right <= layout.panelRight);
           assert.ok(Math.abs(layout.a.height - layout.b.height) < 2,
             `${role} ${width}px: filter and search heights differ: ${JSON.stringify(layout)}`);

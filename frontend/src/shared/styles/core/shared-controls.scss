@@ -92,6 +92,8 @@ textarea {
 input::placeholder,
 textarea::placeholder {
   color:var(--placeholder);
+  font-weight:400;
+  opacity:1;
 }
 .student-card {
   border-radius:var(--ui-radius-lg);
@@ -148,13 +150,18 @@ textarea::placeholder {
   display:flex;
   align-items:center;
   gap:var(--workspace-control-gap);
-
+  > svg {
+    flex:none;
+    width:16px;
+    height:16px;
+    color:var(--placeholder);
+  }
 }
 :root .ui-toolbar-control.workspace-search input {
   min-width:0;
   width:100%;
   font-size:var(--workspace-control-font-size);
-
+  font-weight:400;
 }
 :root .ui-toolbar-control.ui-toolbar-segmented {
   display:grid;
@@ -182,7 +189,7 @@ textarea::placeholder {
   background:transparent;
   color:var(--ui-control-text);
   font-size:var(--workspace-control-font-size);
-  font-weight:650;
+  font-weight:500;
   line-height:1.2;
   text-align:center;
   white-space:nowrap;
@@ -192,7 +199,7 @@ textarea::placeholder {
   &[aria-pressed="true"], &[aria-pressed="true"]:hover {
     @include primitives.selected;
     border-color:var(--ui-selected-border);
-    font-weight:700;
+    font-weight:600;
     box-shadow:inset 0 -3px 0 var(--ui-selected-border),
       inset 0 0 0 1px var(--ui-selected-border), 0 0 0 2px var(--ui-selected-outline);
   }
@@ -266,13 +273,14 @@ textarea::placeholder {
   display:block;
   margin:0;
   /* Оставляем место для стрелки справа. */
-  padding:0 calc(var(--workspace-control-padding) + 26px) 0 var(--workspace-control-padding);
+  padding:0 calc(var(--workspace-control-padding) + 18px) 0 var(--workspace-control-padding);
   text-overflow:ellipsis;
   white-space:nowrap;
   background:var(--surface-input);
   color:var(--ink);
   font-family:var(--font-family-ui);
   font-size:var(--workspace-control-font-size);
+  font-weight:400;
 
 }
 :root .ui-toolbar-select:focus-within > select.ui-toolbar-select-native {
@@ -310,7 +318,7 @@ textarea::placeholder {
     padding-inline:0;
   }
   .ui-toolbar-control.workspace-search > input::placeholder {
-    color:var(--ink);
+    color:var(--placeholder);
     opacity:1;
   }
   .ui-toolbar-control:is(.workspace-search, select):focus-within {
@@ -357,14 +365,14 @@ textarea::placeholder {
   content:"";
   position:absolute;
   top:50%;
-  right:calc(var(--workspace-control-padding) + 1px);
+  right:var(--workspace-control-padding);
   width:7px;
   height:7px;
   box-sizing:border-box;
   border-right:1.6px solid currentColor;
   border-bottom:1.6px solid currentColor;
   color:var(--ui-control-text);
-  transform:translateY(-65%) rotate(45deg);
+  transform:translateY(-50%) rotate(45deg);
   pointer-events:none;
 
 }
@@ -386,7 +394,7 @@ textarea::placeholder {
 
 }
 :root .workspace-shell {
-  :is(.sidebar .ui-menu-control, .chat-section-tabs .chat-section-tab, .chat-items .chat-item, .workspace-content .ui-icon-button, .workspace-content .btn):focus-visible {
+  :is(.sidebar .ui-menu-control, .ui-toolbar-segmented .ui-toolbar-tab, .chat-items .chat-item, .workspace-content .ui-icon-button, .workspace-content .btn):focus-visible {
     outline:2px solid var(--ui-focus-color);
     outline-offset:2px;
     box-shadow:none;

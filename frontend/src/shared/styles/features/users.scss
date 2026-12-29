@@ -247,10 +247,10 @@
   min-width:0;
   margin:0;
 }
-.user-toolbar > .user-section-tabs {
+.user-toolbar > .participant-status-tabs {
   grid-area:tabs;
 }
-.user-toolbar:has(.user-section-tabs button:last-child[aria-pressed="true"]) > .user-total {
+.user-toolbar:has(.participant-status-tabs button:last-child[aria-pressed="true"]) > .user-total {
   grid-column:1 / -1;
 }
 .user-toolbar > .search {
@@ -341,4 +341,20 @@
 }
 :root .user-row > .user-actions > .user-messenger-btn.is-connected:hover {
   background:color-mix(in srgb, var(--success) 20%, var(--ui-control-bg));
+}
+
+.participant-delete-notice {
+  display:block;
+  margin-top:8px;
+}
+.user-list > .user-row.is-archived {
+  flex-wrap:wrap;
+  > .user-person-info { min-width:min(100%, 100px); }
+  > .user-actions {
+    flex-wrap:wrap;
+    justify-content:flex-end;
+    gap:6px;
+    max-width:100%;
+    > .btn { flex:0 1 auto; white-space:nowrap; }
+  }
 }

@@ -593,9 +593,10 @@
   background:var(--ui-control-hover);
 }
 .chat-composer textarea::placeholder {
-  color:var(--muted);
+  color:var(--placeholder);
   font-size:14px;
-  opacity:0.82;
+  font-weight:400;
+  opacity:1;
   white-space:nowrap;
 }
 @media (max-width: 760px) {
@@ -975,10 +976,9 @@
     max-width:min(48vw, 220px);
   }
  }
-/* Фильтр и поиск: всегда одна строка, в том числе в узкой колонке чатов. */
+/* Фильтр и поиск: одна строка при достаточной ширине, иначе две читаемые строки. */
 :root .workspace-shell .workspace-panel .chat-list-filters.workspace-control-row {
-  container-type:inline-size;
-  grid-template-columns:minmax(0, 1fr) minmax(0, 1.12fr);
+  grid-template-columns:repeat(auto-fit, minmax(min(168px, 100%), 1fr));
   align-items:center;
 }
 :root .workspace-shell .workspace-panel .chat-list-filters.workspace-control-row:not(:has(> .chat-filter)) {
@@ -988,47 +988,6 @@
   width:100%;
   min-width:0;
   margin:0;
-}
-:root .workspace-shell .workspace-panel.chat-list .chat-list-filters .chat-filter .ui-toolbar-select {
-  width:100%;
-  min-width:0;
-  /* Keep the text and chevron equally inset even in the compact sidebar. */
-  --chat-filter-inset: max(8px, var(--workspace-control-padding));
-  > select.ui-toolbar-select-native {
-    padding:0 calc(var(--chat-filter-inset) + 14px) 0 var(--chat-filter-inset);
-    text-align:start;
-  }
-  &::after {
-    top:50%;
-    right:var(--chat-filter-inset);
-    width:10px;
-    height:6px;
-    border:0;
-    background-color:currentColor;
-    clip-path:polygon(0 1.5px, 1.5px 0, 5px 3.5px, 8.5px 0, 10px 1.5px, 5px 6px);
-    transform:translateY(-50%);
-  }
-}
-@container (max-width: 340px) {
-  :root .workspace-shell .workspace-panel.chat-list .chat-list-filters > .search,
-  :root .workspace-shell .workspace-panel.chat-list .chat-list-filters > .chat-filter {
-    --workspace-control-font-size:11px;
-    --workspace-control-padding:6px;
-    --workspace-control-gap:3px;
-  }
-  :root .workspace-shell .workspace-panel.chat-list .chat-list-filters > .search > svg {
-    flex:none;
-    width:12px;
-    height:12px;
-  }
-}
-@container (max-width: 285px) {
-  :root .workspace-shell .workspace-panel.chat-list .chat-list-filters > .search,
-  :root .workspace-shell .workspace-panel.chat-list .chat-list-filters > .chat-filter {
-    --workspace-control-font-size:10px;
-    --workspace-control-padding:4px;
-    --workspace-control-gap:2px;
-  }
 }
 .workspace-panel.chat-list {
   .chat-filter {

@@ -171,7 +171,6 @@ export function createUsersController(options) {
     if (!user || actions.deletingUser) return;
     actions.setDeletingUser(true);
     try {
-      if (!archive && user.can_delete !== true) return;
       await (archive ? archiveUser : deleteUser)(options.request, user.id);
       if (
         options.selectedChat &&

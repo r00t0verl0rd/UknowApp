@@ -34,9 +34,12 @@ test("participant archive and permanent deletion are distinct actions on desktop
           delete people[0].archived_at;
           changes.push("restore"); return route.fulfill({ json: { ...people[0], web_username: "history", issued_access_code: "CODE-TEST" } });
         }
-        if (url.pathname === "/api/admin/users/12" && route.request().method() === "DELETE") {
+        if (["/api/admin/users/11", "/api/admin/users/12"].includes(url.pathname) && route.request().method() === "DELETE") {
           assert.equal(url.searchParams.get("permanent"), "true");
-          changes.push("delete"); people.splice(1, 1); return route.fulfill({ json: { ok: true, deleted_user_id: 12 } });
+          assert.equal(url.searchParams.get("purge_history"), "true");
+          const id = Number(url.pathname.split("/").at(-1));
+          changes.push(`delete:${id}`); people.splice(people.findIndex(person => person.id === id), 1);
+          return route.fulfill({ json: { ok: true, deleted_user_id: id } });
         }
         if (url.pathname === "/api/admin/overview") return route.fulfill({ json: { counts: {}, teachers: [] } });
         return route.fulfill({ json: [] });
@@ -55,8 +58,10 @@ test("participant archive and permanent deletion are distinct actions on desktop
       await page.getByRole("button", { name: "Закрыть окно" }).click();
       await page.getByRole("button", { name: "Архивировать или удалить History user" }).click();
       let dialog = page.getByRole("alertdialog");
-      await dialog.getByText("Безвозвратное удаление недоступно", { exact: false }).waitFor();
-      assert.equal(await dialog.getByRole("button", { name: "Удалить безвозвратно" }).count(), 0);
+      await dialog.getByRole("button", { name: "Удалить полностью", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("heading", { name: "Удалить полностью?" }).waitFor();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Назад" }).click();
+      assert.deepEqual(changes, []);
       await dialog.getByRole("button", { name: "В архив" }).click();
       await page.getByText("History user", { exact: true }).waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Архив", exact: true }).click();
@@ -66,9 +71,17 @@ test("participant archive and permanent deletion are distinct actions on desktop
       await page.getByRole("button", { name: "Активные", exact: true }).click();
       await page.getByRole("button", { name: "Архивировать или удалить Empty user" }).click();
       dialog = page.getByRole("alertdialog");
-      await dialog.getByRole("button", { name: "Удалить безвозвратно" }).click();
+      await dialog.getByRole("button", { name: "Удалить полностью", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Удалить", exact: true }).click();
       await page.getByText("Empty user", { exact: true }).waitFor({ state: "hidden" });
-      assert.deepEqual(changes, ["archive", "restore", "delete"]);
+      await page.getByRole("button", { name: "Архивировать или удалить History user" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "В архив" }).click();
+      await page.getByRole("button", { name: "Архив", exact: true }).click();
+      await page.getByRole("button", { name: "Удалить полностью History user" }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Удалить полностью", exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: "Удалить", exact: true }).click();
+      await page.getByText("History user", { exact: true }).waitFor({ state: "hidden" });
+      assert.deepEqual(changes, ["archive", "restore", "delete:12", "archive", "delete:11"]);
       await page.close();
     }
   } finally {

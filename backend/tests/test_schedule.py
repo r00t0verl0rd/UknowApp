@@ -13,6 +13,7 @@ from app.models import (
     Admin,
     Assignment,
     Conversation,
+    LessonGrant,
     LessonSlot,
     Message,
     PersonalConversation,
@@ -722,3 +723,63 @@ def test_admin_refunds_finished_lesson_once(school, lesson_time, monkeypatch):
     assert teacher["counters"] == {"open": 0, "past": 0, "active": 0, "queue": 1}
     totals = send(school, "GET", 11, "/student-past").json()
     assert (totals["queue"]["12"], totals["past"]["12"], totals["active"]["12"]) == (1, 0, 0)
+
+
+@pytest.mark.parametrize("archived", [False, True])
+def test_explicit_purge_removes_participant_history(school, archived, monkeypatch, tmp_path):
+    from app.modules.personal_chat import operations
+
+    monkeypatch.setattr(operations, "MEDIA_DIR", tmp_path)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 2}).is_success
+    start = int((datetime.now(UTC) - timedelta(days=2)).timestamp())
+    slot_id = str(uuid4())
+    with Session(school.state.engine) as db:
+        group = Conversation(teacher_id=11, student_id=12)
+        personal = PersonalConversation(participant_id=12, admin_id=1)
+        db.add_all([group, personal, LessonSlot(id=slot_id, teacher_id=11, student_id=12,
+            starts_at=start, ends_at=start + schedule.DURATION, status="booked")])
+        db.flush()
+        db.add_all([
+            Message(conversation_id=group.id, sender_id=12, sender_role="student", text="Group history"),
+            PersonalMessage(conversation_id=personal.id, sender_id=12, sender_role="student", text="Private history"),
+        ])
+        db.commit()
+
+    endpoint = "/api/admin/users/12"
+    with TestClient(school) as client:
+        admin = {"x-actor": "1"}
+        if archived:
+            assert client.post(endpoint + "/archive", headers=admin).is_success
+        assert client.delete(endpoint + "?permanent=true", headers=admin).status_code == 409
+        assert client.delete(endpoint + "?permanent=true&purge_history=true", headers={"x-actor": "11"}).status_code == 401
+        assert client.delete(endpoint + "?permanent=true&purge_history=true", headers=admin).is_success
+        assert client.delete(endpoint + "?permanent=true&purge_history=true", headers=admin).status_code == 404
+
+    with Session(school.state.engine) as db:
+        assert db.get(User, 12) is None
+        assert db.get(User, 11) is not None
+        assert db.get(User, 13) is not None
+        assert db.get(LessonSlot, slot_id) is None
+        assert db.query(LessonGrant).filter_by(student_id=12).count() == 0
+        assert db.query(Assignment).filter_by(student_id=12).count() == 0
+        assert db.query(Assignment).filter_by(student_id=13).count() == 1
+        assert db.query(Message).count() == 0
+        assert db.query(PersonalMessage).count() == 0
+        assert db.query(Conversation).filter_by(student_id=12).count() == 0
+        assert db.query(PersonalConversation).filter_by(participant_id=12).count() == 0
+
+
+def test_purge_teacher_recalculates_student_balance(school, lesson_time, monkeypatch):
+    slot = open_lesson(school, lesson_time)
+    assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 2}).is_success
+    assert send(school, "PATCH", 12, f"/slots/{slot}", {"action": "book", "revision": 1}).is_success
+    monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() + schedule.DURATION + 1)
+    assert send(school, "GET", 12).json()["counters"] == {
+        "purchased": 2, "available": 1, "active": 0, "past": 1,
+    }
+    with TestClient(school) as client:
+        assert client.delete("/api/admin/users/11?permanent=true&purge_history=true",
+                             headers={"x-actor": "1"}).is_success
+    assert send(school, "GET", 12).json()["counters"] == {
+        "purchased": 2, "available": 2, "active": 0, "past": 0,
+    }

@@ -109,7 +109,7 @@
   box-shadow:var(--ui-focus);
 }
 .search input::placeholder {
-  color:#aaa3b4;
+  color:var(--placeholder);
 }
 .role-tag {
   padding:6px 10px;

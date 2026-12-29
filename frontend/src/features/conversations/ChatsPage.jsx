@@ -281,7 +281,7 @@ export default function ChatsPage(options) {
                   onChange={(event) => options.setChatFilter(event.target.value)}
                 >
                   <option value="all">
-                    {options.profile?.role === "admin" ? "Все личные" : "Все диалоги"}
+                    Все диалоги
                   </option>
                   <option value="unread">Непрочитанные</option>
                 </ToolbarSelect>

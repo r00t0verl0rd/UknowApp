@@ -27,7 +27,7 @@
   }
   & input::placeholder,
   & textarea::placeholder {
-    color:#8793a7;
+    color:var(--placeholder);
   }
   & .btn.primary {
     color:var(--app-foreground);
@@ -76,7 +76,7 @@
     color:var(--app-foreground);
   }
   & .search input::placeholder {
-    color:#8895a9;
+    color:var(--placeholder);
   }
 }
 :root:not([data-theme="dark-soft"]) {

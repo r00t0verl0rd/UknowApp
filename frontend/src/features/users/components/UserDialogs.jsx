@@ -44,6 +44,8 @@ async function copyText(value) {
 }
 export default function UserDialogs(options) {
   const [confirmNewCode, setConfirmNewCode] = createSignal(false);
+  const [permanentCandidate, setPermanentCandidate] = createSignal(null);
+  createEffect(() => options.deleteCandidate?.id, () => setPermanentCandidate(null));
   createEffect(
     () => [options.modal?.id, options.modal?.mode],
     () => {
@@ -276,7 +278,7 @@ export default function UserDialogs(options) {
         </ConfirmDialog>
       )}
 
-      {options.deleteCandidate && (
+      {options.deleteCandidate && permanentCandidate() !== options.deleteCandidate.id && (
         <Modal role="alertdialog" labelledBy="delete-user-title" class="confirm-delete-modal"
           closeOnBackdrop={!options.deletingUser}
           onClose={() => !options.deletingUser && options.setDeleteCandidate(null)}>
@@ -287,20 +289,32 @@ export default function UserDialogs(options) {
           </div>
           <div class="stack">
             {!options.deleteCandidate.archived_at && <>
-              <p class="hint">В архиве история и переписки сохранятся. Вход будет отключён; участника можно восстановить.</p>
+              <p class="hint">История сохранится. Участника можно восстановить.</p>
               <Button variant="primary" disabled={options.deletingUser} onClick={() => options.confirmRemoveUser(true)}>
                 <Archive />В архив
               </Button>
             </>}
-            {options.deleteCandidate.can_delete === true ? <>
-              <p class="hint">Профиль без истории можно удалить навсегда. Восстановление невозможно.</p>
-              <Button variant="danger" disabled={options.deletingUser} onClick={() => options.confirmRemoveUser(false)}>
-                <Trash2 />Удалить безвозвратно
-              </Button>
-            </> : <p class="hint">Безвозвратное удаление недоступно: у участника есть история занятий или переписка.</p>}
+            <Button variant="danger" disabled={options.deletingUser} onClick={() => setPermanentCandidate(options.deleteCandidate.id)}>
+              <Trash2 />Удалить полностью
+            </Button>
+            <p class="hint">Профиль и история в приложении будут удалены навсегда.</p>
             <Button variant="ghost" disabled={options.deletingUser} onClick={() => options.setDeleteCandidate(null)}>Отмена</Button>
           </div>
         </Modal>
+      )}
+
+      {options.deleteCandidate && permanentCandidate() === options.deleteCandidate.id && (
+        <ConfirmDialog title="Удалить полностью?" titleId="purge-participant-title"
+          describedBy="purge-participant-description" confirmLabel="Удалить" cancelLabel="Назад"
+          busy={options.deletingUser} busyLabel="Удаляем…"
+          onClose={() => setPermanentCandidate(null)}
+          onConfirm={() => options.confirmRemoveUser(false)}>
+          <b>{options.deleteCandidate.full_name}</b>
+          {" — профиль, занятия и переписки в приложении будут удалены. Восстановление невозможно."}
+          {options.deleteCandidate.role === "teacher" && (
+            <span class="participant-delete-notice">У учеников изменятся баланс и число пройденных занятий.</span>
+          )}
+        </ConfirmDialog>
       )}
 
       {options.unassignCandidate && (

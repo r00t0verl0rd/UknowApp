@@ -10,7 +10,6 @@ import {
   IconPlus as Plus,
   IconSearch as Search,
   IconSmile as Smile,
-  IconTrash2 as Trash2,
   IconUsers as Users,
   IconX as X,
 } from "../../shared/components/Icons.jsx";
@@ -28,11 +27,11 @@ export default function UsersPage(options) {
   return (
     <section class="workspace-panel users-panel">
       <div class="toolbar user-toolbar">
-        <div class="user-section-tabs ui-toolbar-control ui-toolbar-segmented" role="group" aria-label="Статус участников">
+        <div class="participant-status-tabs ui-toolbar-control ui-toolbar-segmented" role="group" aria-label="Статус участников">
           <button type="button" class={"ui-toolbar-tab" + (!options.archived ? " is-current" : "")}
-            aria-pressed={!options.archived} onClick={() => options.selectArchive(false)}>Активные</button>
+            aria-pressed={String(!options.archived)} onClick={() => options.selectArchive(false)}>Активные</button>
           <button type="button" class={"ui-toolbar-tab" + (options.archived ? " is-current" : "")}
-            aria-pressed={options.archived} onClick={() => options.selectArchive(true)}>Архив</button>
+            aria-pressed={String(options.archived)} onClick={() => options.selectArchive(true)}>Архив</button>
         </div>
         <div class="search workspace-search ui-toolbar-control">
           <Search />
@@ -74,7 +73,7 @@ export default function UsersPage(options) {
         {options.archived && !options.archiveLoading && !options.archiveError && !options.visibleUsers.length && <p class="hint">{options.search ? "Никого не найдено" : "Архив пуст"}</p>}
         <For each={options.visibleUsers}>
           {(user) => (
-            <div class="user-row" data-view-anchor={"user:" + user.id}>
+            <div class={options.archived ? "user-row is-archived" : "user-row"} data-view-anchor={"user:" + user.id}>
               <div class={"avatar " + user.role}>
                 {user.role === "teacher" ? (
                   <GraduationCap />
@@ -89,8 +88,8 @@ export default function UsersPage(options) {
                 {options.archived ? <>
                   <Button size="small" variant="outline" disabled={options.deletingUser} onClick={() => options.restoreArchivedUser(user)}
                     aria-label={`Восстановить ${user.full_name}`}>Восстановить</Button>
-                  {user.can_delete && <IconButton class="user-action-btn danger-icon user-delete" tone="danger"
-                    onClick={() => options.removeUser(user)} title="Удалить безвозвратно" aria-label={`Удалить безвозвратно ${user.full_name}`}><Trash2 /></IconButton>}
+                  <Button size="small" variant="danger" disabled={options.deletingUser}
+                    onClick={() => options.removeUser(user)} aria-label={`Удалить полностью ${user.full_name}`}>Удалить полностью</Button>
                 </> : <>
                 <IconButton
                   class="user-action-btn edit-btn"
