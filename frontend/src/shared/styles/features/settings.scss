@@ -296,63 +296,52 @@
 }
 .settings-page .settings-device { flex-wrap:nowrap; }
 .settings-page .settings-device > .settings-device-copy { flex:1 1 auto; }
+/* Soft rounded controls, matching the structure cards. */
 :root[data-theme] .settings-page .btn.push-toggle {
   position:relative;
-  flex:0 0 62px;
-  width:62px;
-  min-width:62px;
+  flex:0 0 56px;
+  width:56px;
+  min-width:56px;
   height:30px;
   min-height:30px;
   padding:0;
   border:1px solid var(--ui-border);
-  border-radius:6px;
-  background:color-mix(in srgb, var(--muted) 24%, var(--surface));
-  color:var(--muted);
+  border-radius:12px;
+  background:var(--surface-input, var(--surface-soft));
+  color:transparent;
   font-size:0;
-  box-shadow:inset 0 1px 2px rgb(0 0 0 / 12%);
-  transition:background 150ms ease, border-color 150ms ease;
+  box-shadow:0 2px 8px rgb(56 43 77 / 5%);
+  transition:background var(--ui-transition-fast, 150ms), border-color var(--ui-transition-fast, 150ms);
 }
 .settings-page .btn.push-toggle > svg { display:none; }
-.settings-page .btn.push-toggle::before {
-  content:"OFF";
-  position:absolute;
-  right:5px;
-  top:50%;
-  transform:translateY(-50%);
-  font:700 9px/1 ui-monospace, SFMono-Regular, Consolas, monospace;
-  letter-spacing:0;
-}
+.settings-page .btn.push-toggle::before { content:none; }
 .settings-page .btn.push-toggle::after {
   content:"";
   position:absolute;
-  top:4px;
-  left:4px;
-  width:15px;
-  height:20px;
+  top:3px;
+  left:3px;
+  width:22px;
+  height:22px;
   box-sizing:border-box;
   border:1px solid var(--ui-border);
-  border-radius:3px;
-  background:repeating-linear-gradient(90deg, transparent 0 3px, var(--muted) 3px 4px, transparent 4px 6px), var(--surface);
-  background-size:8px 8px, auto;
-  background-position:center, center;
-  background-repeat:no-repeat;
-  transition:transform 150ms ease;
+  border-radius:8px;
+  background:var(--surface);
+  box-shadow:0 2px 5px rgb(56 43 77 / 14%);
+  transition:transform 150ms ease, border-color 150ms ease;
 }
 :root[data-theme] .settings-page .btn.push-toggle[aria-pressed="true"] {
   background:var(--ui-switch-on, #329b60);
-  border-color:color-mix(in srgb, var(--ui-switch-on, #329b60) 75%, var(--ink));
-  color:#102519;
-}
-.settings-page .btn.push-toggle[aria-pressed="true"]::before {
-  content:"ON";
-  left:6px;
-  right:auto;
+  border-color:color-mix(in srgb, var(--ui-switch-on, #329b60) 78%, var(--ui-border));
+  color:transparent;
 }
 .settings-page .btn.push-toggle[aria-pressed="true"]::after {
-  transform:translateX(37px);
-  border-color:rgb(0 0 0 / 22%);
+  transform:translateX(26px);
+  border-color:color-mix(in srgb, var(--ui-switch-on, #329b60) 35%, var(--ui-border));
 }
-.settings-page .btn.push-toggle:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:3px; }
+.settings-page .btn.push-toggle:focus-visible {
+  outline:2px solid var(--ui-focus-color);
+  outline-offset:3px;
+}
 @media (prefers-reduced-motion: reduce) {
   .settings-page .btn.push-toggle, .settings-page .btn.push-toggle::after { transition:none; }
 }
