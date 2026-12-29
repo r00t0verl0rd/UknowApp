@@ -173,18 +173,18 @@ function TeacherStructurePage(options) {
           <header>
             <span class="teacher-constellation-student-avatar"><Smile size={15} aria-hidden="true" /></span>
             <h2 id="teacher-student-island-title">{selectedStudent()?.full_name}</h2>
-            <button type="button" class="btn" aria-label="Закрыть" onClick={() => studentDialog.close()}>×</button>
+            <button type="button" class="btn teacher-student-island-close" aria-label="Закрыть" onClick={() => studentDialog.close()}>×</button>
           </header>
           <dl class="teacher-student-island-metrics">
             <For each={STUDENT_METRICS}>{metric =>
-              <div><dt>{STUDENT_SORTS[metric]}</dt><dd>{counter(selectedStudent()?.id, metric) ?? "—"}</dd></div>
+              <div class="ui-lesson-counter" data-counter={metric}><dt>{{active:"Записано", queue:"В очереди", past:"Проведено"}[metric]}</dt><dd>{counter(selectedStudent()?.id, metric) ?? "—"}</dd></div>
             }</For>
           </dl>
           <label class="teacher-student-note">
             <strong>Личная заметка</strong>
-            <small>Только для вас · автосохранение</small>
+            <small>Видна только вам · сохраняется автоматически</small>
             <textarea rows="5" maxLength={4000} value={note()} onInput={changeNote}
-              placeholder="Цели, особенности обучения, что повторить…" />
+              placeholder="Например: повторить Past Simple на следующем уроке." />
           </label>
         </div>
       </dialog>
