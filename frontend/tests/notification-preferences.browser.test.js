@@ -110,7 +110,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await page.waitForFunction(() => document.querySelector('[aria-label="Перенос или отмена урока"]')?.getAttribute("aria-pressed") === "true");
     const selection = page.getByRole("combobox", { name: "Участники: Перенос или отмена урока" });
     await selection.selectOption("selected");
-    await change.locator("..").getByText("Никто не выбран — пуши этой категории не придут.").waitFor();
+    await change.locator("..").getByText("Нет участников — нет пушей.").waitFor();
     const anna = page.getByRole("group", { name: "Выбор участников: Перенос или отмена урока" }).getByRole("checkbox", { name: /Анна/ });
     await anna.check();
     await page.waitForFunction(() => {
@@ -118,12 +118,12 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       return !filter?.disabled && filter?.selectedOptions[0]?.textContent.includes("(1)");
     });
     assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
-    await change.locator("..").getByText("Пуш придёт, если в уроке участвует хотя бы один выбранный человек.").waitFor();
+    await change.locator("..").getByText("Пуши об уроках с любым из выбранных участников.").waitFor();
     assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
     assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
     await master.click();
-    await page.getByText("Выключены. Включите, чтобы получать пуши здесь.").waitFor();
+    await page.getByText("Пуши выключены").waitFor();
     await change.waitFor();
     await checkDisabled();
     const closedFilter = page.locator('[aria-label="Участники: Перенос или отмена урока"]');

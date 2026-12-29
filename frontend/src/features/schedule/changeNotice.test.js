@@ -2,10 +2,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { isWithinChangeNotice, noticeDuration, noticeOptions } from "./changeNotice.js";
 
-test("notice options cover every hour and two or three days", () => {
-  assert.deepEqual(noticeOptions.map(option => option.value), [...Array.from({ length: 25 }, (_, i) => i), 48, 72]);
-  assert.equal(noticeOptions[0].label, "Без лимита");
-  assert.equal(noticeOptions[24].label, "24 часа (1 день)");
+test("notice options match the compact schedule menu", () => {
+  assert.deepEqual(noticeOptions.map(option => option.value), [1, 2, 3, 4, 5, 6, 12, 24, 48, 72]);
+  assert.equal(noticeOptions[0].label, "1 час");
+  assert.equal(noticeOptions[7].label, "1 день");
   assert.equal(noticeDuration(1), "1 час");
   assert.equal(noticeDuration(5), "5 часов");
   assert.equal(noticeDuration(22), "22 часа");

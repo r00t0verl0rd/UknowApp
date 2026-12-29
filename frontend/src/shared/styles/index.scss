@@ -24,8 +24,7 @@
 
 
 // Shared static frosted capsule surfaces.
-:root :is(.schedule-counter, .ui-count-badge, .schedule-calendar-day > span,
-  .schedule-calendar-time > span, .schedule-lesson-duration, .schedule-move-pills > span,
+:root :is(.schedule-counter, .ui-count-badge, .schedule-lesson-duration, .schedule-move-pills > span,
   .schedule-overlap-pill, .schedule-teacher-link, .user-summary-pill,
   .user-summary-pill > b, .user-messenger-status, .workspace-content .legend,
   .teacher-constellation-count, .teacher-constellation-student-lessons > div) {
@@ -44,7 +43,7 @@
   background-color: color-mix(in srgb, var(--role-teacher-soft) 48%, transparent);
 }
 
- // Frosted calendar labels retain their semantic colors and static frosted finish.
+// Frosted calendar labels retain their semantic colors and static frosted finish.
 :root :is(.schedule-calendar-day, .schedule-calendar-time) > span {
   background-color: color-mix(in srgb, var(--surface) 78%, transparent);
   -webkit-backdrop-filter: blur(6px);
@@ -55,6 +54,7 @@
   background-color: color-mix(in srgb, color-mix(in srgb, var(--surface) 82%, var(--purple) 18%) 78%, transparent);
 }
 :root .schedule-calendar-day.is-today > span {
+  box-shadow: none;
   background-color: color-mix(in srgb, var(--surface) 78%, transparent);
 }
 

@@ -24,28 +24,22 @@ async function assertComposerSeam(page) {
       left:parseFloat(style.borderBottomLeftRadius),
       right:parseFloat(style.borderBottomRightRadius),
       padding:parseFloat(style.paddingBottom),
-      mask:style.maskImage,
-      supportsCards:CSS.supports("animation-timeline:view()") &&
-        CSS.supports("animation-range:entry-crossing 0% entry-crossing 100%"),
+      margin:parseFloat(style.marginBottom),
     };
   });
   assert.ok(edge.right > 0 && edge.left === edge.right, "both lower history corners are rounded");
-  if (edge.supportsCards) {
-    const animation = await viewport.evaluate(el => {
-      const probe = document.createElement("div");
-      probe.className = "message";
-      el.appendChild(probe);
-      const name = getComputedStyle(probe).animationName;
-      probe.remove();
-      return name;
-    });
-    assert.equal(animation, "chat-card-edge");
-  } else {
-    assert.ok(edge.padding >= 8 && edge.mask.includes("linear-gradient"), "fade fits in the final message padding");
-  }
-  const form = await page.locator(".chat-detail > .chat-composer").boundingBox();
-  assert.ok(Math.abs(history.y + history.height - form.y) <= 1,
-    "message viewport ends at the composer resize line without a blank strip");
+  const composer = page.locator(".chat-detail > .chat-composer");
+  const form = await composer.boundingBox();
+  const overlap = history.y + history.height - form.y;
+  assert.equal(edge.margin, -8);
+  assert.ok(Math.abs(overlap + edge.margin) <= 1 && edge.padding > overlap,
+    "history overlaps the composer without hiding the final message");
+  assert.ok(await composer.evaluate(el => {
+    const style = getComputedStyle(el);
+    const rect = el.getBoundingClientRect();
+    return style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundImage === "none" &&
+      el.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + 6));
+  }), "composer covers the overlapping edge");
 }
 
 async function size(page, name) {

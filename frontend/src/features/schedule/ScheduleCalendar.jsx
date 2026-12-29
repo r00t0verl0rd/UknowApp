@@ -6,7 +6,7 @@ import { IconChevronDown as ChevronDown, IconRotateCw as RotateCw, IconUsers as 
 import {
   calendarDateKey, calendarDayOffset, calendarMinute, calendarDefaultHour, calendarHourHeight, calendarNavigationBounds, dayKey, dayStart, entryId, formatCalendarTime,
   freeTimeDuration, hours, slotStart,
-  snapToCalendarStep, snapToCursorStep, weekDays,
+  snapToCalendarStep, snapToCursorStep, calendarDays,
 } from "./calendarDates.js";
 import { createCalendarDrag } from "./createCalendarDrag.js";
 import { createCalendarWindow, windowDays } from "./createCalendarWindow.js";
@@ -59,6 +59,28 @@ function CalendarSlotText(props) {
   return <><span ref={name} hidden={!props.name}>{props.name}</span><small ref={time}>{props.time}</small></>;
 }
 
+function PastLessonDetails(props) {
+  const details = createMemo(() => {
+    const start = new Date(props.lesson.starts_at);
+    const end = props.lesson.ends_at ? new Date(props.lesson.ends_at) : new Date(+start + freeTimeDuration * 60000);
+    return {
+      date: wallDate(start).toLocaleDateString("ru-RU", { timeZone: "UTC" }),
+      start: formatCalendarTime(Math.floor(calendarMinute(start))),
+      end: formatCalendarTime(Math.floor(calendarMinute(end))),
+      endISO: end.toISOString(),
+      minutes: Math.round((end - start) / 60000),
+    };
+  });
+  return <table>
+    <thead><tr><th>Дата</th><th>Время</th><th>Длительность</th></tr></thead>
+    <tbody><tr>
+      <td>{details().date}</td>
+      <td><time datetime={props.lesson.starts_at}>{details().start}</time> – <time datetime={details().endISO}>{details().end}</time></td>
+      <td>{details().minutes} мин</td>
+    </tr></tbody>
+  </table>;
+}
+
 export default function ScheduleCalendar(options) {
   const props = options.config;
   const { calendarVisible, setCalendarVisible, dayRangeStart } = options;
@@ -93,6 +115,22 @@ export default function ScheduleCalendar(options) {
   });
   const navigationBounds = createMemo(() => calendarNavigationBounds(options.origin, options.now()));
   let calendarScroll;
+  const lessonPanelId = "schedule-" + props.viewKey + "-past-lesson";
+  let lessonPanel;
+  let lessonAnchor;
+  const [pastLesson, setPastLesson] = createSignal(null);
+  const closeLesson = () => {
+    if (lessonPanel?.matches(":popover-open")) lessonPanel.hidePopover();
+  };
+  createEffect(() => pastLesson(), lesson => {
+    if (!lesson) return;
+    window.addEventListener("resize", closeLesson);
+    document.addEventListener("scroll", closeLesson, true);
+    return () => {
+      window.removeEventListener("resize", closeLesson);
+      document.removeEventListener("scroll", closeLesson, true);
+    };
+  });
   const {
     activeDrag, cancelDrag, startDrag, calendarPoint,
     moveFreeTime, finishFreeTimeDrag, consumeDragClick, resetClickGuard, suppressClick, hasTouchPress,
@@ -176,18 +214,9 @@ export default function ScheduleCalendar(options) {
     if (!blocks || !filter) return blocks ?? emptyDay;
     return blocks.filter(block => String(block.student_id) === filter);
   };
-  const dates = createMemo(() => Array.from({ length: windowDays }, (_, index) => {
-    const instant = dayStart(dayRangeStart() + index, options.origin);
-    const key = calendarDateKey(instant);
-    const date = wallDate(instant);
-    return {
-      key,
-      label: `${weekDays[date.getUTCDay()]} ${date.getUTCDate()}`,
-      isWeekend: date.getUTCDay() === 0 || date.getUTCDay() === 6,
-    };
-  }));
+  const dates = createMemo(() => calendarDays(options.origin, dayRangeStart(), windowDays));
   const monthYearFormat = new Intl.DateTimeFormat("ru", { month: "long", year: "numeric", timeZone: "UTC" });
-  const visibleRange = () => {
+  const visibleRange = createMemo(() => {
     const { minDayOffset, maxDayOffset } = navigationBounds();
     const offset = Math.max(minDayOffset, Math.min(maxDayOffset, visibleDayOffset()));
     const instant = dayStart(offset, options.origin);
@@ -200,7 +229,7 @@ export default function ScheduleCalendar(options) {
     const monthYear = monthYearFormat.formatToParts(start).filter(part => part.type === "month" || part.type === "year").map(part => part.value).join(" ");
     const title = monthYear.charAt(0).toLocaleUpperCase("ru") + monthYear.slice(1);
     return `${title} · ${timezoneCity(activeTimezone())} (${zone})`;
-  };
+  });
   const isPast = (dayKey, minute) => {
     return dayKey < todayKey() || (dayKey === todayKey() && minute <= currentMinute());
   };
@@ -233,7 +262,7 @@ export default function ScheduleCalendar(options) {
   };
   return (
     <div class="schedule-calendar-frame">
-      <div class={`schedule-calendar-navigation${calendarVisible() ? "" : " is-collapsed"}`} role="group" aria-label="Навигация по календарю">
+      <div class={["schedule-calendar-navigation", { "is-collapsed": !calendarVisible() }]} role="group" aria-label="Навигация по календарю">
         <IconButton
           class="schedule-calendar-nav-return"
           tone="neutral"
@@ -303,7 +332,7 @@ export default function ScheduleCalendar(options) {
         >
           {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
             <div aria-hidden="true" />
-            <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}${date().key === todayKey() ? " is-today" : ""}`}><span>{date().label}</span></div>}</For>
+            <For each={dates()} keyed={dayKey}>{(date) => <div class={["schedule-calendar-day", { "is-weekend": date().isWeekend, "is-today": date().key === todayKey() }]}><span>{date().label}</span></div>}</For>
             <div class="schedule-calendar-time-track">
               <For each={hours}>{(hour) => <div class="schedule-calendar-time"><span>{hour}</span></div>}</For>
               <div
@@ -315,7 +344,7 @@ export default function ScheduleCalendar(options) {
             <For each={dates()} keyed={dayKey}>
               {(day) => (
                 <div
-                  class={`schedule-calendar-day-track${day().isWeekend ? " is-weekend" : ""}`}
+                  class={["schedule-calendar-day-track", { "is-weekend": day().isWeekend }]}
                   style={{ "--schedule-past-height": day().key < todayKey() ? "100%" : day().key === todayKey() ? `${currentMinute() / 1440 * 100}%` : "0%" }}
                   data-calendar-date={day().key}
                   aria-label={day().label}
@@ -357,6 +386,9 @@ export default function ScheduleCalendar(options) {
                           ? props.people?.().find(person => String(person.id) === String(options.selectedParticipantId()))?.full_name || "Ученик"
                           : block().status === "past" ? "" : "Вы записаны");
                       const canEdit = () => options.canMove(block());
+                      const canViewPast = () => props.personalStudent && block().status === "past";
+                      const actionable = () => !options.busy() && (canEdit() || options.canBook(block()) ||
+                        options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canViewPast());
                       const isLive = () => {
                         if (block().status !== "booked") return false;
                         const start = Date.parse(block().starts_at);
@@ -364,7 +396,11 @@ export default function ScheduleCalendar(options) {
                         const now = options.now().getTime();
                         return start <= now && now < end;
                       };
-                      const timeLabel = createMemo(() => `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(block().startMinute + freeTimeDuration)}`);
+                      const timeLabel = createMemo(() => {
+                        const endMinute = canViewPast() && block().ends_at
+                          ? Math.floor(calendarMinute(new Date(block().ends_at))) : block().startMinute + freeTimeDuration;
+                        return `${formatCalendarTime(block().startMinute)} — ${formatCalendarTime(endMinute)}`;
+                      });
                       return (
                         <button
                           class={[
@@ -375,9 +411,10 @@ export default function ScheduleCalendar(options) {
                           ]}
                           data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                           type="button"
+                          popovertarget={canViewPast() && !options.busy() ? lessonPanelId : undefined}
                           title={slotLabel()}
-                          aria-label={`${slotLabel()}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
-                          aria-disabled={String(options.busy() || !(canEdit() || options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block())))}
+                          aria-label={`${slotLabel() || "Урок пройден"}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
+                          aria-disabled={String(!actionable())}
                           style={{
                             top: `${block().startMinute / 1440 * 100}%`,
                             height: `${freeTimeDuration / 1440 * 100}%`,
@@ -391,13 +428,22 @@ export default function ScheduleCalendar(options) {
                           }}
                           onClick={(event) => {
                             event.stopPropagation();
-                            if (event.detail !== 0 && consumeDragClick()) return;
+                            if (event.detail !== 0 && consumeDragClick()) { event.preventDefault(); return; }
+                            if (canViewPast() && !options.busy()) {
+                              if (lessonAnchor !== event.currentTarget) {
+                                closeLesson();
+                                lessonAnchor?.setAttribute("aria-expanded", "false");
+                                lessonAnchor = event.currentTarget;
+                              }
+                              setPastLesson(block());
+                              return;
+                            }
                             if (!options.busy() && (event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents) && options.canDeleteOpen(block())) {
                               options.setFormError("");
                               options.setConfirmation({ block: block(), action: "close" });
                               return;
                             }
-                            if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canEdit())) options.openAction(block());
+                            if (actionable()) options.openAction(block());
                           }}
                         >
                           <CalendarSlotText name={slotLabel()} time={block().status === "past" ? "Урок пройден" : isLive() ? "идёт урок" : timeLabel()} />
@@ -411,6 +457,14 @@ export default function ScheduleCalendar(options) {
           </div>}
         </div>
       </DisclosurePanel>
+      {props.personalStudent && <div ref={lessonPanel} id={lessonPanelId} class="schedule-counter-popover schedule-lesson-popover"
+        popover="auto" role="region" aria-label="Пройденный урок"
+        onToggle={event => {
+          options.positionPopup(event, lessonAnchor, 320);
+          if (event.newState === "closed") setPastLesson(null);
+        }}>
+        {pastLesson() && <PastLessonDetails lesson={pastLesson()} />}
+      </div>}
     </div>
   );
 }

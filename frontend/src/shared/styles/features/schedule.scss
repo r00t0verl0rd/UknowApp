@@ -454,6 +454,9 @@
   line-height:1.15;
 }
 .schedule-free-time-block > span {
+  max-width:100%;
+  white-space:normal;
+  line-height:1.08;
   font-size:calc(11.5px * var(--schedule-text-scale) * var(--slot-fit, 1));
   font-weight:var(--type-control-weight);
 }
@@ -591,37 +594,28 @@ body.schedule-pointer-lock {
 
 
 /* Compact balance changes before the lesson time. */
-.schedule-refund-summary {
-  display:block;
-  margin-bottom:12px;
-}
 .schedule-refund-name {
   display:block;
-  margin-bottom:5px;
+  margin-bottom:8px;
   color:var(--ink);
   font-size:var(--type-body);
-  font-weight:var(--type-heading-weight);
   overflow-wrap:anywhere;
 }
-.schedule-refund-counters {
+.schedule-refund-summary {
   display:flex;
-  flex-wrap:wrap;
-  align-items:center;
-  gap:4px 16px;
+  align-items:flex-start;
+  gap:9px;
+  padding:12px;
+  border-radius:var(--ui-radius-md);
+  background:color-mix(in srgb, var(--success) 9%, var(--surface));
   color:var(--muted);
-  font-variant-numeric:tabular-nums;
-  > span {
-    display:inline-flex;
-    align-items:center;
-    gap:6px;
-    white-space:nowrap;
-  }
+  line-height:1.4;
+  > svg { flex:none; margin-top:1px; color:var(--success); }
   strong {
+    display:block;
+    margin-bottom:3px;
     color:var(--ink);
-    font-weight:var(--type-heading-weight);
-  }
-  .schedule-refund-credit {
-    color:var(--success);
+    font-size:var(--type-body);
   }
 }
 
@@ -818,13 +812,14 @@ body.schedule-pointer-lock {
 .schedule-counter-trigger:disabled {
   cursor:default;
 }
-.schedule-counter-trigger:not(:disabled):hover,
-.schedule-counter-trigger[aria-expanded="true"] {
-  box-shadow:inset 0 0 0 1px var(--schedule-counter-accent);
+.schedule-counter:has(.schedule-counter-trigger:not(:disabled):hover),
+.schedule-counter:has(.schedule-counter-trigger[aria-expanded="true"]),
+.schedule-free-time-block.is-past[aria-expanded="true"] {
+  border-color:var(--schedule-counter-accent);
 }
 .schedule-counter-trigger:focus-visible {
   outline:2px solid var(--ui-focus-color);
-  outline-offset:2px;
+  outline-offset:-3px;
 }
 .schedule-counter-popover {
   position:fixed;
@@ -843,6 +838,10 @@ body.schedule-pointer-lock {
   background:var(--surface);
   color:var(--ink);
   box-shadow:0 6px 20px rgb(0 0 0 / 15%);
+}
+.schedule-lesson-popover {
+  --schedule-counter-border:var(--lesson-past-border);
+  time { white-space:nowrap; }
 }
 .schedule-counter-popover table {
   width:100%;

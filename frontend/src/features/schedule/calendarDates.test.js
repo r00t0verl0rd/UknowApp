@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calendarNavigationBounds, calendarDateKey, dayStart, formatCalendarTime, readScheduleLink, calendarDayOffset } from "./calendarDates.js";
+import { calendarDays, calendarNavigationBounds, calendarDateKey, dayStart, formatCalendarTime, readScheduleLink, calendarDayOffset } from "./calendarDates.js";
 import { setTimezoneValue } from "../../shared/services/timezone.js";
 
 test("calendar limits are three calendar months back and one calendar year ahead, clamped to month ends", () => {
@@ -46,4 +46,18 @@ test("calendar times past midnight wrap to the next day", () => {
   assert.equal(formatCalendarTime(23 * 60 + 55 + 50), "00:45");
   assert.equal(formatCalendarTime(23 * 60 + 10), "23:10");
   assert.equal(formatCalendarTime(0), "00:00");
+});
+
+test("calendar headers follow local dates across clock changes and year boundaries", () => {
+  try {
+    for (const zone of ["Europe/Berlin", "Asia/Novosibirsk", "America/New_York"]) {
+      setTimezoneValue(zone);
+      for (const instant of ["2026-03-22T23:30Z", "2026-10-25T02:30Z", "2026-12-31T20:30Z"]) {
+        const origin = new Date(instant);
+        const days = calendarDays(origin, -14, 42);
+        assert.equal(days.length, 42);
+        days.forEach((day, i) => assert.equal(day.key, calendarDateKey(dayStart(i - 14, origin))));
+      }
+    }
+  } finally { setTimezoneValue("auto"); }
 });

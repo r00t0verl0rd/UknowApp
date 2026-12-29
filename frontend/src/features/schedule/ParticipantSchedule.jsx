@@ -111,6 +111,7 @@ export default function ParticipantSchedule(props) {
     get open() { return props.open && Boolean(selectedParticipantId()); },
     get role() { return selectedRole(); },
     get canFilterStudents() { return selectedRole() === "teacher" && Boolean(props.participant ? props.role === "teacher" : props.canManageSlots); },
+    get personalStudent() { return Boolean(props.participant) && props.role === "student"; },
     get canGrantLessons() { return props.canGrantLessons; },
     get canEditSlots() { return teacherSlotsEditable(); },
     get canManageSlots() { return props.canManageSlots; },
@@ -234,13 +235,12 @@ export default function ParticipantSchedule(props) {
   const closeCounterPopup = () => {
     counterList?.querySelectorAll(".schedule-counter-popover:popover-open").forEach(panel => panel.hidePopover());
   };
-  const positionCounterPopup = event => {
+  const positionPopup = (event, trigger = event.currentTarget.previousElementSibling, minWidth = 220) => {
     const panel = event.currentTarget;
-    const trigger = panel.previousElementSibling;
     trigger.setAttribute("aria-expanded", String(event.newState === "open"));
     if (event.newState !== "open") return;
     const rect = trigger.getBoundingClientRect();
-    const width = Math.min(Math.max(rect.width, 220), window.innerWidth - 16);
+    const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
     panel.style.width = width + "px";
     panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + "px";
     panel.style.top = Math.min(rect.bottom + 6, window.innerHeight - 8) + "px";
@@ -378,7 +378,7 @@ export default function ParticipantSchedule(props) {
                       aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant()}
                       popovertarget={`schedule-${props.viewKey}-${key}`} />
                       <div id={`schedule-${props.viewKey}-${key}`} class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
-                        onToggle={positionCounterPopup}>
+                        onToggle={positionPopup}>
                         <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
                           <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет уроков</td></tr>}>
                             {row => <tr><td>{row.name}</td><td>{row.count}</td></tr>}
@@ -399,7 +399,7 @@ export default function ParticipantSchedule(props) {
             {scheduleNotice()}
           </p>}
         </div>
-        <ScheduleCalendar config={calendarConfig} scheduleData={scheduleData} now={now} origin={origin}
+        <ScheduleCalendar config={calendarConfig} positionPopup={positionPopup} scheduleData={scheduleData} now={now} origin={origin}
           dayRangeStart={dayRangeStart} setDayRangeStart={setDayRangeStart}
           initialDate={link.instant} onInitialDate={consumeLink}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}

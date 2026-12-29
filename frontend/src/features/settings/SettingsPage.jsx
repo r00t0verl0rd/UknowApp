@@ -1,4 +1,4 @@
-import { For, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { For, Repeat, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { IconBell as Bell, IconClock3 as Clock, IconSun as Sun, IconMoon as Moon,
   IconChevronDown as ChevronDown, IconCheck as Check, IconSearch as Search } from "../../shared/components/Icons.jsx";
 import { normalizeMix } from "../../shared/state/settings/themeMixer.js";
@@ -28,16 +28,16 @@ const digitSegments = {
   "5":"02536", "6":"023456", "7":"012", "8":"0123456", "9":"012356", "-":"6"
 };
 function DigitalReadout(props) {
-  const digits = () => String(props.value).split("");
+  const digits = createMemo(() => String(props.value));
   return <span class="theme-mixer-readout" aria-hidden="true">
     <svg viewBox={`0 0 ${digits().length * 22 - 4} 28`} style={{width:`${(digits().length * 22 - 4) / 28}em`}}>
-      <For each={digits()}>{(digit, index) =>
-        <g transform={`translate(${index() * 22} 0)`}>
+      <Repeat count={digits().length}>{index =>
+        <g transform={`translate(${index * 22} 0)`}>
           <For each={segments}>{(points, segment) =>
-            <polygon points={points} class={digitSegments[digit]?.includes(String(segment())) ? "lit" : ""} />
+            <polygon points={points} class={digitSegments[digits()[index]]?.includes(String(segment())) ? "lit" : ""} />
           }</For>
         </g>
-      }</For>
+      }</Repeat>
     </svg>
     <small>{props.unit}</small>
   </span>;
@@ -117,11 +117,12 @@ function MixerRange(props) {
         }
       }}>
       <g class="theme-mixer-ticks" aria-hidden="true">
-        <For each={Array.from({ length: 21 }, (_, i) => i / 20)}>{t => {
+        <Repeat count={21}>{index => {
+          const t = index / 20;
           const p = position(t);
-          return <rect x={p.x - 2} y={p.y + 13} width="4" height={Math.round(t * 20) % 5 === 0 ? 9 : 5}
+          return <rect x={p.x - 2} y={p.y + 13} width="4" height={index % 5 === 0 ? 9 : 5}
             rx="1" class={t <= fraction() ? "lit" : ""} transform={`rotate(-16 ${p.x} ${p.y + 13})`} />;
-        }}</For>
+        }}</Repeat>
       </g>
       <path class="theme-mixer-track" d={path()} />
       <path class="theme-mixer-live" d={path(fraction())} />
@@ -140,7 +141,7 @@ function ThemeMixer(props) {
   const examples = ["Hello!", "Nice!", "Great!", "Cool!", "Bravo!", "Enjoy!", "Smile!", "Ready?"];
   const first = Math.floor(Math.random() * examples.length);
   const second = (first + 1 + Math.floor(Math.random() * (examples.length - 1))) % examples.length;
-  const draft = () => normalizeMix(props.mix);
+  const draft = createMemo(() => normalizeMix(props.mix));
   const save = value => props.applyMix(normalizeMix(value));
   const preview = patch => save({ ...draft(), ...patch });
   return <div class="theme-mixer">

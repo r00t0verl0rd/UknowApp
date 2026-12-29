@@ -1,6 +1,6 @@
 import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { IconClock3 } from "../../shared/components/Icons.jsx";
+import { IconClock3, IconRotateCw } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import Modal from "../../shared/components/Modal.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
@@ -198,19 +198,22 @@ export default function ScheduleDialogs(options) {
             </Show>
           </Show>
           <Show when={options.confirmation().action === "cancel_past"}>
-            <span class="schedule-refund-summary">
-              <strong class="schedule-refund-name">{options.confirmation().studentName}</strong>
-              <span class="schedule-refund-counters">
-                <span>Баланс <strong class="schedule-refund-credit">+1 урок</strong></span>
-                <span>Пройдено <strong>−1 урок</strong></span>
-              </span>
-            </span>
+            <strong class="schedule-refund-name">{options.confirmation().studentName}</strong>
           </Show>
           <Show when={options.confirmation().students}>
             <strong>{options.confirmation().students.find(student => student.id === options.confirmation().studentId)?.name}</strong>
           </Show>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at}
             label={options.confirmation().action === "move" ? "Было · " : ""} />
+          <Show when={options.confirmation().action === "cancel_past"}>
+            <span class="schedule-refund-summary">
+              <IconRotateCw size={18} aria-hidden="true" />
+              <span>
+                <strong>На баланс ученика вернётся 1 урок</strong>
+                Этот урок больше не будет считаться пройденным.
+              </span>
+            </span>
+          </Show>
           {options.confirmation().action === "move" && <LessonTime start={options.confirmation().start} label="Станет · " />}
           {options.formError() && <span role="alert">{options.formError()}</span>}
         </ConfirmDialog>

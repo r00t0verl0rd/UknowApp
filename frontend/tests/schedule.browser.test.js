@@ -165,13 +165,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     });
     if (status !== "live") assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
     for (const { rgb: [r, g, b], glow } of colors) {
-      const matches = {
-        open: b > g && g > r && b - g >= 12 && g - r >= 12,
-        booked: g > r && r > b && g - r < 50,
-        live: r > 230 && r > g && g > b && r - b > 180,
-        past: (r === 246 && g === 207 && b === 186) || (r === 105 && g === 64 && b === 53),
+      const palette = {
+        open: [[224, 237, 235], [41, 61, 64]],
+        booked: [[245, 233, 219], [57, 51, 47]],
+        live: [[255, 130, 40]],
+        past: [[240, 228, 237], [56, 48, 62]],
       };
-      assert.ok(matches[status], `Unexpected ${status} color: ${r}, ${g}, ${b}`);
+      assert.ok(palette[status].some(([red, green, blue]) => r === red && g === green && b === blue),
+        `Unexpected ${status} color: ${r}, ${g}, ${b}`);
       assert.equal(glow === "none", status === "past");
     }
   }
@@ -197,7 +198,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       assert.equal(palette.length, 4);
       assert.equal(new Set(palette.map(colors => colors[0])).size, 4, "Each statistic has its own background");
       assert.equal(new Set(palette.map(colors => colors[2])).size, 4, "Each statistic has its own label tone");
-      for (const colors of palette) assert.ok(colors.every(color => /^rgb\(/.test(color)), "Static RGB palette");
+      for (const colors of palette) assert.ok(colors.every(color => /^(rgb|oklch|color)\(/.test(color)), "Resolved theme colors");
     }
     assert.notDeepEqual(palettes[0], palettes[1], "Colors adapt to the selected theme");
     return palettes;
@@ -320,7 +321,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         const times = el.querySelector(".schedule-calendar-time-track");
         const day = el.querySelector(".schedule-calendar-day-track");
         const timeStyle = getComputedStyle(times);
-        const dayStyle = getComputedStyle(day);
+        const dayStyle = getComputedStyle(day, "::before");
         const start = day.getBoundingClientRect().top;
         const height = times.firstElementChild.getBoundingClientRect().height;
         const header = el.querySelector(".schedule-calendar-day");
@@ -574,7 +575,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       }
       await pinch(55, 100);
       const enlarged = await readAnchor();
-      assert.ok(enlarged.width > beforeZoom.width * 1.5 && enlarged.height > beforeZoom.height * 1.5);
+      const expectedZoom = (100 / 55) ** 0.6;
+      assert.ok(Math.abs(enlarged.width / beforeZoom.width - expectedZoom) < 0.02);
+      assert.ok(Math.abs(enlarged.height / beforeZoom.height - expectedZoom) < 0.02);
       await pinch(115, 50);
       const reduced = await readAnchor();
       assert.ok(reduced.width < beforeZoom.width && reduced.height < beforeZoom.height);
@@ -605,7 +608,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       const expectedOrder = layout.columns === 2 ? ["active", "queue", "open", "past"] : ["open", "active", "queue", "past"];
       assert.deepEqual(layout.order, expectedOrder, `Teacher statistic order at ${width}px`);
       assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
-        ["Открытые слоты", "Уроки в очереди", "Активные записи", "Проведённые уроки"]);
+        ["Открытые слоты", "В очереди", "Активные записи", "Проведённые уроки"]);
       assert.ok(await admin.locator(".schedule-counter").evaluateAll(counters => counters.every(counter => {
         const label = counter.querySelector("dt");
         const count = counter.querySelector("dd");
@@ -1186,6 +1189,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       await elapsedSlot.click({ force: true });
       if (minutesAgo === 60) {
         await adminEditor.getByText("Отменить прошедший урок?", { exact: true }).waitFor();
+        await adminEditor.getByText("На баланс ученика вернётся 1 урок", { exact: true }).waitFor();
+        await adminEditor.getByText("Этот урок больше не будет считаться пройденным.").waitFor();
         await adminEditor.keyboard.press("Escape");
       }
       await adminEditor.getByRole("alertdialog").waitFor({ state: "hidden" });

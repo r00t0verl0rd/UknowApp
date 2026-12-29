@@ -17,6 +17,17 @@ export const formatDayMonth = new Intl.DateTimeFormat("ru", { day: "numeric", mo
 export const formatMonth = new Intl.DateTimeFormat("ru", { month: "short", timeZone: "UTC" });
 export const calendarDateKey = date => wallDate(date).toISOString().slice(0, 10);
 export const calendarMinute = date => { const wall = wallDate(date); return wall.getUTCHours() * 60 + wall.getUTCMinutes() + wall.getUTCSeconds() / 60; };
+// Headers only need civil dates. Resolve the zone once, then step in calendar days.
+export function calendarDays(origin, offset, count) {
+  const local = wallDate(origin);
+  const first = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + offset);
+  return Array.from({ length: count }, (_, index) => {
+    const date = new Date(first + index * 86_400_000);
+    const weekday = date.getUTCDay();
+    return { key: date.toISOString().slice(0, 10), label: `${weekDays[weekday]} ${date.getUTCDate()}`,
+      isWeekend: weekday === 0 || weekday === 6 };
+  });
+}
 export const dayStart = (offset, origin = new Date()) => {
   const local = wallDate(origin);
   const day = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + offset))

@@ -7,8 +7,7 @@ test("only administrators can configure the school-wide lesson change notice", {
   const port = 22275;
   const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   let browser;
-  let hours = 5;
-  const policy = { teacher_move_limit: 5, student_move_limit: 5 };
+  const policy = { student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     const settings = async role => {
@@ -27,9 +26,8 @@ test("only administrators can configure the school-wide lesson change notice", {
           assert.equal(role, "admin");
           if (route.request().method() === "PUT") {
             Object.assign(policy, route.request().postDataJSON());
-            hours = policy.change_notice_hours;
           }
-          return route.fulfill({ json: { ...policy, change_notice_hours: hours } });
+          return route.fulfill({ json: policy });
         }
         return route.fulfill({ json: [] });
       });
@@ -37,29 +35,24 @@ test("only administrators can configure the school-wide lesson change notice", {
       await page.locator(".settings-page").waitFor();
       return page;
     };
-    const control = page => page.getByRole("combobox", { name: "Лимит отмены и переноса урока" });
-    const expectValue = (page, value) => page.waitForFunction(value =>
-      document.querySelector('[aria-labelledby="schedule-change-notice-label"]')?.value === value, String(value));
+    const control = page => page.locator(".settings-rule-time select");
     const admin = await settings("admin");
-    await expectValue(admin, 5);
-    assert.deepEqual(await control(admin).locator("option").evaluateAll(options => options.map(option => Number(option.value))),
-      [...Array.from({ length: 25 }, (_, i) => i), 48, 72]);
-    for (const value of [0, 72]) {
-      await control(admin).selectOption(String(value));
-      await admin.getByRole("status").filter({ hasText: "Настройка сохранена" }).waitFor();
-      assert.equal(hours, value);
-    }
-    for (const [field, value] of [["teacher_move_limit", "90"], ["student_move_limit", "0"]]) {
+    const updates = { student_change_notice_hours: 72, teacher_change_notice_hours: 12,
+      teacher_move_limit: 90, student_move_limit: 0 };
+    for (const [field, value] of Object.entries(updates)) {
       const limit = admin.locator(`select[name="${field}"]`);
+      await admin.waitForFunction(field => document.querySelector(`select[name="${field}"]`)?.disabled === false, field);
       assert.equal(await limit.inputValue(), "5");
-      assert.deepEqual(await limit.locator("option").allTextContents(),
-        ["1", "2", "3", "4", "5", "10", "15", "20", "30", "60", "90", "Без лимита"]);
-      await limit.selectOption(value);
-      await admin.waitForFunction(field => !document.querySelector(`select[name="${field}"]`).disabled, field);
-      assert.equal(policy[field], Number(value));
+      assert.deepEqual(await limit.locator("option").evaluateAll(options => options.map(o => Number(o.value))),
+        field.endsWith("hours") ? [1, 2, 3, 4, 5, 6, 12, 24, 48, 72] : [1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90, 0]);
+      const saved = admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" && r.ok());
+      await limit.selectOption(String(value));
+      await saved;
+      assert.equal(policy[field], value);
     }
     await admin.reload();
-    await expectValue(admin, 72);
+    await admin.waitForFunction(() => document.querySelector('[name="student_change_notice_hours"]')?.value === "72");
+    assert.equal(await admin.locator('[name="teacher_change_notice_hours"]').inputValue(), "12");
     assert.equal(await admin.locator('[name="teacher_move_limit"]').inputValue(), "90");
     assert.equal(await admin.locator('[name="student_move_limit"]').inputValue(), "0");
     assert.ok(await admin.locator(".settings-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
