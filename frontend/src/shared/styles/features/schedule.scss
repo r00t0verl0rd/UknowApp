@@ -179,7 +179,7 @@
 }
 .schedule-calendar-range {
   display:flex;
-  justify-content:center;
+  justify-content:flex-start;
   align-items:center;
   flex:1 1 auto;
   min-width:0;
@@ -187,12 +187,13 @@
   color:var(--ink);
   font-size:13px;
   font-weight:var(--type-control-weight);
-  text-align:center;
+  text-align:left;
   white-space:nowrap;
 }
 .schedule-calendar-range > span {
   flex:none;
   transform:scale(var(--range-scale, 1));
+  transform-origin:left center;
 }
 .schedule-calendar-scroll {
   --schedule-label-height:26px;
