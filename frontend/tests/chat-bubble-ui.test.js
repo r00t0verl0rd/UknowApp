@@ -220,7 +220,7 @@ test("focus outlines use a neutral palette rather than purple or selection color
     return entry.isDirectory() ? walk(file) : /\.(scss|css)$/.test(file) ? [file] : [];
   });
   const tokens = readFileSync(path.join(root, "core/tokens.scss"), "utf8");
-  assert.match(tokens, /--ui-focus-color: #64748b;/);
+  assert.match(tokens, /--ui-focus-color: #78655F;/);
   assert.match(tokens, /--ui-focus-color: #a0aec0;/);
   for (const file of walk(root)) {
     const css = readFileSync(file, "utf8");

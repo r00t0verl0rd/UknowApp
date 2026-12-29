@@ -358,3 +358,85 @@
     > .btn { flex:0 1 auto; white-space:nowrap; }
   }
 }
+
+/* Each participant action is one accessible button with its own explanation. */
+.participant-action-list {
+  display:grid;
+  min-width:0;
+  gap:10px;
+}
+.participant-action-card {
+  --participant-action-accent:var(--purple);
+  --participant-action-icon-bg:var(--ui-selected-bg);
+  --participant-action-border:var(--ui-selected-border);
+  appearance:none;
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:36px minmax(0, 1fr);
+  align-items:center;
+  gap:12px;
+  min-width:0;
+  width:100%;
+  min-height:72px;
+  padding:12px;
+  border:1px solid color-mix(in srgb, var(--participant-action-border) 52%, var(--ui-border));
+  border-radius:var(--ui-radius-md);
+  background:color-mix(in srgb, var(--participant-action-icon-bg) 16%, var(--surface));
+  text-align:left;
+  color:var(--ink);
+  box-shadow:none;
+  touch-action:manipulation;
+  &:not(:disabled):is(:hover, :focus-visible) {
+    background:color-mix(in srgb, var(--participant-action-icon-bg) 36%, var(--surface));
+    border-color:var(--participant-action-border);
+  }
+  &:not(:disabled):active {
+    background:color-mix(in srgb, var(--participant-action-icon-bg) 48%, var(--surface));
+  }
+}
+.participant-action-card--danger {
+  --participant-action-accent:var(--button-danger-text);
+  --participant-action-icon-bg:var(--button-danger-bg);
+  --participant-action-border:var(--button-danger-border);
+  .participant-action-title { color:var(--button-danger-text); }
+}
+.participant-action-icon {
+  @include primitives.center;
+  width:36px;
+  height:36px;
+  border-radius:var(--ui-radius-sm);
+  color:var(--participant-action-accent);
+  background:var(--participant-action-icon-bg);
+  > svg { width:18px; height:18px; }
+}
+.participant-action-copy {
+  display:grid;
+  min-width:0;
+  gap:4px;
+  .hint {
+    display:block;
+    color:var(--muted);
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}
+.participant-action-title {
+  color:var(--ink);
+  font-size:var(--type-body);
+  font-weight:var(--type-heading-weight);
+  line-height:1.35;
+  white-space:nowrap;
+}
+.participant-action-list > .participant-action-cancel {
+  width:100%;
+  margin:2px 0 0;
+  white-space:nowrap;
+}
+@media (max-width:360px) {
+  .participant-action-card {
+    grid-template-columns:32px minmax(0, 1fr);
+    gap:10px;
+    padding:10px;
+  }
+  .participant-action-icon { width:32px; height:32px; }
+}

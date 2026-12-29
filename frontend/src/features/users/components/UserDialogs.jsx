@@ -287,18 +287,29 @@ export default function UserDialogs(options) {
             <IconButton aria-label="Закрыть" disabled={options.deletingUser}
               onClick={() => options.setDeleteCandidate(null)}><X /></IconButton>
           </div>
-          <div class="stack">
-            {!options.deleteCandidate.archived_at && <>
-              <p class="hint">История сохранится. Участника можно восстановить.</p>
-              <Button variant="primary" disabled={options.deletingUser} onClick={() => options.confirmRemoveUser(true)}>
-                <Archive />В архив
-              </Button>
-            </>}
-            <Button variant="danger" disabled={options.deletingUser} onClick={() => setPermanentCandidate(options.deleteCandidate.id)}>
-              <Trash2 />Удалить полностью
-            </Button>
-            <p class="hint">Профиль и история в приложении будут удалены навсегда.</p>
-            <Button variant="ghost" disabled={options.deletingUser} onClick={() => options.setDeleteCandidate(null)}>Отмена</Button>
+          <div class="participant-action-list">
+            {!options.deleteCandidate.archived_at && (
+              <button type="button" class="participant-action-card"
+                aria-labelledby="participant-archive-label" aria-describedby="participant-archive-description"
+                disabled={options.deletingUser} onClick={() => options.confirmRemoveUser(true)}>
+                <span class="participant-action-icon"><Archive aria-hidden="true" /></span>
+                <span class="participant-action-copy">
+                  <span class="participant-action-title" id="participant-archive-label">В архив</span>
+                  <span class="hint" id="participant-archive-description">История сохранится. Можно восстановить участника.</span>
+                </span>
+              </button>
+            )}
+            <button type="button" class="participant-action-card participant-action-card--danger"
+              aria-labelledby="participant-purge-label" aria-describedby="participant-purge-description"
+              disabled={options.deletingUser} onClick={() => setPermanentCandidate(options.deleteCandidate.id)}>
+              <span class="participant-action-icon"><Trash2 aria-hidden="true" /></span>
+              <span class="participant-action-copy">
+                <span class="participant-action-title" id="participant-purge-label">Удалить полностью</span>
+                <span class="hint" id="participant-purge-description">Профиль, занятия и чаты удалятся навсегда.</span>
+              </span>
+            </button>
+            <Button class="participant-action-cancel" variant="ghost" disabled={options.deletingUser}
+              onClick={() => options.setDeleteCandidate(null)}>Отмена</Button>
           </div>
         </Modal>
       )}

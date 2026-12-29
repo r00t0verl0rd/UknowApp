@@ -45,7 +45,7 @@ test("login and workspace share the original theme colors and local brand typogr
   }
 });
 
-test("light theme uses tinted slate surfaces and readable brand accents", () => {
+test("light theme uses warm paper surfaces and readable brand accents", () => {
   const tokens = readFileSync(new URL("../src/shared/styles/core/tokens.scss", import.meta.url), "utf8");
   const light = tokens.split(':root[data-theme="dark-soft"]')[0];
   const rgb = name => {
@@ -58,7 +58,7 @@ test("light theme uses tinted slate surfaces and readable brand accents", () => 
     .reduce((sum, value, i) => sum + value * [.2126, .7152, .0722][i], 0);
   for (const name of ["surface", "surface-input", "surface-soft", "canvas", "panel", "ui-control-bg", "workspace-chat-surface"]) {
     const [r, g, b] = rgb(name);
-    assert.ok(b > g && g > r && b - r >= 12 && b <= 238, `${name} must remain visibly tinted slate, not white`);
+    assert.ok(r > g && g > b && r - b >= 12 && b <= 238, `${name} must remain visibly warm and tinted, not white`);
   }
   assert.ok(luminance("surface-input") > luminance("surface"));
   assert.ok(luminance("surface") > luminance("surface-soft"));

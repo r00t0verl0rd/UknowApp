@@ -12,7 +12,6 @@ from app.core.database import begin_serialized_write
 from app.core.security import hash_web_password
 from app.event_hub import publish_chat_update, publish_directory_update, publish_schedule_update
 from app.infrastructure.storage.media import delete_message_media
-from app.modules.personal_chat.operations import clean_personal_media
 from app.models import (
     Admin,
     Assignment,
@@ -39,6 +38,7 @@ from app.modules.communication.accounts import (
     sync_messenger_account,
 )
 from app.modules.dependencies import Db, SchoolStructure, UserManagement
+from app.modules.personal_chat.operations import clean_personal_media
 from app.modules.users.service import (
     generate_panel_access_code,
     user_dict,

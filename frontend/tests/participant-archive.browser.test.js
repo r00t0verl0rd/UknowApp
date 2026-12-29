@@ -58,6 +58,30 @@ test("participant archive and permanent deletion are distinct actions on desktop
       await page.getByRole("button", { name: "Закрыть окно" }).click();
       await page.getByRole("button", { name: "Архивировать или удалить History user" }).click();
       let dialog = page.getByRole("alertdialog");
+      for (const [label, descriptionId, description] of [
+        ["В архив", "participant-archive-description", "История сохранится. Можно восстановить участника."],
+        ["Удалить полностью", "participant-purge-description", "Профиль, занятия и чаты удалятся навсегда."],
+      ]) {
+        const card = dialog.getByRole("button", { name: label, exact: true });
+        assert.equal(await card.getAttribute("aria-describedby"), descriptionId);
+        assert.equal(await card.locator("#" + descriptionId).textContent(), description);
+        const fits = await card.evaluate(button => {
+          const bounds = button.getBoundingClientRect();
+          const title = button.querySelector(".participant-action-title");
+          const hint = button.querySelector(".hint");
+          const range = document.createRange();
+          range.selectNodeContents(title);
+          const titleBounds = range.getBoundingClientRect();
+          const hintBounds = hint.getBoundingClientRect();
+          return range.getClientRects().length === 1 &&
+            titleBounds.right <= bounds.right + 1 &&
+            hintBounds.right <= bounds.right + 1 &&
+            hintBounds.bottom <= bounds.bottom + 1 &&
+            hintBounds.top >= titleBounds.bottom - 1 &&
+            button.scrollWidth <= button.clientWidth + 1;
+        });
+        assert.ok(fits, `${width}px: ${label} title and explanation remain inside their action card`);
+      }
       await dialog.getByRole("button", { name: "Удалить полностью", exact: true }).click();
       await page.getByRole("alertdialog").getByRole("heading", { name: "Удалить полностью?" }).waitFor();
       await page.getByRole("alertdialog").getByRole("button", { name: "Назад" }).click();

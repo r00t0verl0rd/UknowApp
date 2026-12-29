@@ -32,3 +32,15 @@ test("both messenger ID inputs remove whitespace immediately", () => {
   assert.equal(input.selectionStart, 2);
   assert.equal(input.selectionEnd, 2);
 });
+
+test("each participant action names and describes itself with a single button", () => {
+  for (const action of ["archive", "purge"]) {
+    const id = "participant-" + action;
+    const pattern = new RegExp(
+      '<button[^>]*aria-labelledby="' + id + '-label"[^>]*aria-describedby="' + id +
+      '-description"[^>]*>[\\s\\S]*?id="' + id + '-label"[\\s\\S]*?id="' + id +
+      '-description"[\\s\\S]*?</button>',
+    );
+    assert.match(dialogs, pattern);
+  }
+});
