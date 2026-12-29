@@ -1,6 +1,7 @@
 """API управления пользователями и назначениями."""
 
 import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
@@ -9,6 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from app.core.database import begin_serialized_write
+from app.core import runtime_database
 from app.core.security import hash_web_password
 from app.event_hub import publish_chat_update, publish_directory_update, publish_schedule_update
 from app.infrastructure.storage.media import delete_message_media
@@ -28,6 +30,8 @@ from app.models import (
     PersonalMediaCleanup,
     PersonalMessage,
     User,
+    ViewPreference,
+    PushSubscription,
 )
 from app.modules.assignments.service import assign_student, unassign_student
 from app.modules.communication.accounts import (
@@ -99,6 +103,37 @@ def list_users(_: UserManagement, db: Db, archived: bool = False):
     return [{**user_dict(user, include_additional_info=True),
              "archived_at": user.archived_at.isoformat() if user.archived_at else None,
              "can_delete": not has_history} for user, has_history in users]
+
+
+@router.get("/admin/users/{user_id}/summary")
+def user_summary(user_id: int, _: UserManagement, db: Db):
+    user = db.get(User, user_id)
+    if not user or user.role not in ("student", "teacher"):
+        raise HTTPException(404, "Пользователь не найден")
+    now = datetime.now(UTC)
+    sessions = db.execute(select(PanelSession.created_at, PanelSession.token_hash, PanelSession.expires_at)
+                          .where(PanelSession.user_id == user_id, PanelSession.role == user.role)).all()
+    login = max((row.created_at for row in sessions), default=None)
+    hashes = [row.token_hash for row in sessions if (row.expires_at.replace(tzinfo=UTC) if row.expires_at.tzinfo is None else row.expires_at) > now]
+    with runtime_database.RuntimeSessionLocal() as runtime:
+        push = bool(runtime.scalar(select(PushSubscription.id).where(
+            PushSubscription.user_id == user_id, PushSubscription.role == user.role,
+            PushSubscription.session_hash.in_(hashes), PushSubscription.revision.is_not(None),
+            (PushSubscription.delivery_state.is_(None) | PushSubscription.delivery_state.not_in(("expired", "reset"))),
+        ).limit(1)))
+    slot_owner = LessonSlot.student_id if user.role == "student" else LessonSlot.teacher_id
+    booked = (slot_owner == user_id, LessonSlot.status == "booked")
+    upcoming = db.scalar(select(func.min(LessonSlot.starts_at)).where(*booked, LessonSlot.starts_at > int(now.timestamp())))
+    previous = db.scalar(select(func.max(LessonSlot.starts_at)).where(*booked, LessonSlot.ends_at <= int(now.timestamp())))
+    raw = db.scalar(select(ViewPreference.value).where(ViewPreference.account_key == f"{user.role}:{user_id}",
+                    ViewPreference.name == "value:settings.timezone"))
+    try:
+        timezone = json.loads(raw) if raw else "auto"
+    except (ValueError, TypeError):
+        timezone = "auto"
+    return {"last_session_at": login.isoformat() if login else None,
+            "next_lesson_at": upcoming, "last_lesson_at": previous,
+            "timezone": timezone if isinstance(timezone, str) else "auto", "push_enabled": push}
 
 
 def _messenger_conflict_detail(db, accounts, exclude_user_id=None):
