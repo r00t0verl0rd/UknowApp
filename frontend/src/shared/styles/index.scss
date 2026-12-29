@@ -46,8 +46,10 @@
 // Frosted calendar labels retain their semantic colors and static frosted finish.
 :root :is(.schedule-calendar-day, .schedule-calendar-time) > span {
   background-color: color-mix(in srgb, var(--surface) 78%, transparent);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  @media (pointer: fine) {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
   box-shadow: inset 0 1px 0 color-mix(in srgb, currentColor 12%, transparent);
 }
 :root .schedule-calendar-day.is-weekend > span {

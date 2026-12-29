@@ -578,10 +578,16 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       const expectedZoom = (100 / 55) ** 0.6;
       assert.ok(Math.abs(enlarged.width / beforeZoom.width - expectedZoom) < 0.02);
       assert.ok(Math.abs(enlarged.height / beforeZoom.height - expectedZoom) < 0.02);
+      // Reversing the gesture must undo it, including the final touch sample.
+      await pinch(100, 55);
+      const restored = await readAnchor();
+      assert.ok(Math.abs(restored.width - beforeZoom.width) < 1);
+      assert.ok(Math.abs(restored.height - beforeZoom.height) < 1);
+      await pinch(55, 100);
       await pinch(115, 50);
       const reduced = await readAnchor();
       assert.ok(reduced.width < beforeZoom.width && reduced.height < beforeZoom.height);
-      for (const point of [enlarged, reduced]) {
+      for (const point of [enlarged, restored, reduced]) {
         assert.ok(Math.abs(point.day - beforeZoom.day) < 0.02);
         assert.ok(Math.abs(point.time - beforeZoom.time) < 0.002);
         assert.equal(point.pageScale, beforeZoom.pageScale);

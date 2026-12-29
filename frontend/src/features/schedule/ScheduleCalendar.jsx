@@ -32,31 +32,50 @@ function CalendarRangeLabel(props) {
   </span>;
 }
 
-function CalendarSlotText(props) {
-  let name, time;
-  createEffect(() => [props.name, props.time], () => {
-    const card = name?.parentElement;
-    if (!card || !time) return;
-    let disposed = false;
-    const fit = () => {
-      if (disposed || !card.clientWidth || !card.clientHeight) return;
-      card.style.removeProperty("--slot-fit");
-      const style = getComputedStyle(card);
-      const width = card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const height = card.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const textWidth = Math.max(name.scrollWidth, time.scrollWidth, name.getBoundingClientRect().width, time.getBoundingClientRect().width);
-      const textHeight = name.getBoundingClientRect().height + time.getBoundingClientRect().height;
-      if (width > 0 && height > 0 && textWidth > 0 && textHeight > 0) {
-        card.style.setProperty("--slot-fit", String(Math.min(1, width / textWidth, height / textHeight)));
-      }
-    };
-    const observer = new ResizeObserver(fit);
-    observer.observe(card);
-    document.fonts?.ready.then(fit);
-    fit();
-    return () => { disposed = true; observer.disconnect(); };
+// Read all natural text sizes before writing any scale. Interleaving these
+// operations forces a style recalculation for every lesson during a pinch.
+function createSlotObserver() {
+  const observer = new ResizeObserver(entries => {
+    for (const { target } of entries) target.style.removeProperty("--slot-fit");
+    const changes = [];
+    for (const { target, contentRect: { width, height } } of entries) {
+      if (!width || !height) continue;
+      const name = target.firstElementChild;
+      const time = target.lastElementChild;
+      const nameBox = name.getBoundingClientRect();
+      const timeBox = time.getBoundingClientRect();
+      const textWidth = Math.max(name.scrollWidth, time.scrollWidth, nameBox.width, timeBox.width);
+      const scale = Math.min(width / textWidth, height / (nameBox.height + timeBox.height));
+      if (scale < 1) changes.push([target, scale]);
+    }
+    for (const [target, scale] of changes) target.style.setProperty("--slot-fit", String(scale));
   });
-  return <><span ref={name} hidden={!props.name}>{props.name}</span><small ref={time}>{props.time}</small></>;
+  const refit = () => {
+    for (const card of cards) {
+      observer.unobserve(card);
+      observer.observe(card);
+    }
+  };
+  const cards = new Set();
+  document.fonts?.addEventListener("loadingdone", refit);
+  onCleanup(() => {
+    observer.disconnect();
+    document.fonts?.removeEventListener("loadingdone", refit);
+  });
+  return card => {
+    cards.add(card);
+    observer.observe(card);
+    return () => {
+      cards.delete(card);
+      observer.unobserve(card);
+    };
+  };
+}
+
+function CalendarSlotText(props) {
+  let name;
+  createEffect(() => [props.name, props.time], () => props.observe(name.parentElement));
+  return <><span ref={name} hidden={!props.name}>{props.name}</span><small>{props.time}</small></>;
 }
 
 function PastLessonDetails(props) {
@@ -83,6 +102,7 @@ function PastLessonDetails(props) {
 
 export default function ScheduleCalendar(options) {
   const props = options.config;
+  const observeSlot = createSlotObserver();
   const { calendarVisible, setCalendarVisible, dayRangeStart } = options;
   const [calendarMounted, setCalendarMounted] = createSignal(calendarVisible());
   createEffect(calendarVisible, visible => { if (visible) setCalendarMounted(true); });
@@ -446,7 +466,7 @@ export default function ScheduleCalendar(options) {
                             if (actionable()) options.openAction(block());
                           }}
                         >
-                          <CalendarSlotText name={slotLabel()} time={block().status === "past" ? "Урок пройден" : isLive() ? "идёт урок" : timeLabel()} />
+                          <CalendarSlotText observe={observeSlot} name={slotLabel()} time={block().status === "past" ? "Урок пройден" : isLive() ? "идёт урок" : timeLabel()} />
                         </button>
                       );
                     }}

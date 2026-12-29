@@ -316,6 +316,10 @@
   grid-row:2;
   height:var(--schedule-day-height);
   min-width:0;
+  // Fixed track dimensions keep scroll distances stable when offscreen lessons are skipped.
+  @media (pointer: coarse) {
+    &:not(:has(.schedule-cursor-time-indicator, .is-dragging)) { content-visibility:auto; }
+  }
   touch-action:pan-x pan-y pinch-zoom;
 }
 .schedule-calendar-day-track.is-weekend {

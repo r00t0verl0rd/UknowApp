@@ -227,13 +227,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     }
     if (gesture?.direction === "pinch" && event.touches.length === 2) {
       if (event.cancelable) event.preventDefault();
-      const point = pinchPoint(event.touches);
-      const previous = gesture.point;
-      gesture.point = {
-        x: previous.x + (point.x - previous.x) * 0.7,
-        y: previous.y + (point.y - previous.y) * 0.7,
-        distance: previous.distance + (point.distance - previous.distance) * 0.7,
-      };
+      gesture.point = pinchPoint(event.touches);
       if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
       return;
     }
@@ -262,7 +256,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
   }
   function touchEnd() {
-    flushTouch();
+    if (touchFrame) flushTouch();
     const ended = gesture;
     gesture = null;
     if (ended?.direction) suppressClick();
@@ -287,7 +281,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   doc.addEventListener("touchstart", stop, { capture: true, passive: true });
   calendar.addEventListener("gesturestart", trackpadZoom, { passive: false });
   calendar.addEventListener("gesturechange", trackpadZoom, { passive: false });
-  calendar.addEventListener("pointermove", pan, { passive: false });
+  calendar.addEventListener("pointermove", pan, { passive: true });
   calendar.addEventListener("wheel", wheel, { passive: false });
   calendar.addEventListener("touchstart", touchStart, { passive: true });
   calendar.addEventListener("touchmove", touchMove, { passive: false });
