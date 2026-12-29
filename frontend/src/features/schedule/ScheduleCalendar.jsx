@@ -165,11 +165,11 @@ export default function ScheduleCalendar(options) {
     const offset = Math.max(minDayOffset, Math.min(maxDayOffset, visibleDayOffset()));
     const instant = dayStart(offset, options.origin);
     const start = wallDate(instant);
-    const offset = timezoneOffsetMinutes(activeTimezone(), instant);
-    const absoluteOffset = Math.abs(offset);
+    const utcOffset = timezoneOffsetMinutes(activeTimezone(), instant);
+    const absoluteOffset = Math.abs(utcOffset);
     const hours = String(Math.floor(absoluteOffset / 60)).padStart(2, "0");
     const minutes = String(absoluteOffset % 60).padStart(2, "0");
-    const zone = `UTC${offset < 0 ? "-" : "+"}${hours}:${minutes}`;
+    const zone = `UTC${utcOffset < 0 ? "-" : "+"}${hours}:${minutes}`;
     const monthYear = monthYearFormat.formatToParts(start).filter(part => part.type === "month" || part.type === "year").map(part => part.value).join(" ");
     const title = monthYear.charAt(0).toLocaleUpperCase("ru") + monthYear.slice(1);
     return `${title} · ${timezoneCity(activeTimezone())} (${zone})`;
