@@ -398,6 +398,19 @@
   display:grid;
   gap:3px;
 }
+.theme-mixer-pills {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:4px;
+  min-width:0;
+  > span {
+    min-width:0;
+    text-align:center;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+}
 .theme-mixer-calendar [data-counter="open"] {
   --preview-bg:var(--lesson-open-bg);
   --preview-border:var(--lesson-open-border);
