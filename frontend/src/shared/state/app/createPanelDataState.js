@@ -71,6 +71,14 @@ export function createPanelDataState(options) {
           window.location.reload();
           return;
         }
+        // Fetch only the verified role's code while preferences are in flight.
+        // Mounting and data access still wait for account restoration.
+        if (!options.profile) {
+          const workspace = who.role === "admin" ? import("../../../workspaces/AdminWorkspace.jsx")
+            : who.role === "teacher" ? import("../../../workspaces/TeacherWorkspace.jsx")
+            : who.role === "student" ? import("../../../workspaces/StudentWorkspace.jsx") : null;
+          workspace?.catch(() => {});
+        }
         await activateViewPreferences(viewAccountKey(who));
         if (revision !== refreshRevision || !options.auth) return;
         options.setProfile(who);
