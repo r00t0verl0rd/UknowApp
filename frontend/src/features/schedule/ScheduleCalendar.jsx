@@ -195,10 +195,12 @@ export default function ScheduleCalendar(options) {
           <IconButton tone="neutral" class={studentFilter() ? "schedule-calendar-filter is-active" : "schedule-calendar-filter"}
             aria-label={studentFilter() ? "Фильтр: " + (filterStudents().find(student => String(student.id) === studentFilter())?.full_name ?? "Ученик") : "Фильтр по ученикам"}
             aria-haspopup="dialog" aria-expanded={String(filterOpen())}
+            onPointerDown={event => { if (filterPanel?.matches(":popover-open")) event.preventDefault(); }}
             onClick={event => {
               setFilterSearch("");
               const rect = event.currentTarget.getBoundingClientRect();
-              filterPanel?.togglePopover();
+              if (filterPanel?.matches(":popover-open")) { filterPanel.hidePopover(); return; }
+              filterPanel?.showPopover({ source: event.currentTarget });
               if (filterPanel?.matches(":popover-open")) {
                 filterPanel.style.left = Math.max(8, Math.min(rect.right - filterPanel.offsetWidth, window.innerWidth - filterPanel.offsetWidth - 8)) + "px";
                 filterPanel.style.top = (rect.bottom + 6 + filterPanel.offsetHeight <= window.innerHeight ? rect.bottom + 6 : Math.max(8, rect.top - filterPanel.offsetHeight - 6)) + "px";
