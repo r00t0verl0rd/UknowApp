@@ -340,8 +340,7 @@ export default function SettingsPage(props) {
         <div class="settings-device">
           <div class="settings-device-copy">
             <strong>Пуши на устройстве</strong>
-            <p role="status">{props.pushBusy ? "Проверяем уведомления…"
-              : props.pushState?.enabled ? "Уведомления включены"
+            <p role="status">{props.pushState?.enabled ? "Уведомления включены"
                 : props.pushState?.reason || "Пуши выключены"}</p>
           </div>
           {props.pushToggle}
