@@ -353,8 +353,8 @@ export default function ParticipantSchedule(props) {
                 </div>
               </Show>
             <Show when={selectedRole() === "student" && scheduleData()}>
-              <div class="schedule-assigned-teachers">
-                <span class="schedule-assigned-label">Преподаватель{(scheduleData()?.assigned_teachers?.length ?? 0) > 1 ? "и" : ""}:</span>
+              <div class="schedule-assigned-teachers" role="group" aria-label="Преподаватели ученика">
+                
                 <For each={scheduleData()?.assigned_teachers ?? []} fallback={<span>Не назначен</span>}>
                   {teacher => <button type="button" class="schedule-teacher-link" title={teacher.full_name}
                     disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(teacher.id) && person.role === "teacher")}
