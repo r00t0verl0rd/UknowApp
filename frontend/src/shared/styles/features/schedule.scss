@@ -316,19 +316,7 @@
   grid-row:2;
   height:var(--schedule-day-height);
   min-width:0;
-  border-left:1px solid var(--ui-border);
   touch-action:pan-x pan-y pinch-zoom;
-  background-image:
-    repeating-linear-gradient(
-      to bottom,
-      var(--ui-border) 0,
-      var(--ui-border) 1px,
-      transparent 1px,
-      transparent var(--schedule-hour-height)
-    );
-  background-position:top left;
-  background-size:100% 100%;
-  background-repeat:no-repeat;
 }
 .schedule-calendar-day-track.is-weekend {
   background-color:color-mix(in srgb, var(--surface-soft) 42%, var(--surface));
@@ -808,7 +796,8 @@ body.schedule-pointer-lock {
   inset:0;
   pointer-events:none;
   background-color:color-mix(in srgb, var(--purple) 7%, transparent);
-  background-image:repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px, transparent 1px var(--schedule-five-minute-height));
+  background-image:repeating-linear-gradient(to bottom, var(--ui-border) 0 1px, transparent 1px var(--schedule-hour-height)), repeating-linear-gradient(to bottom, color-mix(in srgb, var(--ui-border) 28%, transparent) 0 1px, transparent 1px var(--schedule-five-minute-height));
+  border-left:1px solid var(--ui-border);
   clip-path:inset(var(--schedule-past-height, 0%) 0 0 0);
 }
 
