@@ -301,6 +301,7 @@ function ScheduleSettings() {
   }
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
     <SectionHeading id="settings-schedule-title" title="Расписание" description="Правила отмены и переноса" icon={Clock} />
+    <div class="settings-rule-zone settings-rule-time">
     <div class="settings-device-copy">
       <strong id="schedule-change-notice-label">Лимит времени</strong>
       <p>За сколько до начала урока можно изменить запись</p>
@@ -314,6 +315,8 @@ function ScheduleSettings() {
         </label>
       }</For>
     </div>
+    </div>
+    <div class="settings-rule-zone settings-rule-moves">
     <div class="settings-device-copy">
       <strong>Лимит переносов</strong>
       <p>Сколько раз в месяц можно изменить запись</p>
@@ -326,6 +329,7 @@ function ScheduleSettings() {
           </ToolbarSelect>
         </label>
       }</For>
+    </div>
     </div>
     {error() && <p role="alert">{error()} {!policy() && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
   </section>;
