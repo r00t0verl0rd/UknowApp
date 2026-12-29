@@ -40,12 +40,17 @@ function pastGlitchStyle(id) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  return Array.from({ length: 5 }, (_, index) => {
-    const width = 8 + Math.floor(next() * 24);
-    const y = Math.round(10 + next() * 80);
+  return Array.from({ length: 4 }, (_, index) => {
+    const width = 12 + Math.floor(next() * 32);
+    const y = Math.round(12 + next() * 72);
     const x = index % 2 ? 100 : 0;
-    const color = index % 3 ? "var(--schedule-counter-accent)" : "#d98b54";
-    return `linear-gradient(90deg, transparent, ${color}, transparent) ${x}% ${y}% / ${width}px 1px no-repeat`;
+    const offset = Math.min(98, y + 2);
+    const violet = "var(--schedule-counter-accent)";
+    const spark = index % 2 ? "#e5ad76" : violet;
+    return [
+      `linear-gradient(90deg, transparent 0%, ${violet} 18%, ${violet} 46%, transparent 48%, transparent 60%, ${spark} 62%, transparent 100%) ${x}% ${y}% / ${width}px 1px no-repeat`,
+      `linear-gradient(90deg, transparent, ${spark}, transparent) ${x}% ${offset}% / ${Math.round(width * .55)}px 2px no-repeat`,
+    ].join(", ");
   }).join(", ");
 }
 
