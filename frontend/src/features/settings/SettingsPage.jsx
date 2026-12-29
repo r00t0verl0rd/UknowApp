@@ -143,9 +143,9 @@ function ThemeMixer(props) {
       </div>
     </div>
     <div style={{display:"grid","grid-template-columns":"repeat(auto-fit, minmax(min(150px, 100%), 1fr))",gap:"12px",width:"100%","justify-self":"center","align-items":"center"}}>
-    <MixerRange id="theme-mixer-range" label="Сдвиг оттенков" min={-180} max={180} value={draft().hue}
+    <MixerRange id="theme-mixer-range" label="Оттенок" min={-180} max={180} value={draft().hue}
       onInput={hue => preview({ hue })} />
-    <MixerRange id="theme-mixer-variation" label="Разнообразие" min={0} max={100} value={draft().variation}
+    <MixerRange id="theme-mixer-variation" label="Разброс" min={0} max={100} value={draft().variation}
       onInput={variation => preview({ variation })} />
     </div>
     <Button onClick={() => save(0)} disabled={!draft().hue && !draft().variation && !props.mix.hue && !props.mix.variation}>Сбросить по умолчанию</Button>
