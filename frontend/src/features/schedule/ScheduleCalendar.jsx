@@ -32,6 +32,33 @@ function CalendarRangeLabel(props) {
   </span>;
 }
 
+function CalendarSlotText(props) {
+  let name, time;
+  createEffect(() => [props.name, props.time], () => {
+    const card = name?.parentElement;
+    if (!card || !time) return;
+    let disposed = false;
+    const fit = () => {
+      if (disposed || !card.clientWidth || !card.clientHeight) return;
+      card.style.removeProperty("--slot-fit");
+      const style = getComputedStyle(card);
+      const width = card.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const height = card.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const textWidth = Math.max(name.scrollWidth, time.scrollWidth, name.getBoundingClientRect().width, time.getBoundingClientRect().width);
+      const textHeight = name.getBoundingClientRect().height + time.getBoundingClientRect().height;
+      if (width > 0 && height > 0 && textWidth > 0 && textHeight > 0) {
+        card.style.setProperty("--slot-fit", String(Math.min(1, width / textWidth, height / textHeight)));
+      }
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(card);
+    document.fonts?.ready.then(fit);
+    fit();
+    return () => { disposed = true; observer.disconnect(); };
+  });
+  return <><span ref={name}>{props.name}</span><small ref={time}>{props.time}</small></>;
+}
+
 export default function ScheduleCalendar(options) {
   const props = options.config;
   const { calendarVisible, setCalendarVisible, dayRangeStart } = options;
@@ -373,8 +400,7 @@ export default function ScheduleCalendar(options) {
                             if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canEdit())) options.openAction(block());
                           }}
                         >
-                          <span>{slotLabel()}</span>
-                          <small>{isLive() ? "идёт урок" : timeLabel()}</small>
+                          <CalendarSlotText name={slotLabel()} time={isLive() ? "идёт урок" : timeLabel()} />
                         </button>
                       );
                     }}
