@@ -1061,3 +1061,7 @@ body.schedule-pointer-lock {
 
 /* Keep grid auto-placement intact; visually align dates with midnight. */
 .schedule-calendar-day > span { transform:translateY(var(--schedule-date-label-shift, 0px)); }
+
+/* Overlay the date labels at the same vertical inset as the hour labels, without changing grid placement. */
+.schedule-calendar-day { align-items:start; padding-top:3px; }
+.schedule-calendar-day > span { transform:translateY(0); }
