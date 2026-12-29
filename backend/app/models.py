@@ -566,7 +566,9 @@ class ScheduleSettings(Base):
     student_move_limit: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    change_notice_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    change_notice_hours: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
+    teacher_change_notice_hours: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
+    student_change_notice_hours: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
     __table_args__ = (
         CheckConstraint("id = 1", name="ck_schedule_settings_singleton"),
         CheckConstraint("(change_notice_hours BETWEEN 0 AND 24) OR change_notice_hours IN (48, 72)",
