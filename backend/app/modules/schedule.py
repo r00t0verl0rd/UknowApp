@@ -31,6 +31,8 @@ MOVE_LIMITS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90)
 def schedule_policy(db):
     row = db.get(ScheduleSettings, 1)
     return {"change_notice_hours": row.change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
+            "teacher_change_notice_hours": row.teacher_change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
+            "student_change_notice_hours": row.student_change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
             "teacher_move_limit": row.teacher_move_limit if row else 5,
             "student_move_limit": row.student_move_limit if row else 5}
 
@@ -65,7 +67,9 @@ def change_notice_message(hours):
 
 
 class ScheduleSettingsInput(BaseModel):
-    change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)]
+    change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
+    teacher_change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
+    student_change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
 
     teacher_move_limit: Annotated[int, Field(strict=True)] = 5
     student_move_limit: Annotated[int, Field(strict=True)] = 5
@@ -77,7 +81,7 @@ class ScheduleSettingsInput(BaseModel):
             raise ValueError("Недопустимый лимит переносов")
         return value
 
-    @field_validator("change_notice_hours")
+    @field_validator("change_notice_hours", "teacher_change_notice_hours", "student_change_notice_hours")
     @staticmethod
     def allowed_notice(value):
         if value > 24 and value not in (48, 72):
@@ -95,7 +99,10 @@ def update_schedule_settings(payload: ScheduleSettingsInput, principal: SchoolSt
     begin_serialized_write(db)
     insert = postgres_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
     values = payload.model_dump(exclude_unset=True)
-    db.execute(insert(ScheduleSettings).values(id=1, **values)
+    if "change_notice_hours" in values:
+        for field in ("teacher_change_notice_hours", "student_change_notice_hours"):
+            values.setdefault(field, values["change_notice_hours"])
+    db.execute(insert(ScheduleSettings).values(id=1, **({"change_notice_hours": DEFAULT_CHANGE_NOTICE_HOURS} | values))
                .on_conflict_do_update(index_elements=[ScheduleSettings.id],
                                       set_=values))
     db.commit()
@@ -330,7 +337,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     next_change = db.scalar(upcoming)
     rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
     policy = schedule_policy(db)
-    notice_hours = policy["change_notice_hours"]
+    notice_hours = policy[f"{role}_change_notice_hours"] if role in {"teacher", "student"} else 0
     quota = move_quota(participant, policy, server_now) if role != "admin" else None
     if quota and quota["limit"] and quota["remaining"] < quota["limit"]:
         next_change = min(next_change or quota["resets_at"], quota["resets_at"])
@@ -537,7 +544,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     quota = None
     if not admin_override and slot.status == "booked" and payload.action in {"cancel", "cancel_and_close", "move"}:
         policy = schedule_policy(db)
-        notice = policy["change_notice_hours"]
+        notice = policy[f"{principal['role']}_change_notice_hours"]
         if notice and slot.starts_at - now < notice * 3600:
             raise HTTPException(409, {"code": "change_notice", "message": change_notice_message(notice)})
     if staff_cancel or payload.action == "cancel":
