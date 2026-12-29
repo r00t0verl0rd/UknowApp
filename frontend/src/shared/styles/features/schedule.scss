@@ -457,6 +457,12 @@
   font-size:calc(11px * var(--schedule-text-scale) * var(--slot-fit, 1));
   font-weight:500;
 }
+.schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
+  color:#24754c;
+}
+:root[data-theme="dark-soft"] .schedule-free-time-block.is-booked:not(.is-past):not(.is-live) > small {
+  color:#8ed8ac;
+}
 .schedule-free-time-block.is-past > small {
   order:-1;
   font-size:calc(12px * var(--schedule-text-scale) * var(--slot-fit, 1));
