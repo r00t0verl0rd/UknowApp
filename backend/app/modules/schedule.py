@@ -369,7 +369,7 @@ def ensure_no_overlap(db, column, participant_id, start, excluded=None):
     if excluded is not None:
         query = query.where(LessonSlot.id != excluded)
     if db.scalar(query.limit(1)):
-        raise HTTPException(409, "Это время пересекается с другим занятием или слотом")
+        raise HTTPException(409, "Это время пересекается с другим слотом учителя")
 
 
 @router.post("/slots")
