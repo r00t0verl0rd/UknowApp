@@ -22,9 +22,14 @@ export function readThemeMix(theme) {
 }
 export function mixTheme(root, theme, settings, save = true) {
   const mix = normalizeMix(settings);
-  for (const name of root._mixedTokens || []) root.style.removeProperty(name);
-  root._mixedTokens = [];
-  if ((mix.hue || mix.variation) && CSS.supports("color", "oklch(from red l c h)")) {
+  const enabled = (mix.hue || mix.variation) && CSS.supports("color", "oklch(from red l c h)");
+  // On the same theme each value is overwritten directly from the original palette.
+  if (!enabled || root._mixedTheme !== theme) {
+    for (const name of root._mixedTokens || []) root.style.removeProperty(name);
+    root._mixedTokens = [];
+    root._mixedTheme = theme;
+  }
+  if (enabled) {
     let themes = palettes.get(root);
     if (!themes) { themes = new Map(); palettes.set(root, themes); }
     let colors = themes.get(theme);
@@ -41,11 +46,11 @@ export function mixTheme(root, theme, settings, save = true) {
       if (!colors.some(([name]) => name === "--ui-switch-on")) colors.push(["--ui-switch-on", "#329b60"]);
       themes.set(theme, colors);
     }
+    if (!root._mixedTokens.length) root._mixedTokens = colors.map(([name]) => name);
     for (const [name, value] of colors) {
       const hue = mix.hue + colorVariation(value, mix.seed) * mix.variation * 1.8;
       const rotation = 1 - 0.22 * Math.abs(Math.sin(hue * Math.PI / 360));
       root.style.setProperty(name, `oklch(from ${value} l calc(c * ${rotation}) calc(h + ${hue}))`);
-      root._mixedTokens.push(name);
     }
   }
   if (save) {
