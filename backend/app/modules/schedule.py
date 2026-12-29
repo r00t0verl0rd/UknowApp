@@ -266,7 +266,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         ).group_by(User.id, User.full_name).order_by(User.full_name, User.id)).all()
         queue_rows = db.execute(select(User.id, User.full_name).where(User.id.in_(attached), User.archived_at.is_(None))
                                 .order_by(User.full_name, User.id)).all()
-        if role == "admin":
+        if role in {"admin", "teacher"}:
             assigned_students = [{"id": user_id, "full_name": name} for user_id, name in queue_rows]
         counter_details = {
             "active": [{"name": name, "count": count} for name, count in active_rows],
@@ -304,6 +304,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
         "status": "past" if slot.student_id and slot.ends_at <= now else slot.status,
         "student_name": student_name if participant.role == "teacher" else None,
+        "student_id": slot.student_id if participant.role == "teacher" else None,
         "revision": slot.revision,
         "can_change": slot.starts_at > now,
     } for slot, student_name in rows]}
