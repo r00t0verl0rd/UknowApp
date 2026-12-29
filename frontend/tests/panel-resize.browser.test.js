@@ -16,7 +16,19 @@ const panels = {
 };
 
 async function assertComposerSeam(page) {
-  const history = await page.locator(".chat-detail > .messages").boundingBox();
+  const viewport = page.locator(".chat-detail > .messages");
+  const history = await viewport.boundingBox();
+  const edge = await viewport.evaluate(el => {
+    const style = getComputedStyle(el);
+    return {
+      left:parseFloat(style.borderBottomLeftRadius),
+      right:parseFloat(style.borderBottomRightRadius),
+      padding:parseFloat(style.paddingBottom),
+      mask:style.maskImage,
+    };
+  });
+  assert.ok(edge.right > 0 && edge.left === edge.right, "both lower history corners are rounded");
+  assert.ok(edge.padding >= 8 && edge.mask.includes("linear-gradient"), "fade fits in the final message padding");
   const form = await page.locator(".chat-detail > .chat-composer").boundingBox();
   assert.ok(Math.abs(history.y + history.height - form.y) <= 1,
     "message viewport ends at the composer resize line without a blank strip");
