@@ -857,3 +857,38 @@ body.schedule-pointer-lock {
   padding:2px 4px;
 }
 .schedule-teacher-link:disabled { opacity:.6; cursor:default; }
+
+.schedule-summary-heading {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  justify-content:center;
+  gap:4px 12px;
+}
+.schedule-student-menu {
+  position:fixed;
+  inset:auto;
+  margin:0;
+  width:min(300px, calc(100vw - 16px));
+  max-height: min(360px, calc(100dvh - 16px));
+  box-sizing:border-box;
+  overflow:auto;
+  padding:10px;
+  border:1px solid var(--border, #64748b);
+  border-radius:12px;
+  background:var(--surface);
+  color:inherit;
+  box-shadow:0 8px 24px #0004;
+}
+.schedule-student-menu input {
+  width:100%;
+  box-sizing:border-box;
+  margin-bottom:8px;
+  padding:8px;
+  border:1px solid var(--border, #64748b);
+  border-radius:8px;
+  background:var(--surface-soft);
+  color:inherit;
+}
+.schedule-student-menu-list { max-height:240px; overflow:auto; }
+.schedule-student-menu-list button { display:block; width:100%; text-align:left; }
