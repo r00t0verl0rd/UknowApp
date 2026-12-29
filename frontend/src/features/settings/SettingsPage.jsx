@@ -320,6 +320,7 @@ function ScheduleSettings() {
 export default function SettingsPage(props) {
   return <section class="settings-page">
     <div class="settings-layout">
+      <div class="settings-left">
       <section class="settings-section settings-notifications" aria-labelledby="settings-notifications-title">
         <SectionHeading id="settings-notifications-title" title="Уведомления" description="Пуши и события" icon={Bell} />
         <div class="settings-device">
@@ -334,13 +335,15 @@ export default function SettingsPage(props) {
         <NotificationPreferences account={viewAccountKey(props.profile)} role={props.profile?.role} deviceEnabled={Boolean(props.pushState?.enabled)}
           deviceBusy={props.pushBusy} />
       </section>
-      <div class="settings-personal">
-        <TimezoneSettings profile={props.profile} />
-        {props.profile?.role === "admin" && <ScheduleSettings />}
         <section class="settings-section settings-appearance" aria-labelledby="settings-appearance-title">
           <SectionHeading id="settings-appearance-title" title="Микшер темы" description="Цвета и оформление" icon={Sun} />
           <ThemeMixer toggleTheme={props.toggleTheme} theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
+      </div>
+      <div class="settings-personal">
+        <TimezoneSettings profile={props.profile} />
+        {props.profile?.role === "admin" && <ScheduleSettings />}
+
       </div>
     </div>
   </section>;
