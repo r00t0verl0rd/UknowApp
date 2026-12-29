@@ -149,7 +149,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       baseY: (calendar.scrollTop + start.y - top) / scale };
   }
   function zoomAt(anchor, point, factor) {
-    const next = Math.max(0.8, Math.min(2, anchor.scale * factor));
+    const next = Math.max(0.65, Math.min(2, anchor.scale * factor));
     const width = setCalendarScale(next);
     calendar.scrollLeft = anchor.day * width - (point.x - anchor.left);
     calendar.scrollTop = anchor.baseY * next - (point.y - anchor.top);
