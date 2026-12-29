@@ -683,3 +683,54 @@
   line-height:1;
   box-sizing:border-box;
 }
+
+/* Participant overview uses the same compact capsule geometry as counters. */
+.user-details .user-details-summary {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  margin-bottom:6px;
+}
+.user-details .user-summary-pill {
+  display:inline-flex;
+  align-items:center;
+  gap:7px;
+  min-width:0;
+  max-width:100%;
+  padding:5px 10px;
+  border:1px solid var(--ui-border-strong);
+  border-radius:999px;
+  background:var(--ui-control-bg);
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.35;
+}
+.user-details .user-summary-pill > b {
+  color:var(--ink);
+  min-width:0;
+  overflow-wrap:anywhere;
+  font-weight:600;
+}
+.user-details .user-summary-note {
+  display:grid;
+  gap:3px;
+  flex:1 0 100%;
+  min-width:0;
+  padding:7px 10px;
+  border:1px solid var(--ui-border);
+  border-radius:var(--ui-radius-md);
+  overflow-wrap:anywhere;
+}
+.user-details .user-summary-note > b { color:var(--ink); font-weight:500; white-space:pre-wrap; }
+.user-details .user-messenger-status {
+  justify-self:start;
+  border:1px solid var(--ui-border);
+  border-radius:999px;
+  padding:2px 8px;
+  background:var(--ui-control-bg);
+}
+.user-details .user-messenger-status.is-connected {
+  border-color:color-mix(in srgb, var(--success) 45%, var(--ui-border));
+  background:color-mix(in srgb, var(--success) 10%, var(--surface));
+}
