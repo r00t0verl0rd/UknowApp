@@ -25,10 +25,24 @@ async function assertComposerSeam(page) {
       right:parseFloat(style.borderBottomRightRadius),
       padding:parseFloat(style.paddingBottom),
       mask:style.maskImage,
+      supportsCards:CSS.supports("animation-timeline:view()") &&
+        CSS.supports("animation-range:entry-crossing 0% entry-crossing 100%"),
     };
   });
   assert.ok(edge.right > 0 && edge.left === edge.right, "both lower history corners are rounded");
-  assert.ok(edge.padding >= 8 && edge.mask.includes("linear-gradient"), "fade fits in the final message padding");
+  if (edge.supportsCards) {
+    const animation = await viewport.evaluate(el => {
+      const probe = document.createElement("div");
+      probe.className = "message";
+      el.appendChild(probe);
+      const name = getComputedStyle(probe).animationName;
+      probe.remove();
+      return name;
+    });
+    assert.equal(animation, "chat-card-edge");
+  } else {
+    assert.ok(edge.padding >= 8 && edge.mask.includes("linear-gradient"), "fade fits in the final message padding");
+  }
   const form = await page.locator(".chat-detail > .chat-composer").boundingBox();
   assert.ok(Math.abs(history.y + history.height - form.y) <= 1,
     "message viewport ends at the composer resize line without a blank strip");

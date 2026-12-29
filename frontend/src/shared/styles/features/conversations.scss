@@ -1860,13 +1860,33 @@
   padding:8px 2px;
 }
 @media (min-width:1025px) {
-  /* Round the scrolling edge without adding space above the resize line.
-     The fade fits inside the existing padding when the last message is visible. */
+  /* The composer sits in front of the scrolling cards without changing layout. */
+  .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer:not(:focus-within) {
+    position:relative;
+    box-shadow:0 -4px 8px -5px rgb(0 0 0 / 24%);
+  }
   .chat-detail:has(> .chat-composer) > .messages {
     border-bottom-left-radius:var(--ui-radius-lg);
     border-bottom-right-radius:var(--ui-radius-lg);
-    mask-image:linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
   }
+  @supports (animation-timeline:view()) and (animation-range:entry-crossing 0% entry-crossing 100%) {
+    /* Only the bubble crossing the composer gets a new lower edge.
+       Explicit zero inset keeps the timeline independent of scroll-padding. */
+    .chat-detail:has(> .chat-composer) > .messages > .message {
+      animation:chat-card-edge auto linear;
+      animation-timeline:view(block 0px);
+      animation-range:entry-crossing 0% entry-crossing 100%;
+    }
+  }
+  @supports not ((animation-timeline:view()) and (animation-range:entry-crossing 0% entry-crossing 100%)) {
+    .chat-detail:has(> .chat-composer) > .messages {
+      mask-image:linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
+    }
+  }
+}
+@keyframes chat-card-edge {
+  from { clip-path:inset(0 0 100% round 0 0 16px 16px); }
+  to { clip-path:inset(0 0 0% round 0 0 16px 16px); }
 }
 :root .workspace-shell .workspace-content > .chat-detail > .chat-composer {
   border-radius:var(--ui-radius-md);
