@@ -1858,35 +1858,26 @@
 }
 :root .workspace-shell .workspace-content > .chat-detail > .messages {
   padding:8px 2px;
+  @media (min-width:1025px) {
+    &:has(~ .chat-composer) { padding-bottom:16px; }
+  }
 }
 @media (min-width:1025px) {
-  /* The composer sits in front of the scrolling cards without changing layout. */
-  .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer:not(:focus-within) {
+  /* Overlap two convex cards; keep the history's rounded lower edge
+     behind the composer, without clipping individual message bubbles. */
+  .chat-detail:has(> .chat-composer) > .messages {
+    margin-inline:4px;
+    margin-bottom:-8px;
+    border-bottom-left-radius:16px;
+    border-bottom-right-radius:16px;
+  }
+  .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer {
     position:relative;
+    z-index:1;
+  }
+  .chat-detail > .panel-resizer[data-panel="composer"] + .chat-composer:not(:focus-within) {
     box-shadow:0 -4px 8px -5px rgb(0 0 0 / 24%);
   }
-  .chat-detail:has(> .chat-composer) > .messages {
-    border-bottom-left-radius:var(--ui-radius-lg);
-    border-bottom-right-radius:var(--ui-radius-lg);
-  }
-  @supports (animation-timeline:view()) and (animation-range:entry-crossing 0% entry-crossing 100%) {
-    /* Only the bubble crossing the composer gets a new lower edge.
-       Explicit zero inset keeps the timeline independent of scroll-padding. */
-    .chat-detail:has(> .chat-composer) > .messages > .message {
-      animation:chat-card-edge auto linear;
-      animation-timeline:view(block 0px);
-      animation-range:entry-crossing 0% entry-crossing 100%;
-    }
-  }
-  @supports not ((animation-timeline:view()) and (animation-range:entry-crossing 0% entry-crossing 100%)) {
-    .chat-detail:has(> .chat-composer) > .messages {
-      mask-image:linear-gradient(to bottom, #000 calc(100% - 8px), transparent);
-    }
-  }
-}
-@keyframes chat-card-edge {
-  from { clip-path:inset(0 0 100% round 0 0 16px 16px); }
-  to { clip-path:inset(0 0 0% round 0 0 16px 16px); }
 }
 :root .workspace-shell .workspace-content > .chat-detail > .chat-composer {
   border-radius:var(--ui-radius-md);
