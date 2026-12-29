@@ -417,10 +417,20 @@
 
 .theme-mixer {
   grid-template-columns:minmax(0, 1fr);
-}
-
-.theme-mixer {
+  grid-template-areas:"theme" "preview" "faders" "reset";
   grid-template-rows:auto auto auto auto;
+  align-items:stretch;
+  > .settings-theme-options { grid-area:theme; }
+  > .theme-mixer-scenes { grid-area:preview; }
+  > .theme-mixer-controls { grid-area:faders; }
+  > .btn { grid-area:reset; width:100%; }
+}
+.theme-mixer-controls {
+  display:grid;
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:6px;
+  min-width:0;
+  align-items:center;
 }
 
 
