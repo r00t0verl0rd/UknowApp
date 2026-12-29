@@ -425,11 +425,7 @@
 .theme-mixer {
   grid-template-columns:minmax(0, 1fr);
 }
-.theme-mixer-arc:focus-visible {
-  outline: 2px solid var(--purple);
-  outline-offset: 2px;
-  border-radius: 12px;
-}
+
 .theme-mixer {
   grid-template-rows:auto auto auto auto;
 }
@@ -498,7 +494,7 @@
 /* DJ faders */
 .theme-mixer-fader {
   min-width:0;
-  padding:8px 8px 6px;
+  padding:10px 8px;
   border:1px solid var(--ui-border);
   border-radius:12px;
   background:var(--surface);
@@ -637,8 +633,8 @@
   position:relative;
   > .theme-mixer-readout {
     position:absolute;
-    top:6px;
-    left:8px;
+    top:8px;
+    left:10px;
     z-index:1;
     box-sizing:border-box;
     min-height:20px;
@@ -671,13 +667,16 @@
 .theme-mixer-fader .theme-mixer-arc {
   overflow:hidden;
 }
-.theme-mixer-fader .theme-mixer-arc:focus-visible {
-  outline:2px solid var(--ui-focus-color, var(--purple));
-  outline-offset:-2px;
-  border-radius:8px;
+.theme-mixer-fader:has(> .theme-mixer-arc:focus-visible) {
+  border-color:var(--ui-focus-color, var(--purple));
+  box-shadow:inset 0 0 0 1px var(--ui-focus-color, var(--purple));
+}
+.theme-mixer-fader .theme-mixer-arc:focus {
+  outline:none;
+  box-shadow:none;
 }
 .theme-mixer-fader > .theme-mixer-fader-caption {
   right:10px;
-  bottom:7px;
+  bottom:8px;
   max-width:calc(100% - 20px);
 }
