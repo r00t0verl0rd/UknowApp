@@ -970,3 +970,14 @@ body.schedule-pointer-lock {
   .schedule-summary-heading .schedule-statistics-title { font-size:15px; }
   .schedule-summary-heading .schedule-teacher-link { font-size:10px; }
 }
+
+/* Center the selected participant above secondary navigation on every screen. */
+.schedule-summary-heading {
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+}
+.schedule-summary-heading .schedule-statistics-title { max-width:100%; flex:none; text-align:center; }
+.schedule-summary-heading .schedule-assigned-teachers { max-width:100%; flex:none; justify-content:safe center; }
+.schedule-summary-heading .schedule-student-menu-anchor { align-self:center; }
