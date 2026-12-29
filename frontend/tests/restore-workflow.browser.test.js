@@ -160,7 +160,7 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
         assert.equal(await refresh.locator("svg").evaluate(svg => getComputedStyle(svg).animationName), "data-refresh-spin");
         const loading = await status.boundingBox();
         const button = await refresh.boundingBox();
-        if (width >= 820) {
+        if (await page.locator(".additional-panel").evaluate(panel => panel.clientWidth >= 820)) {
           assert.ok(loading.y >= button.y + button.height - 1, "desktop status is below refresh");
           assert.ok(Math.abs(loading.x + loading.width / 2 - button.x - button.width / 2) <= 1);
         } else {
@@ -204,7 +204,8 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
         return { x: x - grid.x, y: y - grid.y, width, height };
       }));
       const before = await geometry();
-      if (width > 760) {
+      const gridWidth = await panel.locator(".data-tools-grid").evaluate(grid => grid.clientWidth);
+      if (gridWidth >= 2 * 280 + 12) {
         assert.ok(Math.abs(before[0].y - before[1].y) <= 1 &&
           Math.abs(before[2].y - before[3].y) <= 1 &&
           Math.abs(before[0].x - before[2].x) <= 1 &&
