@@ -47,7 +47,7 @@ def move_quota(user, policy, now, *, consume=False):
     limit = policy[user.role + "_move_limit"]
     if consume:
         if limit and used >= limit:
-            raise HTTPException(409, {"code": "move_limit", "message": "Лимит переносов исчерпан"})
+            raise HTTPException(409, {"code": "move_limit", "message": "Лимит отмен и переносов исчерпан"})
         user.move_period = period
         user.moves_used = used = used + 1
     return {"limit": limit, "remaining": max(0, limit - used) if limit else None,
@@ -78,7 +78,7 @@ class ScheduleSettingsInput(BaseModel):
     @staticmethod
     def allowed_moves(value):
         if value not in MOVE_LIMITS:
-            raise ValueError("Недопустимый лимит переносов")
+            raise ValueError("Недопустимый лимит изменений записи")
         return value
 
     @field_validator("change_notice_hours", "teacher_change_notice_hours", "student_change_notice_hours")
@@ -547,6 +547,7 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         notice = policy[f"{principal['role']}_change_notice_hours"]
         if notice and slot.starts_at - now < notice * 3600:
             raise HTTPException(409, {"code": "change_notice", "message": change_notice_message(notice)})
+        quota = move_quota(db.get(User, actor), policy, now, consume=True)
     if staff_cancel or payload.action == "cancel":
         # Removing the booking restores one available lesson in student_totals.
         # A separate grant would count the refund twice.
@@ -557,8 +558,6 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
     elif moving:
         if student_move and slot.status != "booked":
             raise HTTPException(409, "Запись уже отменена")
-        if not admin_override and slot.status == "booked":
-            quota = move_quota(db.get(User, actor), policy, now, consume=True)
         move_lesson(db, slot, payload, principal["role"])
     elif slot.status != "open":
         raise HTTPException(409, "Слот уже занят или закрыт")
