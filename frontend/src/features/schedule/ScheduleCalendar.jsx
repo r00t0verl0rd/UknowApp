@@ -114,7 +114,7 @@ export default function ScheduleCalendar(options) {
   });
   let previousParticipant = options.selectedParticipantId();
   createEffect(() => [options.selectedParticipantId(), calendarActive()], ([id, active]) => {
-    if (id !== previousParticipant && id && active) goToToday();
+    if (id !== previousParticipant && id && active) goToToday(false);
     if (active || !id) previousParticipant = id;
   });
   const todayKey = createMemo(() => calendarDateKey(options.now()));
