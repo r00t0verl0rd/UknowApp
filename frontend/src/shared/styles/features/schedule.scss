@@ -476,6 +476,15 @@
   font-size:calc(11px * var(--schedule-text-scale) * var(--slot-fit, 1));
   font-weight:500;
 }
+.schedule-free-time-block.is-past > small {
+  order:-1;
+  font-size:calc(12px * var(--schedule-text-scale) * var(--slot-fit, 1));
+  font-weight:var(--type-control-weight);
+}
+.schedule-free-time-block.is-past > span {
+  font-size:calc(10px * var(--schedule-text-scale) * var(--slot-fit, 1));
+  font-weight:500;
+}
 .schedule-free-time-block.is-dragging {
   z-index:3;
   box-shadow:0 5px 14px rgba(34, 28, 17, .2);
