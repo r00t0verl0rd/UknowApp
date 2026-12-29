@@ -1008,3 +1008,12 @@ body.schedule-pointer-lock {
   --schedule-counter-accent:var(--role-student);
   color:var(--role-student);
 }
+
+.schedule-summary-heading[data-role="student"] {
+  flex-direction:row;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+}
+.schedule-summary-heading[data-role="student"] .schedule-statistics-title { flex:0 1 auto; min-width:0; }
+.schedule-summary-heading[data-role="student"] .schedule-assigned-teachers { flex:0 1 auto; min-width:0; }
