@@ -47,7 +47,7 @@ function MixerRange(props) {
   const fraction = () => (props.value - props.min) / (props.max - props.min);
   const position = t => ({
     x: 16 + 208 * t,
-    y: 83 - 62 * t + 5 * Math.sin(2 * Math.PI * t)
+    y: 83 - 62 * t + 8 * Math.sin(2 * Math.PI * t)
   });
   const point = () => position(fraction());
   const path = (end = 1) => Array.from({ length: 65 }, (_, i) => {
