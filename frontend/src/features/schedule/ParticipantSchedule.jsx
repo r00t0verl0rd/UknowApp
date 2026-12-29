@@ -226,11 +226,21 @@ export default function ParticipantSchedule(props) {
       id: crypto.randomUUID(), ...counters,
     });
   };
-  const [teacherJump, setTeacherJump] = createSignal(null);
+  const [participantJump, setParticipantJump] = createSignal(null);
+  const [studentSearch, setStudentSearch] = createSignal("");
+  let studentMenu;
+  const jumpToParticipant = (id, role) => {
+    const person = props.people?.().find(person => String(person.id) === String(id) && person.role === role);
+    if (!person || busy() || switchingParticipant()) return;
+    studentMenu?.hidePopover?.();
+    setParticipantJump({ id: String(person.id) });
+    chooseParticipant(person, true);
+  };
   const chooseParticipant = (participant, forceOpen = false) => {
     const id = String(participant.id);
     if (busy()) return;
     const deselect = !forceOpen && id === requestedParticipantId();
+    studentMenu?.hidePopover?.();
     setGrant(null);
     closeCounterPopup();
     setConfirmation(null);
@@ -287,7 +297,7 @@ export default function ParticipantSchedule(props) {
     <div class="schedule-calendar-panel">
 
       {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={requestedParticipantId}
-        chooseParticipant={chooseParticipant} teacherJump={teacherJump} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
+        chooseParticipant={chooseParticipant} participantJump={participantJump} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
             <Button variant="primary" disabled={balanceDisabled()}
               class={balancePending() ? "is-loading" : undefined}
@@ -304,19 +314,52 @@ export default function ParticipantSchedule(props) {
       <DisclosurePanel open={Boolean(selectedParticipantId())}>
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
-            {!props.participant && <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>}
+            {!props.participant && <div class="schedule-summary-heading">
+              <h2 class="schedule-statistics-title">{selectedParticipant()?.full_name}</h2>
+              <Show when={selectedRole() === "teacher" && scheduleData()}>
+                <div class="schedule-student-menu-anchor">
+                  <button type="button" class="schedule-teacher-link" aria-haspopup="dialog"
+                    aria-expanded="false" disabled={busy() || switchingParticipant()}
+                    onClick={() => { setStudentSearch(""); studentMenu?.togglePopover(); }}>
+                    Ученики ({scheduleData()?.assigned_students?.length ?? 0}) ▾
+                  </button>
+                  <div class="schedule-student-menu" popover="auto" role="dialog" aria-label="Ученики преподавателя"
+                    ref={element => { studentMenu = element; }}
+                    onToggle={event => {
+                      const panel = event.currentTarget;
+                      const trigger = panel.previousElementSibling;
+                      const open = event.newState === "open";
+                      trigger?.setAttribute("aria-expanded", String(open));
+                      if (open && trigger) {
+                        const rect = trigger.getBoundingClientRect();
+                        panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - panel.offsetWidth - 8)) + "px";
+                        panel.style.top = (rect.bottom + 6 + panel.offsetHeight <= window.innerHeight
+                          ? rect.bottom + 6 : Math.max(8, rect.top - panel.offsetHeight - 6)) + "px";
+                        panel.querySelector("input")?.focus();
+                      }
+                    }}>
+                    <input type="search" aria-label="Поиск ученика преподавателя" placeholder="Поиск ученика"
+                      value={studentSearch()} onInput={event => setStudentSearch(event.currentTarget.value)} />
+                    <div class="schedule-student-menu-list">
+                      <For each={(scheduleData()?.assigned_students ?? []).filter(student =>
+                        student.full_name.toLocaleLowerCase("ru").includes(studentSearch().trim().toLocaleLowerCase("ru")))}
+                        fallback={<p>Ученики не найдены</p>}>
+                        {student => <button type="button" class="schedule-participant-option"
+                          disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(student.id) && person.role === "student")}
+                          onClick={() => jumpToParticipant(student.id, "student")}>{student.full_name}</button>}
+                      </For>
+                    </div>
+                  </div>
+                </div>
+              </Show>
+            </div>}
             <Show when={!props.participant && selectedRole() === "student" && scheduleData()}>
               <div class="schedule-assigned-teachers">
                 <span>Преподаватель{(scheduleData()?.assigned_teachers?.length ?? 0) > 1 ? "и" : ""}:</span>
                 <For each={scheduleData()?.assigned_teachers ?? []} fallback={<span>Не назначен</span>}>
                   {teacher => <button type="button" class="schedule-teacher-link"
                     disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(teacher.id) && person.role === "teacher")}
-                    onClick={() => {
-                      const person = props.people?.().find(person => String(person.id) === String(teacher.id) && person.role === "teacher");
-                      if (!person) return;
-                      setTeacherJump({ id: String(person.id) });
-                      chooseParticipant(person, true);
-                    }}>{teacher.full_name}</button>}
+                    onClick={() => jumpToParticipant(teacher.id, "teacher")}>{teacher.full_name}</button>}
                 </For>
               </div>
             </Show>
