@@ -322,7 +322,7 @@ function ScheduleSettings() {
       <For each={moveLimits}>{([field, label]) =>
         <label>{label}
           <ToolbarSelect name={field} disabled={!policy()} value={String(policy()?.[field] ?? 5)} onChange={save}>
-            <For each={moveCounts}>{count => <option value={String(count)}>{count || "Без лимита"}</option>}</For>
+            <For each={moveCounts}>{count => <option value={String(count)}>{count ? `${count} ${[2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100) ? "раза" : "раз"}` : "Без лимита"}</option>}</For>
           </ToolbarSelect>
         </label>
       }</For>
