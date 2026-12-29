@@ -62,11 +62,13 @@ export function createUsersController(options) {
       ? Number(b.role === preferred) - Number(a.role === preferred) || nameOrder.compare(a.full_name, b.full_name)
       : baseNameOrder.compare(a.full_name, b.full_name) * (sort === "name-desc" ? -1 : 1));
   });
+  const userSearchIndex = createMemo(() => sortedUsers().map(user =>
+    (user.full_name + " " + [telegramId(user), maxId(user)].join(" ")).toLowerCase()));
   const visibleUsers = createMemo(() => {
     const search = options.directory.search.toLowerCase();
     if (!search) return sortedUsers();
-    return sortedUsers().filter(user =>
-      (user.full_name + " " + [telegramId(user), maxId(user)].join(" ")).toLowerCase().includes(search));
+    const names = userSearchIndex();
+    return sortedUsers().filter((user, index) => names[index].includes(search));
   });
   const assignedStudentIds = createMemo(
     () =>
