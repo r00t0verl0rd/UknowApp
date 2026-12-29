@@ -1,4 +1,4 @@
-import { For, createMemo, createSignal } from "solid-js";
+import { For, createMemo, createSignal, createEffect } from "solid-js";
 import { IconSearch as Search } from "../../shared/components/Icons.jsx";
 import { persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import { entryId } from "./calendarDates.js";
@@ -12,6 +12,21 @@ export default function ScheduleParticipantPicker(options) {
   const [participantSearch, setParticipantSearch] = createSignal(persistentViewValue(props.viewAccountKey, searchKey, ""));
   const participants = createMemo(() => (props.people?.() ?? []).slice().sort((a, b) =>
     participantOrder.compare(a.full_name, b.full_name) || String(a.id).localeCompare(String(b.id))));
+  let results;
+  createEffect(() => options.teacherJump?.(), jump => {
+    if (!jump) return;
+    setParticipantSearch("");
+    savePersistentViewValue(props.viewAccountKey, searchKey, "");
+    requestAnimationFrame(() => {
+      const button = [...(results?.querySelectorAll("[data-participant-id]") ?? [])]
+        .find(element => element.dataset.participantId === jump.id);
+      if (button) {
+        const rect = button.getBoundingClientRect();
+        const bounds = results.getBoundingClientRect();
+        results.scrollTop += rect.top - bounds.top - (results.clientHeight - rect.height) / 2;
+      }
+    });
+  });
   const groups = createMemo(() => {
     const query = participantSearch().trim().toLocaleLowerCase("ru");
     const visible = participants().filter(person => String(person.full_name || "").toLocaleLowerCase("ru").includes(query));
@@ -35,7 +50,7 @@ export default function ScheduleParticipantPicker(options) {
         {options.action}
       </div>
       <div class={`schedule-participant-body${options.balanceOpen?.() ? " is-balance-open" : ""}`}>
-        <div id={`schedule-participant-list-${props.viewKey}`} class="schedule-participant-results"
+        <div id={`schedule-participant-list-${props.viewKey}`} class="schedule-participant-results" ref={element => { results = element; }}
           role="group" aria-label="Список участников">
           <For each={groups()} keyed={group => group.role}>
             {group => (
@@ -45,7 +60,7 @@ export default function ScheduleParticipantPicker(options) {
                     const selected = () => options.selectedParticipantId() === String(participant().id);
                     const pending = () => options.pendingParticipantId?.() === String(participant().id);
                     return (
-                      <button type="button" class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
+                      <button type="button" data-participant-id={String(participant().id)} class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
                         aria-pressed={String(selected())} aria-busy={pending() ? "true" : undefined} disabled={options.busy()}
                         onClick={() => options.chooseParticipant(participant())}>
                         <span class="schedule-participant-name">{participant().full_name}</span>
