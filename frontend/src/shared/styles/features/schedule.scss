@@ -989,3 +989,7 @@ body.schedule-pointer-lock {
 }
 .schedule-summary-heading[data-role="teacher"] .schedule-statistics-title { flex:0 1 auto; min-width:0; }
 .schedule-summary-heading[data-role="student"] { flex-direction:column-reverse; }
+
+.schedule-calendar-filter-anchor { flex:none; display:flex; align-items:center; }
+.schedule-calendar-filter.is-active { color:var(--role-student); background:var(--role-student-soft); border-color:var(--role-student-border); }
+.schedule-student-menu-list { --participant-border:var(--role-student-border); }
