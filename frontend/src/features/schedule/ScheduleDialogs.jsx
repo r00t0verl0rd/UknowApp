@@ -126,7 +126,7 @@ export default function ScheduleDialogs(options) {
     return (options.scheduleData()?.slots ?? []).filter(slot => slot.teacher_id === teacher &&
       slot.status === "open" && slot.can_change && Date.parse(slot.starts_at) > Date.now());
   });
-  const moveLabel = block => block.status === "booked" ? "Перенести занятие" : "Перенести слот";
+  const moveLabel = block => block.status === "booked" ? "Перенести урок" : "Перенести слот";
   return (
     <>
       <Show when={options.restriction()}>
@@ -167,7 +167,7 @@ export default function ScheduleDialogs(options) {
           confirmDisabled={["move", "cancel", "cancel_and_close"].includes(options.confirmation().action) && options.confirmation().block.status === "booked" && quota()?.remaining === 0}
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
-          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на занятие?" : "Записаться на занятие?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедшее занятие?" }[options.confirmation().action]}
+          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
