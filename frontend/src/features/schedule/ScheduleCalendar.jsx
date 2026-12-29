@@ -400,7 +400,7 @@ export default function ScheduleCalendar(options) {
                             if (!options.busy() && (options.canBook(block()) || options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canEdit())) options.openAction(block());
                           }}
                         >
-                          <CalendarSlotText name={slotLabel()} time={block().status === "past" ? "Урок завершён" : isLive() ? "идёт урок" : timeLabel()} />
+                          <CalendarSlotText name={slotLabel()} time={block().status === "past" ? "Урок пройден" : isLive() ? "идёт урок" : timeLabel()} />
                         </button>
                       );
                     }}
