@@ -22,6 +22,18 @@ function FitScheduleText(props) {
     let disposed = false;
     const fit = () => {
       if (disposed || !host.clientWidth) return;
+      if (host.closest(".schedule-participant-counters")) {
+        const group = host.closest(".schedule-participant-counters");
+        const labels = [...group.querySelectorAll("dt .schedule-fit-text > span")];
+        labels.forEach(item => { item.style.fontSize = ""; });
+        const size = Math.min(...labels.map(item => {
+          const base = parseFloat(getComputedStyle(item).fontSize);
+          const width = item.getBoundingClientRect().width;
+          return width > 0 ? base * Math.min(1, item.parentElement.clientWidth / width) : base;
+        }));
+        if (Number.isFinite(size) && size > 0) labels.forEach(item => { item.style.fontSize = size + "px"; });
+        return;
+      }
       label.style.fontSize = "";
       const base = parseFloat(getComputedStyle(label).fontSize);
       const width = label.getBoundingClientRect().width;
