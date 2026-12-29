@@ -67,3 +67,8 @@
   --schedule-counter-accent:#a99acb;
   color:var(--schedule-counter-accent);
 }
+
+/* Counter outlines follow the softer workspace surface treatment. */
+.ui-lesson-counter[data-counter] {
+  border-color:color-mix(in srgb, var(--schedule-counter-border) 58%, var(--schedule-counter-bg));
+}
