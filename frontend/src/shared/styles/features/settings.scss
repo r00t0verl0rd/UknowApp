@@ -649,3 +649,22 @@
   line-height:1;
   pointer-events:none;
 }
+
+/* Keep the track, glow and focus ring inside the card. */
+.theme-mixer-fader {
+  box-sizing:border-box;
+  overflow:hidden;
+}
+.theme-mixer-fader .theme-mixer-arc {
+  overflow:hidden;
+}
+.theme-mixer-fader .theme-mixer-arc:focus-visible {
+  outline:2px solid var(--ui-focus-color, var(--purple));
+  outline-offset:-2px;
+  border-radius:8px;
+}
+.theme-mixer-fader > .theme-mixer-fader-caption {
+  right:10px;
+  bottom:7px;
+  max-width:calc(100% - 20px);
+}
