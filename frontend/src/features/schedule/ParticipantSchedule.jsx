@@ -380,7 +380,7 @@ export default function ParticipantSchedule(props) {
                       <div id={`schedule-${props.viewKey}-${key}`} class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
                         onToggle={positionCounterPopup}>
                         <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
-                          <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет занятий</td></tr>}>
+                          <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет уроков</td></tr>}>
                             {row => <tr><td>{row.name}</td><td>{row.count}</td></tr>}
                           </For>
                         </tbody></table>
@@ -391,7 +391,7 @@ export default function ParticipantSchedule(props) {
             </dl>
           </div>
           {props.participant && props.role === "student" && scheduleData()?.counters.available === 0 &&
-            <p class="hint">Для новой записи нет свободных занятий. Обратитесь к администратору.</p>}
+            <p class="hint">Для новой записи нет свободных уроков. Обратитесь к администратору.</p>}
           {loadError()?.participantId === requestedParticipantId() && <p class="schedule-calendar-notice" role="status">
             {switchingParticipant() ? `Не удалось загрузить расписание: ${props.people?.().find(person => String(person.id) === pendingParticipantId())?.full_name ?? ""}. ` : ""}{loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
           </p>}
@@ -414,7 +414,7 @@ export default function ParticipantSchedule(props) {
       </Show>
       <Show when={props.open && moveReceipt()}>
         <div class="schedule-move-receipt" role="status">
-          Занятие перенесено
+          Урок перенесён
           <MovePills quota={moveReceipt()} />
         </div>
       </Show>
