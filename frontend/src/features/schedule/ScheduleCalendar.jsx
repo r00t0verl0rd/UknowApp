@@ -252,7 +252,7 @@ export default function ScheduleCalendar(options) {
         >
           {calendarMounted() && <div class="schedule-calendar" style={{ "--schedule-day-count": dates().length }}>
             <div aria-hidden="true" />
-            <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}`}><span>{date().label}</span></div>}</For>
+            <For each={dates()} keyed={dayKey}>{(date) => <div class={`schedule-calendar-day${date().isWeekend ? " is-weekend" : ""}${date().key === todayKey() ? " is-today" : ""}`}><span>{date().label}</span></div>}</For>
             <div class="schedule-calendar-time-track">
               <For each={hours}>{(hour) => <div class="schedule-calendar-time"><span>{hour}</span></div>}</For>
               <div
