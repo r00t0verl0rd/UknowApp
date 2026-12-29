@@ -294,10 +294,10 @@
   background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
   color:var(--settings-accent);
 }
-:root { --ui-switch-on:#329b60; }
 .settings-page .settings-device { flex-wrap:nowrap; }
 .settings-page .settings-device > .settings-device-copy { flex:1 1 auto; }
 :root[data-theme] .settings-page .btn.push-toggle {
+  --ui-switch-on:var(--purple);
   position:relative;
   flex:0 0 48px;
   width:48px;
@@ -322,12 +322,12 @@
   width:22px;
   height:22px;
   border-radius:50%;
-  background:#fff;
+  background:var(--ink);
   box-shadow:0 1px 4px rgb(0 0 0 / 22%);
   transition:transform 150ms ease;
 }
 :root[data-theme] .settings-page .btn.push-toggle[aria-pressed="true"] {
-  background:var(--ui-switch-on, #329b60);
+  background:var(--ui-switch-on, var(--purple));
   color:transparent;
 }
 .settings-page .btn.push-toggle[aria-pressed="true"]::after { transform:translateX(20px); }
