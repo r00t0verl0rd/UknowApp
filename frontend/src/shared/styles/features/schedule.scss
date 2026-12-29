@@ -225,6 +225,12 @@
     --disclosure-fade-transition:160ms ease-out;
   }
 }
+.schedule-calendar-scroll,
+.schedule-calendar-scroll * {
+  -webkit-user-select:none;
+  user-select:none;
+  -webkit-touch-callout:none;
+}
 .schedule-calendar-scroll:focus-visible {
   outline:2px solid var(--ui-focus-color);
   outline-offset:2px;
