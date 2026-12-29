@@ -1,5 +1,7 @@
 // Rotate chromatic tokens in OKLCH. Equal steps in either direction are reversible.
 const tokenPattern = /^--(?:surface|app-|ink|muted|line|purple|red|role-|lesson-|ui-|button-)/;
+// Preserve status colors and their backgrounds/borders across both mixer controls.
+const semanticTokenPattern = /^--(?:red(?:-|$)|button-danger(?:-|$)|ui-switch-on(?:-|$)|lesson-|role-|ui-(?:success|error|danger|warning|info)(?:-|$)|button-(?:success|error|warning|info)(?:-|$))/;
 const key = theme => "uknowapp-theme-mix-v2:" + theme;
 const palettes = new WeakMap();
 export function normalizeMix(value) {
@@ -38,12 +40,10 @@ export function mixTheme(root, theme, settings, save = true) {
       colors = [];
       for (let i = 0; i < computed.length; i++) {
         const name = computed[i];
-        if (!tokenPattern.test(name)) continue;
+        if (!tokenPattern.test(name) || semanticTokenPattern.test(name)) continue;
         const value = computed.getPropertyValue(name).trim();
         if (CSS.supports("color", value) && !/^(?:transparent|currentcolor)$/i.test(value)) colors.push([name, value]);
       }
-      // Switches also participate when the settings stylesheet has not loaded yet.
-      if (!colors.some(([name]) => name === "--ui-switch-on")) colors.push(["--ui-switch-on", "#329b60"]);
       themes.set(theme, colors);
     }
     if (!root._mixedTokens.length) root._mixedTokens = colors.map(([name]) => name);
