@@ -422,7 +422,15 @@
 .schedule-free-time-block.is-past {
   padding-right:calc(12px + 12px * var(--schedule-text-scale));
   border-color:var(--schedule-counter-border);
-  background:var(--schedule-counter-bg);
+  background:
+    linear-gradient(
+      90deg,
+      var(--schedule-counter-bg) 12%,
+      color-mix(in srgb, var(--schedule-counter-bg) 90%, transparent) 55%,
+      color-mix(in srgb, var(--schedule-counter-bg) 76%, transparent)
+    ),
+    url("/pixel-logo.svg") right -24px center / auto 240% no-repeat,
+    var(--schedule-counter-bg);
   color:var(--schedule-counter-accent);
   box-shadow:none;
 
