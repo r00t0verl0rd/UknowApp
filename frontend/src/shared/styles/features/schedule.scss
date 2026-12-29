@@ -1011,3 +1011,7 @@ body.schedule-pointer-lock {
   overflow:auto;
 }
 .schedule-student-menu-list button { display:block; width:100%; text-align:left; }
+
+.schedule-free-time-block:not(.is-booked):not(.is-past):not(.is-live) > span {
+  color:var(--lesson-open-border);
+}
