@@ -266,7 +266,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await mover.close();
 
     const admin = await calendar("admin");
-    const balanceButton = admin.getByRole("button", { name: "Урок+-", exact: true });
+    const balanceButton = admin.getByRole("button", { name: "Урок +/-", exact: true });
     const picker = admin.getByRole("group", { name: "Список участников" });
     const search = admin.getByRole("searchbox", { name: "Поиск участника по имени" });
     await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).waitFor();
@@ -276,6 +276,20 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await picker.locator(".schedule-participant-group-label").count(), 0);
     assert.deepEqual(await picker.locator(".schedule-participant-group").evaluateAll(groups => groups.map(group => group.dataset.role)), ["student", "teacher"]);
     assert.ok((await balanceButton.boundingBox()).width >= 160, "Balance button has a wider touch target");
+    assert.ok(await balanceButton.evaluate(el => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--menu-bg)";
+      probe.style.color = "var(--menu-text)";
+      probe.style.borderColor = "var(--menu-border)";
+      el.parentElement.append(probe);
+      const actual = getComputedStyle(el), expected = getComputedStyle(probe);
+      const matches = el.classList.contains("ui-action-button") &&
+        actual.backgroundColor === expected.backgroundColor && actual.color === expected.color &&
+        actual.borderTopColor === expected.borderTopColor;
+      probe.remove();
+      return matches;
+    }), "balance action uses the same menu tokens as structure");
+
     const studentRow = picker.getByRole("button", { name: "Тестовый ученик", exact: true });
     const teacherRow = picker.getByRole("button", { name: "Тестовый учитель", exact: true });
     const rowColor = row => row.evaluate(el => getComputedStyle(el).color);

@@ -97,13 +97,6 @@
   min-width:0;
   > .btn { min-width:0; justify-content:center; }
 }
-.notification-filter-hint {
-  margin:0;
-  color:var(--muted);
-  font-size:var(--type-caption);
-  font-weight:400;
-  line-height:1.5;
-}
 @container (max-width: 850px) {
   .settings-layout { grid-template-columns:minmax(0, 1fr); }
   .settings-personal { grid-template-columns:repeat(auto-fit, minmax(min(100%, 300px), 1fr)); align-items:start; }
@@ -119,19 +112,101 @@
   width:100%;
   min-width:0;
 }
+// Participant colors are the same semantic tokens as the schedule pills.
+@each $role in student, teacher {
+  :is(.workspace-notification-group, .notification-choice-copy, .notification-choice-option)[data-role="#{$role}"] {
+    --participant-accent:var(--role-#{$role});
+    --participant-soft:var(--role-#{$role}-soft);
+    --participant-border:var(--role-#{$role}-border);
+    color:var(--participant-accent);
+  }
+}
+.notification-choice-option[data-role] {
+  --ui-control-text:var(--participant-accent);
+  --button-text:var(--participant-accent);
+  --purple:var(--participant-accent);
+}
+.workspace-notification-group {
+  padding:4px;
+  border:1px solid var(--participant-border);
+  border-radius:var(--ui-radius-md);
+  background:color-mix(in srgb, var(--participant-soft) 38%, var(--surface));
+}
+.workspace-notification-group + .workspace-notification-group { margin-top:8px; }
+.workspace-notification-group-title {
+  padding:4px 8px;
+  font-size:var(--type-caption);
+  font-weight:var(--type-heading-weight);
+}
 .workspace-notification-person {
   display:flex;
   align-items:center;
   gap:10px;
   min-height:44px;
-  padding:6px 10px;
+  padding:6px 8px;
+  border-radius:var(--ui-radius-sm);
   cursor:pointer;
   overflow-wrap:anywhere;
+  > input {
+    flex:none;
+    width:18px;
+    height:18px;
+    margin:0;
+    accent-color:var(--participant-accent);
+  }
+  > span { flex:1; min-width:0; }
+  &:has(input:checked) {
+    background:var(--participant-soft);
+    box-shadow:inset 3px 0 0 var(--participant-accent);
+  }
+  &:has(input:disabled) { cursor:default; }
 }
-.workspace-notification-person small {
-  display:block;
-  color:var(--muted);
-  font-weight:400;
+@media (hover:hover) and (pointer:fine) {
+  .workspace-notification-person:not(:has(input:is(:checked,:disabled))):hover {
+    background:color-mix(in srgb, var(--participant-soft) 82%, var(--surface));
+  }
+}
+.notification-choice-trigger,
+.notification-choice-option {
+  @include primitives.spread;
+  width:100%;
+  min-width:0;
+  gap:8px;
+  text-align:left;
+  white-space:normal;
+  > svg { flex:none; }
+}
+.notification-choice-copy {
+  display:flex;
+  flex:1;
+  align-items:center;
+  justify-content:space-between;
+  min-width:0;
+  gap:8px;
+  overflow-wrap:anywhere;
+}
+.notification-choice-options {
+  display:grid;
+  gap:6px;
+}
+.notification-choice-option[aria-pressed="true"] {
+  --ui-control-bg:var(--ui-selected-bg);
+  --ui-control-text:var(--ui-selected-text);
+  --ui-border:var(--ui-selected-border);
+  --ui-control-hover:var(--ui-selected-bg);
+  --ui-border-strong:var(--ui-selected-border);
+  --button-bg:var(--ui-control-bg);
+  --button-text:var(--ui-control-text);
+  --button-border:var(--ui-border);
+  --button-bg-hover:var(--ui-control-hover);
+  --button-border-hover:var(--ui-border-strong);
+}
+.notification-choice-option[data-role][aria-pressed="true"] {
+  --ui-control-bg:var(--participant-soft);
+  --ui-control-text:var(--participant-accent);
+  --ui-border:var(--participant-border);
+  --ui-control-hover:var(--participant-soft);
+  --ui-border-strong:var(--participant-border);
 }
 .workspace-timezone-control {
   min-width:0;
@@ -707,7 +782,7 @@
 .settings-personal > :last-child:nth-child(odd) { grid-column:auto; }
 .settings-zone-label { margin:0; padding:0 12px 6px; color:var(--muted); font-size:var(--type-caption); font-weight:var(--type-heading-weight); }
 .settings-outgoing { padding:12px; border:1px solid var(--ui-border); border-radius:var(--ui-radius-md); background:var(--surface-soft); }
-.settings-outgoing > .ui-toolbar-control { max-width:100%; }
+.settings-outgoing > .notification-choice-trigger { flex:1 1 100%; margin-inline-start:0; }
 .settings-timezone { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-appearance { --settings-accent:var(--role-student, #b58bdf); }
 .settings-schedule > .settings-device-copy:not(:first-child) { padding-top:8px; border-top:1px solid var(--ui-border); }
@@ -752,7 +827,10 @@
 .settings-schedule { --settings-accent:var(--role-admin, #c59a65); }
 .settings-appearance { --settings-accent:var(--purple, #a58bd8); }
 .settings-device { --zone-accent:var(--role-student); }
-.settings-notification-list { --zone-accent:var(--role-teacher); }
+@each $role in student, teacher, admin {
+  .settings-notification-list[data-role="#{$role}"] { --zone-accent:var(--role-#{$role}); }
+}
+.settings-notification-list .settings-zone-label { color:var(--zone-accent, var(--settings-accent)); }
 .settings-outgoing { --zone-accent:var(--role-admin); }
 .workspace-timezone-control { --zone-accent:var(--role-teacher); }
 .settings-rule-time { --zone-accent:var(--role-teacher); }
@@ -803,7 +881,7 @@
 }
 .settings-page .settings-outgoing { margin:0; }
 .settings-page .settings-notification-list .workspace-settings-row {
-  padding-block:12px;
+  padding-block:10px;
 }
 .settings-page .settings-notification-list .workspace-settings-row:last-child {
   padding-bottom:0;

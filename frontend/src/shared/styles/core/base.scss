@@ -144,14 +144,6 @@ button:not(.chat-item):disabled {
 .empty-students {
   text-align:center;
 }
-.add-student {
-  font-weight:var(--type-control-weight);
-  display:flex;
-  align-items:center;
-}
-.add-student svg {
-  width:14px;
-}
 .empty-state {
   @include primitives.stack;
   align-items:center;
@@ -304,8 +296,7 @@ button:not(.chat-item):disabled {
 }
 .btn.small,
 .legend,
-.empty-students,
-.add-student {
+.empty-students {
   font-size:12px;
 }
 .eyebrow {

@@ -1,6 +1,5 @@
 @use "../core/primitives";
 
-.add-student,
 .user-action-btn {
   transition:var(--control-transition);
 }
@@ -51,9 +50,6 @@ button.structure-person-action:focus-visible {
 }
 .user-row {
   align-items:center;
-}
-:root .ui-toolbar-control.user-add-btn {
-  padding-inline:var(--workspace-control-padding);
 }
 :root[data-theme="dark-soft"] {
   & .user-action-btn.danger {

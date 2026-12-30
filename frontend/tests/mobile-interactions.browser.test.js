@@ -379,10 +379,26 @@ test("workspace header has clear spacing and mobile dialogs stay below it", { ti
             }
             await legend.evaluate(el => { el.style.removeProperty("width"); });
           }
+          const menuActionStyle = locator => locator.evaluate(el => {
+            const style = getComputedStyle(el);
+            return [style.backgroundColor, style.borderTopColor, style.borderRadius, style.color,
+              style.fontSize, style.fontWeight, style.height, style.boxShadow];
+          });
+          await page.mouse.move(0, 0);
+          const structureAction = page.locator(".structure-add-participant");
+          assert.ok(await structureAction.evaluate(el => el.classList.contains("ui-action-button")));
+          const referenceAction = await menuActionStyle(structureAction);
+          for (const assignment of await page.locator(".add-student, .unassigned-student-actions > .ui-action-button").all()) {
+            assert.deepEqual(await menuActionStyle(assignment), referenceAction, "assignment uses the shared action surface");
+          }
           await page.getByRole("button", { name: "Пользователи", exact: true }).click();
           const toolbar = page.locator(".user-toolbar");
           await toolbar.waitFor();
           if (width === 390 || width === 1280) await checkThemeSwitch(page);
+          await page.mouse.move(0, 0);
+          const directoryAction = toolbar.locator(".user-add-btn");
+          assert.ok(await directoryAction.evaluate(el => el.classList.contains("ui-action-button")));
+          assert.deepEqual(await menuActionStyle(directoryAction), referenceAction, "directory uses the structure action surface");
           const check = () => toolbar.evaluate(el => {
             const a = el.querySelector(".user-add-btn").getBoundingClientRect();
             const b = el.querySelector(".user-total").getBoundingClientRect();

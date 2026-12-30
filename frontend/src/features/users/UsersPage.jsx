@@ -73,8 +73,9 @@ export default function UsersPage(options) {
           <option value="students">Сначала ученики</option>
         </IconFilterSelect>
         {!options.archived && <Button
-          variant="primary"
-          class="user-add-btn ui-toolbar-control"
+          variant="action"
+          class="user-add-btn"
+          aria-label="Добавить участника"
           title="Добавить участника"
           onClick={() => options.openCreate()}
         >

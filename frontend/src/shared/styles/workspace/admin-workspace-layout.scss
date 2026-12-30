@@ -148,9 +148,7 @@
       margin-top:8px;
     }
     & .add-student {
-      min-height:30px;
       margin-top:5px;
-      padding:5px 9px;
     }
   }
   .user-row:hover,
@@ -209,9 +207,6 @@
     }
     & .unassigned-student-actions {
       gap:7px;
-    }
-    & .unassigned-student-actions .btn {
-      padding:7px 10px;
     }
   }
   .user-person-info {
@@ -337,11 +332,5 @@
     padding-inline:2px;
     .structure-legend-item { gap:1px; font-size:9px; }
     .ui-count-badge { padding-inline:2px; min-width:16px; }
-  }
-  .workspace-content:has(.admin-card) .structure-legend-row > .structure-add-participant {
-    flex:0 0 44px;
-    width:44px;
-    min-width:44px;
-    padding-inline:0;
   }
 }

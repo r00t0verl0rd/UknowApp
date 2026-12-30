@@ -10,7 +10,7 @@ button:not(.chat-item),
   transition:var(--control-transition);
 }
 // Temporary loading is not the same as an unavailable action.
-.btn.is-loading:disabled {
+:is(.btn, .ui-action-button).is-loading:disabled {
   opacity:1;
   cursor:default;
   transition:none;
@@ -67,6 +67,59 @@ button:not(.chat-item),
   background:var(--button-danger-hover-bg);
   border-color:var(--button-danger-hover-border);
   color:var(--button-danger-hover-text);
+}
+// Toolbar actions use the same surface as the structure's add-participant button.
+:root .workspace-shell .ui-action-button.ui-menu-control {
+  box-sizing:border-box;
+  @include primitives.center;
+  appearance:none;
+  height:var(--workspace-control-height);
+  min-height:var(--workspace-control-height);
+  max-height:var(--workspace-control-height);
+  min-width:44px;
+  padding:0 12px;
+  gap:10px;
+  border:1px solid var(--menu-border);
+  border-radius:var(--ui-radius-sm);
+  background:var(--menu-bg);
+  color:var(--menu-text);
+  box-shadow:none;
+  font-family:var(--font-family-ui);
+  font-size:var(--workspace-control-font-size);
+  font-weight:var(--type-control-weight);
+  line-height:1.35;
+  letter-spacing:-0.01em;
+  white-space:nowrap;
+  text-align:center;
+  text-decoration:none;
+  transition:var(--control-transition);
+  > svg {
+    flex:0 0 18px;
+    width:18px;
+    height:18px;
+    stroke-width:1.9;
+  }
+  &:hover:not(:disabled) {
+    background:var(--menu-hover-bg);
+    border-color:var(--menu-hover-border);
+    color:var(--menu-text);
+    box-shadow:none;
+  }
+  @media (max-width:1024px) {
+    padding:8px 10px;
+    gap:6px;
+    > svg { flex-basis:15px; width:15px; height:15px; }
+  }
+  &:focus-visible {
+    outline:2px solid var(--ui-focus-color);
+    outline-offset:2px;
+  }
+  &.ui-action-button--icon {
+    width:44px;
+    flex:0 0 44px;
+    padding:0;
+  }
+  @media (prefers-reduced-motion:reduce) { transition:none; }
 }
 .stack input,
 .stack select,

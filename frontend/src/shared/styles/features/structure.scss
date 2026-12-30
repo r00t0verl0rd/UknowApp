@@ -26,16 +26,6 @@
     border:1px dashed #566176;
     color:#aab4c5;
   }
-  & .workspace-content:has(.admin-card) .add-student {
-    background:#303448;
-    border:1px solid #4b4c69;
-    color:#c7bdf0;
-    box-shadow:none;
-  }
-  & .workspace-content:has(.admin-card) .add-student:hover {
-    background:#3b3a55;
-    border-color:#77729d;
-  }
   & .workspace-content:has(.admin-card) .unassigned {
     border-top:1px solid #414d60;
   }
@@ -218,29 +208,9 @@
     color:#9b896a;
   }
   .add-student {
-    display:flex;
     width:fit-content;
     max-width:100%;
-    align-items:center;
-    justify-content:center;
-    gap:6px;
-    min-height:30px;
-    margin:0 0 8px auto;
-    padding:5px 9px;
-    border:1px solid var(--ui-border);
-    border-radius:8px;
-    background:var(--surface-input);
-    color:var(--purple);
-    font-size:11px;
-    font-weight:700;
-    line-height:1;
-    transition:
-      background-color var(--ui-transition-fast),
-      border-color var(--ui-transition-fast);
-  }
-  .add-student:hover {
-    border-color:var(--ui-card-hover-border);
-    background:var(--ui-card-hover-bg);
+    margin:3px 0 7px auto;
   }
   .unassigned {
     margin-top:23px;
@@ -341,12 +311,7 @@
     min-width:0;
     margin:0;
   }
-  & .unassigned-student-actions .btn {
-    flex:0 0 auto;
-    min-height:36px;
-    padding:8px 13px;
-    white-space:nowrap;
-  }
+  & .unassigned-student-actions .ui-action-button { flex:0 0 auto; }
   & .unassigned-grid .unassigned-student-card:hover {
     border-color:var(--ui-card-hover-border);
     box-shadow:0 5px 17px rgba(87, 62, 153, 0.08);
@@ -479,12 +444,6 @@
   background:linear-gradient(112deg, var(--role-student-soft), color-mix(in srgb, var(--surface) 28%, var(--role-student-soft)));
   border-color:var(--role-student-border);
 }
-.add-student {
-  color:var(--role-student);
-}
-.add-student:hover {
-  background:var(--role-student-soft);
-}
 .workspace-content:has(.admin-card) .student-list[hidden] {
   display:none;
 }
@@ -496,18 +455,6 @@
   padding:clamp(6px, 1.2vw, 12px) 10px;
   border-radius:13px;
 }
-
-:root[data-theme] .workspace-shell {
-  .workspace-content:has(.admin-card) {
-    :is(.participant-panel > .ui-disclosure-panel > .ui-disclosure-content > .add-student, .unassigned-student-actions > .btn.outline) {
-      background:var(--ui-control-bg);
-      border-color:var(--ui-border);
-      color:var(--muted);
-      box-shadow:none;
-    }
-  }
-}
-
 
 @media (hover: hover) and (pointer: fine) {
   .workspace-content:has(.admin-card) :is(.participant-panel, .teacher-card, .student-card) {

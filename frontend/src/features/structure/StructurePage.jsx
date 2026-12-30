@@ -74,7 +74,8 @@ export default function StructurePage(options) {
         </div>
         <Button
           type="button"
-          class="structure-add-participant ui-menu-control"
+          variant="action"
+          class="structure-add-participant"
           aria-label="Добавить участника"
           title="Добавить участника"
           onClick={() => options.openCreate()}
@@ -138,6 +139,7 @@ export default function StructurePage(options) {
                   <DisclosurePanel open={!collapsed()}>
                     <Button
                       type="button"
+                      variant="action"
                       class="add-student"
                       onClick={() => {
                         options.setTeacherId(String(teacher.id));
@@ -149,7 +151,7 @@ export default function StructurePage(options) {
                         });
                       }}
                     >
-                      <Plus />
+                      <Plus aria-hidden="true" />
                       Назначить ученика
                     </Button>
 
@@ -197,8 +199,7 @@ export default function StructurePage(options) {
                       <EditStudentButton student={student} onEdit={options.openEdit} />
                       <Button
                         type="button"
-                        size="small"
-                        variant="outline"
+                        variant="action"
                         disabled={!(options.allTeachers ?? []).length}
                         onClick={() => {
                           options.setStudentId(String(student.id));

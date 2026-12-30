@@ -119,13 +119,6 @@
   color:var(--ink);
   background:rgba(130, 140, 160, 0.1);
 }
-.user-add-btn {
-  white-space:nowrap;
-}
-.user-add-btn svg {
-  width:18px;
-  height:18px;
-}
 .user-list {
   padding:0;
   border-radius:17px;
@@ -279,11 +272,8 @@
   max-width:100%;
   overflow:hidden;
 }
-.user-toolbar > .user-add-btn svg {
-  flex:none;
-}
 @container (max-width: 13rem) or (315px < width < 410px) {
-  :root .user-toolbar > :is(.user-add-btn, .user-total) {
+  :root .user-toolbar > .user-total {
     padding-inline:4px;
     gap:4px;
   }

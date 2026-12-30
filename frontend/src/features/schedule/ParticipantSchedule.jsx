@@ -334,11 +334,11 @@ export default function ParticipantSchedule(props) {
       {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={requestedParticipantId}
         chooseParticipant={chooseParticipant} participantJump={participantJump} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
-            <Button variant="primary" disabled={balanceDisabled()}
+            <Button variant="action" disabled={balanceDisabled()}
               class={balancePending() ? "is-loading" : undefined}
               aria-busy={String(balancePending() || switchingParticipant())} aria-haspopup="dialog"
               aria-expanded={String(Boolean(grant()))} aria-controls={grant() ? "schedule-balance-popover" : undefined}
-              onClick={openGrant}>Урок+-</Button>
+              onClick={openGrant}>Урок +/-</Button>
           </div>
         } balance={
           <Show when={grant()}>

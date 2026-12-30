@@ -1,122 +1,29 @@
 :root .workspace-shell {
-  .workspace-content .structure-add-participant.ui-menu-control {
-    box-sizing:border-box;
-    display:inline-flex;
-    align-items:center;
-    justify-content:flex-start;
-    height:var(--workspace-control-height);
-    min-height:var(--workspace-control-height);
-    max-height:var(--workspace-control-height);
-    flex-shrink:0;
-    line-height:1.35;
-    letter-spacing:-0.01em;
-    text-decoration:none;
-    text-align:left;
-    transition:var(--control-transition);
-  }
-  .workspace-content .structure-add-participant.ui-menu-control {
-    justify-content:center;
+  .structure-add-participant.ui-action-button {
     flex:0 1 auto;
     align-self:stretch;
-    min-width:44px;
-    max-width:none;
-    height:auto;
     margin-left:0;
-    white-space:nowrap;
-  }
-  .workspace-content .structure-add-participant.ui-menu-control > .structure-add-label {
-    min-width:0;
-    overflow:hidden;
-    text-overflow:ellipsis;
-  }
-  .workspace-content .structure-add-participant.ui-menu-control > svg {
-    flex:0 0 18px;
-    width:18px;
-    height:18px;
-    stroke-width:1.9;
-  }
-  .workspace-content .structure-add-participant.ui-menu-control:focus-visible {
-    outline:2px solid var(--ui-focus-color);
-    outline-offset:2px;
-  }
-}
-:root .workspace-shell {
-  .structure-legend {
-    font-weight:var(--type-control-weight);
-  }
-}
-@media (max-width: 1024px) {
-  :root .workspace-shell {
-    .workspace-content .structure-add-participant.ui-menu-control {
-      min-height:var(--workspace-control-height);
-      text-align:center;
+    > .structure-add-label {
+      min-width:0;
+      overflow:hidden;
+      text-overflow:ellipsis;
     }
-    .workspace-content .structure-add-participant.ui-menu-control > svg {
-      flex:0 0 15px;
-      width:15px;
-      height:15px;
-    }
-}
-}
-:root .workspace-shell {
-  .workspace-content .structure-add-participant.ui-menu-control {
-    -webkit-appearance:none;
-    appearance:none;
-    padding:0 12px;
-    gap:10px;
-    border:1px solid var(--menu-border);
-    border-radius:var(--ui-radius-sm);
-    background:var(--menu-bg);
-    background-image:none;
-    color:var(--menu-text);
-    box-shadow:none;
-    font-family:var(--font-family-ui);
-    font-size:13px;
-    font-weight:var(--type-control-weight);
   }
-  .workspace-content .structure-add-participant.ui-menu-control:hover:not(:disabled) {
-    background:var(--menu-hover-bg);
-    border-color:var(--menu-hover-border);
-    color:var(--menu-text);
-    box-shadow:none;
-  }
-}
-@media (max-width: 1024px) {
-  :root .workspace-shell {
-    .workspace-content .structure-add-participant.ui-menu-control {
-      padding:8px 10px;
-      font-size:13px;
-      gap:6px;
-    }
-}
-}
-:root[data-theme="dark-soft"] .workspace-shell .workspace-content:has(.admin-card) {
-  button.structure-add-participant.ui-menu-control {
-    background:var(--menu-bg);
-    background-image:none;
-    border-color:var(--menu-border);
-    color:var(--menu-text);
-  }
-  button.structure-add-participant.ui-menu-control:hover:not(:disabled) {
-    background:var(--menu-hover-bg);
-    border-color:var(--menu-hover-border);
-    color:var(--menu-text);
-  }
+  .structure-legend { font-weight:var(--type-control-weight); }
 }
 
 /* Adapt the label to the actual panel width, not the device viewport. */
 @container structure-toolbar (max-width:440px) {
-  :root .workspace-shell .workspace-content .structure-add-participant.ui-menu-control {
+  :root .workspace-shell .structure-add-participant.ui-action-button {
     padding-inline:8px;
     gap:4px;
     .structure-add-detail { display:none; }
   }
 }
 @container structure-toolbar (max-width:320px) {
-  :root .workspace-shell .workspace-content .structure-add-participant.ui-menu-control {
+  :root .workspace-shell .structure-add-participant.ui-action-button {
     flex:0 0 44px;
     width:44px;
-    min-width:44px;
     padding-inline:0;
     .structure-add-label { display:none; }
   }

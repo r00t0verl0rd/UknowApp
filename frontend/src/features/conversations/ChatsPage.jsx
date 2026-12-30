@@ -24,6 +24,7 @@ import { nextLocalMidnight, formatMessageTime, attachmentArchiveName } from "./s
 import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
+import Button from "../../shared/components/Button.jsx";
 import PanelResizer from "../../shared/components/PanelResizer.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import IconFilterSelect from "../../shared/components/IconFilterSelect.jsx";
@@ -241,14 +242,15 @@ export default function ChatsPage(options) {
             </div>
           )}
           {options.profile?.role === "admin" && options.chatSection === "personal" && (
-            <IconButton
-              class="personal-chat-create ui-toolbar-icon"
+            <Button
+              variant="action"
+              class="personal-chat-create ui-action-button--icon"
               onClick={options.openCreatePersonalChat}
               aria-label="Новый диалог"
               title="Новый личный диалог"
             >
-              <Plus size={17} />
-            </IconButton>
+              <Plus aria-hidden="true" />
+            </Button>
           )}
         </div>
         {options.profile?.role !== "student" && (
