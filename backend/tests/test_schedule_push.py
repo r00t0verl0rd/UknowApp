@@ -66,7 +66,10 @@ def test_defaults_and_preferences_are_account_scoped(api, monkeypatch):
         assert {k: v["enabled"] for k, v in prefs.items()} == defaults
     assert category(accounts["student"], "reminder", enabled=False, minutes=10)["minutes"] == 10
     assert accounts["other"].get("/api/push/preferences").json()["categories"]["reminder"] == {
-        "enabled": True, "minutes": 30}
+        "enabled": True, "minutes": 60}
+    assert category(accounts["student"], "reminder", enabled=True)["minutes"] == 60
+    assert category(accounts["student"], "reminder", enabled=True, minutes=30)["minutes"] == 30
+    assert accounts["student"].get("/api/push/preferences").json()["categories"]["reminder"]["minutes"] == 30
     assert accounts["admin"].put("/api/push/preferences/balance", json={"enabled": True}).status_code == 403
     assert accounts["teacher"].put("/api/push/preferences/reminder",
         json={"enabled": True, "minutes": 12}).status_code == 422
