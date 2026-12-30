@@ -16,49 +16,72 @@ import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
 
-const counterFitFrames = new WeakMap();
+// Every fitted label shares one observer. A resize reads all label sizes before
+// it writes any font size, instead of forcing a style recalculation per label.
+const fitRecords = new Map();
+let fitObserver;
+
+function fitLabels(records) {
+  const live = records.filter(({ host }) => fitRecords.has(host) && host.clientWidth);
+  if (!live.length) return;
+  const groups = new Map();
+  const solo = [];
+  for (const record of live) {
+    const group = record.host.closest(".schedule-participant-counters");
+    if (!group) solo.push(record);
+    else if (!groups.has(group)) groups.set(group, [...group.querySelectorAll("dt .schedule-fit-text > span")]);
+  }
+  // Clear previous fits first, so every natural width is measured in one layout.
+  for (const { label } of solo) if (label.style.fontSize) label.style.fontSize = "";
+  for (const labels of groups.values()) for (const item of labels) if (item.style.fontSize) item.style.fontSize = "";
+  // Read phase: no writes below this line until every measurement is taken.
+  const soloFits = solo.map(({ host, label }) => ({
+    label,
+    base: parseFloat(getComputedStyle(label).fontSize),
+    width: label.getBoundingClientRect().width,
+    available: host.clientWidth,
+  }));
+  const groupSizes = new Map([...groups].map(([group, labels]) => [group, Math.min(...labels.map(item => {
+    const base = parseFloat(getComputedStyle(item).fontSize);
+    const width = item.getBoundingClientRect().width;
+    return width > 0 ? base * Math.min(1, item.parentElement.clientWidth / width) : base;
+  }))]));
+  // Write phase.
+  for (const { label, base, width, available } of soloFits) {
+    if (width > available) label.style.fontSize = (base * available / width) + "px";
+  }
+  for (const [group, size] of groupSizes) {
+    if (!Number.isFinite(size) || size <= 0) continue;
+    for (const item of groups.get(group)) item.style.fontSize = size + "px";
+  }
+}
+
+function handleFitEntries(entries) {
+  const stale = [];
+  for (const { target, contentRect } of entries) {
+    const record = fitRecords.get(target);
+    // Height changes caused by fitting do not require another width measurement.
+    if (!record || contentRect.width === record.width) continue;
+    record.width = contentRect.width;
+    stale.push(record);
+  }
+  if (stale.length) fitLabels(stale);
+}
 
 function FitScheduleText(props) {
   let host, label;
   createEffect(() => props.text, () => {
     if (!host || !label) return;
-    let disposed = false;
-    let previousWidth = -1;
-    const fit = () => {
-      if (disposed || !host.clientWidth) return;
-      if (host.closest(".schedule-participant-counters")) {
-        const group = host.closest(".schedule-participant-counters");
-        if (counterFitFrames.has(group)) return;
-        counterFitFrames.set(group, requestAnimationFrame(() => {
-        counterFitFrames.delete(group);
-        if (!group.isConnected) return;
-        const labels = [...group.querySelectorAll("dt .schedule-fit-text > span")];
-        labels.forEach(item => { if (item.style.fontSize) item.style.fontSize = ""; });
-        const size = Math.min(...labels.map(item => {
-          const base = parseFloat(getComputedStyle(item).fontSize);
-          const width = item.getBoundingClientRect().width;
-          return width > 0 ? base * Math.min(1, item.parentElement.clientWidth / width) : base;
-        }));
-        if (Number.isFinite(size) && size > 0) labels.forEach(item => { item.style.fontSize = size + "px"; });
-        }));
-        return;
-      }
-      if (label.style.fontSize) label.style.fontSize = "";
-      const base = parseFloat(getComputedStyle(label).fontSize);
-      const width = label.getBoundingClientRect().width;
-      if (width > host.clientWidth) label.style.fontSize = (base * host.clientWidth / width) + "px";
+    const record = { host, label, width: -1 };
+    fitRecords.set(host, record);
+    fitObserver ??= new ResizeObserver(handleFitEntries);
+    fitObserver.observe(host);
+    document.fonts?.ready.then(() => fitRecords.get(host) === record && fitLabels([record]));
+    fitLabels([record]);
+    return () => {
+      fitRecords.delete(host);
+      fitObserver.unobserve(host);
     };
-    const observer = new ResizeObserver(entries => {
-      const width = entries[0]?.contentRect.width;
-      // Height changes caused by fitting do not require another width measurement.
-      if (width === previousWidth) return;
-      previousWidth = width;
-      fit();
-    });
-    observer.observe(host);
-    document.fonts?.ready.then(fit);
-    fit();
-    return () => { disposed = true; observer.disconnect(); };
   });
   return <span class="schedule-fit-text" ref={host}><span ref={label}>{props.text}</span></span>;
 }

@@ -107,12 +107,13 @@ export function createCalendarWindow(options) {
       // Classic scrollbars take up space; account for the horizontal one so
       // the last hour is visible without moving the default starting hour.
       const scrollbarHeight = `${Math.max(0, element.offsetHeight - element.clientHeight - element.clientTop)}px`;
-      if (element.style.getPropertyValue("--schedule-horizontal-scrollbar-height") !== scrollbarHeight) {
-        element.style.setProperty("--schedule-horizontal-scrollbar-height", scrollbarHeight);
-      }
       const previous = dayWidth;
       dayWidth = width;
       maxScroll = element.scrollWidth - element.clientWidth;
+      // Write the variable after the reads above, so this frame forces one layout instead of two.
+      if (element.style.getPropertyValue("--schedule-horizontal-scrollbar-height") !== scrollbarHeight) {
+        element.style.setProperty("--schedule-horizontal-scrollbar-height", scrollbarHeight);
+      }
       if (!initialized) {
         initialized = true;
         if (options.initialOffset != null) {
