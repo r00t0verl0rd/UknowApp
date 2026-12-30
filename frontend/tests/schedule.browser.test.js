@@ -220,11 +220,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         }).sort((a, b) => a.top - b.top || a.left - b.left).map(item => item.key),
       }));
       columnsSeen.add(layout.columns);
-      const twoColumns = role === "teacher" ? ["active", "queue", "open", "past"] : keys;
-      const expectedOrder = layout.columns === 2 ? twoColumns : [keys[0], keys[2], keys[1], keys[3]];
+      const expectedOrder = [keys[0], keys[2], keys[1], keys[3]];
       assert.deepEqual(layout.order, expectedOrder, role + " uses administrator counter order at " + width + "px");
     }
-    assert.deepEqual([...columnsSeen].sort(), [1, 2, 4], role + " uses all responsive layouts");
+    assert.deepEqual([...columnsSeen].sort(), [2, 4], role + " uses all responsive layouts");
     await page.setViewportSize({ width: 1280, height: 900 });
   }
 
@@ -461,7 +460,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           nameSeparate: body.querySelector("#schedule-balance-name").getBoundingClientRect().top >= body.querySelector("#schedule-balance-title").getBoundingClientRect().bottom };
       });
       columnCounts.add(layout.columns);
-      const expectedOrder = layout.columns === 2 ? ["remaining", "available", "active", "past"] : ["remaining", "active", "available", "past"];
+      const expectedOrder = ["remaining", "active", "available", "past"];
       assert.deepEqual(layout.order, expectedOrder, `Statistic order at ${width}px`);
       assert.ok(layout.belowToolbar && Math.abs(layout.topGap) < 1 && Math.abs(layout.rightGap) < 1 && Math.abs(layout.bottomGap) < 1 && Math.abs(layout.listBottomGap) < 1);
       assert.ok(layout.titleSingleLine && layout.nameSeparate);
@@ -475,7 +474,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         assert.ok(layout.panelWidth <= 340);
       }
     }
-    assert.deepEqual([...columnCounts].sort(), [1, 2, 4], "All responsive statistic layouts exercised");
+    assert.deepEqual([...columnCounts].sort(), [2, 4], "All responsive statistic layouts exercised");
     for (const width of [768, 390]) {
       await admin.setViewportSize({ width, height: 900 });
       const calendar = admin.locator(".schedule-calendar-scroll");
@@ -648,7 +647,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       }));
       teacherColumnCounts.add(layout.columns);
       if (width === 375 || width === 390) assert.equal(layout.columns, 2);
-      const expectedOrder = layout.columns === 2 ? ["active", "queue", "open", "past"] : ["open", "active", "queue", "past"];
+      const expectedOrder = ["open", "active", "queue", "past"];
       assert.deepEqual(layout.order, expectedOrder, `Teacher statistic order at ${width}px`);
       assert.deepEqual(await admin.locator(".schedule-participant-counters--teacher dt").allTextContents(),
         ["Открытые слоты", "В очереди", "Активные записи", "Проведённые уроки"]);
@@ -658,7 +657,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         return label.getBoundingClientRect().right <= count.getBoundingClientRect().left;
       })), `Counter text overlaps at ${width}px`);
     }
-    assert.deepEqual([...teacherColumnCounts].sort(), [1, 2, 4], "All responsive teacher statistic layouts exercised");
+    assert.deepEqual([...teacherColumnCounts].sort(), [2, 4], "All responsive teacher statistic layouts exercised");
     const adminCalendar = admin.locator("#schedule-calendar-participants");
     // Resize in both directions across the counter and scroll-container breakpoints.
     await admin.setViewportSize({ width: 1280, height: 600 });

@@ -67,7 +67,7 @@ export default function ScheduleParticipantPicker(options) {
                     const pending = () => options.pendingParticipantId?.() === String(participant().id);
                     return (
                       <button type="button" data-participant-id={String(participant().id)} class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
-                        aria-pressed={String(selected())} aria-busy={pending() ? "true" : undefined} disabled={options.busy()}
+                        aria-pressed={String(selected())} aria-busy={pending() ? "true" : undefined}
                         onClick={() => options.chooseParticipant(participant())}>
                         <span class="schedule-participant-name">{participant().full_name}</span>
                       </button>

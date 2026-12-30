@@ -82,9 +82,6 @@
   background:color-mix(in srgb, var(--participant-soft) 82%, var(--participant-border));
   box-shadow:inset 3px 0 0 var(--participant-accent);
 }
-.schedule-participant-option.is-pending {
-  background:color-mix(in srgb, var(--surface-input) 75%, var(--participant-soft));
-}
 .schedule-participant-name {
   flex:1;
   min-width:0;
