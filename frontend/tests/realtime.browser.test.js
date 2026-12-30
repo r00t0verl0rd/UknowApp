@@ -553,8 +553,8 @@ test("global SSE updates real counters across tabs and replays missed events", {
         ["Администратор", "Учитель"]);
       await page.getByRole("button", { name: "Закрыть подробности доставки" }).click();
       await deleteButton.click();
-      await page.getByRole("alertdialog", { name: "Удалить у всех?" }).waitFor({ state: "visible" });
-      await page.getByRole("alertdialog", { name: "Удалить у всех?" })
+      await page.getByRole("alertdialog", { name: "Удалить сообщение у всех?" }).waitFor({ state: "visible" });
+      await page.getByRole("alertdialog", { name: "Удалить сообщение у всех?" })
         .getByRole("button", { name: "Отмена" }).click();
     }
     await page.setViewportSize(originalViewport);

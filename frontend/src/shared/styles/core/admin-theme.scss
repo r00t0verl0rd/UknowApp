@@ -8,9 +8,6 @@
 .teacher-card {
   box-shadow:var(--ui-shadow-card);
 }
-.empty-students {
-  border-color:var(--ui-border);
-}
 .user-action-btn:not(.danger-icon):not(.user-messenger-btn) {
   background:var(--button-bg);
   border-color:var(--button-border);
@@ -24,7 +21,6 @@
     border-color:var(--ui-panel-hover-border);
     box-shadow:none;
   }
-  & .empty-students,
   & .unassigned-grid .student-card {
     background:var(--surface);
     border-color:var(--ui-border);
@@ -155,10 +151,6 @@
   }
   & .workspace-content:has(.admin-card) .structure-legend-row > .structure-legend {
     background:var(--lavender-soft);
-    border-color:var(--ui-border);
-  }
-  & .workspace-content:has(.admin-card) .empty-students {
-    background:var(--surface-soft);
     border-color:var(--ui-border);
   }
 }

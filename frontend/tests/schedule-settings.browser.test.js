@@ -7,7 +7,7 @@ test("only administrators can configure the school-wide lesson change notice", {
   const port = 22275;
   const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   let browser;
-  const policy = { lesson_recipients: "both", student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
+  const policy = { lesson_recipients: "both", lesson_recipient_ids: null, student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     const settings = async (role, id = 1) => {
@@ -20,6 +20,11 @@ test("only administrators can configure the school-wide lesson change notice", {
             permissions: ["dialogs.own", "boards.view", "structure.view",
               ...(role === "admin" ? ["school.manage", "users.manage"] : [])] } });
         }
+        if (path === "/api/admin/users") return route.fulfill({ json: [
+          { id: 11, role: "teacher", full_name: "Виктория" },
+          { id: 12, role: "student", full_name: "Анна" },
+        ] });
+        if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });
         if (path === "/api/view-preferences") return route.fulfill({ json: { values: {} } });
         if (path === "/api/push/preferences") return route.fulfill({ json: { categories: {}, participants: [] } });
         if (path === "/api/schedule/settings") {
@@ -60,9 +65,9 @@ test("only administrators can configure the school-wide lesson change notice", {
         };
         const bg = node => luminance(getComputedStyle(node).backgroundColor);
         const base = luminance(getComputedStyle(document.documentElement).getPropertyValue("--surface"));
-        const zones = [...page.querySelectorAll(".settings-device, .settings-notification-list, .settings-rule-zone, .theme-mixer")];
+        const zones = [...page.querySelectorAll(".settings-notification-list, .settings-rule-zone, .theme-mixer")];
         const fields = [...page.querySelectorAll(".workspace-timezone-trigger, .settings-rule-zone select")];
-        return zones.length >= 5 && zones.every(zone => bg(zone) > base && bg(zone) >= bg(zone.closest(".settings-section"))) &&
+        return zones.length >= 4 && zones.every(zone => bg(zone) > base && bg(zone) >= bg(zone.closest(".settings-section"))) &&
           fields.length >= 5 && fields.every(field => (bg(field) + .05) / (luminance(getComputedStyle(field).color) + .05) >= 4.5);
       }), "light theme panels are brighter than the background and controls stay readable");
     }
@@ -77,6 +82,21 @@ test("only administrators can configure the school-wide lesson change notice", {
     ]);
     await second.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await second.waitForFunction(selector => document.querySelector(selector)?.value === "teacher", recipients);
+    const filter = admin.getByRole("combobox", { name: "Участники: Пуши участникам" });
+    await filter.selectOption("selected");
+    const directory = admin.getByRole("group", { name: "Выбор участников: Пуши участникам" });
+    assert.equal(await directory.getByRole("checkbox", { name: "Анна" }).count(), 0);
+    const teacher = directory.getByRole("checkbox", { name: "Виктория" });
+    await teacher.waitFor();
+    await Promise.all([
+      admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" &&
+        r.request().postDataJSON().lesson_recipient_ids?.includes(11)),
+      directory.getByRole("checkbox", { name: "Выбрать всех", exact: true }).check(),
+    ]);
+    assert.deepEqual(policy.lesson_recipient_ids, [11]);
+    await second.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await second.getByRole("checkbox", { name: "Виктория" }).waitFor();
+    await second.waitForFunction(() => document.querySelector(".settings-rule-recipients input[type=checkbox]")?.checked);
     await second.close();
     const updates = { student_change_notice_hours: 72, teacher_change_notice_hours: 12,
       teacher_move_limit: 90, student_move_limit: 0 };
@@ -98,6 +118,16 @@ test("only administrators can configure the school-wide lesson change notice", {
     assert.equal(await admin.locator('[name="student_move_limit"]').inputValue(), "0");
     assert.ok(await admin.locator(".settings-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
     assert.equal(await admin.locator(recipients).inputValue(), "teacher");
+    assert.ok(await admin.getByRole("checkbox", { name: "Виктория" }).isChecked());
+    await Promise.all([
+      admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" &&
+        r.request().postDataJSON().lesson_recipient_ids?.length === 0),
+      admin.getByRole("checkbox", { name: "Выбрать всех", exact: true }).uncheck(),
+    ]);
+    assert.deepEqual(policy.lesson_recipient_ids, []);
+    assert.ok(!await admin.getByRole("checkbox", { name: "Виктория" }).isChecked());
+    await filter.selectOption("all");
+    await admin.waitForFunction(() => document.querySelector('[aria-label="Участники: Пуши участникам"]')?.value === "all");
     await admin.close();
     for (const role of ["teacher", "student"]) {
       const page = await settings(role);

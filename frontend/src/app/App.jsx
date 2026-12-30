@@ -307,6 +307,7 @@ function Application(options) {
           previewMix={settings.previewMix} restoreMix={settings.restoreMix}
           toggleTheme={toggleTheme}
           pushToggle={pushToggle()} pushState={push.pushState} pushBusy={push.pushBusy}
+          participants={directory.users} participantsLoading={panel.adminDataLoading}
           signOut={session.signOut}
         >
           <Workspace context={context} />

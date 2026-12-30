@@ -141,6 +141,17 @@ def add_school_lesson_recipients(connection):
     connection.execute(prefs.delete().where(legacy))
 
 
+def add_school_lesson_recipient_ids(connection):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    from app.models import ScheduleSettings
+
+    table = ScheduleSettings.__table__
+    if "lesson_recipient_ids" not in {col["name"] for col in inspect(connection).get_columns(table.name)}:
+        Operations(MigrationContext.configure(connection)).add_column(table.name, table.c.lesson_recipient_ids)
+
+
 def migrate_teacher_student_notes(connection):
     import json
 
@@ -205,6 +216,7 @@ MIGRATIONS = (
     ("2026-12-30-role-change-notice", add_role_change_notice),
     ("2026-12-30-teacher-student-notes", migrate_teacher_student_notes),
     ("2026-12-31-school-lesson-recipients", add_school_lesson_recipients),
+    ("2026-12-31-school-lesson-recipient-ids", add_school_lesson_recipient_ids),
 )
 
 

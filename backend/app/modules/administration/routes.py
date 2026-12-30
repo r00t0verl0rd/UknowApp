@@ -30,6 +30,7 @@ from app.models import (
     PersonalMediaCleanup,
     PersonalMessage,
     PushSubscription,
+    ScheduleSettings,
     User,
     ViewPreference,
 )
@@ -511,6 +512,9 @@ def delete_user(user_id: int, _: UserManagement, db: Db, permanent: bool = False
             db.execute(delete(Assignment).where(Assignment.id.in_(assignment_ids)).execution_options(synchronize_session=False))
         db.execute(delete(ConnectionCode).where(ConnectionCode.user_id == user_id))
         delete_user_messenger_accounts(db, user_id)
+        policy = db.get(ScheduleSettings, 1, with_for_update=True)
+        if policy and policy.lesson_recipient_ids is not None and user_id in policy.lesson_recipient_ids:
+            policy.lesson_recipient_ids = [uid for uid in policy.lesson_recipient_ids if uid != user_id]
         db.delete(user)
         db.commit()
     except IntegrityError as exc:

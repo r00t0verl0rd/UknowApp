@@ -312,8 +312,7 @@ export default function AdditionalPage(options) {
       </Panel>
       {options.pendingConfirmation && (
         <ConfirmDialog
-          eyebrow={isRestore() ? "Резервная копия" : "Очистка переписок"}
-          title={isRestore() ? "Восстановить резервную копию?" : "Удалить старые данные?"}
+          title={isRestore() ? "Восстановить резервную копию?" : "Удалить старые сообщения?"}
           titleId="admin-operation-title"
           busy={options.dataBusy}
           tone={isRestore() ? "primary" : "danger"}

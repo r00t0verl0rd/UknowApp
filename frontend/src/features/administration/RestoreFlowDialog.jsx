@@ -27,9 +27,9 @@ export default function RestoreFlowDialog(options) {
       case "delayed":
         return "Архив принят, но сервер ещё не подтвердил результат. Проверьте соединение и нажмите «Проверить ещё раз».";
       case "completed":
-        return "Данные из резервной копии восстановлены. Можно продолжать работу.";
+        return "Можно продолжать работу.";
       case "failed":
-        return "Данные не удалось восстановить. Проверьте резервную копию перед повторной попыткой.";
+        return "Проверьте резервную копию перед повторной попыткой.";
       default:
         return "";
     }
@@ -45,7 +45,6 @@ export default function RestoreFlowDialog(options) {
         onClose={() => {}}
       >
         <div class="restore-flow-heading">
-          <span class="restore-flow-eyebrow">Резервная копия</span>
           <h2 id="restore-flow-title">{title()}</h2>
           <p id="restore-flow-description">{description()}</p>
         </div>

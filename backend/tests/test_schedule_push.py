@@ -350,3 +350,69 @@ def test_extended_reminder_intervals(api, monkeypatch):
         db.commit()
     enqueue_due_reminders(now)
     assert [(role, payload["body"]) for role, _, payload in jobs()] == [("student", "Урок через 24 часа")]
+
+def test_global_participant_recipient_filter(api, monkeypatch):
+    accounts, users, sessions = clients(api, monkeypatch)
+    admin = accounts["admin"]
+    teacher_id, student_id = users["teacher-one"], users["student-one"]
+    url = "/api/schedule/settings"
+    assert admin.get(url).json()["lesson_recipient_ids"] is None
+    assert accounts["teacher"].put(url, json={"lesson_recipient_ids": []}).status_code in (401, 403)
+    assert admin.put(url, json={"lesson_recipient_ids": [True]}).status_code == 422
+    assert admin.put(url, json={"lesson_recipient_ids": [student_id, student_id, 999999]}).json()["lesson_recipient_ids"] == [student_id]
+    category(accounts["teacher"], "booking", enabled=True)
+    with sessions() as db:
+        for index, (role, ids, expected) in enumerate((
+            ("both", [student_id], {"student"}),
+            ("both", [teacher_id], {"teacher"}),
+            ("teacher", [student_id], set()),
+            ("both", [], set()),
+            ("both", None, {"teacher", "student"}),
+        )):
+            assert admin.put(url, json={"lesson_recipients": role, "lesson_recipient_ids": ids}).status_code == 200
+            start = int(datetime.now(UTC).timestamp()) + index * 3600
+            db.expire_all()
+            lesson_push(db, "booking", "book", teacher_id, student_id, start, ("admin", db.scalar(select(Admin.id))))
+            assert {role for role, _, payload in jobs() if payload["lesson_start"] == start} == expected
+    # Hard deletion must not transfer a selected recipient to a future reused ID.
+    other_id = users["student-two"]
+    assert admin.put(url, json={"lesson_recipient_ids": [other_id]}).status_code == 200
+    assert admin.delete(f"/api/admin/users/{other_id}?permanent=true").status_code == 200
+    assert admin.get(url).json()["lesson_recipient_ids"] == []
+
+
+def test_other_admin_push_independent_of_global_recipients(api, monkeypatch):
+    accounts, users, sessions = clients(api, monkeypatch)
+    admin = accounts["admin"]
+    with sessions() as db:
+        admin_id = db.scalar(select(Admin.id))
+        other = Admin(config_key="test-two", name="Другой администратор",
+                      username="test-admin-two", login_key="test-admin-two",
+                      password_hash=db.scalar(select(Admin.password_hash)))
+        db.add(other)
+        db.commit()
+        other_id = other.id
+    other = login(api[0], "test-admin-two", "a-long-test-password-123")  # pragma: allowlist secret
+    assert other.post("/api/push/subscribe", json={"endpoint": "https://web.push.apple.com/other-admin",
+        "keys": {"p256dh": "k"*30, "auth": "a"*16}}).status_code == 200
+    assert admin.put("/api/schedule/settings", json={"lesson_recipient_ids": []}).status_code == 200
+    teacher_id, student_id = users["teacher-one"], users["student-one"]
+    for key in ("booking", "change"):
+        category(admin, key, enabled=True)
+        category(other, key, enabled=True, participant_ids=[teacher_id])
+    start = int(datetime.now(UTC).timestamp())
+    with sessions() as db:
+        for index, (key, action, actor_id, expected_id) in enumerate((
+            ("booking", "book", admin_id, other_id),
+            ("change", "move", admin_id, other_id),
+            ("change", "cancel", other_id, admin_id),
+        )):
+            at = start + index * 3600
+            db.expire_all()
+            lesson_push(db, key, action, teacher_id, student_id, at, ("admin", actor_id))
+            assert [(role, uid) for role, uid, payload in jobs() if payload["lesson_start"] == at] == [
+                ("admin", expected_id)]
+        category(other, "change", enabled=True, participant_ids=[users["student-two"]])
+        db.expire_all()
+        lesson_push(db, "change", "cancel", teacher_id, student_id, start + 10800, ("admin", admin_id))
+        assert not [payload for _, _, payload in jobs() if payload["lesson_start"] == start + 10800]

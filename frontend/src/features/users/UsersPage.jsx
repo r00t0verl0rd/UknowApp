@@ -156,7 +156,7 @@ export default function UsersPage(options) {
 <span class="user-summary-pill"><span>Часовой пояс</span><b>{summary().timezone === "auto" ? "Авто" : summary().timezone}</b></span>
 <span class="user-summary-pill"><span>Ближайший урок</span><b>{dateTime(summary().next_lesson_at)}</b></span>
 <span class="user-summary-pill"><span>Последний урок</span><b>{dateTime(summary().last_lesson_at)}</b></span></div></section>
-<section class="user-summary-group"><h3>Уведомления</h3><div class="user-summary-grid"><span class="user-summary-pill"><span>Push (все устройства)</span><b style={{color: summary().push_enabled ? "var(--success)" : "var(--muted)"}}>{summary().push_enabled ? "Включены" : "Нет активных подписок"}</b></span></div></section>
+<section class="user-summary-group"><h3>Уведомления на устройствах</h3><span style={{color: summary().push_enabled ? "var(--success)" : "var(--muted)"}}>{summary().push_enabled ? "Включены" : "Нет активных подписок"}</span></section>
 </>}
 <section class="user-summary-group"><h3>Доступ</h3><div class="user-summary-grid"><span class="user-summary-pill"><span>Код доступа</span><b>{user.has_access_code ? "Создан" : "Нет"}</b></span>
 <span class="user-summary-pill"><span>ID</span><b>{user.id}</b></span></div></section>

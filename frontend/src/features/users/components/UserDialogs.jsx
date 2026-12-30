@@ -82,20 +82,13 @@ export default function UserDialogs(options) {
           class={`${options.modal.mode === "create" ? "create-participant-modal" : options.modal.mode === "edit" ? "participant-profile-modal" : ""}`}
         >
           <div class="modal-head">
-            <div>
-              {options.modal.mode !== "edit" && (
-                <div class="eyebrow">
-                  {options.modal.mode === "create" ? "Новый участник" : "Назначение учителя"}
-                </div>
-              )}
-              <h2>
+            <h2>
                 {options.modal.mode === "create"
                   ? "Добавить участника"
                   : options.modal.mode === "edit"
                     ? "Редактировать профиль участника"
                     : "Назначить ученика"}
-              </h2>
-            </div>
+            </h2>
             <IconButton
               aria-label="Закрыть окно"
               title="Закрыть"
@@ -262,7 +255,6 @@ export default function UserDialogs(options) {
 
       {options.modal?.mode === "edit" && confirmNewCode() && (
         <ConfirmDialog
-          eyebrow="Код доступа"
           title="Перевыпустить единый код?"
           titleId="new-access-code-title"
           busy={options.savingUser}
@@ -330,7 +322,6 @@ export default function UserDialogs(options) {
 
       {options.unassignCandidate && (
         <ConfirmDialog
-          eyebrow="Назначение"
           title="Отвязать ученика?"
           titleId="unassign-student-title"
           busy={options.unassigningStudent}
@@ -347,7 +338,6 @@ export default function UserDialogs(options) {
 
       {options.disconnectCandidate && (
         <ConfirmDialog
-          eyebrow={options.disconnectCandidate.platform === "max" ? "MAX" : "Telegram"}
           title={options.disconnectCandidate.topicOnly ? "Сбросить тему Telegram?" : (options.disconnectCandidate.platform === "max" ? "Отключить MAX?" : "Отключить Telegram?")}
           titleId="disconnect-telegram-title"
           busy={options.disconnectingTelegram}

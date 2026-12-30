@@ -45,9 +45,12 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
         return
     by_admin = actor[0] == "admin"
     audience = "both"
+    selected = None
     try:
         if by_admin:
-            audience = db.scalar(select(ScheduleSettings.lesson_recipients).where(ScheduleSettings.id == 1)) or "both"
+            policy = db.get(ScheduleSettings, 1)
+            if policy:
+                audience, selected = policy.lesson_recipients, policy.lesson_recipient_ids
         names = dict(db.execute(select(User.id, User.full_name).where(
             User.id.in_((teacher_id, student_id)),
         )).all())
@@ -80,7 +83,7 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
         admin_text = f"{label} учеником: {student} → {teacher}"
     bodies = {"student": student_text, "teacher": teacher_text, "admin": admin_text}
     recipients = [uid for role, uid in (("teacher", teacher_id), ("student", student_id))
-                  if audience in ("both", role) and (role, uid) != actor]
+                  if audience in ("both", role) and (selected is None or uid in selected) and (role, uid) != actor]
     schedule_push(db, recipients, event, "", calendar_url(start), include_admin=True,
         category=category, participants=(student_id, teacher_id), role_bodies=bodies,
         admin_url=calendar_url(start, student_id), exclude_actor=actor, lesson_start=start)

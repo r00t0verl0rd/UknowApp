@@ -219,6 +219,7 @@ test("keyboard-aware login, workspace dialogs and consistent touch buttons", { t
     await signOut.click();
     const confirm = page.getByRole("alertdialog", { name: "Выйти из аккаунта?" });
     await confirm.waitFor({ state: "visible" });
+    assert.equal(await confirm.locator(".eyebrow, .hint").count(), 0);
     const confirmationBounds = await confirm.boundingBox();
     const viewportHeight = await page.evaluate(() => innerHeight);
     assert.ok(Math.abs(confirmationBounds.y + confirmationBounds.height / 2 - viewportHeight / 2) < 3,

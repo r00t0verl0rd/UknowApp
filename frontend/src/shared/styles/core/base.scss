@@ -141,9 +141,6 @@ button:not(.chat-item):disabled {
   display:flex;
   flex:none;
 }
-.empty-students {
-  text-align:center;
-}
 .empty-state {
   @include primitives.stack;
   align-items:center;
@@ -295,8 +292,7 @@ button:not(.chat-item):disabled {
   margin-left:0;
 }
 .btn.small,
-.legend,
-.empty-students {
+.legend {
   font-size:12px;
 }
 .eyebrow {

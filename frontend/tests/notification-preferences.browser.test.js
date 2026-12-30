@@ -85,9 +85,12 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("region", { name: "Микшер темы", exact: true }).count(), 1);
     assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
     const change = page.getByRole("button", { name: "Перенос или отмена урока" });
-    const master = page.locator(".settings-device .push-toggle");
+    const master = page.locator(".settings-notifications > .settings-section-heading > .push-toggle");
     await page.locator(".settings-incoming").waitFor({ state: "attached" });
     assert.equal(await master.getAttribute("aria-pressed"), "false");
+    assert.equal(await page.locator(".settings-notifications .settings-device").count(), 0);
+    assert.equal(await page.getByText("На этом устройстве", { exact: true }).count(), 0);
+    assert.equal(await page.getByText("Пуши выключены", { exact: true }).count(), 0);
     assert.equal(await page.getByText("Какие пуши получать", { exact: true }).count(), 0);
     assert.equal(await page.getByText(/Категории действуют на всех ваших устройствах/).count(), 0);
     const incoming = page.getByRole("group", { name: "Входящие уведомления" });
@@ -101,7 +104,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       assert.ok(await incoming.evaluate(el => el.closest(".ui-disclosure-panel").inert));
     };
     await checkCollapsed();
-    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Пуши участникам" });
+    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Пуши участникам", exact: true });
     assert.equal(await outgoing.inputValue(), "both");
     assert.equal(await outgoing.getAttribute("aria-describedby"), "lesson-recipients-description");
     assert.equal(await page.locator("#lesson-recipients-description").innerText(), "О действиях любого администратора в календаре");
@@ -112,7 +115,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       return el.matches(":open") && Math.abs(row.left - field.left) < 10 &&
         (Math.abs(row.top - field.bottom) < 16 || Math.abs(el.options[2].getBoundingClientRect().bottom - field.top) < 16);
     }));
-    assert.deepEqual(await outgoing.locator("option").evaluateAll(items => items.map(o => o.dataset.role || "")), ["student", "teacher", ""]);
+    assert.deepEqual(await outgoing.locator("option").evaluateAll(items => items.map(o => o.dataset.role || "")), ["", "student", "teacher"]);
     await page.keyboard.press("Escape");
     assert.ok(await outgoing.evaluate(el => document.activeElement === el));
     await outgoing.click();
@@ -170,6 +173,23 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await badge.textContent(), "1");
     assert.ok(!(await selection.innerText()).includes("(1)"));
     assert.ok(await anna.isChecked());
+    const all = directory.getByRole("checkbox", { name: "Выбрать всех", exact: true });
+    assert.ok(await all.evaluate(el => el.indeterminate));
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/api/push/preferences/change") &&
+        r.request().postDataJSON().participant_ids?.length === 2),
+      all.check(),
+    ]);
+    assert.ok(await anna.isChecked() && await victoria.isChecked());
+    await search.fill("викт");
+    await Promise.all([
+      page.waitForResponse(r => r.url().endsWith("/api/push/preferences/change") &&
+        r.request().postDataJSON().participant_ids?.length === 1),
+      directory.getByRole("checkbox", { name: "Выбрать всех найденных" }).uncheck(),
+    ]);
+    await search.fill("");
+    assert.ok(await anna.isChecked() && !await victoria.isChecked());
+    assert.ok(await all.evaluate(el => el.indeterminate));
     for (const [theme, width] of [["Светлая", 390], ["Тёмная", 768], ["Тёмная", 1280]]) {
       await page.getByRole("button", { name: theme, exact: true }).click();
       await page.setViewportSize({ width, height: 900 });
@@ -196,7 +216,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
     await master.click();
-    await page.getByText("Пуши выключены").waitFor();
+    await page.waitForFunction(() => document.querySelector(".settings-notifications > .settings-section-heading > .push-toggle")?.getAttribute("aria-pressed") === "false");
     await checkCollapsed();
     const closedFilter = page.locator('[aria-label="Участники: Перенос или отмена урока"]');
     assert.ok(await closedFilter.isDisabled());
@@ -279,7 +299,7 @@ test("student and teacher see categories collapsed when device pushes are off", 
       await page.goto(`http://127.0.0.1:${port}/settings`);
       const incoming = page.getByRole("group", { name: "Входящие уведомления" });
       await page.locator(".settings-incoming").waitFor({ state: "attached" });
-      await page.getByRole("status").filter({ hasText: "Уведомления отключены в настройках браузера" }).waitFor();
+      await page.getByRole("button", { name: "Уведомления отключены в настройках браузера" }).waitFor();
       const checkCollapsed = async () => {
         await page.waitForFunction(() => {
           const panel = document.querySelector(".settings-notifications > .ui-disclosure-panel");
@@ -288,7 +308,7 @@ test("student and teacher see categories collapsed when device pushes are off", 
         assert.ok(await incoming.evaluate(el => el.closest(".ui-disclosure-panel").inert));
       };
       await checkCollapsed();
-      assert.equal(await page.getByRole("combobox", { name: "Пуши участникам" }).count(), 0);
+      assert.equal(await page.getByRole("combobox", { name: "Пуши участникам", exact: true }).count(), 0);
       assert.equal(categories.booking.enabled, true);
       assert.deepEqual(categories.reminder, { enabled: role === "student", minutes: 30 });
       await page.reload();

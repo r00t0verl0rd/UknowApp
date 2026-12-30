@@ -581,6 +581,7 @@ def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson
 def shared_notice_policy(hours, teacher_limit=5, student_limit=5):
     return {
         "lesson_recipients": "both",
+        "lesson_recipient_ids": None,
         "change_notice_hours": hours,
         "teacher_change_notice_hours": hours,
         "student_change_notice_hours": hours,
@@ -873,3 +874,13 @@ def test_upgrade_lesson_recipients(school, choices, expected):
         upgrade_schema(conn)
     assert send(school, "GET", 1, "/settings").json()["lesson_recipients"] == expected
     assert send(school, "PUT", 1, "/settings", {"student_move_limit": 3}).json()["lesson_recipients"] == expected
+
+def test_upgrade_lesson_recipient_ids(school):
+    with school.state.engine.begin() as conn:
+        conn.execute(text("INSERT INTO schedule_settings (id, lesson_recipients) VALUES (1, 'teacher')"))
+        conn.execute(text("DELETE FROM schema_migrations WHERE version = '2026-12-31-school-lesson-recipient-ids'"))
+        conn.exec_driver_sql("ALTER TABLE schedule_settings DROP COLUMN lesson_recipient_ids")
+        upgrade_schema(conn)
+        upgrade_schema(conn)
+    assert send(school, "GET", 1, "/settings").json()["lesson_recipients"] == "teacher"
+    assert send(school, "GET", 1, "/settings").json()["lesson_recipient_ids"] is None

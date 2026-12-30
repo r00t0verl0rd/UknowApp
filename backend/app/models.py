@@ -10,6 +10,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    JSON,
     String,
     Text,
     UniqueConstraint,
@@ -572,6 +573,7 @@ class ScheduleSettings(Base):
     """Single school-wide policy for changing booked lessons."""
     __tablename__ = "schedule_settings"
     lesson_recipients: Mapped[str] = mapped_column(String(7), nullable=False, server_default="both")
+    lesson_recipient_ids: Mapped[list[int] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     teacher_move_limit: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
     student_move_limit: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")
 

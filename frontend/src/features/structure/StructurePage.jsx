@@ -87,10 +87,7 @@ export default function StructurePage(options) {
       <div class="structure-scroll" role="region" aria-label="Структура школы">
         <div class="admin-card">
           <img src="/logo-main.svg" alt="" />
-          <div>
-            <b>{options.profile?.full_name || "Администратор"}</b>
-            <small>Полное управление</small>
-          </div>
+          <b>{options.profile?.full_name || "Администратор"}</b>
         </div>
         <div class="grid">
           <For each={options.allTeachers ?? []}>
@@ -106,7 +103,7 @@ export default function StructurePage(options) {
                       </div>
                       <div class="person-info">
                         <b>{teacher.full_name}</b>
-                        <small>Учитель · {students().length} учен.</small>
+                        <small>Ученики: {students().length}</small>
                       </div>
                     </div>
                     <div class="person-actions">
@@ -155,7 +152,7 @@ export default function StructurePage(options) {
                       Назначить ученика
                     </Button>
 
-                    <div class="student-list">
+                    {students().length > 0 && <div class="student-list">
                       <For each={students()}>
                         {(student) => (
                           <div class="student-card">
@@ -172,8 +169,7 @@ export default function StructurePage(options) {
                           </div>
                         )}
                       </For>
-                      {!students().length && <div class="empty-students">Нет назначенных учеников</div>}
-                    </div>
+                    </div>}
                   </DisclosurePanel>
                 </section>
               );

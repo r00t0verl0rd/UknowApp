@@ -1,3 +1,4 @@
+import { children } from "solid-js";
 import Modal from "./Modal.jsx";
 import Button from "./Button.jsx";
 import IconButton from "./IconButton.jsx";
@@ -6,6 +7,7 @@ import { IconX as X } from "./Icons.jsx";
 // Диалог подтверждения действия: заголовок, пояснение, «Отмена» и кнопка подтверждения.
 // Пока выполняется действие (busy), закрытие и обе кнопки заблокированы.
 export default function ConfirmDialog(options) {
+  const description = children(() => options.children);
   const confirmContent = () =>
     options.busy && options.busyLabel ? (
       options.busyLabel
@@ -25,19 +27,14 @@ export default function ConfirmDialog(options) {
       describedBy={options.describedBy}
     >
       <div class="modal-head">
-        <div>
-          <div class="eyebrow">{options.eyebrow}</div>
-          <h2 id={options.titleId}>{options.title}</h2>
-        </div>
+        <h2 id={options.titleId}>{options.title}</h2>
         {options.dismissible !== false && (
           <IconButton aria-label="Закрыть" disabled={options.busy} onClick={options.onClose}>
             <X />
           </IconButton>
         )}
       </div>
-      <p class="hint" id={options.describedBy}>
-        {options.children}
-      </p>
+      {description() != null && <div class="hint" id={options.describedBy}>{description()}</div>}
       {options.preview}
       <div class="modal-actions">
         <Button variant="ghost" onClick={options.onClose} disabled={options.busy}>

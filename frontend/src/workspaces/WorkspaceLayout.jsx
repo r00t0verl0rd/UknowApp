@@ -184,16 +184,15 @@ export default function WorkspaceLayout(options) {
         >
           <Show when={options.page === "settings"} fallback={options.children}>
             <SettingsPage profile={options.profile} theme={options.theme} themeMix={options.themeMix} applyMix={options.applyMix} previewMix={options.previewMix} restoreMix={options.restoreMix}
-              toggleTheme={options.toggleTheme} pushToggle={options.pushToggle} pushState={options.pushState} pushBusy={options.pushBusy} />
+              toggleTheme={options.toggleTheme} pushToggle={options.pushToggle} pushState={options.pushState} pushBusy={options.pushBusy}
+              participants={options.participants} participantsLoading={options.participantsLoading} />
           </Show>
         </div>
       </main>
       {showSignOutConfirm() && (
         <ConfirmDialog
-          eyebrow="ЗАВЕРШЕНИЕ СЕАНСА"
           title="Выйти из аккаунта?"
           titleId="sign-out-title"
-          describedBy="sign-out-description"
           dismissible={false}
           busy={signingOut()}
           tone="primary"
@@ -202,9 +201,7 @@ export default function WorkspaceLayout(options) {
           busyLabel="Выходим…"
           onClose={() => setShowSignOutConfirm(false)}
           onConfirm={confirmSignOut}
-        >
-          Вы действительно хотите выйти из аккаунта?
-        </ConfirmDialog>
+        />
       )}
     </div>
   );

@@ -292,9 +292,9 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
       assert.ok(selectRect.height >= 44 && selectRect.width >= 100,
         `${width}px: retention selection is a usable touch target`);
       await page.getByRole("button", { name: "Очистить данные" }).click();
-      await page.getByRole("alertdialog", { name: "Удалить старые данные?" })
+      await page.getByRole("alertdialog", { name: "Удалить старые сообщения?" })
         .getByText("Сообщения и вложения старше 60 дней", { exact: false }).waitFor();
-      await page.getByRole("alertdialog", { name: "Удалить старые данные?" })
+      await page.getByRole("alertdialog", { name: "Удалить старые сообщения?" })
         .getByRole("button", { name: "Отмена" }).click();
     }
   } finally {

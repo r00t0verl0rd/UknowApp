@@ -31,6 +31,16 @@ input[type="checkbox"] {
         transform:translateY(-1px) rotate(45deg);
       }
     }
+    &:indeterminate {
+      background:var(--checkbox-accent);
+      &::after {
+        content:"";
+        width:9px;
+        height:2px;
+        border-radius:1px;
+        background:var(--surface);
+      }
+    }
     &:focus-visible {
       outline:2px solid var(--checkbox-accent);
       outline-offset:3px;

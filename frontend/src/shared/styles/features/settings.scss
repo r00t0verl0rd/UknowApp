@@ -48,15 +48,6 @@
   background:var(--ui-selected-bg);
   color:var(--ui-selected-text);
 }
-.settings-device {
-  @include primitives.spread;
-  flex-wrap:wrap;
-  gap:12px;
-  padding:14px;
-  border-radius:var(--ui-radius-md);
-  background:var(--surface-soft);
-  border:1px solid var(--ui-border);
-}
 .settings-device-copy {
   flex:1 1 180px;
   min-width:0;
@@ -85,7 +76,6 @@
   > span { flex:1 1 130px; min-width:0; overflow-wrap:anywhere; }
   > .btn { flex:none; margin-inline-start:auto; }
 }
-.settings-device > .btn { margin-inline-start:auto; }
 :root[data-theme] .settings-page .btn[aria-pressed="true"] {
   &, &:hover:not(:disabled) {
     @include primitives.selected;
@@ -105,8 +95,6 @@
 }
 @media (max-width: 640px) {
   .settings-layout, .settings-personal { grid-template-columns:minmax(0,1fr); }
-  .settings-device { padding:12px; }
-  .settings-device > .btn { width:100%; }
 }
 
 .workspace-notification-options {
@@ -277,13 +265,8 @@
   background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
   color:var(--settings-accent);
 }
-.settings-page .settings-device { flex-wrap:nowrap; }
-.settings-page .settings-device > .settings-device-copy { flex:1 1 auto; }
 .settings-notifications {
-  --switch-inset:clamp(10px, 2vw, 14px);
-  .settings-device { padding-inline:var(--switch-inset); }
   .settings-notification-list .workspace-settings-row {
-    padding-inline:calc(var(--switch-inset) + 1px);
     > .settings-device-copy { flex-basis:calc(100% - 60px); }
   }
 }
@@ -743,7 +726,6 @@
 .settings-timezone { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-schedule { --settings-accent:var(--role-admin, #c59a65); }
 .settings-appearance { --settings-accent:var(--purple, #a58bd8); }
-.settings-device { --zone-accent:var(--role-student); }
 @each $role in student, teacher, admin {
   .settings-notification-list[data-role="#{$role}"] { --zone-accent:var(--role-#{$role}); }
 }
@@ -758,7 +740,7 @@
 .settings-rule-time { --zone-accent:var(--role-teacher); }
 .settings-rule-moves { --zone-accent:var(--role-admin); }
 .theme-mixer { --zone-accent:var(--purple); }
-.settings-page :is(.settings-device, .settings-notification-list,
+.settings-page :is(.settings-notification-list,
   .settings-rule-zone, .theme-mixer) {
   box-sizing:border-box;
   min-width:0;
@@ -778,7 +760,6 @@
   background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
   color:var(--settings-accent);
 }
-.settings-page .settings-device > .btn.push-toggle { flex:0 0 50px; width:50px; }
 
 
 /* Shared spacing rhythm, independent of screen size. */
@@ -795,7 +776,8 @@
   align-content:start;
 }
 .settings-timezone, .settings-notifications { --settings-section-gap:0; }
-:is(.settings-timezone, .settings-notifications) > .settings-section-heading { margin-bottom:var(--settings-gap); }
+.settings-timezone > .settings-section-heading { margin-bottom:var(--settings-gap); }
+.settings-notifications > .settings-section-heading > .push-toggle { margin-inline-start:auto; }
 .settings-notifications > .ui-disclosure-panel > .ui-disclosure-content > * { margin-block-start:var(--settings-gap); }
 .settings-page .settings-section-heading { gap:12px; }
 .settings-page .settings-section-icon { flex-basis:42px; height:42px; }

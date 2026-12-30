@@ -24,10 +24,7 @@ export default function ChatDialogs(options) {
           labelledBy="personal-chat-title"
         >
           <div class="modal-head">
-            <div>
-              <div class="eyebrow">ЛИЧНЫЕ СООБЩЕНИЯ</div>
-              <h2 id="personal-chat-title">Создать диалог</h2>
-            </div>
+            <h2 id="personal-chat-title">Новый личный диалог</h2>
             <IconButton
               onClick={() => options.setModal(null)}
               disabled={options.creating}
@@ -116,7 +113,6 @@ export default function ChatDialogs(options) {
 
       {options.deletePersonalChatCandidate && (
         <ConfirmDialog
-          eyebrow="ЛИЧНЫЕ ДИАЛОГИ"
           title="Удалить личный диалог навсегда?"
           titleId="delete-personal-chat-title"
           describedBy="delete-personal-chat-description"
@@ -141,8 +137,7 @@ export default function ChatDialogs(options) {
 
       {options.deleteMessageCandidate && (
         <ConfirmDialog
-          eyebrow="Сообщение"
-          title="Удалить у всех?"
+          title="Удалить сообщение у всех?"
           titleId="delete-message-title"
           busy={options.deletingMessage}
           icon={<Trash2 />}

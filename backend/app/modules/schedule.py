@@ -31,6 +31,7 @@ MOVE_LIMITS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90)
 def schedule_policy(db):
     row = db.get(ScheduleSettings, 1)
     return {"lesson_recipients": row.lesson_recipients if row else "both",
+            "lesson_recipient_ids": row.lesson_recipient_ids if row else None,
             "change_notice_hours": row.change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
             "teacher_change_notice_hours": row.teacher_change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
             "student_change_notice_hours": row.student_change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
@@ -69,6 +70,7 @@ def change_notice_message(hours):
 
 class ScheduleSettingsInput(BaseModel):
     lesson_recipients: Literal["student", "teacher", "both"] = "both"
+    lesson_recipient_ids: Annotated[list[Annotated[int, Field(strict=True, gt=0)]] | None, Field(max_length=1000)] = None
     change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
     teacher_change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
     student_change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
@@ -101,6 +103,10 @@ def update_schedule_settings(payload: ScheduleSettingsInput, principal: SchoolSt
     begin_serialized_write(db)
     insert = postgres_insert if db.bind.dialect.name == "postgresql" else sqlite_insert
     values = payload.model_dump(exclude_unset=True)
+    if values.get("lesson_recipient_ids") is not None:
+        values["lesson_recipient_ids"] = sorted(db.scalars(select(User.id).where(
+            User.id.in_(set(values["lesson_recipient_ids"])), User.role.in_(("student", "teacher")),
+            User.archived_at.is_(None)).order_by(User.id).with_for_update()))
     if "change_notice_hours" in values:
         for field in ("teacher_change_notice_hours", "student_change_notice_hours"):
             values.setdefault(field, values["change_notice_hours"])

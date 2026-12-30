@@ -10,7 +10,7 @@ import { noticeOptions } from "../schedule/changeNotice.js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import { timezone, saveTimezone, currentTimezoneClock, timezoneLabel, timezoneSummary, searchTimezones, timezoneCatalogReady, timezoneCatalogFailed, loadTimezoneCatalog } from "../../shared/services/timezone.js";
 import { viewAccountKey } from "../../shared/services/viewSession.js";
-import NotificationPreferences from "../notifications/NotificationPreferences.jsx";
+import NotificationPreferences, { ParticipantFilter } from "../notifications/NotificationPreferences.jsx";
 import "../../shared/styles/features/settings.scss";
 
 // Seven-segment numerals for the mixer readout.
@@ -187,9 +187,8 @@ function SectionHeading(props) {
   const Icon = props.icon;
   return <header class="settings-section-heading">
     <span class="settings-section-icon"><Icon size={20} aria-hidden="true" /></span>
-    <div>
-      <h2 id={props.id}>{props.title}</h2>
-    </div>
+    <h2 id={props.id}>{props.title}</h2>
+    {props.children}
   </header>;
 }
 
@@ -261,7 +260,7 @@ function TimezoneSettings(props) {
 const moveLimits = [["student_move_limit", "Ученик"], ["teacher_move_limit", "Учитель"]];
 const moveCounts = [1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90, 0];
 
-function ScheduleSettings() {
+function ScheduleSettings(props) {
   const [policy, setPolicy] = createSignal(null);
   const [error, setError] = createSignal("");
   let pending = Promise.resolve();
@@ -307,7 +306,10 @@ function ScheduleSettings() {
     const select = event.currentTarget;
     const field = select.name;
     const value = field === "lesson_recipients" ? select.value : Number(select.value);
-    if (!policy() || value === policy()[field]) return;
+    saveField(field, value);
+  }
+  function saveField(field, value) {
+    if (!policy() || JSON.stringify(value) === JSON.stringify(policy()[field])) return;
     const revision = (revisions.get(field) || 0) + 1;
     revisions.set(field, revision);
     saving.set(field, revision);
@@ -326,7 +328,6 @@ function ScheduleSettings() {
         if (revisions.get(field) === revision) {
           const previous = confirmed.get(field);
           setPolicy(current => ({ ...current, [field]: previous }));
-          select.value = String(previous);
         }
         setError(err.message);
       } finally {
@@ -371,10 +372,17 @@ function ScheduleSettings() {
       </div>
       <ToolbarSelect name="lesson_recipients" aria-labelledby="lesson-recipients-label" aria-describedby="lesson-recipients-description"
         disabled={!policy()} value={policy()?.lesson_recipients ?? "both"} onChange={save}>
-        <option value="student" data-role="student">Ученику</option>
-        <option value="teacher" data-role="teacher">Учителю</option>
-        <option value="both">Обоим</option>
+        <option value="both">Ученикам и учителям</option>
+        <option value="student" data-role="student">Только ученикам</option>
+        <option value="teacher" data-role="teacher">Только учителям</option>
       </ToolbarSelect>
+      <ParticipantFilter label="Пуши участникам"
+        people={(props.participants ?? []).filter(person => !person.archived_at &&
+          (person.role === "student" || person.role === "teacher") &&
+          ((policy()?.lesson_recipients ?? "both") === "both" || person.role === policy()?.lesson_recipients))}
+        value={{ participant_ids: policy()?.lesson_recipient_ids ?? null }}
+        busy={!policy() || props.participantsLoading}
+        save={patch => saveField("lesson_recipient_ids", patch.participant_ids)} />
     </div>
     {error() && <p role="alert">{error()} {!policy() && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
   </section>;
@@ -389,22 +397,16 @@ export default function SettingsPage(props) {
           <ThemeMixer toggleTheme={props.toggleTheme} theme={props.theme} mix={props.themeMix} applyMix={props.applyMix} previewMix={props.previewMix} restoreMix={props.restoreMix} />
         </section>
       <section class="settings-section settings-notifications" aria-labelledby="settings-notifications-title">
-        <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />
-        <div class="settings-device">
-          <div class="settings-device-copy">
-            <strong>На этом устройстве</strong>
-            <p role="status">{props.pushState?.enabled ? "Пуши включены"
-                : props.pushState?.reason || "Пуши выключены"}</p>
-          </div>
+        <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell}>
           {props.pushToggle}
-        </div>
+        </SectionHeading>
         <NotificationPreferences account={viewAccountKey(props.profile)} role={props.profile?.role}
           deviceEnabled={Boolean(props.pushState?.enabled)} />
       </section>
       </div>
       <div class="settings-personal">
         <TimezoneSettings profile={props.profile} />
-        {props.profile?.role === "admin" && <ScheduleSettings />}
+        {props.profile?.role === "admin" && <ScheduleSettings participants={props.participants} participantsLoading={props.participantsLoading} />}
 
       </div>
     </div>

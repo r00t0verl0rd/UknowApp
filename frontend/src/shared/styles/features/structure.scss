@@ -12,19 +12,11 @@
     border:1px solid #46536a;
     box-shadow:none;
   }
-  & .workspace-content:has(.admin-card) .admin-card small {
-    color:#aab4c5;
-  }
   & .participant-panel {
     border:1px solid #374253;
     background:#242c38;
 
     box-shadow:none;
-  }
-  & .workspace-content:has(.admin-card) .empty-students {
-    background:#252e3a;
-    border:1px dashed #566176;
-    color:#aab4c5;
   }
   & .workspace-content:has(.admin-card) .unassigned {
     border-top:1px solid #414d60;
@@ -160,34 +152,20 @@
     height:50px;
     object-fit:contain;
   }
-  .admin-card > div {
-    display:flex;
+  .admin-card b {
     flex:1 1 auto;
     min-width:0;
-    flex-direction:column;
-    align-items:center;
-    justify-content:center;
-    gap:2px;
-    text-align:center;
-  }
-  .admin-card b,
-  .admin-card small {
+    overflow-wrap:anywhere;
     display:block;
     width:100%;
     max-width:100%;
     margin:0;
     text-align:center;
-    white-space:nowrap;
   }
   .admin-card b {
     letter-spacing:-0.2px;
     font-size:15px;
     line-height:1.2;
-  }
-  .admin-card small {
-    color:#89809b;
-    font-size:11px;
-    line-height:1.25;
   }
   .grid {
     display:grid;
@@ -197,15 +175,6 @@
     column-gap:17px;
     row-gap:17px;
     width:100%;
-  }
-  .empty-students {
-    @include primitives.center(flex);
-    min-height:clamp(32px, 5vw, 52px);
-    margin-top:0;
-    padding:7px 9px;
-    border:1px dashed #e8dcbf;
-    border-radius:12px;
-    color:#9b896a;
   }
   .add-student {
     width:fit-content;
