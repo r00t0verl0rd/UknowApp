@@ -136,6 +136,7 @@ def test_notifications_for_schedule_operations_and_filters(api, monkeypatch):
 
 def test_reminders_are_deduplicated_and_cancelled_when_slot_changes(api, monkeypatch):
     accounts, users, sessions = clients(api, monkeypatch)
+    category(accounts["student"], "reminder", enabled=True, minutes=30)
     now = datetime.now(UTC)
     start = int(now.timestamp()) + 30 * 60
     slot_id = str(uuid4())
