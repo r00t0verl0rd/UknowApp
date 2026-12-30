@@ -156,6 +156,10 @@ test("calendar resize performance", { timeout: 120000 }, async () => {
     await page.locator(".schedule-free-time-block").first().waitFor({state:"attached"});
     await page.evaluate(() => document.fonts.ready);
     const cdp = await page.context().newCDPSession(page);
+    const cpuRate = Number(process.env.CALENDAR_CPU_RATE || 1);
+    await cdp.send("Emulation.setCPUThrottlingRate", {rate:cpuRate});
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.start");
     await cdp.send("Performance.enable");
     const before = await cdp.send("Performance.getMetrics");
     await cdp.send("Tracing.start", {categories:"devtools.timeline,blink.user_timing,toplevel,disabled-by-default-devtools.timeline.frame",transferMode:"ReturnAsStream"});
@@ -177,6 +181,11 @@ test("calendar resize performance", { timeout: 120000 }, async () => {
     }
     const frames=await page.evaluate(()=>{cancelAnimationFrame(window.resizeRAF);return window.resizeFrames;});
     const after=await cdp.send("Performance.getMetrics");
+    const {profile}=await cdp.send("Profiler.stop");
+    await writeFile("performance-report/cpu.cpuprofile",JSON.stringify(profile));
+    const hits=new Map();
+    for(const id of profile.samples??[]) hits.set(id,(hits.get(id)??0)+1);
+    const hotFunctions=profile.nodes.filter(n=>hits.has(n.id)).map(n=>({name:n.callFrame.functionName||"(anonymous)",url:n.callFrame.url,line:n.callFrame.lineNumber+1,samples:hits.get(n.id)})).sort((a,b)=>b.samples-a.samples).slice(0,20);
     const completed=new Promise(resolve=>cdp.once("Tracing.tracingComplete",resolve));
     await cdp.send("Tracing.end");
     const {stream}=await completed;
@@ -189,7 +198,7 @@ test("calendar resize performance", { timeout: 120000 }, async () => {
     for(const e of events) if(e.ph==="X" && ["Layout","UpdateLayoutTree","Paint","FunctionCall","FireAnimationFrame","RunTask"].includes(e.name)){const t=timings[e.name]??={count:0,totalMs:0,maxMs:0};t.count++;t.totalMs+=(e.dur??0)/1000;t.maxMs=Math.max(t.maxMs,(e.dur??0)/1000);}
     const sorted=frames.slice().sort((a,b)=>a-b);
     const metrics=Object.fromEntries(after.metrics.map(m=>[m.name,m.value-(before.metrics.find(x=>x.name===m.name)?.value??0)]));
-    const report={scenario:"teacher, mocked API, 70 lessons, 1280–380–1280 px",frames:{count:frames.length,p95Ms:sorted[Math.floor(sorted.length*.95)],maxMs:Math.max(...frames),over33ms:frames.filter(x=>x>33.3).length},metrics,timings,samples};
+    const report={cpuRate,hotFunctions,scenario:"teacher, mocked API, 70 lessons, 1280–380–1280 px",frames:{count:frames.length,p95Ms:sorted[Math.floor(sorted.length*.95)],maxMs:Math.max(...frames),over33ms:frames.filter(x=>x>33.3).length},metrics,timings,samples};
     await writeFile("performance-report/report.json",JSON.stringify(report,null,2));
     console.log(JSON.stringify({...report,samples:undefined},null,2));
     await page.close();

@@ -12,6 +12,10 @@ permissions:
   contents: read
 jobs:
   profile:
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [1, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -28,14 +32,16 @@ jobs:
       - run: npm run build
       - uses: actions/upload-artifact@v4
         with:
-          name: UknowApp-dist
+          name: UknowApp-dist-${{ matrix.cpu }}x
           path: frontend/dist/
       - run: npm install --no-save playwright@1.56.1
       - run: npx playwright install --with-deps --only-shell chromium
       - run: node --test tests/calendar-performance.mjs
+        env:
+          CALENDAR_CPU_RATE: ${{ matrix.cpu }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: calendar-performance
+          name: calendar-performance-${{ matrix.cpu }}x
           path: frontend/performance-report/
           if-no-files-found: warn
