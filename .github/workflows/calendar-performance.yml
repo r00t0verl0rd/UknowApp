@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/calendar-performance.yml'
       - 'frontend/tests/calendar-performance.mjs'
+      - 'frontend/src/features/schedule/**'
+      - 'frontend/src/shared/styles/features/schedule.scss'
 permissions:
   contents: read
 jobs:
