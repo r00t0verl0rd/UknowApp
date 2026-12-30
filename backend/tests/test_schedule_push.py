@@ -220,11 +220,18 @@ def test_admin_lesson_recipients(api, monkeypatch):
     accounts, users, _ = clients(api, monkeypatch)
     admin, teacher, student = (accounts[role] for role in ("admin", "teacher", "student"))
     url = "/api/push/preferences"
-    assert admin.get(url).json()["recipients"] == "both"
+    settings = "/api/schedule/settings"
+    assert "recipients" not in admin.get(url).json()
+    assert admin.get(settings).json()["lesson_recipients"] == "both"
     for client in (student, teacher):
-        assert "recipients" not in client.get(url).json()
-        assert client.put(url + "/lesson_recipients", json={"recipients": "both"}).status_code == 403
-    assert admin.put(url + "/lesson_recipients", json={"recipients": "none"}).status_code == 422
+        assert client.put(settings, json={"lesson_recipients": "both"}).status_code in (401, 403)
+    assert admin.put(settings, json={"lesson_recipients": "none"}).status_code == 422
+    with api[2]() as db:
+        db.add(Admin(config_key="test-two", name="Другой администратор",
+                     username="test-admin-two", login_key="test-admin-two",
+                     password_hash=db.scalar(select(Admin.password_hash))))
+        db.commit()
+    other_admin = login(api[0], "test-admin-two", "a-long-test-password-123")  # pragma: allowlist secret
     student_id = users["student-one"]
     category(student, "balance", enabled=False)
     category(teacher, "booking", enabled=False)
@@ -240,8 +247,8 @@ def test_admin_lesson_recipients(api, monkeypatch):
     assert [(role, data["body"]) for role, _, data in jobs()] == [
         ("student", "Администратор записал вас на урок. Преподаватель: Teacher One")]
     for revision, recipient in enumerate(("student", "teacher"), 2):
-        category(admin, "lesson_recipients", recipients=recipient)
-        assert admin.get(url).json()["recipients"] == recipient
+        assert other_admin.put(settings, json={"lesson_recipients": recipient}).status_code == 200
+        assert admin.get(settings).json()["lesson_recipients"] == recipient
         moved = start + timedelta(days=revision)
         assert admin.patch(slot, json={"action": "move", "revision": revision,
             "starts_at": moved.isoformat()}).status_code == 200
@@ -249,7 +256,8 @@ def test_admin_lesson_recipients(api, monkeypatch):
                 if data["lesson_start"] == int(moved.timestamp())] == [
             (recipient, "Администратор перенёс урок." if recipient == "student"
              else "Администратор перенёс урок. Ученик: Student One")]
-    category(admin, "lesson_recipients", recipients="both")
+    assert admin.put(settings, json={"lesson_recipients": "both"}).status_code == 200
+    assert other_admin.get(settings).json()["lesson_recipients"] == "both"
     category(student, "change", enabled=False)
     assert admin.patch(slot, json={"action": "cancel_and_close", "revision": 4}).status_code == 200
     assert len(jobs()) == 4

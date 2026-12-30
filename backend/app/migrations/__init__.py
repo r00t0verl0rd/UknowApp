@@ -109,6 +109,38 @@ def add_role_change_notice(connection):
             connection.execute(table.update().values({name: table.c.change_notice_hours}))
 
 
+def add_school_lesson_recipients(connection):
+    import json
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    from app.models import ScheduleSettings, ViewPreference
+
+    table = ScheduleSettings.__table__
+    if "lesson_recipients" in {col["name"] for col in inspect(connection).get_columns(table.name)}:
+        return
+    Operations(MigrationContext.configure(connection)).add_column(table.name, table.c.lesson_recipients)
+    prefs = ViewPreference.__table__
+    legacy = prefs.c.name == "push.category.lesson_recipients"
+    choices = set()
+    for raw in connection.scalars(prefs.select().with_only_columns(prefs.c.value).where(legacy)):
+        try:
+            choice = json.loads(raw)["recipients"]
+        except (ValueError, KeyError, TypeError):
+            continue
+        if choice in ("student", "teacher", "both"):
+            choices.add(choice)
+    # Preserve a shared explicit choice. Conflicts use the school default.
+    if len(choices) == 1:
+        choice = choices.pop()
+        if connection.scalar(table.select().with_only_columns(table.c.id)) is None:
+            connection.execute(table.insert().values(id=1, lesson_recipients=choice))
+        else:
+            connection.execute(table.update().values(lesson_recipients=choice))
+    connection.execute(prefs.delete().where(legacy))
+
+
 def migrate_teacher_student_notes(connection):
     import json
 
@@ -172,6 +204,7 @@ MIGRATIONS = (
     ("2026-12-30-move-limits", add_move_limits),
     ("2026-12-30-role-change-notice", add_role_change_notice),
     ("2026-12-30-teacher-student-notes", migrate_teacher_student_notes),
+    ("2026-12-31-school-lesson-recipients", add_school_lesson_recipients),
 )
 
 

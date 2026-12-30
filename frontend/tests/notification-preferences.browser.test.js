@@ -50,10 +50,10 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       }
       if (path === "/api/push/public-key") return route.fulfill({ json: { enabled: true, public_key: "AQ" } });
       if (path === "/api/push/subscribe") return route.fulfill({ json: { ok: true } });
-      if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants, recipients } });
-      if (path === "/api/push/preferences/lesson_recipients") {
-        recipients = route.request().postDataJSON().recipients;
-        return route.fulfill({ json: { recipients } });
+      if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants } });
+      if (path === "/api/schedule/settings") {
+        if (route.request().method() === "PUT") recipients = route.request().postDataJSON().lesson_recipients;
+        return route.fulfill({ json: { lesson_recipients: recipients } });
       }
       if (path.startsWith("/api/push/preferences/")) {
         const name = path.split("/").at(-1);
@@ -99,10 +99,12 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     };
     await checkDisabled();
     const chats = incoming.getByRole("group", { name: "Чаты", exact: true });
-    const lessons = incoming.getByRole("group", { name: "Расписание · получение" });
+    const lessons = incoming.getByRole("group", { name: "Уроки" });
     assert.equal(await chats.getByRole("button", { name: "Сообщения в чатах" }).count(), 1);
     assert.equal(await lessons.getByRole("button").count(), 2);
-    const outgoing = page.getByRole("combobox", { name: "Кому отправлять пуши" });
+    assert.match(await lessons.innerText(), /действиях других пользователей в календаре/);
+    assert.equal(await incoming.locator('[name="lesson_recipients"]').count(), 0);
+    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Кому отправлять пуши" });
     assert.equal(await outgoing.inputValue(), "both");
     await outgoing.click();
     assert.equal(await page.locator("dialog[open]").count(), 0);
@@ -116,7 +118,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.ok(await outgoing.evaluate(el => document.activeElement === el));
     await outgoing.click();
     await Promise.all([
-      page.waitForResponse(response => response.url().endsWith("/api/push/preferences/lesson_recipients")),
+      page.waitForResponse(response => response.url().endsWith("/api/schedule/settings") && response.request().method() === "PUT"),
       outgoing.locator('option[value="student"]').click(),
     ]);
     assert.equal(recipients, "student");

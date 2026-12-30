@@ -26,7 +26,7 @@ for (const [i, role] of roles.entries()) {
 function sceneName({ role, theme, viewport, screen }) {
   return [screen, role, theme, viewport.width].join("-");
 }
-const policy = { student_change_notice_hours: 5, teacher_change_notice_hours: 5,
+const policy = { lesson_recipients: "both", student_change_notice_hours: 5, teacher_change_notice_hours: 5,
   student_move_limit: 5, teacher_move_limit: 5 };
 const openSlot = {
   id: "visual-open-slot", teacher_id: 11, status: "open", revision: 1, can_change: true,
@@ -50,7 +50,7 @@ async function routeFixture(route, role, screen) {
       change: { enabled: !admin, ...(admin ? { participant_ids: null } : {}) },
       ...(!admin ? { reminder: { enabled: true, minutes: 60 } } : {}),
       ...(role === "student" ? { balance: { enabled: true } } : {}),
-    }, participants: admin ? people : [], ...(admin ? { recipients: "both" } : {}),
+    }, participants: admin ? people : [],
   } });
   if (path === "/api/admin/users") return route.fulfill({ json: people });
   if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });

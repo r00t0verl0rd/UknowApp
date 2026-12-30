@@ -705,11 +705,8 @@
 .settings-personal { grid-template-columns:minmax(0, 1fr); }
 .settings-personal > :last-child:nth-child(odd) { grid-column:auto; }
 .settings-zone-label { margin:0; padding:0 12px 6px; color:var(--muted); font-size:var(--type-caption); font-weight:var(--type-heading-weight); }
-.settings-outgoing { padding:12px; border:1px solid var(--ui-border); border-radius:var(--ui-radius-md); background:var(--surface-soft); }
-.settings-outgoing > .ui-toolbar-select { flex-basis:100%; }
 .settings-timezone { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-appearance { --settings-accent:var(--role-student, #b58bdf); }
-.settings-schedule > .settings-device-copy:not(:first-child) { padding-top:8px; border-top:1px solid var(--ui-border); }
 .settings-left {
   display:contents;
 }
@@ -759,13 +756,12 @@
   font-size:var(--type-body);
   padding-bottom:0;
 }
-.settings-outgoing .settings-zone-label { margin-bottom:10px; }
-.settings-outgoing { --zone-accent:var(--role-admin); }
 .workspace-timezone-control { --zone-accent:var(--role-teacher); }
+.settings-rule-recipients { --zone-accent:var(--role-student); }
 .settings-rule-time { --zone-accent:var(--role-teacher); }
 .settings-rule-moves { --zone-accent:var(--role-admin); }
 .theme-mixer { --zone-accent:var(--purple); }
-.settings-page :is(.settings-device, .settings-notification-list, .settings-outgoing,
+.settings-page :is(.settings-device, .settings-notification-list,
   .workspace-timezone-control, .settings-rule-zone, .theme-mixer) {
   box-sizing:border-box;
   min-width:0;
@@ -782,7 +778,6 @@
   padding-inline:0;
 }
 .settings-page .settings-zone-label { padding-inline:0; }
-.settings-page .settings-outgoing { margin-bottom:10px; }
 .settings-page .settings-section-icon {
   background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
   color:var(--settings-accent);
@@ -808,14 +803,12 @@
   display:grid;
   gap:var(--settings-gap);
 }
-.settings-page .settings-outgoing { margin:0; }
 .settings-page .settings-notification-list .workspace-settings-row {
   padding-block:10px;
 }
 .settings-page .settings-notification-list .workspace-settings-row:last-child {
   padding-bottom:0;
 }
-.settings-page .settings-rule-zone { gap:10px; }
 .settings-page .settings-move-limits { gap:8px; }
 .settings-page .theme-mixer { margin:0; }
 @container (min-width:720px) and (max-width:1119.98px) {

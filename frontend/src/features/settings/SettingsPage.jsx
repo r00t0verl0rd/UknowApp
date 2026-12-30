@@ -307,8 +307,8 @@ function ScheduleSettings() {
   });
   function save(event) {
     const select = event.currentTarget;
-    const value = Number(select.value);
     const field = select.name;
+    const value = field === "lesson_recipients" ? select.value : Number(select.value);
     if (!policy() || value === policy()[field]) return;
     const revision = (revisions.get(field) || 0) + 1;
     revisions.set(field, revision);
@@ -326,7 +326,7 @@ function ScheduleSettings() {
         }
       } catch (err) {
         if (revisions.get(field) === revision) {
-          const previous = confirmed.get(field) ?? 5;
+          const previous = confirmed.get(field);
           setPolicy(current => ({ ...current, [field]: previous }));
           select.value = String(previous);
         }
@@ -338,11 +338,11 @@ function ScheduleSettings() {
     });
   }
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
-    <SectionHeading id="settings-schedule-title" title="Расписание" icon={Clock} />
+    <SectionHeading id="settings-schedule-title" title="Расписание школы" icon={Clock} />
     <div class="settings-rule-zone settings-rule-time">
     <div class="settings-device-copy">
-      <strong id="schedule-change-notice-label">Лимит времени</strong>
-      <p>За сколько до начала урока можно изменить запись</p>
+      <strong id="schedule-change-notice-label">Срок переноса и отмены</strong>
+      <p>Минимальное время до начала урока</p>
     </div>
     <div class="settings-move-limits" role="group" aria-labelledby="schedule-change-notice-label">
       <For each={[["student_change_notice_hours", "Ученик"], ["teacher_change_notice_hours", "Учитель"]]}>{([field, label]) =>
@@ -356,8 +356,7 @@ function ScheduleSettings() {
     </div>
     <div class="settings-rule-zone settings-rule-moves">
     <div class="settings-device-copy">
-      <strong>Лимит изменений</strong>
-      <p>Сколько раз в месяц можно изменить запись</p>
+      <strong>Переносы и отмены за 30 дней</strong>
     </div>
     <div class="settings-move-limits">
       <For each={moveLimits}>{([field, label]) =>
@@ -368,6 +367,18 @@ function ScheduleSettings() {
         </label>
       }</For>
     </div>
+    </div>
+    <div class="settings-rule-zone settings-rule-recipients">
+      <div class="settings-device-copy">
+        <strong id="lesson-recipients-label">Кому отправлять пуши</strong>
+        <p>При записи, переносе и отмене урока. Выбор общий для всех администраторов.</p>
+      </div>
+      <ToolbarSelect name="lesson_recipients" aria-labelledby="lesson-recipients-label"
+        disabled={!policy()} value={policy()?.lesson_recipients ?? "both"} onChange={save}>
+        <option value="student" data-role="student">Ученику</option>
+        <option value="teacher" data-role="teacher">Учителю</option>
+        <option value="both">Обоим</option>
+      </ToolbarSelect>
     </div>
     {error() && <p role="alert">{error()} {!policy() && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
   </section>;
@@ -385,14 +396,14 @@ export default function SettingsPage(props) {
         <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell} />
         <div class="settings-device">
           <div class="settings-device-copy">
-            <strong>Пуши на устройстве</strong>
-            <p role="status">{props.pushState?.enabled ? "Уведомления включены"
+            <strong>На этом устройстве</strong>
+            <p role="status">{props.pushState?.enabled ? "Пуши включены"
                 : props.pushState?.reason || "Пуши выключены"}</p>
           </div>
           {props.pushToggle}
         </div>
-        <NotificationPreferences account={viewAccountKey(props.profile)} role={props.profile?.role} deviceEnabled={Boolean(props.pushState?.enabled)}
-          deviceBusy={props.pushBusy} />
+        <NotificationPreferences account={viewAccountKey(props.profile)} role={props.profile?.role}
+          deviceEnabled={Boolean(props.pushState?.enabled)} />
       </section>
       </div>
       <div class="settings-personal">

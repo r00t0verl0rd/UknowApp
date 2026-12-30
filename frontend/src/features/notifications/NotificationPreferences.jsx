@@ -10,7 +10,7 @@ import { IconSearch as Search } from "../../shared/components/Icons.jsx";
 
 const topics = [
   { title: "Чаты", keys: ["chat"] },
-  { title: "Расписание · получение", keys: ["reminder", "booking", "change", "balance"] },
+  { title: "Уроки", keys: ["reminder", "booking", "change", "balance"] },
 ];
 const labels = {
   chat: "Сообщения в чатах",
@@ -18,14 +18,6 @@ const labels = {
   booking: "Запись на урок",
   change: "Перенос или отмена урока",
   balance: "Изменение баланса уроков",
-};
-const bookingDescriptions = {
-  student: "Когда вас записали учитель или админ",
-  teacher: "Когда ученик записался сам или его записал админ",
-};
-const changeDescriptions = {
-  student: "Когда ваш урок изменили учитель или админ",
-  teacher: "Когда урок изменили ученик или админ",
 };
 const minutes = [5, 10, 15, 20, 30, 45, 60, 120, 180, 240, 300, 360, 720, 1440];
 function reminderLabel(minute) {
@@ -126,23 +118,19 @@ export default function NotificationPreferences(props) {
     };
   });
   const incomingDisabled = () => !ready() || !props.deviceEnabled;
-  const settingFor = (source, category) => category === "lesson_recipients"
-    ? { recipients: source.recipients } : source.categories[category];
-  const withSetting = (source, category, value) => category === "lesson_recipients"
-    ? { ...source, recipients: value.recipients }
-    : { ...source, categories: { ...source.categories, [category]: value } };
+  const withSetting = (source, category, value) =>
+    ({ ...source, categories: { ...source.categories, [category]: value } });
   const save = (category, patch) => {
-    const outgoing = category === "lesson_recipients";
-    if (!ready() || !data() || (!outgoing && incomingDisabled())) return;
+    if (incomingDisabled() || !data()) return;
     const current = session;
     const { key } = current;
-    const previous = settingFor(data(), category);
+    const previous = data().categories[category];
     const next = { ...previous, ...patch };
     if (equalJson(previous, next)) return;
     const revision = (current.revisions.get(category) || 0) + 1;
     current.revisions.set(category, revision);
     const latest = () => current.active && current.revisions.get(category) === revision;
-    const update = value => setData(source => equalJson(settingFor(source, category), value)
+    const update = value => setData(source => equalJson(source.categories[category], value)
       ? source : withSetting(source, category, value));
     setError("");
     update(next);
@@ -159,7 +147,7 @@ export default function NotificationPreferences(props) {
         if (latest()) update(value);
       } catch (err) {
         if (latest()) {
-          update(settingFor(current.confirmed, category));
+          update(current.confirmed.categories[category]);
           setError(err.message);
         }
       }
@@ -176,16 +164,18 @@ export default function NotificationPreferences(props) {
           const categories = createMemo(() => topic.keys.filter(key => Object.hasOwn(data().categories, key)));
           return <Show when={categories().length}>
             <div class="settings-notification-list" data-role={props.role} role="group" aria-label={topic.title}>
-              <h3 class="settings-zone-label">{topic.title}</h3>
+              <div class="settings-device-copy">
+                <h3 class="settings-zone-label">{topic.title}</h3>
+                <Show when={props.role === "admin" && topic.keys.includes("booking")}>
+                  <p>Пуши приходят только о действиях других пользователей в календаре.</p>
+                </Show>
+              </div>
               <For each={categories()}>{category => {
                 const value = () => data().categories[category];
                 const enabled = () => props.deviceEnabled && value().enabled;
-                const description = () => category === "booking" ? bookingDescriptions[props.role]
-                  : category === "change" ? changeDescriptions[props.role] : undefined;
                 return <div class="workspace-settings-row">
                   <div class="settings-device-copy">
                     <strong>{labels[category]}</strong>
-                    <Show when={description()}><p>{description()}</p></Show>
                   </div>
                   <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(Boolean(enabled()))}
                     disabled={incomingDisabled()} onClick={() => save(category, { enabled: !value().enabled })}>
@@ -215,21 +205,6 @@ export default function NotificationPreferences(props) {
           </Show>;
         }}</For>
       </div>
-      <Show when={data().recipients}>
-        <div class="workspace-settings-row settings-outgoing">
-          <div class="settings-device-copy">
-            <h3 class="settings-zone-label">Расписание · отправка</h3>
-            <strong>Кому отправлять пуши</strong>
-            <p>При записи, переносе или отмене урока</p>
-          </div>
-          <ToolbarSelect aria-label="Кому отправлять пуши" disabled={!ready()} value={data().recipients}
-            onChange={event => save("lesson_recipients", { recipients: event.currentTarget.value })}>
-            <option value="student" data-role="student">Ученику</option>
-            <option value="teacher" data-role="teacher">Учителю</option>
-            <option value="both">Обоим</option>
-          </ToolbarSelect>
-        </div>
-      </Show>
     </Show>
     <Show when={error()}><p role="alert">{error()} <Button size="small" onClick={() => setRetry(value => value + 1)}>Обновить</Button></p></Show>
   </>;

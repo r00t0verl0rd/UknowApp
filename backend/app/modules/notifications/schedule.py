@@ -8,14 +8,9 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import aliased
 
 from app.core import database
-from app.models import LessonSlot, User, ViewPreference
+from app.models import LessonSlot, ScheduleSettings, User
 from app.modules.notifications import vapid
-from app.modules.notifications.preferences import (
-    MINUTES,
-    RECIPIENTS_KEY,
-    lesson_recipients,
-    settings_for,
-)
+from app.modules.notifications.preferences import MINUTES, settings_for
 from app.modules.notifications.service import schedule_push
 
 TITLE = "UknowSchool"
@@ -52,8 +47,7 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
     audience = "both"
     try:
         if by_admin:
-            audience = lesson_recipients(db.scalar(select(ViewPreference.value).where(
-                ViewPreference.account_key == f"admin:{actor[1]}", ViewPreference.name == RECIPIENTS_KEY)))
+            audience = db.scalar(select(ScheduleSettings.lesson_recipients).where(ScheduleSettings.id == 1)) or "both"
         names = dict(db.execute(select(User.id, User.full_name).where(
             User.id.in_((teacher_id, student_id)),
         )).all())

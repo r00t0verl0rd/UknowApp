@@ -30,7 +30,8 @@ MOVE_LIMITS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90)
 
 def schedule_policy(db):
     row = db.get(ScheduleSettings, 1)
-    return {"change_notice_hours": row.change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
+    return {"lesson_recipients": row.lesson_recipients if row else "both",
+            "change_notice_hours": row.change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
             "teacher_change_notice_hours": row.teacher_change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
             "student_change_notice_hours": row.student_change_notice_hours if row else DEFAULT_CHANGE_NOTICE_HOURS,
             "teacher_move_limit": row.teacher_move_limit if row else 5,
@@ -67,6 +68,7 @@ def change_notice_message(hours):
 
 
 class ScheduleSettingsInput(BaseModel):
+    lesson_recipients: Literal["student", "teacher", "both"] = "both"
     change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
     teacher_change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5
     student_change_notice_hours: Annotated[int, Field(strict=True, ge=0, le=72)] = 5

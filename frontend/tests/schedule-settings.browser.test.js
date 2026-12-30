@@ -7,16 +7,16 @@ test("only administrators can configure the school-wide lesson change notice", {
   const port = 22275;
   const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   let browser;
-  const policy = { student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
+  const policy = { lesson_recipients: "both", student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
-    const settings = async role => {
+    const settings = async (role, id = 1) => {
       const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
       await page.addInitScript(() => localStorage.setItem("uknowapp-auth", "1"));
       await page.route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/api/panel/me") {
-          return route.fulfill({ json: { id: 1, role, full_name: "Пользователь",
+          return route.fulfill({ json: { id, role, full_name: "Пользователь",
             permissions: ["dialogs.own", "boards.view", "structure.view",
               ...(role === "admin" ? ["school.manage", "users.manage"] : [])] } });
         }
@@ -53,13 +53,24 @@ test("only administrators can configure the school-wide lesson change notice", {
         };
         const bg = node => luminance(getComputedStyle(node).backgroundColor);
         const base = luminance(getComputedStyle(document.documentElement).getPropertyValue("--surface"));
-        const zones = [...page.querySelectorAll(".settings-device, .settings-notification-list, .settings-outgoing, .workspace-timezone-control, .settings-rule-zone, .theme-mixer")];
+        const zones = [...page.querySelectorAll(".settings-device, .settings-notification-list, .workspace-timezone-control, .settings-rule-zone, .theme-mixer")];
         const fields = [...page.querySelectorAll(".workspace-timezone-trigger, .settings-rule-zone select")];
         return zones.length >= 5 && zones.every(zone => bg(zone) > base && bg(zone) >= bg(zone.closest(".settings-section"))) &&
           fields.length >= 5 && fields.every(field => (bg(field) + .05) / (luminance(getComputedStyle(field).color) + .05) >= 4.5);
       }), "light theme panels are brighter than the background and controls stay readable");
     }
     await admin.setViewportSize({ width:390, height:800 });
+    const second = await settings("admin", 2);
+    const recipients = 'select[name="lesson_recipients"]';
+    await second.waitForFunction(selector => document.querySelector(selector)?.disabled === false, recipients);
+    assert.equal(await second.locator(recipients).inputValue(), "both");
+    await Promise.all([
+      admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" && r.ok()),
+      admin.locator(recipients).selectOption("teacher"),
+    ]);
+    await second.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await second.waitForFunction(selector => document.querySelector(selector)?.value === "teacher", recipients);
+    await second.close();
     const updates = { student_change_notice_hours: 72, teacher_change_notice_hours: 12,
       teacher_move_limit: 90, student_move_limit: 0 };
     for (const [field, value] of Object.entries(updates)) {
@@ -79,6 +90,7 @@ test("only administrators can configure the school-wide lesson change notice", {
     assert.equal(await admin.locator('[name="teacher_move_limit"]').inputValue(), "90");
     assert.equal(await admin.locator('[name="student_move_limit"]').inputValue(), "0");
     assert.ok(await admin.locator(".settings-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    assert.equal(await admin.locator(recipients).inputValue(), "teacher");
     await admin.close();
     for (const role of ["teacher", "student"]) {
       const page = await settings(role);

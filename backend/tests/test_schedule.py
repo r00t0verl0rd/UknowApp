@@ -580,6 +580,7 @@ def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson
 
 def shared_notice_policy(hours, teacher_limit=5, student_limit=5):
     return {
+        "lesson_recipients": "both",
         "change_notice_hours": hours,
         "teacher_change_notice_hours": hours,
         "student_change_notice_hours": hours,
@@ -844,8 +845,9 @@ def test_upgrade_move_counters_on_existing_school(school):
     with school.state.engine.begin() as conn:
         conn.execute(text("INSERT INTO schedule_settings (id, change_notice_hours) VALUES (1, 24)"))
         conn.execute(text("DELETE FROM schema_migrations WHERE version IN "
-                          "('2026-12-30-move-limits', '2026-12-30-role-change-notice')"))
-        for table, field in (("schedule_settings", "student_move_limit"), ("schedule_settings", "teacher_move_limit"),
+                          "('2026-12-30-move-limits', '2026-12-30-role-change-notice', '2026-12-31-school-lesson-recipients')"))
+        for table, field in (("schedule_settings", "lesson_recipients"),
+                             ("schedule_settings", "student_move_limit"), ("schedule_settings", "teacher_move_limit"),
                              ("schedule_settings", "student_change_notice_hours"),
                              ("schedule_settings", "teacher_change_notice_hours"),
                              ("users", "moves_used"), ("users", "move_period")):
@@ -854,3 +856,20 @@ def test_upgrade_move_counters_on_existing_school(school):
         upgrade_schema(conn)
     assert send(school, "GET", 1, "/settings").json() == shared_notice_policy(24)
     assert send(school, "GET", 12).json()["move_quota"]["remaining"] == 5
+
+
+@pytest.mark.parametrize("choices,expected", [(("teacher",), "teacher"), (("student", "teacher"), "both")])
+def test_upgrade_lesson_recipients(school, choices, expected):
+    with school.state.engine.begin() as conn:
+        conn.execute(text("DELETE FROM schema_migrations WHERE version = '2026-12-31-school-lesson-recipients'"))
+        conn.exec_driver_sql("ALTER TABLE schedule_settings DROP COLUMN lesson_recipients")
+        conn.execute(Admin.__table__.insert().values(id=2, config_key="2", name="Second", username="second",
+                                                    login_key="second", password_hash=uuid4().hex))
+        for uid, choice in enumerate(choices, 1):
+            conn.execute(text("INSERT INTO view_preferences (account_key, admin_id, name, value) "
+                              "VALUES (:key, :uid, 'push.category.lesson_recipients', :value)"),
+                         {"key": f"admin:{uid}", "uid": uid, "value": json.dumps({"recipients": choice})})
+        upgrade_schema(conn)
+        upgrade_schema(conn)
+    assert send(school, "GET", 1, "/settings").json()["lesson_recipients"] == expected
+    assert send(school, "PUT", 1, "/settings", {"student_move_limit": 3}).json()["lesson_recipients"] == expected

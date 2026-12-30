@@ -15,7 +15,6 @@ from app.modules.dependencies import Db, PanelUser
 from app.modules.view_preferences import PUSH_CATEGORY_PREFIX, owner
 
 router = APIRouter(prefix="/api/push/preferences")
-RECIPIENTS_KEY = PUSH_CATEGORY_PREFIX + "lesson_recipients"
 ReminderMinutes = Literal[5, 10, 15, 20, 30, 45, 60, 120, 180, 240, 300, 360, 720, 1440]
 MINUTES = get_args(ReminderMinutes)
 DEFAULTS = {
@@ -69,14 +68,6 @@ def available_categories(principal):
     return DEFAULTS.get(role, {})
 
 
-class LessonRecipients(BaseModel):
-    recipients: Literal["student", "teacher", "both"]
-
-
-def lesson_recipients(raw):
-    return LessonRecipients.model_validate_json(raw).recipients if raw else "both"
-
-
 @router.get("")
 def get_preferences(principal: PanelUser, db: Db):
     key, _, _ = owner(principal)
@@ -84,8 +75,6 @@ def get_preferences(principal: PanelUser, db: Db):
     categories = available_categories(principal)
     names = [PUSH_CATEGORY_PREFIX + category for category in categories]
     manages_school = role == "admin" and permits(principal, "school.manage")
-    if manages_school:
-        names.append(RECIPIENTS_KEY)
     rows = dict(db.execute(select(ViewPreference.name, ViewPreference.value).where(
         ViewPreference.account_key == key, ViewPreference.name.in_(names),
     )).all())
@@ -101,10 +90,7 @@ def get_preferences(principal: PanelUser, db: Db):
         for setting in result.values():
             if setting.get("participant_ids") is not None:
                 setting["participant_ids"] = sorted(active_ids.intersection(setting["participant_ids"]))
-    response = {"categories": result, "participants": people}
-    if manages_school:
-        response["recipients"] = lesson_recipients(rows.get(RECIPIENTS_KEY))
-    return response
+    return {"categories": result, "participants": people}
 
 
 def save_preference(db, principal, name, value):
@@ -116,13 +102,6 @@ def save_preference(db, principal, name, value):
         set_={"value": statement.excluded.value}))
     db.commit()
     return value
-
-
-@router.put("/lesson_recipients")
-def set_lesson_recipients(payload: LessonRecipients, principal: PanelUser, db: Db):
-    if principal["role"] != "admin" or not permits(principal, "school.manage"):
-        raise HTTPException(403, "Недостаточно прав")
-    return save_preference(db, principal, RECIPIENTS_KEY, payload.model_dump())
 
 
 @router.put("/{category}")
