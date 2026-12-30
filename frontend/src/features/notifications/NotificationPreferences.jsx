@@ -167,7 +167,7 @@ export default function NotificationPreferences(props) {
               <div class="settings-device-copy">
                 <h3 class="settings-zone-label">{topic.title}</h3>
                 <Show when={props.role === "admin" && topic.keys.includes("booking")}>
-                  <p>Пуши приходят только о действиях других пользователей в календаре.</p>
+                  <p>Пуши себе о действиях пользователей в календаре</p>
                 </Show>
               </div>
               <For each={categories()}>{category => {

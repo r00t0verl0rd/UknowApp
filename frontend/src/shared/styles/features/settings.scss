@@ -132,9 +132,6 @@
   font-size:var(--type-caption);
   font-weight:var(--type-heading-weight);
 }
-.workspace-timezone-control {
-  min-width:0;
-}
 .workspace-timezone-trigger,
 .workspace-timezone-choice {
   display:flex;
@@ -704,7 +701,6 @@
 .settings-layout { grid-template-columns:minmax(0, 1fr); }
 .settings-personal { grid-template-columns:minmax(0, 1fr); }
 .settings-personal > :last-child:nth-child(odd) { grid-column:auto; }
-.settings-zone-label { margin:0; padding:0 12px 6px; color:var(--muted); font-size:var(--type-caption); font-weight:var(--type-heading-weight); }
 .settings-timezone { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-appearance { --settings-accent:var(--role-student, #b58bdf); }
 .settings-left {
@@ -751,18 +747,19 @@
 @each $role in student, teacher, admin {
   .settings-notification-list[data-role="#{$role}"] { --zone-accent:var(--role-#{$role}); }
 }
-.settings-notifications .settings-zone-label {
+.settings-zone-label {
+  margin:0;
+  font-weight:var(--type-heading-weight);
   color:var(--zone-accent, var(--settings-accent));
   font-size:var(--type-body);
-  padding-bottom:0;
 }
-.workspace-timezone-control { --zone-accent:var(--role-teacher); }
-.settings-rule-recipients { --zone-accent:var(--role-student); }
+
+.settings-rule-recipients { --zone-accent:var(--role-admin); }
 .settings-rule-time { --zone-accent:var(--role-teacher); }
 .settings-rule-moves { --zone-accent:var(--role-admin); }
 .theme-mixer { --zone-accent:var(--purple); }
 .settings-page :is(.settings-device, .settings-notification-list,
-  .workspace-timezone-control, .settings-rule-zone, .theme-mixer) {
+  .settings-rule-zone, .theme-mixer) {
   box-sizing:border-box;
   min-width:0;
   padding:var(--settings-zone-padding);
@@ -777,7 +774,6 @@
 .settings-page .settings-notification-list .workspace-settings-row {
   padding-inline:0;
 }
-.settings-page .settings-zone-label { padding-inline:0; }
 .settings-page .settings-section-icon {
   background:color-mix(in srgb, var(--settings-accent) 20%, var(--surface));
   color:var(--settings-accent);
@@ -790,13 +786,16 @@
   --settings-gap:12px;
   --settings-zone-padding:12px;
 }
-.settings-page :is(.settings-layout, .settings-personal, .settings-section) {
+.settings-page :is(.settings-layout, .settings-personal) {
   gap:var(--settings-gap);
 }
 .settings-page .settings-section {
+  gap:var(--settings-section-gap, var(--settings-gap));
   padding:16px;
   align-content:start;
 }
+.settings-timezone { --settings-section-gap:0; }
+.settings-timezone > .settings-section-heading { margin-bottom:var(--settings-gap); }
 .settings-page .settings-section-heading { gap:12px; }
 .settings-page .settings-section-icon { flex-basis:42px; height:42px; }
 .settings-page .settings-notifications > .workspace-notification-options {

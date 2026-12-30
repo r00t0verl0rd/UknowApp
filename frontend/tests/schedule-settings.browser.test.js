@@ -37,6 +37,13 @@ test("only administrators can configure the school-wide lesson change notice", {
     };
     const control = page => page.locator(".settings-rule-time select");
     const admin = await settings("admin");
+    const timezone = admin.getByRole("region", { name: "Часовой пояс" });
+    const trigger = timezone.getByRole("button", { name: /Часовой пояс/ });
+    assert.ok(await trigger.evaluate(el => el.parentElement.matches(".settings-timezone")));
+    await trigger.click();
+    await timezone.getByRole("searchbox", { name: "Поиск часового пояса" }).waitFor();
+    await trigger.click();
+    assert.equal(await trigger.getAttribute("aria-expanded"), "false");
     await admin.getByRole("button", { name: "Светлая", exact: true }).click();
     for (const width of [390, 1440]) {
       await admin.setViewportSize({ width, height: 900 });
@@ -53,7 +60,7 @@ test("only administrators can configure the school-wide lesson change notice", {
         };
         const bg = node => luminance(getComputedStyle(node).backgroundColor);
         const base = luminance(getComputedStyle(document.documentElement).getPropertyValue("--surface"));
-        const zones = [...page.querySelectorAll(".settings-device, .settings-notification-list, .workspace-timezone-control, .settings-rule-zone, .theme-mixer")];
+        const zones = [...page.querySelectorAll(".settings-device, .settings-notification-list, .settings-rule-zone, .theme-mixer")];
         const fields = [...page.querySelectorAll(".workspace-timezone-trigger, .settings-rule-zone select")];
         return zones.length >= 5 && zones.every(zone => bg(zone) > base && bg(zone) >= bg(zone.closest(".settings-section"))) &&
           fields.length >= 5 && fields.every(field => (bg(field) + .05) / (luminance(getComputedStyle(field).color) + .05) >= 4.5);

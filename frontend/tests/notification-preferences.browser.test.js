@@ -102,10 +102,12 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     const lessons = incoming.getByRole("group", { name: "Уроки" });
     assert.equal(await chats.getByRole("button", { name: "Сообщения в чатах" }).count(), 1);
     assert.equal(await lessons.getByRole("button").count(), 2);
-    assert.match(await lessons.innerText(), /действиях других пользователей в календаре/);
+    assert.match(await lessons.innerText(), /Пуши себе о действиях пользователей в календаре/);
     assert.equal(await incoming.locator('[name="lesson_recipients"]').count(), 0);
-    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Кому отправлять пуши" });
+    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Пуши участникам" });
     assert.equal(await outgoing.inputValue(), "both");
+    assert.equal(await outgoing.getAttribute("aria-describedby"), "lesson-recipients-description");
+    assert.equal(await page.locator("#lesson-recipients-description").innerText(), "О действиях любого администратора в календаре");
     await outgoing.click();
     assert.equal(await page.locator("dialog[open]").count(), 0);
     assert.ok(await outgoing.evaluate(el => {
@@ -277,7 +279,7 @@ test("student and teacher see all categories disabled when device pushes are off
       await incoming.waitFor();
       await page.getByRole("status").filter({ hasText: "Уведомления отключены в настройках браузера" }).waitFor();
       assert.equal(await incoming.getByRole("button").count(), role === "student" ? 5 : 4);
-      assert.equal(await page.getByRole("combobox", { name: "Кому отправлять пуши" }).count(), 0);
+      assert.equal(await page.getByRole("combobox", { name: "Пуши участникам" }).count(), 0);
       for (const button of await incoming.getByRole("button").all()) {
         assert.equal(await button.getAttribute("aria-pressed"), "false");
         assert.ok(await button.isDisabled());

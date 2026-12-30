@@ -216,47 +216,45 @@ function TimezoneSettings(props) {
   };
   return <section class="settings-section settings-timezone" aria-labelledby="workspace-timezone-label">
     <SectionHeading id="workspace-timezone-label" title="Часовой пояс" icon={Clock} />
-    <div class="workspace-timezone-control">
-      <button type="button" class="workspace-timezone-trigger" aria-expanded={String(expanded())}
-        aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
-        onClick={() => setExpanded(value => !value)}>
-        <span id="workspace-timezone-current" class="workspace-timezone-current">
-          {zoneContent(timezone)}
-          <small class="workspace-timezone-mode">{timezone() === "auto" ? "Определён автоматически" : "Выбран вручную"}</small>
-        </span>
-        <ChevronDown size={18} aria-hidden="true" />
-      </button>
-      <DisclosurePanel open={expanded()}>
-        <div class="workspace-timezone-choices" id="workspace-timezone-choices">
-          <label class="search workspace-search ui-toolbar-control">
-            <Search aria-hidden="true" />
-            <input id="workspace-timezone-search" type="search" value={search()}
-              onInput={event => setSearch(event.currentTarget.value)}
-              placeholder="Город или UTC (+7)" aria-label="Поиск часового пояса" />
-          </label>
-          <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
-            <button type="button" class="workspace-timezone-choice" role="option"
-              aria-selected={String(timezone() === "auto")} onClick={() => choose("auto")}>
-              {zoneContent(() => "auto", true)}
-              <Check size={16} aria-hidden="true" />
-            </button>
-            <For each={filteredZones()}>{value => <button type="button" role="option"
-              class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
-              onClick={() => choose(value)}>
-              <span class="workspace-timezone-copy">
-                <strong>{timezoneSummary(value, new Date(currentTimezoneClock())).city}</strong>
-                <small>{timezoneSummary(value, new Date(currentTimezoneClock())).offset}</small>
-              </span>
-              <Check size={16} aria-hidden="true" />
-            </button>}</For>
-            {!timezoneCatalogReady() && (timezoneCatalogFailed()
-              ? <button type="button" class="workspace-timezone-choice" onClick={() => void loadTimezoneCatalog()}>Повторить загрузку</button>
-              : <p class="workspace-timezone-empty">Загрузка городов…</p>)}
-            {timezoneCatalogReady() && !filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
-          </div>
+    <button type="button" class="workspace-timezone-trigger" aria-expanded={String(expanded())}
+      aria-controls="workspace-timezone-choices" aria-labelledby="workspace-timezone-label workspace-timezone-current"
+      onClick={() => setExpanded(value => !value)}>
+      <span id="workspace-timezone-current" class="workspace-timezone-current">
+        {zoneContent(timezone)}
+        <small class="workspace-timezone-mode">{timezone() === "auto" ? "Определён автоматически" : "Выбран вручную"}</small>
+      </span>
+      <ChevronDown size={18} aria-hidden="true" />
+    </button>
+    <DisclosurePanel open={expanded()}>
+      <div class="workspace-timezone-choices" id="workspace-timezone-choices">
+        <label class="search workspace-search ui-toolbar-control">
+          <Search aria-hidden="true" />
+          <input id="workspace-timezone-search" type="search" value={search()}
+            onInput={event => setSearch(event.currentTarget.value)}
+            placeholder="Город или UTC (+7)" aria-label="Поиск часового пояса" />
+        </label>
+        <div class="workspace-timezone-results" role="listbox" aria-label="Часовые пояса">
+          <button type="button" class="workspace-timezone-choice" role="option"
+            aria-selected={String(timezone() === "auto")} onClick={() => choose("auto")}>
+            {zoneContent(() => "auto", true)}
+            <Check size={16} aria-hidden="true" />
+          </button>
+          <For each={filteredZones()}>{value => <button type="button" role="option"
+            class="workspace-timezone-choice" aria-selected={String(timezone() === value)}
+            onClick={() => choose(value)}>
+            <span class="workspace-timezone-copy">
+              <strong>{timezoneSummary(value, new Date(currentTimezoneClock())).city}</strong>
+              <small>{timezoneSummary(value, new Date(currentTimezoneClock())).offset}</small>
+            </span>
+            <Check size={16} aria-hidden="true" />
+          </button>}</For>
+          {!timezoneCatalogReady() && (timezoneCatalogFailed()
+            ? <button type="button" class="workspace-timezone-choice" onClick={() => void loadTimezoneCatalog()}>Повторить загрузку</button>
+            : <p class="workspace-timezone-empty">Загрузка городов…</p>)}
+          {timezoneCatalogReady() && !filteredZones().length && <p class="workspace-timezone-empty">Ничего не найдено</p>}
         </div>
-      </DisclosurePanel>
-    </div>
+      </div>
+    </DisclosurePanel>
   </section>;
 }
 
@@ -341,7 +339,7 @@ function ScheduleSettings() {
     <SectionHeading id="settings-schedule-title" title="Расписание школы" icon={Clock} />
     <div class="settings-rule-zone settings-rule-time">
     <div class="settings-device-copy">
-      <strong id="schedule-change-notice-label">Срок переноса и отмены</strong>
+      <h3 class="settings-zone-label" id="schedule-change-notice-label">Срок переноса и отмены</h3>
       <p>Минимальное время до начала урока</p>
     </div>
     <div class="settings-move-limits" role="group" aria-labelledby="schedule-change-notice-label">
@@ -355,9 +353,7 @@ function ScheduleSettings() {
     </div>
     </div>
     <div class="settings-rule-zone settings-rule-moves">
-    <div class="settings-device-copy">
-      <strong>Переносы и отмены за 30 дней</strong>
-    </div>
+    <h3 class="settings-zone-label">Переносы и отмены за 30 дней</h3>
     <div class="settings-move-limits">
       <For each={moveLimits}>{([field, label]) =>
         <label>{label}
@@ -370,10 +366,10 @@ function ScheduleSettings() {
     </div>
     <div class="settings-rule-zone settings-rule-recipients">
       <div class="settings-device-copy">
-        <strong id="lesson-recipients-label">Кому отправлять пуши</strong>
-        <p>При записи, переносе и отмене урока. Выбор общий для всех администраторов.</p>
+        <h3 id="lesson-recipients-label" class="settings-zone-label">Пуши участникам</h3>
+        <p id="lesson-recipients-description">О действиях любого администратора в календаре</p>
       </div>
-      <ToolbarSelect name="lesson_recipients" aria-labelledby="lesson-recipients-label"
+      <ToolbarSelect name="lesson_recipients" aria-labelledby="lesson-recipients-label" aria-describedby="lesson-recipients-description"
         disabled={!policy()} value={policy()?.lesson_recipients ?? "both"} onChange={save}>
         <option value="student" data-role="student">Ученику</option>
         <option value="teacher" data-role="teacher">Учителю</option>
