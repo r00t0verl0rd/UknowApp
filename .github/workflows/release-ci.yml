@@ -56,8 +56,8 @@ jobs:
           else
             # Reuse only a successful push ancestor, never a failed/canceled SHA.
             branches=(main)
-            if [[ "$GITHUB_REF" == refs/heads/develop || "$GITHUB_BASE_REF" == develop ]]; then branches=(develop test main); fi
-            if [[ "$GITHUB_REF" == refs/heads/test || "$GITHUB_BASE_REF" == test ]]; then branches=(test main); fi
+            if [[ "$GITHUB_REF" == refs/heads/develop || "${GITHUB_BASE_REF:-}" == develop ]]; then branches=(develop test main); fi
+            if [[ "$GITHUB_REF" == refs/heads/test || "${GITHUB_BASE_REF:-}" == test ]]; then branches=(test main); fi
             for branch in "${branches[@]}"; do
               candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-ci.yml/runs?branch=$branch&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha') || candidates=""
               for sha in $candidates; do
