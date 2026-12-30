@@ -28,7 +28,13 @@ const changeDescriptions = {
   teacher: "Когда урок изменили ученик или админ",
   admin: "Действия участников и других админов",
 };
-const minutes = [5, 10, 15, 30, 60, 120];
+const minutes = [5, 10, 15, 20, 30, 45, 60, 120, 180, 240, 300, 360, 720, 1440];
+function reminderLabel(minute) {
+  if (minute < 120) return `За ${minute} мин.`;
+  const hours = minute / 60;
+  const unit = hours >= 2 && hours <= 4 ? "часа" : "часов";
+  return `За ${hours} ${unit}`;
+}
 const endpoint = "/api/push/preferences";
 
 function ParticipantFilter(props) {
@@ -158,7 +164,7 @@ export default function NotificationPreferences(props) {
                 <DisclosurePanel open={enabled()}>
                   <ToolbarSelect aria-label="За сколько напоминать" disabled={incomingDisabled() || !enabled()}
                     value={String(value().minutes)} onChange={event => save(category, { minutes: Number(event.currentTarget.value) })}>
-                    <For each={minutes}>{minute => <option value={minute}>За {minute} мин.</option>}</For>
+                    <For each={minutes}>{minute => <option value={minute}>{reminderLabel(minute)}</option>}</For>
                   </ToolbarSelect>
                 </DisclosurePanel>
               </div>
