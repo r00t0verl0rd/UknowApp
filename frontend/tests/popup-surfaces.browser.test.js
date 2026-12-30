@@ -108,6 +108,17 @@ test("floating forms share the capsule popover surface in both themes and across
             assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isDisabled(), true);
             await dialog.getByLabel("Ученик для записи").selectOption("12");
             assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isEnabled(), true);
+            assert.equal(await dialog.getByRole("button", { name: "Назад", exact: true }).count(), 0);
+            assert.equal(await dialog.locator(".modal-actions > .btn").count(), 2);
+            const close = dialog.locator(".modal-head").getByRole("button", { name: "Закрыть", exact: true });
+            // The common header icon sits to the right of the title; it dismisses without booking.
+            assert.ok(await dialog.locator(".modal-head").evaluate(head =>
+              head.querySelector(".ui-icon-button").getBoundingClientRect().left >= head.querySelector("h2").getBoundingClientRect().right));
+            await close.click();
+            await dialog.waitFor({ state: "hidden" });
+            await page.getByRole("button", { name: /Свободное,.*12:00/ }).click();
+            await dialog.waitFor();
+            assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isDisabled(), true);
           }
           await page.keyboard.press("Escape");
           await dialog.waitFor({ state: "hidden" });

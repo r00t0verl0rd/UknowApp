@@ -1,7 +1,8 @@
 import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { IconClock3, IconRotateCw } from "../../shared/components/Icons.jsx";
+import { IconClock3, IconRotateCw, IconX } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
+import IconButton from "../../shared/components/IconButton.jsx";
 import Modal from "../../shared/components/Modal.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
@@ -138,7 +139,12 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.confirmation()?.action === "choose"}>
         <Modal class="schedule-slot-dialog" role="dialog" labelledBy="free-slot-title" onClose={() => options.setConfirmation(null)}>
-          <div class="modal-head"><h2 id="free-slot-title">Свободный слот</h2></div>
+          <div class="modal-head">
+            <h2 id="free-slot-title">Свободный слот</h2>
+            <IconButton aria-label="Закрыть" onClick={() => options.setConfirmation(null)}>
+              <IconX />
+            </IconButton>
+          </div>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at} />
           <ToolbarSelect aria-label="Ученик для записи" value={String(options.confirmation().studentId ?? "")}
             onChange={event => {
@@ -151,7 +157,6 @@ export default function ScheduleDialogs(options) {
             }</For>
           </ToolbarSelect>
           <div class="modal-actions">
-            <Button variant="ghost" onClick={() => options.setConfirmation(null)}>Назад</Button>
             <Button variant="danger" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>
               Закрыть слот
             </Button>
