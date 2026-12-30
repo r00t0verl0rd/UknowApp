@@ -170,6 +170,16 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       const teacherColor = await victoria.evaluate(el => getComputedStyle(el).accentColor);
       assert.notEqual(studentColor, teacherColor);
       assert.notEqual(studentColor, "auto");
+      assert.ok(await anna.evaluate(el => getComputedStyle(el, "::after").content !== "none"));
+      assert.ok(await victoria.evaluate(el => {
+        const style = getComputedStyle(el);
+        const canvas = document.createElement("canvas").getContext("2d");
+        canvas.fillStyle = style.backgroundColor;
+        canvas.fillRect(0, 0, 1, 1);
+        const [r, g, b] = canvas.getImageData(0, 0, 1, 1).data;
+        return style.appearance === "none" && Math.min(r, g, b) > 160 &&
+          getComputedStyle(el, "::after").content === "none";
+      }));
       assert.ok(await incoming.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await selection.click();
       await selection.locator('option[value="selected"]').click();

@@ -117,16 +117,14 @@
 @each $role in student, teacher {
   .workspace-notification-group[data-role="#{$role}"] {
     --participant-accent:var(--role-#{$role});
-    --participant-soft:var(--role-#{$role}-soft);
-    --participant-border:var(--role-#{$role}-border);
     color:var(--participant-accent);
   }
 }
 .workspace-notification-group {
   padding:4px;
-  border:1px solid var(--participant-border);
+  border:1px solid color-mix(in srgb, var(--participant-accent) 50%, var(--ui-border));
   border-radius:var(--ui-radius-md);
-  background:color-mix(in srgb, var(--participant-soft) 38%, var(--surface));
+  background:color-mix(in srgb, var(--participant-accent) 7%, var(--surface-input));
 }
 .workspace-notification-group + .workspace-notification-group { margin-top:8px; }
 .workspace-notification-group-title {
@@ -143,23 +141,49 @@
   border-radius:var(--ui-radius-sm);
   cursor:pointer;
   overflow-wrap:anywhere;
-  > input {
+  color:var(--ink);
+  > input[type="checkbox"] {
     flex:none;
     width:18px;
     height:18px;
     margin:0;
     accent-color:var(--participant-accent);
+    cursor:inherit;
+    @media (forced-colors:none) {
+      -webkit-appearance:none;
+      appearance:none;
+      display:grid;
+      place-items:center;
+      border:1.5px solid var(--participant-accent);
+      border-radius:5px;
+      background:color-mix(in srgb, var(--participant-accent) 22%, white);
+      &:checked {
+        background:var(--participant-accent);
+        &::after {
+          content:"";
+          width:5px;
+          height:9px;
+          border:solid var(--surface);
+          border-width:0 2px 2px 0;
+          transform:translateY(-1px) rotate(45deg);
+        }
+      }
+      &:focus-visible {
+        outline:2px solid var(--participant-accent);
+        outline-offset:3px;
+      }
+    }
   }
   > span { flex:1; min-width:0; }
   &:has(input:checked) {
-    background:var(--participant-soft);
+    background:color-mix(in srgb, var(--participant-accent) 21%, var(--surface-input));
     box-shadow:inset 3px 0 0 var(--participant-accent);
   }
   &:has(input:disabled) { cursor:default; }
 }
 @media (hover:hover) and (pointer:fine) {
   .workspace-notification-person:not(:has(input:is(:checked,:disabled))):hover {
-    background:color-mix(in srgb, var(--participant-soft) 82%, var(--surface));
+    background:color-mix(in srgb, var(--participant-accent) 13%, var(--surface-input));
   }
 }
 .workspace-timezone-control {
@@ -238,7 +262,7 @@
   min-width:0;
   border:1px solid var(--ui-border);
   border-radius:var(--ui-radius-md);
-  background:var(--surface);
+  background:var(--choices-surface, var(--surface));
   box-shadow:var(--ui-shadow-raised);
 }
 .workspace-timezone-choices > .workspace-search {
@@ -883,6 +907,10 @@
   --settings-control-arrow:var(--muted);
 }
 :root[data-theme="dark-soft"] .settings-page {
+  .workspace-notification-options {
+    --choices-surface:color-mix(in srgb, var(--surface-soft) 90%, white);
+    --surface-input:color-mix(in srgb, var(--surface-soft) 86%, white);
+  }
   --settings-zone-surface:var(--surface-soft);
   --settings-zone-tint:8%;
   --settings-zone-border-mix:25%;
