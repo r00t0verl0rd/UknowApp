@@ -235,6 +235,11 @@ test("student and teacher see all categories disabled when device pushes are off
       const reminder = incoming.getByRole("button", { name: "Напоминания об уроках" });
       if (role === "teacher") await reminder.click();
       const interval = incoming.getByRole("combobox", { name: "За сколько напоминать" });
+      assert.deepEqual(await interval.locator("option").allTextContents(), [
+        "За 5 мин.", "За 10 мин.", "За 15 мин.", "За 20 мин.", "За 30 мин.", "За 45 мин.",
+        "За 60 мин.", "За 2 часа", "За 3 часа", "За 4 часа", "За 5 часов", "За 6 часов",
+        "За 12 часов", "За 24 часа",
+      ]);
       await interval.selectOption("10");
       await page.waitForFunction(() => {
         const select = document.querySelector('[aria-label="За сколько напоминать"]');
