@@ -113,8 +113,8 @@ const moveDate = new Intl.DateTimeFormat("ru-RU", {
 
 export function MovePills(props) {
   return <span class="schedule-move-pills">
-    <span>{props.quota.limit ? `Осталось изменений · ${props.quota.remaining} из ${props.quota.limit}` : "Без лимита изменений"}</span>
-    {props.quota.limit > 0 && <span>Обновление лимита · {moveDate.format(wallDate(new Date(props.quota.resets_at * 1000)))}</span>}
+    <span class="schedule-quota-remaining" data-level={!props.quota.limit ? "normal" : props.quota.remaining === 0 ? "empty" : props.quota.remaining / props.quota.limit <= 0.4 ? "low" : "normal"}>{props.quota.limit ? `Осталось изменений · ${props.quota.remaining} из ${props.quota.limit}` : "Без лимита изменений"}</span>
+    {props.quota.limit > 0 && <span class="schedule-quota-reset">Обновление лимита · {moveDate.format(wallDate(new Date(props.quota.resets_at * 1000)))}</span>}
   </span>;
 }
 

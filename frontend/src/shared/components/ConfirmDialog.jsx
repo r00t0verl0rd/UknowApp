@@ -21,7 +21,7 @@ export default function ConfirmDialog(options) {
     <Modal
       onClose={options.onClose}
       closeOnBackdrop={!options.busy}
-      class="confirm-delete-modal"
+      class={options.hideTitle ? "confirm-delete-modal schedule-compact-confirm" : "confirm-delete-modal"}
       role="alertdialog"
       labelledBy={options.titleId}
       describedBy={options.describedBy}

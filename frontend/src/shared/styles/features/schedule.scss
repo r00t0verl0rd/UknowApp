@@ -1011,3 +1011,26 @@ body.schedule-pointer-lock {
 .schedule-free-time-block:not(.is-booked):not(.is-past):not(.is-live) > span {
   color:var(--lesson-open-label);
 }
+
+/* Compact cancellation: lesson first, quota below, equal neutral actions. */
+.schedule-compact-confirm {
+  position:relative;
+  .modal-head { position:absolute; inset-block-start:12px; inset-inline-end:12px; margin:0; z-index:1; }
+  .modal-head button { width:32px; height:32px; min-width:32px; min-height:32px; }
+  .hint { display:flex; flex-direction:column; gap:10px; margin:0; }
+  .schedule-lesson-time { order:-1; padding-inline-end:44px; }
+  .schedule-move-pills { margin:0; gap:6px; }
+  .modal-actions { margin-top:4px; }
+}
+.schedule-move-pills {
+  > .schedule-quota-remaining { --quota-accent:var(--success); }
+  > .schedule-quota-remaining[data-level="low"] { --quota-accent:#d6a34a; }
+  > .schedule-quota-remaining[data-level="empty"] { --quota-accent:var(--button-danger-text); }
+  > .schedule-quota-reset { --quota-accent:var(--role-teacher); }
+  > .schedule-quota-remaining, > .schedule-quota-reset {
+    background:color-mix(in srgb, var(--quota-accent) 14%, var(--surface));
+    border:1px solid color-mix(in srgb, var(--quota-accent) 30%, transparent);
+    color:var(--ink);
+    font-variant-numeric:tabular-nums;
+  }
+}
