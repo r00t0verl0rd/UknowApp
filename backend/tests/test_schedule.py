@@ -531,14 +531,14 @@ def test_push_preferences_are_portable(school):
         admin = {"x-actor": "1"}
         endpoint = "/api/push/preferences"
         assert client.get(endpoint, headers=teacher).json()["categories"]["reminder"] == {
-            "enabled": False, "minutes": 30}
+            "enabled": False, "minutes": 60}
         for minutes in (10, 60):
             assert client.put(endpoint + "/reminder", headers=teacher,
                 json={"enabled": True, "minutes": minutes}).status_code == 200
         assert client.get(endpoint, headers=teacher).json()["categories"]["reminder"] == {
             "enabled": True, "minutes": 60}
         assert client.get(endpoint, headers=student).json()["categories"]["reminder"] == {
-            "enabled": True, "minutes": 30}
+            "enabled": True, "minutes": 60}
         assert client.put(endpoint + "/booking", headers=admin, json={
             "enabled": True, "participant_ids": [11, 12]}).status_code == 200
         assert client.get(endpoint, headers=admin).json()["categories"]["booking"] == {
