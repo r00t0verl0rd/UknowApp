@@ -100,7 +100,10 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await checkDisabled();
     const outgoing = page.getByRole("combobox", { name: "Кому отправлять пуши" });
     assert.equal(await outgoing.inputValue(), "both");
-    await outgoing.selectOption("student");
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/push/preferences/lesson_recipients")),
+      outgoing.selectOption("student"),
+    ]);
     await page.waitForFunction(() => !document.querySelector('[aria-labelledby="lesson-recipients"]').disabled);
     assert.equal(recipients, "student");
     await master.click();
@@ -112,7 +115,11 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await selection.selectOption("selected");
     await change.locator("..").getByText("Нет участников — нет пушей.").waitFor();
     const anna = page.getByRole("group", { name: "Выбор участников: Перенос или отмена урока" }).getByRole("checkbox", { name: /Анна/ });
-    await anna.check();
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith("/api/push/preferences/change") &&
+        response.request().postDataJSON().participant_ids?.includes(12)),
+      anna.check(),
+    ]);
     await page.waitForFunction(() => {
       const filter = document.querySelector('[aria-label="Участники: Перенос или отмена урока"]');
       return !filter?.disabled && filter?.selectedOptions[0]?.textContent.includes("(1)");
@@ -245,13 +252,50 @@ test("student and teacher see all categories disabled when device pushes are off
         const select = document.querySelector('[aria-label="За сколько напоминать"]');
         return select?.value === "10" && !select.disabled;
       });
-      await booking.click();
+      await Promise.all([
+        page.waitForResponse(response => response.url().endsWith("/api/push/preferences/booking") && response.request().method() === "PUT"),
+        booking.click(),
+      ]);
       await page.waitForFunction(() => {
         const button = document.querySelector('[aria-label="Запись на урок"]');
         return button?.getAttribute("aria-pressed") === "false" && !button.disabled;
       });
       assert.equal(categories.booking.enabled, false);
       assert.deepEqual(categories.reminder, { enabled: true, minutes: 10 });
+      // Hold the first write open to reproduce the visible flicker on slow connections.
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      let held = false;
+      await page.route("**/api/push/preferences/reminder", async route => {
+        const payload = route.request().postDataJSON();
+        if (!held) {
+          held = true;
+          await gate;
+        }
+        categories.reminder = payload;
+        return route.fulfill({ json: payload });
+      });
+      const chat = incoming.getByRole("button", { name: "Сообщения в чатах" });
+      const chatAppearance = await chat.evaluate(el => [getComputedStyle(el).opacity, getComputedStyle(el).cursor]);
+      await Promise.all([
+        page.waitForRequest(request => request.url().endsWith("/api/push/preferences/reminder") && request.method() === "PUT"),
+        reminder.click(),
+      ]);
+      assert.equal(await reminder.getAttribute("aria-pressed"), "false");
+      assert.ok(await reminder.isEnabled());
+      assert.deepEqual(await chat.evaluate(el => [getComputedStyle(el).opacity, getComputedStyle(el).cursor]), chatAppearance);
+      assert.equal(await reminder.evaluate(el => getComputedStyle(el).cursor), "pointer");
+      assert.equal(await reminder.evaluate(el => getComputedStyle(el).transitionDuration), "0s");
+      assert.ok(await chat.isEnabled());
+      const saved = page.waitForResponse(response => response.url().endsWith("/api/push/preferences/reminder") &&
+        response.request().postDataJSON().enabled === true);
+      await reminder.click();
+      assert.equal(await reminder.getAttribute("aria-pressed"), "true");
+      assert.ok(await interval.isEnabled());
+      release();
+      await saved;
+      assert.deepEqual(categories.reminder, { enabled: true, minutes: 10 });
+      assert.equal(await reminder.getAttribute("aria-pressed"), "true");
       await page.close();
     }
   } finally {
