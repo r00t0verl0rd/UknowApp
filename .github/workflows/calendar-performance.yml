@@ -1,0 +1,39 @@
+name: Calendar performance
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/calendar-performance.yml'
+      - 'frontend/tests/calendar-performance.mjs'
+permissions:
+  contents: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: UknowApp-dist
+          path: frontend/dist/
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node --test tests/calendar-performance.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calendar-performance
+          path: frontend/performance-report/
+          if-no-files-found: warn
