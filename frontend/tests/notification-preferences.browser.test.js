@@ -296,6 +296,19 @@ test("student and teacher see all categories disabled when device pushes are off
       await saved;
       assert.deepEqual(categories.reminder, { enabled: true, minutes: 10 });
       assert.equal(await reminder.getAttribute("aria-pressed"), "true");
+
+      // A rejected write restores only the failed setting; unrelated controls stay usable.
+      await page.unroute("**/api/push/preferences/reminder");
+      await page.route("**/api/push/preferences/reminder", route => route.fulfill({
+        status: 503, json: { detail: "Не удалось сохранить напоминание" },
+      }));
+      await reminder.click();
+      await page.getByRole("alert").filter({ hasText: "Не удалось сохранить напоминание" }).waitFor();
+      assert.equal(await reminder.getAttribute("aria-pressed"), "true");
+      assert.ok(await interval.isEnabled());
+      assert.ok(await chat.isEnabled());
+      assert.deepEqual(await chat.evaluate(el => [getComputedStyle(el).opacity, getComputedStyle(el).cursor]), chatAppearance);
+      assert.deepEqual(categories.reminder, { enabled: true, minutes: 10 });
       await page.close();
     }
   } finally {

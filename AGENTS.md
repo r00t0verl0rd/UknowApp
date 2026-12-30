@@ -16,6 +16,17 @@ These rules apply to all changes, including features, bug fixes, refactoring and
 - **Preserve contracts:** Routine cleanup and refactoring must not change API contracts, authorization or access rights, data structures or database schemas, or observable business behavior. Such changes require a separate explicit request and appropriate compatibility, migration and regression checks.
 - **Review before completion:** Inspect the diff for duplicate or dead code, unnecessary dependencies, avoidable work and unintended contract changes. Run relevant existing checks and regression tests; report any checks that could not be run.
 
+## Change workflow and quality gates
+
+- Start from the current `develop` branch in a short-lived feature/fix branch. Open a pull request to `develop`; promote tested changes from `develop` to `main` through a separate pull request. Never push routine edits directly to either shared branch, force-push them, or merge without the successful **validated** check for the current PR revision. Do not deploy from a feature branch.
+- Before editing, identify affected user roles, shared components, API/data contracts and relevant existing tests. For bug fixes, reproduce the failure and add a regression test that fails on the old behavior whenever practical. Review the final diff and tests together; do not weaken assertions just to obtain a green run.
+- For UI changes, cover both themes, desktop/tablet/mobile, mouse/touch/keyboard, and the affected admin/teacher/student roles. Use real browser interactions on the production build. Check rapid repeated actions, slow or rejected requests, reconnection, focus, layout stability and reduced motion where relevant. The UI must respond immediately to local interactions, preserve unrelated controls, avoid stale response overwrites and avoid a waiting cursor for background saves. Retain real disabled states for unavailable actions.
+- Visual changes must be reviewed from the before/after screenshots in CI. An explicitly intended visual change can be approved in the PR description for the exact head revision after reviewing the artifact; never approve an unexplained difference. The next code change invalidates that approval.
+- Run the existing targeted checks locally when possible and rely on Release validation for the full selected suite. Required checks must pass before merging; report any blocked check or remaining uncertainty. Preserve the existing incremental planner, dependency caches, deployment gate, security checks and database protections.
+- Prefer the current browser test runtime and standard platform APIs. Do not add production services, background processes, monitoring agents, libraries, or dependencies just for testing. Keep visual artifacts ephemeral and screenshots free of real participant data.
+
+See [development quality workflow](docs/development-quality.md) for the branch and verification procedures.
+
 ## Main database portability
 
 All new business modules must work with both SQLite and PostgreSQL. SQLite remains the default Main DB; the dedicated technical Runtime DB remains SQLite by design.

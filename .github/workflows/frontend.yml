@@ -29,10 +29,13 @@ on:
       browser_mode:
         type: string
         default: "full"
+      visual_base:
+        type: string
+        default: ""
 
 jobs:
   frontend:
-    if: ${{ inputs.frontend || inputs.caddy || inputs.browser_mode != 'none' }}
+    if: ${{ inputs.frontend || inputs.caddy || inputs.browser_mode != 'none' || inputs.visual_base != '' }}
     runs-on: ubuntu-24.04
     defaults:
       run:
@@ -57,17 +60,17 @@ jobs:
         run: node scripts/audit-css.mjs
       # Main release validation shares this exact production build and node_modules.
       - name: Install browser test runtime
-        if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
+        if: (inputs.browser_mode != '' && inputs.browser_mode != 'none') || inputs.visual_base != ''
         run: npm install --no-save playwright@1.56.1
       - name: Restore cached Chromium headless shell
-        if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
+        if: (inputs.browser_mode != '' && inputs.browser_mode != 'none') || inputs.visual_base != ''
         id: browser-cache
         uses: actions/cache@v5
         with:
           path: ~/.cache/ms-playwright
           key: chromium-headless-shell-1.56.1-${{ runner.os }}
       - name: Install Chromium headless shell on cache miss
-        if: inputs.browser_mode != '' && inputs.browser_mode != 'none' && steps.browser-cache.outputs.cache-hit != 'true'
+        if: ((inputs.browser_mode != '' && inputs.browser_mode != 'none') || inputs.visual_base != '') && steps.browser-cache.outputs.cache-hit != 'true'
         run: npx playwright install --only-shell chromium
       - name: Run selected browser integration tests
         if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
@@ -87,6 +90,36 @@ jobs:
               exit 1
               ;;
           esac
+
+      - name: Compare visual changes against PR base
+        if: inputs.visual_base != ''
+        env:
+          VISUAL_BASE: ${{ inputs.visual_base }}
+          VISUAL_HEAD: ${{ github.event.pull_request.head.sha }}
+          VISUAL_PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$VISUAL_BASE" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$VISUAL_BASE"
+          base_dir=$(mktemp -d)
+          trap 'git worktree remove --force "$base_dir" || true' EXIT
+          git worktree add --detach "$base_dir" "$VISUAL_BASE"
+          # Reuse the installed dependencies when the lockfile is identical.
+          if cmp -s package-lock.json "$base_dir/frontend/package-lock.json"; then
+            ln -s "$PWD/node_modules" "$base_dir/frontend/node_modules"
+          else
+            (cd "$base_dir/frontend" && npm ci)
+          fi
+          (cd "$base_dir/frontend" && npm run build)
+          node tests/visual-regression.mjs "$base_dir/frontend/dist" dist visual-report
+      - name: Upload visual comparison
+        if: always() && inputs.visual_base != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: visual-comparison
+          path: frontend/visual-report/
+          if-no-files-found: warn
+          retention-days: 7
 
   backend:
     if: ${{ inputs.backend || inputs.backup }}
