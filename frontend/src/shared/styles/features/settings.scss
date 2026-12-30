@@ -109,12 +109,11 @@
   }
 }
 .workspace-notification-group {
-  padding:4px;
-  border:1px solid color-mix(in srgb, var(--checkbox-accent) 50%, var(--ui-border));
-  border-radius:var(--ui-radius-md);
-  background:color-mix(in srgb, var(--checkbox-accent) 7%, var(--surface-input));
+  padding:0;
+  border:0;
+  background:transparent;
 }
-.workspace-notification-group + .workspace-notification-group { margin-top:8px; }
+.workspace-notification-group + .workspace-notification-group { margin-top:8px; padding-top:8px; border-top:1px solid var(--ui-border); }
 .workspace-notification-group-title {
   padding:4px 8px;
   font-size:var(--type-caption);
@@ -859,4 +858,26 @@
 :root[data-theme] .settings-page .workspace-timezone-trigger:hover {
   background:var(--ui-control-hover);
   color:var(--select-role-color, var(--settings-control-text));
+}
+
+/* Notification participant picker: flat list, no nested cards. */
+.settings-page .workspace-participant-choices {
+  gap:4px;
+  margin-top:6px;
+  padding:0;
+  border:0;
+  background:transparent;
+  box-shadow:none;
+}
+.settings-page .workspace-participant-choices .workspace-timezone-results { padding:0; }
+.settings-page .workspace-participant-choices .workspace-notification-group-title { padding:4px 8px; }
+.settings-page .settings-notification-list {
+  background:transparent;
+  border:0;
+  padding:0;
+}
+.settings-page .settings-notification-list + .settings-notification-list {
+  border-top:1px solid var(--ui-border);
+  padding-top:12px;
+  border-radius:0;
 }

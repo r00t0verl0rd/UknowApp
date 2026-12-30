@@ -44,26 +44,11 @@ export function ParticipantFilter(props) {
   });
   const selected = () => props.value.participant_ids;
   const selectedCount = () => selected() === null ? undefined : props.people.filter(person => selected()?.includes(person.id)).length;
-  const visibleIds = createMemo(() => groups().flatMap(group => group.people.map(person => person.id)));
-  const visibleSelectedCount = createMemo(() => {
-    const ids = new Set(selected() || []);
-    return visibleIds().filter(id => ids.has(id)).length;
-  });
-  const allVisible = () => visibleIds().length > 0 && visibleSelectedCount() === visibleIds().length;
-  const toggleVisible = () => {
-    const ids = new Set(selected() || []);
-    const remove = allVisible();
-    for (const id of visibleIds()) {
-      if (remove) ids.delete(id);
-      else ids.add(id);
-    }
-    props.save({ participant_ids: [...ids] });
-  };
   const choose = id => {
     const ids = selected() || [];
     props.save({ participant_ids: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id] });
   };
-  return <div class="workspace-notification-options">
+  return <div class="workspace-notification-options workspace-participant-filter">
     <ToolbarSelect aria-label={"Участники: " + props.label} disabled={props.busy}
       value={selected() === null ? "all" : "selected"} count={selectedCount()}
       onChange={event => props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] })}>
@@ -73,20 +58,13 @@ export function ParticipantFilter(props) {
       </option>
     </ToolbarSelect>
     <DisclosurePanel open={selected() !== null} instant>
-      <div class="workspace-timezone-choices">
+      <div class="workspace-timezone-choices workspace-participant-choices">
         <label class="search workspace-search ui-toolbar-control">
           <Search aria-hidden="true" />
           <input type="search" disabled={props.busy} value={query()} onInput={event => setQuery(event.currentTarget.value)}
             placeholder="Поиск по имени" aria-label={"Поиск: " + props.label} />
         </label>
         <div class="workspace-timezone-results" role="group" aria-label={"Выбор участников: " + props.label}>
-          <Show when={selected() !== null && visibleIds().length > 0}>
-            <label class="ui-checkbox-row">
-              <input type="checkbox" checked={allVisible()} prop:indeterminate={visibleSelectedCount() > 0 && !allVisible()}
-                disabled={props.busy} onChange={toggleVisible} />
-              {query().trim() ? "Выбрать всех найденных" : "Выбрать всех"}
-            </label>
-          </Show>
           <For each={selected() !== null ? groups() : []} keyed={group => group.role}>{group =>
             <div class="workspace-notification-group" data-role={group().role} role="group" aria-label={group().label}>
               <div class="workspace-notification-group-title">{group().label}</div>

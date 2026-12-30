@@ -173,23 +173,22 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await badge.textContent(), "1");
     assert.ok(!(await selection.innerText()).includes("(1)"));
     assert.ok(await anna.isChecked());
-    const all = directory.getByRole("checkbox", { name: "Выбрать всех", exact: true });
-    assert.ok(await all.evaluate(el => el.indeterminate));
+    assert.equal(await directory.getByRole("checkbox", { name: /Выбрать всех/ }).count(), 0);
     await Promise.all([
       page.waitForResponse(r => r.url().endsWith("/api/push/preferences/change") &&
         r.request().postDataJSON().participant_ids?.length === 2),
-      all.check(),
+      victoria.check(),
     ]);
     assert.ok(await anna.isChecked() && await victoria.isChecked());
     await search.fill("викт");
     await Promise.all([
       page.waitForResponse(r => r.url().endsWith("/api/push/preferences/change") &&
         r.request().postDataJSON().participant_ids?.length === 1),
-      directory.getByRole("checkbox", { name: "Выбрать всех найденных" }).uncheck(),
+      victoria.uncheck(),
     ]);
     await search.fill("");
     assert.ok(await anna.isChecked() && !await victoria.isChecked());
-    assert.ok(await all.evaluate(el => el.indeterminate));
+    assert.equal(await directory.getByRole("checkbox", { name: /Выбрать всех/ }).count(), 0);
     for (const [theme, width] of [["Светлая", 390], ["Тёмная", 768], ["Тёмная", 1280]]) {
       await page.getByRole("button", { name: theme, exact: true }).click();
       await page.setViewportSize({ width, height: 900 });
