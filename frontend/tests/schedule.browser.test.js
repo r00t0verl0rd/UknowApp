@@ -259,11 +259,11 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await mover.reload();
     await mover.locator(".schedule-free-time-block.is-booked").click();
     const modal = mover.getByRole("alertdialog");
-    assert.match(await modal.locator(".schedule-move-pills").textContent(), /5 из 5.*Обновление/);
+    assert.match(await modal.locator(".schedule-move-pills").textContent(), /5 из 5.*сброс:/);
     await modal.getByRole("button", { name: "Перенести", exact: true }).click();
     await mover.getByRole("dialog", { name: "Выберите время переноса" }).getByRole("button").filter({ hasNotText: "Назад" }).filter({ hasText: /\d{2}:\d{2}/ }).click();
     await modal.getByRole("button", { name: "Перенести", exact: true }).click();
-    assert.match(await mover.locator(".schedule-move-receipt").textContent(), /Урок перенесён.*4 из 5.*Обновление лимита/);
+    assert.match(await mover.locator(".schedule-move-receipt").textContent(), /Урок перенесён.*4 из 5.*сброс:/);
     await mover.close();
 
     const admin = await calendar("admin");

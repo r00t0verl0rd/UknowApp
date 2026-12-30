@@ -111,10 +111,11 @@ const moveDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
 });
 
+const quotaResetDate = new Intl.DateTimeFormat("ru-RU", { timeZone: "UTC", day: "numeric", month: "long" });
+
 export function MovePills(props) {
   return <span class="schedule-move-pills">
-    <span class="schedule-quota-remaining" data-level={!props.quota.limit ? "normal" : props.quota.remaining === 0 ? "empty" : props.quota.remaining / props.quota.limit <= 0.4 ? "low" : "normal"}>{props.quota.limit ? `Осталось изменений · ${props.quota.remaining} из ${props.quota.limit}` : "Без лимита изменений"}</span>
-    {props.quota.limit > 0 && <span class="schedule-quota-reset">Обновление лимита · {moveDate.format(wallDate(new Date(props.quota.resets_at * 1000)))}</span>}
+    <span class="schedule-quota-remaining" data-level={!props.quota.limit ? "normal" : props.quota.remaining === 0 ? "empty" : props.quota.remaining / props.quota.limit <= 0.4 ? "low" : "normal"}>{props.quota.limit ? `Доступно переносов и отмен · ${props.quota.remaining} из ${props.quota.limit} (сброс: ${quotaResetDate.format(wallDate(new Date(props.quota.resets_at * 1000)))})` : "Переносы и отмены без лимита"}</span>
   </span>;
 }
 

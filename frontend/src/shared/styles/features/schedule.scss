@@ -1026,8 +1026,7 @@ body.schedule-pointer-lock {
   > .schedule-quota-remaining { --quota-accent:var(--success); }
   > .schedule-quota-remaining[data-level="low"] { --quota-accent:#d6a34a; }
   > .schedule-quota-remaining[data-level="empty"] { --quota-accent:var(--button-danger-text); }
-  > .schedule-quota-reset { --quota-accent:var(--role-teacher); }
-  > .schedule-quota-remaining, > .schedule-quota-reset {
+  > .schedule-quota-remaining {
     background:color-mix(in srgb, var(--quota-accent) 14%, var(--surface));
     border:1px solid color-mix(in srgb, var(--quota-accent) 30%, transparent);
     color:var(--ink);
