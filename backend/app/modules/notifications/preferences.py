@@ -1,7 +1,7 @@
 """Account-level push preferences, separate from device subscriptions."""
 import json
 from datetime import UTC, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -16,7 +16,8 @@ from app.modules.view_preferences import PUSH_CATEGORY_PREFIX, owner
 
 router = APIRouter(prefix="/api/push/preferences")
 RECIPIENTS_KEY = PUSH_CATEGORY_PREFIX + "lesson_recipients"
-MINUTES = (5, 10, 15, 30, 60, 120)
+ReminderMinutes = Literal[5, 10, 15, 20, 30, 45, 60, 120, 180, 240, 300, 360, 720, 1440]
+MINUTES = get_args(ReminderMinutes)
 DEFAULTS = {
     "student": {"chat": True, "booking": True, "reminder": True, "change": True, "balance": True},
     "teacher": {"chat": True, "reminder": False, "booking": True, "change": True},
@@ -26,7 +27,7 @@ DEFAULTS = {
 
 class CategoryInput(BaseModel):
     enabled: bool
-    minutes: Literal[5, 10, 15, 30, 60, 120] = 30
+    minutes: ReminderMinutes = 30
     participant_ids: Annotated[list[Annotated[int, Field(gt=0)]] | None, Field(max_length=1000)] = None
 
 
@@ -155,7 +156,7 @@ class ReminderInfo(BaseModel):
     id: Annotated[str, Field(min_length=1, max_length=36)]
     revision: Annotated[int, Field(gt=0)]
     starts_at: int
-    minutes: Literal[5, 10, 15, 30, 60, 120]
+    minutes: ReminderMinutes
 
 
 class NotificationAccess(BaseModel):
