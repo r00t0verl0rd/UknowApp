@@ -75,7 +75,7 @@ test("only administrators can configure the school-wide lesson change notice", {
     const second = await settings("admin", 2);
     const recipients = 'select[name="lesson_recipients"]';
     await second.waitForFunction(selector => document.querySelector(selector)?.disabled === false, recipients);
-    assert.equal(await second.locator(recipients).inputValue(), "both");
+    assert.equal(await second.locator(recipients).inputValue(), "all");
     await Promise.all([
       admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" && r.ok()),
       admin.locator(recipients).selectOption("teacher"),
@@ -85,13 +85,13 @@ test("only administrators can configure the school-wide lesson change notice", {
     const filter = admin.getByRole("combobox", { name: "Участники: Пуши участникам" });
     await filter.selectOption("selected");
     const directory = admin.getByRole("group", { name: "Выбор участников: Пуши участникам" });
-    assert.equal(await directory.getByRole("checkbox", { name: "Анна" }).count(), 0);
+    assert.equal(await directory.getByRole("checkbox", { name: "Анна" }).count(), 1);
     const teacher = directory.getByRole("checkbox", { name: "Виктория" });
     await teacher.waitFor();
     await Promise.all([
       admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" &&
         r.request().postDataJSON().lesson_recipient_ids?.includes(11)),
-      directory.getByRole("checkbox", { name: "Выбрать всех", exact: true }).check(),
+      teacher.check(),
     ]);
     assert.deepEqual(policy.lesson_recipient_ids, [11]);
     await second.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -117,12 +117,12 @@ test("only administrators can configure the school-wide lesson change notice", {
     assert.equal(await admin.locator('[name="teacher_move_limit"]').inputValue(), "90");
     assert.equal(await admin.locator('[name="student_move_limit"]').inputValue(), "0");
     assert.ok(await admin.locator(".settings-page").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-    assert.equal(await admin.locator(recipients).inputValue(), "teacher");
+    assert.equal(await admin.locator(recipients).inputValue(), "selected");
     assert.ok(await admin.getByRole("checkbox", { name: "Виктория" }).isChecked());
     await Promise.all([
       admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().method() === "PUT" &&
         r.request().postDataJSON().lesson_recipient_ids?.length === 0),
-      admin.getByRole("checkbox", { name: "Выбрать всех", exact: true }).uncheck(),
+      admin.getByRole("checkbox", { name: "Виктория" }).uncheck(),
     ]);
     assert.deepEqual(policy.lesson_recipient_ids, []);
     assert.ok(!await admin.getByRole("checkbox", { name: "Виктория" }).isChecked());

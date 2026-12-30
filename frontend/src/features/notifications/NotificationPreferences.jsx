@@ -49,10 +49,11 @@ export function ParticipantFilter(props) {
     props.save({ participant_ids: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id] });
   };
   return <div class="workspace-notification-options workspace-participant-filter">
-    <ToolbarSelect aria-label={"Участники: " + props.label} disabled={props.busy}
-      value={selected() === null ? "all" : "selected"} count={selectedCount()}
-      onChange={event => props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] })}>
+    <ToolbarSelect name={props.name} aria-label={"Участники: " + props.label} disabled={props.busy}
+      value={selected() === null ? (props.audience || "all") : "selected"} count={selectedCount()}
+      onChange={event => props.onModeChange ? props.onModeChange(event.currentTarget.value) : props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] })}>
       <option value="all">Все участники</option>
+      <Show when={props.onModeChange}><option value="student">Только ученикам</option><option value="teacher">Только учителям</option></Show>
       <option value="selected" label="Выбранные участники">
         Выбранные участники <CountBadge value={selectedCount()} label="выбрано" />
       </option>

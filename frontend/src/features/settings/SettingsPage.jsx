@@ -309,29 +309,27 @@ function ScheduleSettings(props) {
     saveField(field, value);
   }
   function saveField(field, value) {
-    if (!policy() || JSON.stringify(value) === JSON.stringify(policy()[field])) return;
-    const revision = (revisions.get(field) || 0) + 1;
-    revisions.set(field, revision);
-    saving.set(field, revision);
-    setPolicy(current => ({ ...current, [field]: value }));
+    saveFields({ [field]: value });
+  }
+  function saveFields(patch) {
+    const fields = Object.keys(patch);
+    if (!policy() || fields.every(field => JSON.stringify(patch[field]) === JSON.stringify(policy()[field]))) return;
+    const versions = new Map(fields.map(field => [field, (revisions.get(field) || 0) + 1]));
+    for (const [field, revision] of versions) { revisions.set(field, revision); saving.set(field, revision); }
+    setPolicy(current => ({ ...current, ...patch }));
     setError("");
     pending = pending.then(async () => {
       try {
-        const data = await request("/api/schedule/settings", {
-          method: "PUT", body: JSON.stringify({ [field]: value }),
-        });
-        confirmed.set(field, data[field]);
-        if (revisions.get(field) === revision) {
-          setPolicy(current => ({ ...current, [field]: data[field] }));
+        const data = await request("/api/schedule/settings", { method: "PUT", body: JSON.stringify(patch) });
+        for (const [field, revision] of versions) {
+          confirmed.set(field, data[field]);
+          if (revisions.get(field) === revision) setPolicy(current => ({ ...current, [field]: data[field] }));
         }
       } catch (err) {
-        if (revisions.get(field) === revision) {
-          const previous = confirmed.get(field);
-          setPolicy(current => ({ ...current, [field]: previous }));
-        }
+        for (const [field, revision] of versions) if (revisions.get(field) === revision) setPolicy(current => ({ ...current, [field]: confirmed.get(field) }));
         setError(err.message);
       } finally {
-        if (saving.get(field) === revision) saving.delete(field);
+        for (const [field, revision] of versions) if (saving.get(field) === revision) saving.delete(field);
         if (active && !saving.size) void refreshPolicy();
       }
     });
@@ -378,19 +376,19 @@ function ScheduleSettings(props) {
       </div>
       <DisclosurePanel open={policy()?.lesson_push_enabled !== false} instant>
       <div class="settings-recipient-options">
-      <ToolbarSelect name="lesson_recipients" aria-labelledby="lesson-recipients-label" aria-describedby="lesson-recipients-description"
-        disabled={!policy()} value={policy()?.lesson_recipients ?? "both"} onChange={save}>
-        <option value="both">Ученикам и учителям</option>
-        <option value="student" data-role="student">Только ученикам</option>
-        <option value="teacher" data-role="teacher">Только учителям</option>
-      </ToolbarSelect>
-      <ParticipantFilter label="Пуши участникам"
+      <ParticipantFilter label="Пуши участникам" name="lesson_recipients"
+        audience={policy()?.lesson_recipients === "both" ? "all" : policy()?.lesson_recipients}
         people={(props.participants ?? []).filter(person => !person.archived_at &&
-          (person.role === "student" || person.role === "teacher") &&
-          ((policy()?.lesson_recipients ?? "both") === "both" || person.role === policy()?.lesson_recipients))}
-        value={{ participant_ids: policy()?.lesson_recipient_ids ?? null }}
+          (person.role === "student" || person.role === "teacher"))}
+        value={{ participant_ids: policy()?.lesson_recipient_ids == null ? null :
+          policy().lesson_recipient_ids.filter(id => policy().lesson_recipients === "both" ||
+            (props.participants ?? []).some(person => person.id === id && person.role === policy().lesson_recipients)) }}
         busy={!policy() || props.participantsLoading}
-        save={patch => saveField("lesson_recipient_ids", patch.participant_ids)} />
+        onModeChange={mode => {
+          if (mode === "selected") saveFields({ lesson_recipients: "both", lesson_recipient_ids: [] });
+          else saveFields({ lesson_recipients: mode === "all" ? "both" : mode, lesson_recipient_ids: null });
+        }}
+        save={patch => saveFields({ lesson_recipients: "both", lesson_recipient_ids: patch.participant_ids })} />
       </div>
       </DisclosurePanel>
     </div>
