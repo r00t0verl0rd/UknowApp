@@ -153,7 +153,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/push/preferences/change") &&
         response.request().postDataJSON().participant_ids?.includes(12)),
-      anna.check(),
+      anna.press("Space"),
     ]);
     await page.waitForFunction(() => {
       const filter = document.querySelector('[aria-label="Участники: Перенос или отмена урока"]');
@@ -163,7 +163,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await badge.textContent(), "1");
     assert.ok(!(await selection.innerText()).includes("(1)"));
     assert.ok(await anna.isChecked());
-    for (const [theme, width] of [["Светлая", 390], ["Тёмная", 1280]]) {
+    for (const [theme, width] of [["Светлая", 390], ["Тёмная", 768], ["Тёмная", 1280]]) {
       await page.getByRole("button", { name: theme, exact: true }).click();
       await page.setViewportSize({ width, height: 900 });
       const studentColor = await anna.evaluate(el => getComputedStyle(el).accentColor);

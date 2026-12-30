@@ -5,6 +5,59 @@ select,
 textarea {
   font-family:inherit;
 }
+input[type="checkbox"] {
+  flex:none;
+  width:18px;
+  height:18px;
+  margin:0;
+  accent-color:var(--checkbox-accent);
+  cursor:pointer;
+  &:disabled { cursor:default; }
+  @media (forced-colors:none) {
+    appearance:none;
+    display:grid;
+    place-items:center;
+    border:1.5px solid var(--checkbox-accent);
+    border-radius:5px;
+    background:color-mix(in srgb, var(--checkbox-accent) 22%, white);
+    &:checked {
+      background:var(--checkbox-accent);
+      &::after {
+        content:"";
+        width:5px;
+        height:9px;
+        border:solid var(--surface);
+        border-width:0 2px 2px 0;
+        transform:translateY(-1px) rotate(45deg);
+      }
+    }
+    &:focus-visible {
+      outline:2px solid var(--checkbox-accent);
+      outline-offset:3px;
+    }
+  }
+}
+.ui-checkbox-row {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-height:44px;
+  padding:6px 8px;
+  border-radius:var(--ui-radius-sm);
+  cursor:pointer;
+  overflow-wrap:anywhere;
+  color:var(--ink);
+  &:has(> input:checked) {
+    background:color-mix(in srgb, var(--checkbox-accent) 21%, var(--surface-input));
+    box-shadow:inset 3px 0 0 var(--checkbox-accent);
+  }
+  &:has(> input:disabled) { cursor:default; }
+}
+@media (hover:hover) and (pointer:fine) {
+  .ui-checkbox-row:not(:has(> input:is(:checked,:disabled))):hover {
+    background:color-mix(in srgb, var(--checkbox-accent) 13%, var(--surface-input));
+  }
+}
 button:not(.chat-item),
 .btn {
   transition:var(--control-transition);

@@ -17,7 +17,7 @@
   & .empty-state b {
     color:var(--app-foreground);
   }
-  & input,
+  & input:where(:not([type="checkbox"])),
   & select,
   & textarea {
     background:#262f3d;

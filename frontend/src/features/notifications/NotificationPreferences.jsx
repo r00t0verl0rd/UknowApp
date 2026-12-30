@@ -76,10 +76,10 @@ function ParticipantFilter(props) {
             <div class="workspace-notification-group" data-role={group().role} role="group" aria-label={group().label}>
               <div class="workspace-notification-group-title">{group().label}</div>
               <For each={group().people} keyed={person => person.id}>{person =>
-                <label class="workspace-notification-person">
+                <label class="ui-checkbox-row">
                   <input type="checkbox" checked={selected()?.includes(person().id) || false}
                     disabled={props.busy} onChange={() => choose(person().id)} />
-                  <span>{person().full_name}</span>
+                  {person().full_name}
                 </label>
               }</For>
             </div>
