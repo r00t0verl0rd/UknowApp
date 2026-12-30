@@ -307,7 +307,7 @@
   color:transparent;
   font-size:0;
   box-shadow:none;
-  transition:background-color 160ms ease, border-color 160ms ease;
+  transition:none;
 
   > svg { display:none; }
   &::before { content:none; }
@@ -321,7 +321,7 @@
     border-radius:8px;
     background:#fff;
     box-shadow:0 1px 3px rgb(15 23 42 / 20%);
-    transition:transform 160ms ease;
+    transition:none;
   }
   &[aria-pressed="true"], &[aria-pressed="true"]:hover:not(:disabled) {
     background:var(--ui-switch-on, #329b60);
@@ -331,9 +331,6 @@
   }
   &[aria-pressed="true"]::after { transform:translateX(22px); }
   &:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:3px; }
-  @media (prefers-reduced-motion: reduce) {
-    &, &::after { transition:none; }
-  }
 }
 
 .theme-mixer {
