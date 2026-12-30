@@ -163,10 +163,23 @@ export default function NotificationPreferences(props) {
     ["booking", "change"].every(key => Object.hasOwn(data()?.categories || {}, key));
   const lessonKeys = ["booking", "change"];
   const lessonEnabled = () => props.deviceEnabled && lessonKeys.some(key => data().categories[key].enabled);
+  const lessonAudience = () => {
+    const values = lessonKeys.map(key => data().categories[key]);
+    const active = values.filter(value => value.enabled);
+    const relevant = active.length ? active : values;
+    const roles = relevant.map(value => value.audience || "all");
+    return roles.every(role => role === roles[0]) ? roles[0] : "all";
+  };
   const lessonParticipants = () => {
     const values = lessonKeys.map(key => data().categories[key]);
     const active = values.filter(value => value.enabled);
     const relevant = active.length ? active : values;
+    if (relevant.some(value => value.audience && value.audience !== "all")) {
+      if (relevant.every(value => value.audience === lessonAudience())) return null;
+      if (relevant.some(value => (!value.audience || value.audience === "all") && value.participant_ids == null)) return null;
+      if (new Set(relevant.map(value => value.audience).filter(role => role && role !== "all")).size === 2) return null;
+      return [...new Set(relevant.flatMap(value => value.audience && value.audience !== "all" ? data().participants.filter(person => person.role === value.audience).map(person => person.id) : value.participant_ids || []))];
+    }
     return relevant.some(value => value.participant_ids == null) ? null :
       [...new Set(relevant.flatMap(value => value.participant_ids))];
   };
@@ -190,14 +203,15 @@ export default function NotificationPreferences(props) {
                 if (combined() && category === "booking") return <div class="workspace-settings-row">
                   <div class="settings-device-copy"><strong>Запись, перенос и отмена уроков</strong></div>
                   <Button class="push-toggle" aria-label="Запись, перенос и отмена уроков" aria-pressed={String(Boolean(lessonEnabled()))}
-                    disabled={incomingDisabled()} onClick={() => saveLesson({ enabled: !lessonEnabled(), participant_ids: lessonParticipants() })}>
+                    disabled={incomingDisabled()} onClick={() => saveLesson({ enabled: !lessonEnabled(), participant_ids: lessonParticipants(), audience: lessonAudience() })}>
                     {lessonEnabled() ? "Включено" : "Выключено"}
                   </Button>
                   <div class="workspace-notification-options">
                     <DisclosurePanel open={lessonEnabled()} instant>
                       <ParticipantFilter label="Запись, перенос и отмена уроков" people={data().participants}
+                        audience={lessonAudience()} onModeChange={mode => saveLesson({ audience: mode === "selected" ? "all" : mode, participant_ids: mode === "selected" ? [] : null, enabled: true })}
                         value={{ participant_ids: lessonParticipants() }} busy={incomingDisabled() || !lessonEnabled()}
-                        save={patch => saveLesson({ ...patch, enabled: true })} />
+                        save={patch => saveLesson({ ...patch, audience: "all", enabled: true })} />
                     </DisclosurePanel>
                   </div>
                 </div>;

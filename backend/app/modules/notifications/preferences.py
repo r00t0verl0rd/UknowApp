@@ -27,6 +27,7 @@ DEFAULTS = {
 class CategoryInput(BaseModel):
     enabled: bool
     minutes: ReminderMinutes = 60
+    audience: Literal["all", "student", "teacher"] = "all"
     participant_ids: Annotated[list[Annotated[int, Field(gt=0)]] | None, Field(max_length=1000)] = None
 
 
@@ -44,6 +45,8 @@ def category_setting(role, category, raw=None):
         except (ValueError, TypeError):
             return default
         default.update({key: getattr(value, key) for key in default})
+        if role == "admin" and category != "chat" and value.audience != "all":
+            default["audience"] = value.audience
     return default
 
 
@@ -53,7 +56,14 @@ def settings_for(db, accounts, category):
     rows = dict(db.execute(select(ViewPreference.account_key, ViewPreference.value).where(
         ViewPreference.name == PUSH_CATEGORY_PREFIX + category, ViewPreference.account_key.in_(keys),
     )).all()) if keys else {}
-    return {(role, uid): category_setting(role, category, rows.get(f"{role}:{uid}")) for role, uid in accounts}
+    result = {(role, uid): category_setting(role, category, rows.get(f"{role}:{uid}")) for role, uid in accounts}
+    for audience in ("student", "teacher"):
+        matching = [setting for setting in result.values() if setting.get("audience") == audience]
+        if matching:
+            ids = list(db.scalars(select(User.id).where(User.role == audience, User.archived_at.is_(None))))
+            for setting in matching:
+                setting["participant_ids"] = ids
+    return result
 
 
 def enabled(setting, participant_ids=()):
@@ -117,7 +127,9 @@ def set_preference(category: str, payload: CategoryInput, principal: PanelUser, 
         if ids:
             ids = sorted(db.scalars(select(User.id).where(User.id.in_(ids),
                 User.role.in_(("student", "teacher")), User.archived_at.is_(None))))
-        value["participant_ids"] = ids
+        value["participant_ids"] = ids if payload.audience == "all" else None
+        if payload.audience != "all":
+            value["audience"] = payload.audience
     return save_preference(db, principal, PUSH_CATEGORY_PREFIX + category, value)
 
 
