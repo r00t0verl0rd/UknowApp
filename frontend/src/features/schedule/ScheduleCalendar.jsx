@@ -19,7 +19,8 @@ function CalendarRangeLabel(props) {
     const text = element.firstElementChild;
     const fit = () => {
       const width = text.offsetWidth;
-      element.style.setProperty("--range-scale", String(width ? Math.min(1, element.clientWidth / width) : 1));
+      const scale = String(width ? Math.min(1, element.clientWidth / width) : 1);
+      if (element.style.getPropertyValue("--range-scale") !== scale) element.style.setProperty("--range-scale", scale);
     };
     const observer = new ResizeObserver(fit);
     observer.observe(element);
@@ -35,7 +36,14 @@ function CalendarRangeLabel(props) {
 // Read all natural text sizes before writing any scale. Interleaving these
 // operations forces a style recalculation for every lesson during a pinch.
 function createSlotObserver() {
+  const measured = new WeakMap();
   const observer = new ResizeObserver(entries => {
+    entries = entries.filter(({ target, contentRect: { width, height } }) => {
+      const previous = measured.get(target);
+      if (!width || !height || (previous?.width === width && previous?.height === height)) return false;
+      measured.set(target, { width, height });
+      return true;
+    });
     for (const { target } of entries) {
       if (target.style.getPropertyValue("--slot-fit")) target.style.removeProperty("--slot-fit");
     }
@@ -54,6 +62,7 @@ function createSlotObserver() {
   });
   const refit = () => {
     for (const card of cards) {
+      measured.delete(card);
       observer.unobserve(card);
       observer.observe(card);
     }
@@ -66,9 +75,11 @@ function createSlotObserver() {
   });
   return card => {
     cards.add(card);
+    measured.delete(card);
     observer.observe(card);
     return () => {
       cards.delete(card);
+      measured.delete(card);
       observer.unobserve(card);
     };
   };
