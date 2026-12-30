@@ -1093,7 +1093,12 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const studentCancel = student.getByRole("alertdialog", { name: "Отменить запись?" });
     await studentCancel.waitFor();
     assert.doesNotMatch(await studentCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
-    assert.equal(await studentCancel.getByRole("button", { name: "Перенести урок", exact: true }).count(), 0);
+    assert.equal(await studentCancel.getByRole("combobox").count(), 0);
+    await studentCancel.getByRole("button", { name: "Перенести", exact: true }).click();
+    const moveChoice = student.getByRole("dialog", { name: "Выберите время переноса" });
+    await moveChoice.waitFor();
+    await moveChoice.getByRole("button", { name: "Назад", exact: true }).click();
+    await studentCancel.waitFor();
     await student.setViewportSize({ width: 320, height: 800 });
     const cancelBooking = studentCancel.getByRole("button", { name: "Отменить", exact: true });
     assert.ok(await cancelBooking.evaluate(button => button.scrollWidth <= button.clientWidth + 1));

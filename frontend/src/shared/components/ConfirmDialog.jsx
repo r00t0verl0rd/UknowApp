@@ -37,7 +37,7 @@ export default function ConfirmDialog(options) {
       {description() != null && <div class="hint" id={options.describedBy}>{description()}</div>}
       {options.preview}
       <div class="modal-actions">
-        <Button variant="ghost" onClick={options.onClose} disabled={options.busy}>
+        <Button variant="ghost" onClick={options.onCancel ?? options.onClose} disabled={options.busy || options.cancelDisabled}>
           {options.cancelLabel ?? "Отмена"}
         </Button>
         <Button variant={options.tone ?? "danger"} onClick={options.onConfirm} disabled={options.busy || options.confirmDisabled}>

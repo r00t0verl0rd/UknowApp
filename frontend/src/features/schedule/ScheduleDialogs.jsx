@@ -120,7 +120,7 @@ export function MovePills(props) {
 
 export default function ScheduleDialogs(options) {
   const quota = () => options.scheduleData()?.move_quota;
-  const studentChoice = () => options.confirmation()?.action === "cancel" || Boolean(options.confirmation()?.target);
+  const studentChoice = () => ["cancel", "select_move"].includes(options.confirmation()?.action) || Boolean(options.confirmation()?.target);
   const destinations = createMemo(() => {
     if (!studentChoice()) return [];
     const teacher = options.confirmation().block.teacher_id;
@@ -167,14 +167,25 @@ export default function ScheduleDialogs(options) {
           </div>
         </Modal>
       </Show>
-      <Show when={options.confirmation() && options.confirmation().action !== "choose"}>
+      <Show when={options.confirmation()?.action === "select_move"}>
+        <Modal class="schedule-slot-dialog" role="dialog" labelledBy="move-choice-title" onClose={() => options.setConfirmation(null)}>
+          <div class="modal-head"><h2 id="move-choice-title">Выберите время переноса</h2><IconButton aria-label="Закрыть" onClick={() => options.setConfirmation(null)}><IconX /></IconButton></div>
+          <Show when={destinations().length} fallback={<p>В этом периоде нет свободного времени для переноса.</p>}>
+            <For each={destinations()}>{slot => <Button onClick={() => options.setConfirmation(current => ({ ...current, target: slot, start: slot.starts_at, action: "move" }))}>{moveDate.format(wallDate(new Date(slot.starts_at)))}</Button>}</For>
+          </Show>
+          <div class="modal-actions"><Button variant="ghost" onClick={() => options.setConfirmation(current => ({ ...current, action: "cancel" }))}>Назад</Button></div>
+        </Modal>
+      </Show>
+      <Show when={options.confirmation() && !["choose", "select_move"].includes(options.confirmation().action)}>
         <ConfirmDialog
           confirmDisabled={["move", "cancel", "cancel_and_close"].includes(options.confirmation().action) && options.confirmation().block.status === "booked" && quota()?.remaining === 0}
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
-          cancelLabel={options.confirmation().action === "close" ? "Отмена" : "Назад"}
+          cancelLabel={options.confirmation().action === "cancel" ? "Перенести" : options.confirmation().action === "close" ? "Отмена" : "Назад"}
+          cancelDisabled={options.confirmation().action === "cancel" && quota()?.remaining === 0}
+          onCancel={() => options.confirmation().action === "cancel" ? options.setConfirmation(current => ({ ...current, action: "select_move" })) : options.setConfirmation(null)}
           tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
           onClose={() => options.setConfirmation(null)}
@@ -186,21 +197,6 @@ export default function ScheduleDialogs(options) {
           <Show when={quota() && options.confirmation().block.status === "booked" &&
               (studentChoice() || options.confirmation().action === "move")}>
             <MovePills quota={quota()} />
-            <Show when={studentChoice() && quota().remaining !== 0}>
-              <Show when={destinations().length > 0} fallback={<span>В этом периоде нет свободного времени для переноса.</span>}>
-                <ToolbarSelect aria-label="Перенести на другое время" disabled={options.busy()}
-                  value={options.confirmation().target?.id ?? ""}
-                  onChange={event => {
-                    const target = destinations().find(slot => slot.id === event.currentTarget.value);
-                    options.setConfirmation(current => ({ ...current, target, start: target?.starts_at, action: target ? "move" : "cancel" }));
-                  }}>
-                  <option value="">Вместо отмены выбрать перенос</option>
-                  <For each={destinations()} keyed={slot => slot.id}>{slot =>
-                    <option value={slot().id}>{moveDate.format(wallDate(new Date(slot().starts_at)))}</option>}
-                  </For>
-                </ToolbarSelect>
-              </Show>
-            </Show>
           </Show>
           <Show when={options.confirmation().action === "cancel_past"}>
             <strong class="schedule-refund-name">{options.confirmation().studentName}</strong>
