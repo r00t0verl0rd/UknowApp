@@ -1090,7 +1090,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await studentBooked.waitFor();
     assert.equal(await studentBooked.evaluate(el => el.classList.contains("is-editable")), false);
     await studentBooked.click();
-    const studentCancel = student.getByRole("alertdialog", { name: "Отменить запись?" });
+    const studentCancel = student.getByRole("alertdialog", { name: "Отменить запись" });
     await studentCancel.waitFor();
     assert.doesNotMatch(await studentCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
     assert.equal(await studentCancel.getByRole("combobox").count(), 0);

@@ -114,7 +114,7 @@ const moveDate = new Intl.DateTimeFormat("ru-RU", {
 export function MovePills(props) {
   return <span class="schedule-move-pills">
     <span>{props.quota.limit ? `Осталось изменений · ${props.quota.remaining} из ${props.quota.limit}` : "Без лимита изменений"}</span>
-    {props.quota.limit > 0 && <span>Обновление · {moveDate.format(wallDate(new Date(props.quota.resets_at * 1000)))}</span>}
+    {props.quota.limit > 0 && <span>Обновление лимита · {moveDate.format(wallDate(new Date(props.quota.resets_at * 1000)))}</span>}
   </span>;
 }
 
@@ -181,7 +181,7 @@ export default function ScheduleDialogs(options) {
           confirmDisabled={["move", "cancel", "cancel_and_close"].includes(options.confirmation().action) && options.confirmation().block.status === "booked" && quota()?.remaining === 0}
           titleId="schedule-confirmation-title"
           describedBy="schedule-confirmation-description"
-          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
+          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "cancel" ? "Перенести" : options.confirmation().action === "close" ? "Отмена" : "Назад"}
           cancelDisabled={options.confirmation().action === "cancel" && quota()?.remaining === 0}
