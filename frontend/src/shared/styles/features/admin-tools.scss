@@ -456,9 +456,8 @@
   right:12px;
 }
 .data-retention-select select {
-  appearance:none;
+  @supports not (appearance:base-select) { appearance:none; }
   box-sizing:border-box;
-  display:block;
   width:100%;
   min-width:0;
   height:44px;

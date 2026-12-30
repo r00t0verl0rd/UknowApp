@@ -318,8 +318,17 @@ textarea::placeholder {
 
 }
 :root .ui-toolbar-select > select.ui-toolbar-select-native {
-  display:block;
   margin:0;
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  border:1px solid var(--ui-border);
+  cursor:pointer;
+  @supports not (appearance:base-select) {
+    -webkit-appearance:none;
+    appearance:none;
+  }
+  &:has(+ .ui-count-badge) { padding-right:calc(var(--workspace-control-padding) + 62px); }
   /* Оставляем место для стрелки справа. */
   padding:0 calc(var(--workspace-control-padding) + 18px) 0 var(--workspace-control-padding);
   text-overflow:ellipsis;
@@ -395,19 +404,75 @@ textarea::placeholder {
   background:var(--surface);
 
 }
-/* Единая стрелка для всех списков; меню остаётся нативным. */
-:root .ui-toolbar-select > select.ui-toolbar-select-native {
-  width:100%;
-  max-width:100%;
-  min-width:0;
-  height:var(--workspace-control-height);
-  min-height:var(--workspace-control-height);
-  border:1px solid var(--ui-border);
-  border-radius:var(--workspace-control-radius);
-  -webkit-appearance:none;
-  appearance:none;
-  cursor:pointer;
-
+// Keep browser selection, keyboard navigation and form validation. The picker
+// uses the field as its implicit anchor and flips in the browser's top layer.
+@supports (appearance:base-select) and selector(select::picker(select)) {
+  select:not([multiple]) {
+    appearance:base-select;
+    align-items:center;
+    cursor:pointer;
+    &::picker(select) {
+      appearance:base-select;
+      @include primitives.popup-surface;
+      box-sizing:border-box;
+      margin-block:5px;
+      padding:5px;
+      width:anchor-size(width);
+      max-width:calc(100dvw - 16px);
+      max-height:min(320px, 48dvh);
+      overflow:auto;
+      overscroll-behavior:contain;
+      font:var(--type-control-weight) var(--type-body)/1.35 var(--font-family-ui);
+    }
+    > option {
+      --select-role-color:initial;
+      --select-role-bg:initial;
+      display:flex;
+      align-items:center;
+      gap:6px;
+      min-height:42px;
+      padding:8px;
+      border-radius:var(--ui-radius-sm);
+      white-space:normal;
+      overflow-wrap:anywhere;
+      color:var(--select-role-color, var(--ink));
+      cursor:pointer;
+      &:disabled { color:var(--muted); cursor:default; }
+      &:hover:not(:disabled) { background:var(--ui-control-hover); }
+      &:checked {
+        background:var(--select-role-bg, var(--ui-selected-bg));
+        color:var(--select-role-color, var(--ui-selected-text));
+      }
+      &:focus-visible { outline:2px solid var(--ui-focus-color); outline-offset:-2px; }
+      &::checkmark {
+        content:"";
+        order:1;
+        margin-left:auto;
+        flex:none;
+        width:6px;
+        height:11px;
+        border:solid currentColor;
+        border-width:0 2px 2px 0;
+        transform:translate(-3px, -1px) rotate(45deg);
+      }
+    }
+  }
+  .ui-icon-select-field select::picker(select) { min-width:min(220px, calc(100dvw - 16px)); }
+  :is(.ui-toolbar-select, .data-retention-select) > select::picker-icon { display:none; }
+}
+@each $role in student, teacher {
+  select:has(> option[data-role="#{$role}"]:checked),
+  select > option[data-role="#{$role}"] {
+    --select-role-color:var(--role-#{$role});
+    --select-role-bg:var(--role-#{$role}-soft);
+  }
+}
+:root .ui-toolbar-select > .ui-count-badge {
+  position:absolute;
+  right:calc(var(--workspace-control-padding) + 18px);
+  top:50%;
+  transform:translateY(-50%);
+  pointer-events:none;
 }
 :root .ui-toolbar-select::after {
   content:"";

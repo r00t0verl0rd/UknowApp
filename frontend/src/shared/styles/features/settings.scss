@@ -68,6 +68,7 @@
     line-height:1.5;
   }
 }
+.settings-incoming { display:grid; gap:var(--settings-gap); min-width:0; }
 .settings-notification-list {
   display:grid;
   min-width:0;
@@ -114,17 +115,12 @@
 }
 // Participant colors are the same semantic tokens as the schedule pills.
 @each $role in student, teacher {
-  :is(.workspace-notification-group, .notification-choice-copy, .notification-choice-option)[data-role="#{$role}"] {
+  .workspace-notification-group[data-role="#{$role}"] {
     --participant-accent:var(--role-#{$role});
     --participant-soft:var(--role-#{$role}-soft);
     --participant-border:var(--role-#{$role}-border);
     color:var(--participant-accent);
   }
-}
-.notification-choice-option[data-role] {
-  --ui-control-text:var(--participant-accent);
-  --button-text:var(--participant-accent);
-  --purple:var(--participant-accent);
 }
 .workspace-notification-group {
   padding:4px;
@@ -165,48 +161,6 @@
   .workspace-notification-person:not(:has(input:is(:checked,:disabled))):hover {
     background:color-mix(in srgb, var(--participant-soft) 82%, var(--surface));
   }
-}
-.notification-choice-trigger,
-.notification-choice-option {
-  @include primitives.spread;
-  width:100%;
-  min-width:0;
-  gap:8px;
-  text-align:left;
-  white-space:normal;
-  > svg { flex:none; }
-}
-.notification-choice-copy {
-  display:flex;
-  flex:1;
-  align-items:center;
-  justify-content:space-between;
-  min-width:0;
-  gap:8px;
-  overflow-wrap:anywhere;
-}
-.notification-choice-options {
-  display:grid;
-  gap:6px;
-}
-.notification-choice-option[aria-pressed="true"] {
-  --ui-control-bg:var(--ui-selected-bg);
-  --ui-control-text:var(--ui-selected-text);
-  --ui-border:var(--ui-selected-border);
-  --ui-control-hover:var(--ui-selected-bg);
-  --ui-border-strong:var(--ui-selected-border);
-  --button-bg:var(--ui-control-bg);
-  --button-text:var(--ui-control-text);
-  --button-border:var(--ui-border);
-  --button-bg-hover:var(--ui-control-hover);
-  --button-border-hover:var(--ui-border-strong);
-}
-.notification-choice-option[data-role][aria-pressed="true"] {
-  --ui-control-bg:var(--participant-soft);
-  --ui-control-text:var(--participant-accent);
-  --ui-border:var(--participant-border);
-  --ui-control-hover:var(--participant-soft);
-  --ui-border-strong:var(--participant-border);
 }
 .workspace-timezone-control {
   min-width:0;
@@ -782,7 +736,7 @@
 .settings-personal > :last-child:nth-child(odd) { grid-column:auto; }
 .settings-zone-label { margin:0; padding:0 12px 6px; color:var(--muted); font-size:var(--type-caption); font-weight:var(--type-heading-weight); }
 .settings-outgoing { padding:12px; border:1px solid var(--ui-border); border-radius:var(--ui-radius-md); background:var(--surface-soft); }
-.settings-outgoing > .notification-choice-trigger { flex:1 1 100%; margin-inline-start:0; }
+.settings-outgoing > .ui-toolbar-select { flex-basis:100%; }
 .settings-timezone { --settings-accent:var(--role-teacher, #729cdb); }
 .settings-appearance { --settings-accent:var(--role-student, #b58bdf); }
 .settings-schedule > .settings-device-copy:not(:first-child) { padding-top:8px; border-top:1px solid var(--ui-border); }
@@ -830,7 +784,12 @@
 @each $role in student, teacher, admin {
   .settings-notification-list[data-role="#{$role}"] { --zone-accent:var(--role-#{$role}); }
 }
-.settings-notification-list .settings-zone-label { color:var(--zone-accent, var(--settings-accent)); }
+.settings-notifications .settings-zone-label {
+  color:var(--zone-accent, var(--settings-accent));
+  font-size:var(--type-body);
+  padding-bottom:0;
+}
+.settings-outgoing .settings-zone-label { margin-bottom:10px; }
 .settings-outgoing { --zone-accent:var(--role-admin); }
 .workspace-timezone-control { --zone-accent:var(--role-teacher); }
 .settings-rule-time { --zone-accent:var(--role-teacher); }
@@ -941,11 +900,7 @@
 }
 :root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native,
 :root[data-theme] .settings-page .workspace-timezone-trigger {
-  color:var(--settings-control-text);
-}
-:root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native option {
-  background:var(--surface);
-  color:var(--settings-control-text);
+  color:var(--select-role-color, var(--settings-control-text));
 }
 :root[data-theme] .settings-page .ui-toolbar-select::after,
 :root[data-theme] .settings-page .workspace-timezone-trigger > svg {
@@ -954,5 +909,5 @@
 :root[data-theme] .settings-page .ui-toolbar-select > select.ui-toolbar-select-native:not(:disabled):hover,
 :root[data-theme] .settings-page .workspace-timezone-trigger:hover {
   background:var(--ui-control-hover);
-  color:var(--settings-control-text);
+  color:var(--select-role-color, var(--settings-control-text));
 }

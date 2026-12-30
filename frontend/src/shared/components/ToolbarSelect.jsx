@@ -1,8 +1,7 @@
-import { omit } from "solid-js";
-// Нативный браузерный select: системное меню и управление с клавиатуры.
-// Обёртка нужна только для общего размера полей в панелях.
+import { omit, Show } from "solid-js";
+import CountBadge from "./CountBadge.jsx";
 export default function ToolbarSelect(options) {
-  const props = omit(options, "class", "selectClassName", "children");
+  const props = omit(options, "class", "selectClassName", "children", "count");
   return (
     <span class={["ui-toolbar-select", options.class]}>
       <select
@@ -11,6 +10,7 @@ export default function ToolbarSelect(options) {
       >
         {options.children}
       </select>
+      <Show when={options.count != null}><CountBadge value={options.count} label="выбрано" /></Show>
     </span>
   );
 }

@@ -98,50 +98,51 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       }
     };
     await checkDisabled();
-    const outgoing = page.getByRole("button", { name: "Кому отправлять пуши" });
-    assert.match(await outgoing.innerText(), /Обоим/);
+    const chats = incoming.getByRole("group", { name: "Чаты", exact: true });
+    const lessons = incoming.getByRole("group", { name: "Расписание · получение" });
+    assert.equal(await chats.getByRole("button", { name: "Сообщения в чатах" }).count(), 1);
+    assert.equal(await lessons.getByRole("button").count(), 2);
+    const outgoing = page.getByRole("combobox", { name: "Кому отправлять пуши" });
+    assert.equal(await outgoing.inputValue(), "both");
     await outgoing.click();
-    const recipientsDialog = page.getByRole("dialog", { name: "Кому отправлять пуши" });
-    await recipientsDialog.waitFor();
-    assert.equal(await recipientsDialog.getByRole("button", { name: "Обоим" }).getAttribute("aria-pressed"), "true");
-    assert.equal(await recipientsDialog.getByRole("button", { name: "Ученику" }).getAttribute("data-role"), "student");
-    assert.equal(await recipientsDialog.getByRole("button", { name: "Учителю" }).getAttribute("data-role"), "teacher");
-    await recipientsDialog.getByRole("button", { name: "Закрыть" }).click();
-    await recipientsDialog.waitFor({ state: "hidden" });
-    assert.equal(await outgoing.getAttribute("aria-expanded"), "false");
-    assert.equal(await outgoing.evaluate(el => document.activeElement === el), true);
+    assert.equal(await page.locator("dialog[open]").count(), 0);
+    assert.ok(await outgoing.evaluate(el => {
+      const field = el.getBoundingClientRect(), row = el.options[0].getBoundingClientRect();
+      return el.matches(":open") && Math.abs(row.left - field.left) < 10 &&
+        (Math.abs(row.top - field.bottom) < 16 || Math.abs(el.options[2].getBoundingClientRect().bottom - field.top) < 16);
+    }));
+    assert.deepEqual(await outgoing.locator("option").evaluateAll(items => items.map(o => o.dataset.role || "")), ["student", "teacher", ""]);
+    await page.keyboard.press("Escape");
+    assert.ok(await outgoing.evaluate(el => document.activeElement === el));
     await outgoing.click();
     await Promise.all([
       page.waitForResponse(response => response.url().endsWith("/api/push/preferences/lesson_recipients")),
-      recipientsDialog.getByRole("button", { name: "Ученику" }).click(),
+      outgoing.locator('option[value="student"]').click(),
     ]);
-    await recipientsDialog.waitFor({ state: "hidden" });
     assert.equal(recipients, "student");
     await master.click();
     await change.waitFor();
     assert.equal(await change.getAttribute("aria-pressed"), "false");
     await change.click();
     await page.waitForFunction(() => document.querySelector('[aria-label="Перенос или отмена урока"]')?.getAttribute("aria-pressed") === "true");
-    const selection = page.getByRole("button", { name: "Участники: Перенос или отмена урока" });
+    const selection = page.getByRole("combobox", { name: "Участники: Перенос или отмена урока" });
+    const badge = selection.locator("..").locator(":scope > .ui-count-badge");
     await selection.click();
-    const filterDialog = page.getByRole("dialog", { name: "Участники: Перенос или отмена урока" });
-    await filterDialog.waitFor();
-    assert.ok(await filterDialog.evaluate(el => getComputedStyle(el).backdropFilter.includes("blur")));
+    assert.equal(await page.locator("dialog[open]").count(), 0);
     await page.keyboard.press("Escape");
-    await filterDialog.waitFor({ state: "hidden" });
     assert.ok(await selection.evaluate(el => document.activeElement === el));
     await selection.click();
-    await filterDialog.getByRole("button", { name: /Выбранные участники/ }).click();
+    await selection.locator('option[value="selected"]').click();
     const directory = page.getByRole("group", { name: "Выбор участников: Перенос или отмена урока" });
     await directory.waitFor();
     const students = directory.getByRole("group", { name: "Ученики", exact: true });
     const teachers = directory.getByRole("group", { name: "Преподаватели", exact: true });
     const anna = students.getByRole("checkbox", { name: "Анна", exact: true });
     const victoria = teachers.getByRole("checkbox", { name: "Виктория", exact: true });
-    assert.equal(await incoming.getAttribute("data-role"), "admin");
+    assert.equal(await lessons.getAttribute("data-role"), "admin");
     assert.equal(await students.getAttribute("data-role"), "student");
     assert.equal(await teachers.getAttribute("data-role"), "teacher");
-    assert.equal(await selection.locator(".ui-count-badge").textContent(), "0");
+    assert.equal(await badge.textContent(), "0");
     assert.equal(await incoming.getByText(/Нет участников — нет пушей|Пуши об уроках с любым|Действия участников и других админов|Общие и личные чаты/).count(), 0);
     const search = page.getByRole("searchbox", { name: "Поиск: Перенос или отмена урока" });
     await search.fill("викт");
@@ -156,10 +157,10 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     ]);
     await page.waitForFunction(() => {
       const filter = document.querySelector('[aria-label="Участники: Перенос или отмена урока"]');
-      return !filter?.disabled && filter?.querySelector(".ui-count-badge")?.textContent === "1";
+      return !filter?.disabled && filter?.parentElement.querySelector(":scope > .ui-count-badge")?.textContent === "1";
     });
     assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
-    assert.equal(await selection.locator(".ui-count-badge").textContent(), "1");
+    assert.equal(await badge.textContent(), "1");
     assert.ok(!(await selection.innerText()).includes("(1)"));
     assert.ok(await anna.isChecked());
     for (const [theme, width] of [["Светлая", 390], ["Тёмная", 1280]]) {
@@ -171,7 +172,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       assert.notEqual(studentColor, "auto");
       assert.ok(await incoming.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await selection.click();
-      await filterDialog.getByRole("button", { name: /Выбранные участники/ }).click();
+      await selection.locator('option[value="selected"]').click();
       assert.ok(await anna.isChecked(), "reselecting the current mode must preserve selected participants");
     }
     assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
@@ -200,7 +201,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       return button?.getAttribute("aria-pressed") === "true" && !button.disabled;
     });
     assert.equal(await page.getByRole("button", { name: "Перенос или отмена урока" }).getAttribute("aria-pressed"), "true");
-    assert.match(await outgoing.innerText(), /Ученику/);
+    assert.equal(await outgoing.inputValue(), "student");
     await page.goBack();
     await page.waitForURL("**/schedule");
   } finally {
@@ -264,7 +265,7 @@ test("student and teacher see all categories disabled when device pushes are off
       await incoming.waitFor();
       await page.getByRole("status").filter({ hasText: "Уведомления отключены в настройках браузера" }).waitFor();
       assert.equal(await incoming.getByRole("button").count(), role === "student" ? 5 : 4);
-      assert.equal(await page.getByRole("button", { name: "Кому отправлять пуши" }).count(), 0);
+      assert.equal(await page.getByRole("combobox", { name: "Кому отправлять пуши" }).count(), 0);
       for (const button of await incoming.getByRole("button").all()) {
         assert.equal(await button.getAttribute("aria-pressed"), "false");
         assert.ok(await button.isDisabled());
@@ -289,19 +290,18 @@ test("student and teacher see all categories disabled when device pushes are off
       });
       const reminder = incoming.getByRole("button", { name: "Напоминания об уроках" });
       if (role === "teacher") await reminder.click();
-      const interval = incoming.getByRole("button", { name: "За сколько напоминать" });
+      const interval = incoming.getByRole("combobox", { name: "За сколько напоминать" });
       await interval.click();
-      const intervalDialog = page.getByRole("dialog", { name: "За сколько напоминать" });
-      await intervalDialog.waitFor();
-      assert.deepEqual(await intervalDialog.locator(".notification-choice-option").allTextContents(), [
+      assert.equal(await page.locator("dialog[open]").count(), 0);
+      assert.deepEqual(await interval.locator("option").allTextContents(), [
         "За 5 мин.", "За 10 мин.", "За 15 мин.", "За 20 мин.", "За 30 мин.", "За 45 мин.",
         "За 60 мин.", "За 2 часа", "За 3 часа", "За 4 часа", "За 5 часов", "За 6 часов",
         "За 12 часов", "За 24 часа",
       ]);
-      await intervalDialog.getByRole("button", { name: "За 10 мин.", exact: true }).click();
+      await interval.locator('option[value="10"]').click();
       await page.waitForFunction(() => {
         const trigger = document.querySelector('[aria-label="За сколько напоминать"]');
-        return !trigger?.disabled && trigger?.textContent.includes("За 10 мин.");
+        return !trigger?.disabled && trigger?.value === "10";
       });
       await Promise.all([
         page.waitForResponse(response => response.url().endsWith("/api/push/preferences/booking") && response.request().method() === "PUT"),

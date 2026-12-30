@@ -1,14 +1,17 @@
-import { For, Show, createSignal, createEffect, createMemo, createUniqueId } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo } from "solid-js";
 import { activeViewAccount, readViewSnapshot, saveViewSnapshot } from "../../shared/services/viewPreferenceSync.js";
 import { equalJson } from "../../shared/services/snapshotRows.js";
 import { request } from "../../shared/services/api.js";
 import Button from "../../shared/components/Button.jsx";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
-import IconButton from "../../shared/components/IconButton.jsx";
-import Modal from "../../shared/components/Modal.jsx";
-import { IconCheck, IconChevronDown, IconSearch as Search, IconX } from "../../shared/components/Icons.jsx";
+import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
+import { IconSearch as Search } from "../../shared/components/Icons.jsx";
 
+const topics = [
+  { title: "Чаты", keys: ["chat"] },
+  { title: "Расписание · получение", keys: ["reminder", "booking", "change", "balance"] },
+];
 const labels = {
   chat: "Сообщения в чатах",
   reminder: "Напоминания об уроках",
@@ -35,58 +38,6 @@ const endpoint = "/api/push/preferences";
 const pendingWrites = new Map();
 
 const participantRoles = [["student", "Ученики"], ["teacher", "Преподаватели"]];
-const recipientOptions = [
-  { value: "student", label: "Ученику", role: "student" },
-  { value: "teacher", label: "Учителю", role: "teacher" },
-  { value: "both", label: "Обоим" },
-];
-const reminderOptions = minutes.map(minute => ({ value: minute, label: reminderLabel(minute) }));
-
-// Reuse the native modal, branded close action and capsule counter for every
-// notification picker instead of letting the operating system draw the menu.
-function NotificationChoice(props) {
-  const [open, setOpen] = createSignal(false);
-  const descriptionId = createUniqueId();
-  const current = createMemo(() => props.options.find(option => option.value === props.value));
-  createEffect(() => props.disabled, disabled => {
-    if (disabled) setOpen(false);
-  });
-  const choose = value => {
-    setOpen(false);
-    if (!props.disabled && value !== props.value) props.onChange(value);
-  };
-  return <>
-    <Button class="notification-choice-trigger" variant="outline" aria-label={props.label}
-      aria-describedby={descriptionId} aria-haspopup="dialog" aria-expanded={String(open())}
-      disabled={props.disabled} onClick={() => setOpen(true)}>
-      <span id={descriptionId} class="notification-choice-copy" data-role={current()?.role}>
-        {current()?.label}
-        <Show when={current()?.count !== undefined}><CountBadge value={current().count} label="выбрано" /></Show>
-      </span>
-      <IconChevronDown size={16} aria-hidden="true" />
-    </Button>
-    <Show when={open() && !props.disabled}>
-      <Modal class="notification-choice-dialog" onClose={() => setOpen(false)}>
-        <header class="modal-head">
-          <h2>{props.label}</h2>
-          <IconButton aria-label="Закрыть" onClick={() => setOpen(false)}><IconX aria-hidden="true" /></IconButton>
-        </header>
-        <div class="notification-choice-options" role="group" aria-label={props.label}>
-          <For each={props.options} keyed={option => option.value}>{option =>
-            <Button class="notification-choice-option" variant="outline"
-              aria-pressed={String(option().value === props.value)} data-role={option().role}
-              onClick={() => choose(option().value)}>
-              <span class="notification-choice-copy">{option().label}
-                <Show when={option().count !== undefined}><CountBadge value={option().count} label="выбрано" /></Show>
-              </span>
-              <Show when={option().value === props.value}><IconCheck size={18} aria-hidden="true" /></Show>
-            </Button>
-          }</For>
-        </div>
-      </Modal>
-    </Show>
-  </>;
-}
 
 function ParticipantFilter(props) {
   const [query, setQuery] = createSignal("");
@@ -100,18 +51,19 @@ function ParticipantFilter(props) {
       .filter(group => group.people.length);
   });
   const selected = () => props.value.participant_ids;
-  const filterOptions = createMemo(() => [
-    { value: "all", label: "Все участники" },
-    { value: "selected", label: "Выбранные участники", count: selected()?.length ?? 0 },
-  ]);
   const choose = id => {
     const ids = selected() || [];
     props.save({ participant_ids: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id] });
   };
   return <div class="workspace-notification-options">
-    <NotificationChoice label={"Участники: " + props.label} disabled={props.busy}
-      value={selected() === null ? "all" : "selected"} options={filterOptions()}
-      onChange={value => props.save({ participant_ids: value === "all" ? null : [] })} />
+    <ToolbarSelect aria-label={"Участники: " + props.label} disabled={props.busy}
+      value={selected() === null ? "all" : "selected"} count={selected()?.length}
+      onChange={event => props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] })}>
+      <option value="all">Все участники</option>
+      <option value="selected" label="Выбранные участники">
+        Выбранные участники <CountBadge value={selected()?.length} label="выбрано" />
+      </option>
+    </ToolbarSelect>
     <DisclosurePanel open={selected() !== null} instant>
       <div class="workspace-timezone-choices">
         <label class="search workspace-search ui-toolbar-control">
@@ -219,51 +171,65 @@ export default function NotificationPreferences(props) {
   };
   return <>
     <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
+      <div class="settings-incoming" role="group" aria-label="Входящие уведомления">
+        <For each={topics}>{topic => {
+          const categories = createMemo(() => topic.keys.filter(key => Object.hasOwn(data().categories, key)));
+          return <Show when={categories().length}>
+            <div class="settings-notification-list" data-role={props.role} role="group" aria-label={topic.title}>
+              <h3 class="settings-zone-label">{topic.title}</h3>
+              <For each={categories()}>{category => {
+                const value = () => data().categories[category];
+                const enabled = () => props.deviceEnabled && value().enabled;
+                const description = () => category === "booking" ? bookingDescriptions[props.role]
+                  : category === "change" ? changeDescriptions[props.role] : undefined;
+                return <div class="workspace-settings-row">
+                  <div class="settings-device-copy">
+                    <strong>{labels[category]}</strong>
+                    <Show when={description()}><p>{description()}</p></Show>
+                  </div>
+                  <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(Boolean(enabled()))}
+                    disabled={incomingDisabled()} onClick={() => save(category, { enabled: !value().enabled })}>
+                    {enabled() ? "Включено" : "Выключено"}
+                  </Button>
+                  <Show when={Object.hasOwn(value(), "minutes")}>
+                    <div class="workspace-notification-options">
+                      <DisclosurePanel open={enabled()} instant>
+                        <ToolbarSelect aria-label="За сколько напоминать" disabled={incomingDisabled() || !enabled()}
+                          value={String(value().minutes)} onChange={event => save(category, { minutes: Number(event.currentTarget.value) })}>
+                          <For each={minutes}>{minute => <option value={minute}>{reminderLabel(minute)}</option>}</For>
+                        </ToolbarSelect>
+                      </DisclosurePanel>
+                    </div>
+                  </Show>
+                  <Show when={Object.hasOwn(value(), "participant_ids")}>
+                    <div class="workspace-notification-options">
+                      <DisclosurePanel open={enabled()} instant>
+                        <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={incomingDisabled() || !enabled()}
+                          save={patch => save(category, patch)} />
+                      </DisclosurePanel>
+                    </div>
+                  </Show>
+                </div>;
+              }}</For>
+            </div>
+          </Show>;
+        }}</For>
+      </div>
       <Show when={data().recipients}>
         <div class="workspace-settings-row settings-outgoing">
           <div class="settings-device-copy">
+            <h3 class="settings-zone-label">Расписание · отправка</h3>
             <strong>Кому отправлять пуши</strong>
-            <p>При записи, переносе и отмене. У получателей должны быть включены пуши этой категории.</p>
+            <p>При записи, переносе или отмене урока</p>
           </div>
-          <NotificationChoice label="Кому отправлять пуши" disabled={!ready()} value={data().recipients}
-            options={recipientOptions} onChange={recipients => save("lesson_recipients", { recipients })} />
+          <ToolbarSelect aria-label="Кому отправлять пуши" disabled={!ready()} value={data().recipients}
+            onChange={event => save("lesson_recipients", { recipients: event.currentTarget.value })}>
+            <option value="student" data-role="student">Ученику</option>
+            <option value="teacher" data-role="teacher">Учителю</option>
+            <option value="both">Обоим</option>
+          </ToolbarSelect>
         </div>
       </Show>
-      <div class="settings-notification-list" data-role={props.role} role="group" aria-label="Входящие уведомления">
-        <h3 class="settings-zone-label">Входящие пуши</h3>
-        <For each={Object.keys(labels).filter(category => Object.hasOwn(data().categories, category))}>{category => {
-          const value = () => data().categories[category];
-          const enabled = () => props.deviceEnabled && value().enabled;
-          const description = () => category === "booking" ? bookingDescriptions[props.role]
-            : category === "change" ? changeDescriptions[props.role] : undefined;
-          return <div class="workspace-settings-row">
-            <div class="settings-device-copy">
-              <strong>{labels[category]}</strong>
-              <Show when={description()}><p>{description()}</p></Show>
-            </div>
-            <Button class="push-toggle" aria-label={labels[category]} aria-pressed={String(Boolean(enabled()))}
-              disabled={incomingDisabled()} onClick={() => save(category, { enabled: !value().enabled })}>
-              {enabled() ? "Включено" : "Выключено"}
-            </Button>
-            <Show when={Object.hasOwn(value(), "minutes")}>
-              <div class="workspace-notification-options">
-                <DisclosurePanel open={enabled()} instant>
-                  <NotificationChoice label="За сколько напоминать" disabled={incomingDisabled() || !enabled()}
-                    value={value().minutes} options={reminderOptions} onChange={minutes => save(category, { minutes })} />
-                </DisclosurePanel>
-              </div>
-            </Show>
-            <Show when={Object.hasOwn(value(), "participant_ids")}>
-              <div class="workspace-notification-options">
-                <DisclosurePanel open={enabled()} instant>
-                  <ParticipantFilter label={labels[category]} people={data().participants} value={value()} busy={incomingDisabled() || !enabled()}
-                    save={patch => save(category, patch)} />
-                </DisclosurePanel>
-              </div>
-            </Show>
-          </div>;
-        }}</For>
-      </div>
     </Show>
     <Show when={error()}><p role="alert">{error()} <Button size="small" onClick={() => setRetry(value => value + 1)}>Обновить</Button></p></Show>
   </>;
