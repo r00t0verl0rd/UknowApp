@@ -11,6 +11,10 @@ class ChangedComponentsTests(unittest.TestCase):
     def assert_plan(self, paths, checks, images, services=None):
         self.assertEqual(classify(paths), (set(checks), set(images), set(images if services is None else services)))
 
+    def test_development_rules_are_documentation_only(self):
+        self.assert_plan(["AGENTS.md", "docs/development-quality.md"], set(), set())
+        self.assertEqual(browser_mode(["AGENTS.md"]), "none")
+
     def test_frontend_style_changes(self):
         self.assert_plan([CHAT_CSS], {"frontend", "browser"}, {"web_panel"})
         self.assertEqual(browser_mode([CHAT_CSS]), "chat-styles")

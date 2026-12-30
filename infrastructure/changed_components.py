@@ -45,7 +45,7 @@ BACKEND_LEAVES = {
 
 
 def documentation(path):
-    return path.startswith("docs/") or path.endswith("/README.md") or path == "README.md"
+    return path.startswith("docs/") or path.endswith("/README.md") or path in {"README.md", "AGENTS.md"}
 
 
 def frontend_test(path):

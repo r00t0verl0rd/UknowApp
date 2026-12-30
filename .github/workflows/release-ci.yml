@@ -4,8 +4,10 @@ name: Release validation
 on:
   workflow_dispatch:
   pull_request:
+    branches: [main, develop, test]
+    types: [opened, synchronize, reopened, ready_for_review, edited]
   push:
-    branches: [main, test]
+    branches: [main, develop, test]
     tags:
       - "release-check-*"
 
@@ -21,6 +23,7 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     outputs:
+      visual_base: ${{ steps.plan.outputs.visual_base }}
       frontend: ${{ steps.plan.outputs.frontend }}
       backend: ${{ steps.plan.outputs.backend }}
       browser_mode: ${{ steps.plan.outputs.browser_mode }}
@@ -43,6 +46,7 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           set -Eeuo pipefail
           baseline=""
@@ -52,7 +56,8 @@ jobs:
           else
             # Reuse only a successful push ancestor, never a failed/canceled SHA.
             branches=(main)
-            if [[ "$GITHUB_REF" == refs/heads/test ]]; then branches=(test main); fi
+            if [[ "$GITHUB_REF" == refs/heads/develop || "$GITHUB_BASE_REF" == develop ]]; then branches=(develop test main); fi
+            if [[ "$GITHUB_REF" == refs/heads/test || "$GITHUB_BASE_REF" == test ]]; then branches=(test main); fi
             for branch in "${branches[@]}"; do
               candidates=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/release-ci.yml/runs?branch=$branch&event=push&status=success&per_page=30" --jq '.workflow_runs[].head_sha') || candidates=""
               for sha in $candidates; do
@@ -66,6 +71,12 @@ jobs:
           plan=$(mktemp)
           python3 infrastructure/changed_components.py --ci "${extended[@]}" "$baseline" "$GITHUB_SHA" > "$plan"
           cat "$plan" >> "$GITHUB_OUTPUT"
+          # Visual comparisons are needed only on PRs touching UI inputs or the visual gate itself.
+          if [[ -n "$PR_BASE" ]]; then
+            if ! git diff --quiet "$PR_BASE" "$GITHUB_SHA" -- frontend/src frontend/public frontend/index.html frontend/package.json frontend/package-lock.json frontend/vite.config.js frontend/tests/visual-regression.mjs .github/workflows/frontend.yml .github/workflows/release-ci.yml; then
+              echo "visual_base=$PR_BASE" >> "$GITHUB_OUTPUT"
+            fi
+          fi
           {
             echo '### Selected release checks'
             echo "Baseline: ${baseline:-full validation}"
@@ -78,6 +89,7 @@ jobs:
     needs: changes
     uses: ./.github/workflows/frontend.yml
     with:
+      visual_base: ${{ needs.changes.outputs.visual_base }}
       frontend: ${{ needs.changes.outputs.frontend == 'true' }}
       backend: ${{ needs.changes.outputs.backend == 'true' }}
       backup: ${{ needs.changes.outputs.backup == 'true' }}
