@@ -72,6 +72,9 @@ async function capture(browser, url, scene, baseline) {
   try {
     await page.clock.setFixedTime(instant);
     await page.addInitScript(theme => {
+      // Theme preview samples are intentionally randomized by the application.
+      // Fix randomness only in this isolated screenshot context, not production.
+      Math.random = () => 0.375;
       localStorage.setItem("uknowapp-auth", "1");
       localStorage.setItem("uknowapp-theme-v2", theme);
       localStorage.setItem("uknowapp-push-disabled", "1");
