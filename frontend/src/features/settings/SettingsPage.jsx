@@ -187,7 +187,10 @@ function SectionHeading(props) {
   const Icon = props.icon;
   return <header class="settings-section-heading">
     <span class="settings-section-icon"><Icon size={20} aria-hidden="true" /></span>
-    <h2 id={props.id}>{props.title}</h2>
+    {props.description ? <div class="settings-device-copy">
+      <h2 id={props.id}>{props.title}</h2>
+      <p>{props.description}</p>
+    </div> : <h2 id={props.id}>{props.title}</h2>}
     {props.children}
   </header>;
 }
@@ -335,7 +338,7 @@ function ScheduleSettings(props) {
     });
   }
   return <section class="settings-section settings-schedule" aria-labelledby="settings-schedule-title">
-    <SectionHeading id="settings-schedule-title" title="Расписание школы" icon={Clock} />
+    <SectionHeading id="settings-schedule-title" title="Расписание школы" icon={Clock} description="Общие настройки для всей школы" />
     <div class="settings-rule-zone settings-rule-time">
     <div class="settings-device-copy">
       <h3 class="settings-zone-label" id="schedule-change-notice-label">Срок переноса и отмены</h3>
