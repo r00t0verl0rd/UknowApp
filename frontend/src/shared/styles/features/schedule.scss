@@ -504,35 +504,21 @@ body.schedule-pointer-lock {
   overscroll-behavior:none;
   touch-action:none;
 }
-@container (min-width:800px) {
+// Keep counter columns independent of sidebar width to avoid a second reflow
+// when the sidebar becomes a horizontal navigation bar.
+@media (min-width:641px) {
   .schedule-participant-counters {
     grid-template-columns:repeat(4, minmax(0, 1fr));
   }
 }
-@container (max-width:299px) {
+@media (max-width:320px) {
   .schedule-participant-counters {
     grid-template-columns:minmax(0, 1fr);
   }
 }
-@container (299px < width < 800px) {
-  .schedule-participant-counters--teacher [data-counter="active"] {
-    order:-2;
-  }
-  .schedule-participant-counters--teacher [data-counter="queue"] {
-    order:-1;
-  }
-}
-@container (max-width:299px) or (min-width:800px) {
-  .schedule-participant-counters [data-counter="active"] {
-    order:1;
-  }
-  .schedule-participant-counters :is([data-counter="available"], [data-counter="queue"]) {
-    order:2;
-  }
-  .schedule-participant-counters [data-counter="past"] {
-    order:3;
-  }
-}
+.schedule-participant-counters [data-counter="active"] { order:1; }
+.schedule-participant-counters :is([data-counter="available"], [data-counter="queue"]) { order:2; }
+.schedule-participant-counters [data-counter="past"] { order:3; }
 @media (max-width:640px) {
   .schedule-participant-counters {
     gap:6px;
