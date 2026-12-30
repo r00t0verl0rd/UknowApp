@@ -45,6 +45,18 @@ export function ParticipantFilter(props) {
   const selected = () => props.value.participant_ids ?? null;
   const selectedIds = createMemo(() => new Set(selected() || []));
   const selectedCount = () => selected() === null ? undefined : props.people.filter(person => selectedIds().has(person.id)).length;
+  const roleIds = role => props.people.filter(person => person.role === role).map(person => person.id);
+  const allInRole = role => roleIds(role).every(id => selectedIds().has(id));
+  const someInRole = role => roleIds(role).some(id => selectedIds().has(id));
+  const toggleRole = role => {
+    const ids = new Set(selected() || []);
+    const remove = allInRole(role);
+    for (const id of roleIds(role)) {
+      if (remove) ids.delete(id);
+      else ids.add(id);
+    }
+    props.save({ participant_ids: [...ids] });
+  };
   const choose = id => {
     const ids = selected() || [];
     props.save({ participant_ids: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id] });
@@ -70,6 +82,12 @@ export function ParticipantFilter(props) {
           <For each={selected() !== null ? groups() : []} keyed={group => group.role}>{group =>
             <div class="workspace-notification-group" data-role={group().role} role="group" aria-label={group().label}>
               <div class="workspace-notification-group-title">{group().label}</div>
+              <label class="ui-checkbox-row">
+                <input type="checkbox" aria-label={"Выбрать всех: " + group().label}
+                  checked={allInRole(group().role)}
+                  prop:indeterminate={someInRole(group().role) && !allInRole(group().role)}
+                  disabled={props.busy} onChange={() => toggleRole(group().role)} />
+              </label>
               <For each={group().people} keyed={person => person.id}>{person =>
                 <label class="ui-checkbox-row">
                   <input type="checkbox" checked={selectedIds().has(person().id)}
