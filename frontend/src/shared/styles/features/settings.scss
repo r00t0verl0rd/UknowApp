@@ -871,13 +871,4 @@
 }
 .settings-page .workspace-participant-choices .workspace-timezone-results { padding:0; }
 .settings-page .workspace-participant-choices .workspace-notification-group-title { padding:4px 8px; }
-.settings-page .settings-notification-list {
-  background:transparent;
-  border:0;
-  padding:0;
-}
-.settings-page .settings-notification-list + .settings-notification-list {
-  border-top:1px solid var(--ui-border);
-  padding-top:12px;
-  border-radius:0;
-}
+
