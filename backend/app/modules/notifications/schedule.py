@@ -118,7 +118,11 @@ def enqueue_due_reminders(now=None):
                 due = slot.starts_at - minutes * 60
                 if not setting["enabled"] or not 0 <= timestamp - due < 90:
                     continue
-                interval = f"{minutes} {plural(minutes, 'минуту', 'минуты', 'минут')}"
+                if minutes >= 120:
+                    hours = minutes // 60
+                    interval = f"{hours} {plural(hours, 'час', 'часа', 'часов')}"
+                else:
+                    interval = f"{minutes} {plural(minutes, 'минуту', 'минуты', 'минут')}"
                 body = f"Урок через {interval}"
                 if role == "teacher":
                     body += f": {short_name(name)}"
