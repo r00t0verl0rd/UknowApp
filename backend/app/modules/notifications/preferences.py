@@ -103,20 +103,23 @@ def get_preferences(principal: PanelUser, db: Db):
     return {"categories": result, "participants": people}
 
 
-def save_preference(db, principal, name, value):
+def save_preference(db, principal, name, value, *, commit=True):
     key, user_id, admin_id = owner(principal)
     insert = pg_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
     statement = insert(ViewPreference).values(account_key=key, name=name,
         user_id=user_id, admin_id=admin_id, value=json.dumps(value))
     db.execute(statement.on_conflict_do_update(index_elements=["account_key", "name"],
         set_={"value": statement.excluded.value}))
-    db.commit()
+    if commit:
+        db.commit()
     return value
 
 
 @router.put("/{category}")
 def set_preference(category: str, payload: CategoryInput, principal: PanelUser, db: Db):
-    if category not in available_categories(principal):
+    categories = ("booking", "change") if category == "lessons" else (category,)
+    if any(key not in available_categories(principal) for key in categories) or (
+            category == "lessons" and principal["role"] != "admin"):
         raise HTTPException(403, "Категория недоступна")
     role = principal["role"]
     value = {"enabled": payload.enabled}
@@ -130,6 +133,11 @@ def set_preference(category: str, payload: CategoryInput, principal: PanelUser, 
         value["participant_ids"] = ids if payload.audience == "all" else None
         if payload.audience != "all":
             value["audience"] = payload.audience
+    if category == "lessons":
+        result = {key: save_preference(db, principal, PUSH_CATEGORY_PREFIX + key, value, commit=False)
+                  for key in categories}
+        db.commit()
+        return result
     return save_preference(db, principal, PUSH_CATEGORY_PREFIX + category, value)
 
 

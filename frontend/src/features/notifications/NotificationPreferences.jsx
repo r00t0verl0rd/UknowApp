@@ -42,8 +42,9 @@ export function ParticipantFilter(props) {
     return participantRoles.map(([role, label]) => ({ role, label, people: grouped[role] }))
       .filter(group => group.people.length);
   });
-  const selected = () => props.value.participant_ids;
-  const selectedCount = () => selected() === null ? undefined : props.people.filter(person => selected()?.includes(person.id)).length;
+  const selected = () => props.value.participant_ids ?? null;
+  const selectedIds = createMemo(() => new Set(selected() || []));
+  const selectedCount = () => selected() === null ? undefined : props.people.filter(person => selectedIds().has(person.id)).length;
   const choose = id => {
     const ids = selected() || [];
     props.save({ participant_ids: ids.includes(id) ? ids.filter(item => item !== id) : [...ids, id] });
@@ -52,7 +53,7 @@ export function ParticipantFilter(props) {
     <ToolbarSelect name={props.name} aria-label={"Участники: " + props.label} disabled={props.busy}
       value={selected() === null ? (props.audience || "all") : "selected"} count={selectedCount()}
       onChange={event => props.onModeChange ? props.onModeChange(event.currentTarget.value) : props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] })}>
-      <option value="all">Все участники</option>
+      <option value="all">Всем участникам</option>
       <Show when={props.onModeChange}><option value="student">Только ученикам</option><option value="teacher">Только учителям</option></Show>
       <option value="selected" label="Выбранные участники">
         Выбранные участники <CountBadge value={selectedCount()} label="выбрано" />
@@ -71,7 +72,7 @@ export function ParticipantFilter(props) {
               <div class="workspace-notification-group-title">{group().label}</div>
               <For each={group().people} keyed={person => person.id}>{person =>
                 <label class="ui-checkbox-row">
-                  <input type="checkbox" checked={selected()?.includes(person().id) || false}
+                  <input type="checkbox" checked={selectedIds().has(person().id)}
                     disabled={props.busy} onChange={() => choose(person().id)} />
                   {person().full_name}
                 </label>
@@ -126,16 +127,17 @@ export default function NotificationPreferences(props) {
     if (incomingDisabled() || !data()) return;
     const current = session;
     const { key } = current;
-    const previous = data().categories[category];
+    const keys = category === "lessons" ? ["booking", "change"] : [category];
+    const previous = data().categories[keys[0]];
     const next = { ...previous, ...patch };
-    if (equalJson(previous, next)) return;
+    if (keys.every(key => equalJson(data().categories[key], next))) return;
     const revision = (current.revisions.get(category) || 0) + 1;
     current.revisions.set(category, revision);
     const latest = () => current.active && current.revisions.get(category) === revision;
-    const update = value => setData(source => equalJson(source.categories[category], value)
-      ? source : withSetting(source, category, value));
+    const update = values => setData(source => keys.reduce((result, key) =>
+      equalJson(result.categories[key], values[key]) ? result : withSetting(result, key, values[key]), source));
     setError("");
-    update(next);
+    update(Object.fromEntries(keys.map(key => [key, next])));
 
     // Keep edits interactive while serializing server writes in user order.
     const task = Promise.resolve(pendingWrites.get(key)).then(async () => {
@@ -144,12 +146,13 @@ export default function NotificationPreferences(props) {
         const value = await request(endpoint + "/" + category, {
           method: "PUT", body: JSON.stringify(next),
         });
-        current.confirmed = withSetting(current.confirmed, category, value);
+        const values = category === "lessons" ? value : { [category]: value };
+        current.confirmed = keys.reduce((result, key) => withSetting(result, key, values[key]), current.confirmed);
         saveViewSnapshot(key, endpoint, { ...current.confirmed, participants: [] });
-        if (latest()) update(value);
+        if (latest()) update(values);
       } catch (err) {
         if (latest()) {
-          update(current.confirmed.categories[category]);
+          update(current.confirmed.categories);
           setError(err.message);
         }
       }
@@ -183,9 +186,7 @@ export default function NotificationPreferences(props) {
     return relevant.some(value => value.participant_ids == null) ? null :
       [...new Set(relevant.flatMap(value => value.participant_ids))];
   };
-  const saveLesson = patch => {
-    for (const key of lessonKeys) save(key, patch);
-  };
+  const saveLesson = patch => save("lessons", patch);
   return <DisclosurePanel open={props.deviceEnabled}>
     <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
       <div class="settings-incoming" role="group" aria-label="Входящие уведомления">
@@ -196,7 +197,7 @@ export default function NotificationPreferences(props) {
               <div class="settings-device-copy">
                 <h3 class="settings-zone-label">{topic.title}</h3>
                 <Show when={props.role === "admin" && topic.keys.includes("booking")}>
-                  <p>Пуши себе о действиях пользователей в календаре</p>
+                  <p>Пуши себе о действиях участников и администраторов</p>
                 </Show>
               </div>
               <For each={categories()}>{category => {

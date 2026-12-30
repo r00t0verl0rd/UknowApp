@@ -271,7 +271,7 @@ function ScheduleSettings(props) {
   let active = true;
   let refreshVersion = 0;
   let controller;
-  async function refreshPolicy() {
+  async function refreshPolicy({ preserveError = false } = {}) {
     const version = ++refreshVersion;
     controller?.abort();
     const currentController = new AbortController();
@@ -287,7 +287,7 @@ function ScheduleSettings(props) {
         }
         return next;
       });
-      setError("");
+      if (!preserveError) setError("");
     } catch (err) {
       if (active && !currentController.signal.aborted && !policy()) setError(err.message);
     }
@@ -305,7 +305,7 @@ function ScheduleSettings(props) {
   function save(event) {
     const select = event.currentTarget;
     const field = select.name;
-    const value = field === "lesson_recipients" ? select.value : Number(select.value);
+    const value = Number(select.value);
     saveField(field, value);
   }
   function saveField(field, value) {
@@ -330,7 +330,7 @@ function ScheduleSettings(props) {
         setError(err.message);
       } finally {
         for (const [field, revision] of versions) if (saving.get(field) === revision) saving.delete(field);
-        if (active && !saving.size) void refreshPolicy();
+        if (active && !saving.size) void refreshPolicy({ preserveError: true });
       }
     });
   }
@@ -367,14 +367,14 @@ function ScheduleSettings(props) {
       <div class="workspace-settings-row settings-recipient-heading">
       <div class="settings-device-copy">
         <h3 id="lesson-recipients-label" class="settings-zone-label">Пуши участникам</h3>
-        <p id="lesson-recipients-description">О действиях любого администратора в календаре</p>
+        <p id="lesson-recipients-description">При изменении расписания администратором</p>
       </div>
       <Button class="push-toggle" aria-label="Пуши участникам" aria-pressed={String(policy()?.lesson_push_enabled !== false)}
         disabled={!policy()} onClick={() => saveField("lesson_push_enabled", policy()?.lesson_push_enabled === false)}>
         {policy()?.lesson_push_enabled !== false ? "Включено" : "Выключено"}
       </Button>
       </div>
-      <DisclosurePanel open={policy()?.lesson_push_enabled !== false} instant>
+      <DisclosurePanel open={Boolean(policy()) && policy()?.lesson_push_enabled !== false} instant>
       <div class="settings-recipient-options">
       <ParticipantFilter label="Пуши участникам" name="lesson_recipients"
         audience={policy()?.lesson_recipients === "both" ? "all" : policy()?.lesson_recipients}
