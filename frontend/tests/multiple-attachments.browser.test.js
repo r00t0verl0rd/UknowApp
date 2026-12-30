@@ -2076,8 +2076,8 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await saveDialog.evaluate(el => getComputedStyle(el).borderRadius), "12px");
     assert.ok(await saveDialog.locator(".modal-head h2").evaluate(el => {
       const style = getComputedStyle(el);
-      return style.fontSize === style.getPropertyValue("--type-title").trim();
-    }), "download title uses the shared dialog typography");
+      return style.fontSize === style.getPropertyValue("--type-section").trim();
+    }), "download title uses the compact popup typography");
     assert.ok(await saveDialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().width <= 300));
     assert.equal(await saveDialog.evaluate(el => el.classList.contains("role-student")), true,
       "download palette follows the sender, not the viewing admin");
@@ -2086,8 +2086,10 @@ test("responsive attachment gallery keeps previews, role color and original acti
       const bubble = getComputedStyle(document.querySelector(".chat-attachment-group.student"));
       return dialog.getPropertyValue("--chat-bubble-base").trim() === bubble.getPropertyValue("--chat-bubble-base").trim()
         && dialog.getPropertyValue("--chat-bubble-border").trim() === bubble.getPropertyValue("--chat-bubble-border").trim()
-        && dialog.backgroundImage.startsWith("linear-gradient");
-    }));
+        && dialog.backgroundImage === "none"
+        && dialog.backdropFilter === "blur(12px)"
+        && dialog.getPropertyValue("--popup-surface").trim() === bubble.getPropertyValue("--chat-bubble-base").trim();
+    }), "download uses the shared frosted surface with the sender palette");
     assert.equal(await shareButton.evaluate(el => el.getBoundingClientRect().height), 40);
     await saveDialog.getByText("Ожидаем ответ сервера").waitFor();
     assert.doesNotMatch(await saveDialog.innerText(), /Прошло|Прогресс|Скачено/);

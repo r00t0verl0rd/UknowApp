@@ -405,15 +405,11 @@
   margin:auto;
   padding:8px 12px;
   overflow-y:auto;
-  border:1px solid #d6a64d;
-  border-radius:16px;
-  background:var(--surface);
-  color:var(--ink);
+  @include primitives.popup-surface(color-mix(in srgb, var(--role-student) 72%, var(--role-student-border)));
   font-family:var(--font-family-ui);
   font-size:13px;
   font-weight:400;
   line-height:1.6;
-  box-shadow:var(--ui-shadow-raised);
 }
 .message-delivery-popover-heading {
   @include primitives.spread;

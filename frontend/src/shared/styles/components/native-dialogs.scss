@@ -1,51 +1,13 @@
 @use "../core/primitives";
-:root[data-theme="dark-soft"] {
-  & .confirm-delete-modal .modal-head h2,
-  & .confirm-delete-modal > .hint b {
-    color:var(--app-foreground);
-  }
-  & .confirm-delete-modal .btn.danger {
-    color:var(--app-foreground);
-    border-color:#97505c;
-    background:linear-gradient(110deg, #934656, #aa5967);
-    box-shadow:0 5px 16px rgba(0, 0, 0, 0.22);
-  }
-}
 .confirm-delete-modal {
-  .modal-head {
-    align-items:center;
-    margin-bottom:14px;
-  }
-  .modal-head h2 {
-    color:var(--ink);
-  }
   > .hint {
-    margin:0 0 20px;
-    font-size:13px;
-    line-height:1.6;
+    margin:0;
+    font-size:var(--type-body);
+    line-height:1.5;
   }
   > .hint b {
     color:var(--ink);
     font-weight:var(--type-heading-weight);
-  }
-  .modal-actions {
-    justify-content:flex-end;
-    gap:10px;
-  }
-  .btn {
-    min-height:42px;
-    padding:10px 15px;
-    border-radius:11px;
-  }
-  .btn.danger {
-    color:#fff;
-    border-color:#c95767;
-    background:linear-gradient(110deg, #bf5263, #d46b78);
-    box-shadow:0 5px 16px rgba(191, 82, 99, 0.19);
-  }
-  .btn.danger:hover:not(:disabled) {
-    background:linear-gradient(110deg, #a94455, #c45b69);
-    box-shadow:0 7px 19px rgba(191, 82, 99, 0.25);
   }
   .btn.danger svg {
     width:16px;
@@ -71,12 +33,14 @@
   overflow-y:auto;
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
-  border-radius:18px;
-  box-shadow:0 24px 70px rgb(0 0 0 / 24%);
   text-align:left;
+  // Full-screen attachment viewers have their own unblurred document surface.
+  &:where(:not(.chat-image-viewer)) {
+    @include primitives.popup-surface;
+  }
 }
 :root dialog.native-dialog::backdrop {
-  background:rgb(16 20 32 / 60%);
+  background:rgb(16 20 32 / 32%);
 }
 /* Единая кнопка закрытия диалогов. */
 /* Keep the same bordered action surface on all native dialog controls. */
@@ -112,9 +76,13 @@
     gap:8px;
     margin-bottom:10px;
   }
-  .modal-head > h2 {
+  .modal-head h2 {
     margin:0;
     min-width:0;
+    color:var(--purple);
+    font-size:var(--type-section);
+    font-weight:var(--type-heading-weight);
+    overflow-wrap:anywhere;
   }
   .modal-head > .ui-icon-button {
     --icon-action-size:var(--dialog-control-size);
@@ -266,12 +234,8 @@
   --dialog-edge:14px;
   padding:var(--dialog-edge);
   transform:none;
-  border:1px solid var(--ui-border);
-  border-radius:var(--ui-radius-lg);
-  background:var(--surface);
-  color:var(--ink);
-  box-shadow:var(--ui-shadow-raised);
 }
+
 :root dialog.native-dialog.native-feedback-dialog[open]:focus,
 :root dialog.native-dialog.native-feedback-dialog[open]:focus-visible {
   outline:none;
@@ -316,11 +280,6 @@
 :root dialog.native-dialog.modal:not([open]) {
   display:none;
 }
-:root dialog.native-dialog.modal[open] {
-  border:1px solid var(--ui-border);
-  background:var(--surface);
-  color:var(--ink);
-}
 :root dialog.native-dialog .modal-actions,
 :root dialog.native-dialog .modal-actions.credential-actions,
 :root dialog.native-dialog.confirm-delete-modal .modal-actions {
@@ -333,7 +292,7 @@
   flex:0 0 44px;
 }
 :root dialog.native-dialog.modal.native-feedback-error[open] {
-  border-color:var(--feedback-error-border);
+  border-color:color-mix(in srgb, var(--feedback-error) 72%, var(--feedback-error-border));
 }
 :root dialog.native-dialog.native-feedback-error .native-feedback-content > svg,
 :root dialog.native-dialog.native-feedback-error .native-feedback-copy h2 {
@@ -360,7 +319,6 @@
   max-width:calc(100vw - 24px);
   max-height:calc(100dvh - max(20px, env(safe-area-inset-top) + env(safe-area-inset-bottom)));
   padding:clamp(14px, 3vw, 20px);
-  border-radius:16px;
 }
 :root dialog.native-dialog.modal:is(.create-participant-modal, .participant-profile-modal) .modal-head {
   align-items:center;
@@ -477,15 +435,12 @@
    Keep the native top layer and system share flow, not the full form geometry. */
 :root dialog.native-dialog.modal.chat-download-dialog[open] {
   --dialog-control-size:36px;
+  --popup-surface:var(--chat-bubble-base, var(--surface));
   width:min(300px, calc(100vw - 24px));
   max-width:calc(100vw - 24px);
   padding:10px;
   border-radius:12px;
-  border-color:var(--chat-bubble-border, var(--ui-border));
-  background:linear-gradient(110deg,
-    var(--chat-bubble-base, var(--surface)),
-    var(--chat-bubble-end, var(--surface)));
-  box-shadow:var(--ui-shadow-raised);
+  border-color:color-mix(in srgb, var(--chat-bubble-accent, var(--role-teacher)) 72%, var(--chat-bubble-border, var(--role-teacher-border)));
 }
 :root dialog.native-dialog.chat-download-dialog {
   .modal-head {
@@ -494,7 +449,7 @@
   }
   .modal-head h2 {
     margin:0;
-    font-size:var(--type-title);
+    font-size:var(--type-section);
     line-height:1.25;
     font-weight:var(--type-heading-weight);
     color:var(--chat-bubble-accent, var(--ink));

@@ -137,7 +137,7 @@ export default function ScheduleDialogs(options) {
         </Modal>
       </Show>
       <Show when={options.confirmation()?.action === "choose"}>
-        <Modal role="dialog" labelledBy="free-slot-title" onClose={() => options.setConfirmation(null)}>
+        <Modal class="schedule-slot-dialog" role="dialog" labelledBy="free-slot-title" onClose={() => options.setConfirmation(null)}>
           <div class="modal-head"><h2 id="free-slot-title">Свободный слот</h2></div>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at} />
           <ToolbarSelect aria-label="Ученик для записи" value={String(options.confirmation().studentId ?? "")}
@@ -151,7 +151,8 @@ export default function ScheduleDialogs(options) {
             }</For>
           </ToolbarSelect>
           <div class="modal-actions">
-            <Button variant="ghost" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>
+            <Button variant="ghost" onClick={() => options.setConfirmation(null)}>Назад</Button>
+            <Button variant="danger" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>
               Закрыть слот
             </Button>
             <Button variant="primary" disabled={!options.confirmation().studentId}
@@ -159,7 +160,6 @@ export default function ScheduleDialogs(options) {
               Записать ученика
             </Button>
           </div>
-          <Button variant="ghost" onClick={() => options.setConfirmation(null)}>Назад</Button>
         </Modal>
       </Show>
       <Show when={options.confirmation() && options.confirmation().action !== "choose"}>

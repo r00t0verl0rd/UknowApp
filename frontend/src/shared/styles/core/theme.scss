@@ -1,13 +1,10 @@
 @use "../core/primitives";
-.sidebar,
-.modal,
-.credential-modal {
+.sidebar {
   background-color:var(--surface);
   border-color:var(--ui-border);
 }
 .sidebar,
-.student-card,
-.modal {
+.student-card {
   box-shadow:var(--ui-shadow-card);
 }
 .btn:not(.primary):not(.danger):not(.success),
@@ -159,15 +156,9 @@ a:focus-visible {
 
 }
 
-.sidebar,
-.credential-modal {
-  background-color:var(--surface);
-}
 :root:not([data-theme="dark-soft"]) {
   & .sidebar,
-  & .modal,
-  & .login-card,
-  & .credential-modal {
+  & .login-card {
     background-color:var(--surface);
   }
   & .sidebar {

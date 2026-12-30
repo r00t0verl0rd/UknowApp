@@ -1,7 +1,6 @@
 :root[data-theme="dark-soft"] {
   & .login-card,
-  & .user-list,
-  & .modal {
+  & .user-list {
     box-shadow:0 12px 35px rgba(0, 0, 0, 0.16);
     background:#202633;
     color:var(--app-foreground);

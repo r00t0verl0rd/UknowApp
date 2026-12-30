@@ -266,9 +266,7 @@
   max-height:calc(100dvh - 32px);
   overflow:auto;
   padding:18px;
-  border-color:var(--ui-border);
-  color:var(--ink);
-  background:var(--surface);
+  border-color:color-mix(in srgb, var(--role-admin) 72%, var(--role-admin-border));
 }
 .data-info-popover.message-delivery-popover ul {
   display:grid;
