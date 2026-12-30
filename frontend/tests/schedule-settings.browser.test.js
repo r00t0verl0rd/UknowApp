@@ -7,7 +7,7 @@ test("only administrators can configure the school-wide lesson change notice", {
   const port = 22275;
   const server = await preview({ preview: { host: "127.0.0.1", port, strictPort: true }, logLevel: "error" });
   let browser;
-  const policy = { lesson_recipients: "both", lesson_recipient_ids: null, student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
+  const policy = { lesson_push_enabled: true, lesson_recipients: "both", lesson_recipient_ids: null, student_change_notice_hours: 5, teacher_change_notice_hours: 5, teacher_move_limit: 5, student_move_limit: 5 };
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
     const settings = async (role, id = 1) => {
@@ -96,7 +96,7 @@ test("only administrators can configure the school-wide lesson change notice", {
     assert.deepEqual(policy.lesson_recipient_ids, [11]);
     await second.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await second.getByRole("checkbox", { name: "Виктория" }).waitFor();
-    await second.waitForFunction(() => document.querySelector(".settings-rule-recipients input[type=checkbox]")?.checked);
+    await second.waitForFunction(() => [...document.querySelectorAll(".settings-rule-recipients input[type=checkbox]")].some(input => input.checked));
     await second.close();
     const updates = { student_change_notice_hours: 72, teacher_change_notice_hours: 12,
       teacher_move_limit: 90, student_move_limit: 0 };
@@ -126,6 +126,16 @@ test("only administrators can configure the school-wide lesson change notice", {
     ]);
     assert.deepEqual(policy.lesson_recipient_ids, []);
     assert.ok(!await admin.getByRole("checkbox", { name: "Виктория" }).isChecked());
+    const toggle = admin.getByRole("button", { name: "Пуши участникам", exact: true });
+    await Promise.all([
+      admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().postDataJSON()?.lesson_push_enabled === false),
+      toggle.click(),
+    ]);
+    assert.equal(policy.lesson_push_enabled, false);
+    await Promise.all([
+      admin.waitForResponse(r => r.url().endsWith("/api/schedule/settings") && r.request().postDataJSON()?.lesson_push_enabled === true),
+      toggle.click(),
+    ]);
     await filter.selectOption("all");
     await admin.waitForFunction(() => document.querySelector('[aria-label="Участники: Пуши участникам"]')?.value === "all");
     await admin.close();

@@ -34,7 +34,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     const participants = [{ id: 12, role: "student", full_name: "Анна" }, { id: 11, role: "teacher", full_name: "Виктория" }];
     const categories = { chat: { enabled: true }, booking: { enabled: false, participant_ids: null },
       change: { enabled: false, participant_ids: null } };
-    let recipients = "both";
+    const policy = { lesson_recipients: "both", lesson_recipient_ids: null, lesson_push_enabled: true };
     const queries = [];
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
@@ -52,11 +52,15 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       if (path === "/api/push/subscribe") return route.fulfill({ json: { ok: true } });
       if (path === "/api/push/preferences") return route.fulfill({ json: { categories, participants } });
       if (path === "/api/schedule/settings") {
-        if (route.request().method() === "PUT") recipients = route.request().postDataJSON().lesson_recipients;
-        return route.fulfill({ json: { lesson_recipients: recipients } });
+        if (route.request().method() === "PUT") Object.assign(policy, route.request().postDataJSON());
+        return route.fulfill({ json: policy });
       }
       if (path.startsWith("/api/push/preferences/")) {
         const name = path.split("/").at(-1);
+        if (name === "lessons") {
+          categories.booking = categories.change = route.request().postDataJSON();
+          return route.fulfill({ json: { booking: categories.booking, change: categories.change } });
+        }
         categories[name] = route.request().postDataJSON();
         return route.fulfill({ json: categories[name] });
       }
@@ -84,7 +88,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await page.getByRole("region", { name: "Уведомления", exact: true }).count(), 1);
     assert.equal(await page.getByRole("region", { name: "Микшер темы", exact: true }).count(), 1);
     assert.equal(await page.getByRole("region", { name: "Часовой пояс", exact: true }).count(), 1);
-    const change = page.getByRole("button", { name: "Перенос или отмена урока" });
+    const change = page.getByRole("button", { name: "Запись, перенос и отмена уроков" });
     const master = page.locator(".settings-notifications > .settings-section-heading > .push-toggle");
     await page.locator(".settings-incoming").waitFor({ state: "attached" });
     assert.equal(await master.getAttribute("aria-pressed"), "false");
@@ -104,10 +108,8 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       assert.ok(await incoming.evaluate(el => el.closest(".ui-disclosure-panel").inert));
     };
     await checkCollapsed();
-    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Пуши участникам", exact: true });
-    assert.equal(await outgoing.inputValue(), "both");
-    assert.equal(await outgoing.getAttribute("aria-describedby"), "lesson-recipients-description");
-    assert.equal(await page.locator("#lesson-recipients-description").innerText(), "О действиях любого администратора в календаре");
+    const outgoing = page.getByRole("region", { name: "Расписание школы" }).getByRole("combobox", { name: "Участники: Пуши участникам", exact: true });
+    assert.equal(await outgoing.inputValue(), "all");
     await outgoing.click();
     assert.equal(await page.locator("dialog[open]").count(), 0);
     assert.ok(await outgoing.evaluate(el => {
@@ -115,7 +117,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       return el.matches(":open") && Math.abs(row.left - field.left) < 10 &&
         (Math.abs(row.top - field.bottom) < 16 || Math.abs(el.options[2].getBoundingClientRect().bottom - field.top) < 16);
     }));
-    assert.deepEqual(await outgoing.locator("option").evaluateAll(items => items.map(o => o.dataset.role || "")), ["", "student", "teacher"]);
+    assert.deepEqual(await outgoing.locator("option").evaluateAll(items => items.map(o => o.value)), ["all", "student", "teacher", "selected"]);
     await page.keyboard.press("Escape");
     assert.ok(await outgoing.evaluate(el => document.activeElement === el));
     await outgoing.click();
@@ -123,19 +125,18 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
       page.waitForResponse(response => response.url().endsWith("/api/schedule/settings") && response.request().method() === "PUT"),
       outgoing.locator('option[value="student"]').click(),
     ]);
-    assert.equal(recipients, "student");
+    assert.equal(policy.lesson_recipients, "student");
     await master.click();
     await change.waitFor();
     const chats = incoming.getByRole("group", { name: "Чаты", exact: true });
     const lessons = incoming.getByRole("group", { name: "Уроки" });
     assert.equal(await chats.getByRole("button", { name: "Сообщения в чатах" }).count(), 1);
-    assert.equal(await lessons.getByRole("button").count(), 2);
-    assert.match(await lessons.innerText(), /Пуши себе о действиях пользователей в календаре/);
+    assert.equal(await lessons.getByRole("button").count(), 1);
     assert.equal(await incoming.locator('[name="lesson_recipients"]').count(), 0);
     assert.equal(await change.getAttribute("aria-pressed"), "false");
     await change.click();
-    await page.waitForFunction(() => document.querySelector('[aria-label="Перенос или отмена урока"]')?.getAttribute("aria-pressed") === "true");
-    const selection = page.getByRole("combobox", { name: "Участники: Перенос или отмена урока" });
+    await page.waitForFunction(() => document.querySelector('[aria-label="Запись, перенос и отмена уроков"]')?.getAttribute("aria-pressed") === "true");
+    const selection = page.getByRole("combobox", { name: "Участники: Запись, перенос и отмена уроков" });
     const badge = selection.locator("..").locator(":scope > .ui-count-badge");
     await selection.click();
     assert.equal(await page.locator("dialog[open]").count(), 0);
@@ -143,7 +144,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.ok(await selection.evaluate(el => document.activeElement === el));
     await selection.click();
     await selection.locator('option[value="selected"]').click();
-    const directory = page.getByRole("group", { name: "Выбор участников: Перенос или отмена урока" });
+    const directory = page.getByRole("group", { name: "Выбор участников: Запись, перенос и отмена уроков" });
     await directory.waitFor();
     const students = directory.getByRole("group", { name: "Ученики", exact: true });
     const teachers = directory.getByRole("group", { name: "Преподаватели", exact: true });
@@ -154,41 +155,41 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await teachers.getAttribute("data-role"), "teacher");
     assert.equal(await badge.textContent(), "0");
     assert.equal(await incoming.getByText(/Нет участников — нет пушей|Пуши об уроках с любым|Действия участников и других админов|Общие и личные чаты/).count(), 0);
-    const search = page.getByRole("searchbox", { name: "Поиск: Перенос или отмена урока" });
+    const search = page.getByRole("searchbox", { name: "Поиск: Запись, перенос и отмена уроков" });
     await search.fill("викт");
     assert.equal(await students.count(), 0);
     assert.ok(await victoria.isVisible());
     await search.fill("");
     await anna.waitFor();
     await Promise.all([
-      page.waitForResponse(response => response.url().endsWith("/api/push/preferences/change") &&
+      page.waitForResponse(response => response.url().endsWith("/api/push/preferences/lessons") &&
         response.request().postDataJSON().participant_ids?.includes(12)),
       anna.press("Space"),
     ]);
     await page.waitForFunction(() => {
-      const filter = document.querySelector('[aria-label="Участники: Перенос или отмена урока"]');
+      const filter = document.querySelector('[aria-label="Участники: Запись, перенос и отмена уроков"]');
       return !filter?.disabled && filter?.parentElement.querySelector(":scope > .ui-count-badge")?.textContent === "1";
     });
-    assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
+    assert.deepEqual(categories.change, { enabled: true, participant_ids: [12], audience: "all" });
     assert.equal(await badge.textContent(), "1");
     assert.ok(!(await selection.innerText()).includes("(1)"));
     assert.ok(await anna.isChecked());
-    assert.equal(await directory.getByRole("checkbox", { name: /Выбрать всех/ }).count(), 0);
+    assert.equal(await directory.getByRole("checkbox", { name: /Выбрать всех/ }).count(), 2);
     await Promise.all([
-      page.waitForResponse(r => r.url().endsWith("/api/push/preferences/change") &&
+      page.waitForResponse(r => r.url().endsWith("/api/push/preferences/lessons") &&
         r.request().postDataJSON().participant_ids?.length === 2),
-      victoria.check(),
+      teachers.getByRole("checkbox", { name: "Выбрать всех: Преподаватели" }).check(),
     ]);
     assert.ok(await anna.isChecked() && await victoria.isChecked());
     await search.fill("викт");
     await Promise.all([
-      page.waitForResponse(r => r.url().endsWith("/api/push/preferences/change") &&
+      page.waitForResponse(r => r.url().endsWith("/api/push/preferences/lessons") &&
         r.request().postDataJSON().participant_ids?.length === 1),
-      victoria.uncheck(),
+      teachers.getByRole("checkbox", { name: "Выбрать всех: Преподаватели" }).uncheck(),
     ]);
     await search.fill("");
     assert.ok(await anna.isChecked() && !await victoria.isChecked());
-    assert.equal(await directory.getByRole("checkbox", { name: /Выбрать всех/ }).count(), 0);
+    assert.equal(await directory.getByRole("checkbox", { name: /Выбрать всех/ }).count(), 2);
     for (const [theme, width] of [["Светлая", 390], ["Тёмная", 768], ["Тёмная", 1280]]) {
       await page.getByRole("button", { name: theme, exact: true }).click();
       await page.setViewportSize({ width, height: 900 });
@@ -207,23 +208,21 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
           getComputedStyle(el, "::after").content === "none";
       }));
       assert.ok(await incoming.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-      await selection.click();
-      await selection.locator('option[value="selected"]').click();
-      assert.ok(await anna.isChecked(), "reselecting the current mode must preserve selected participants");
+      assert.ok(await anna.isChecked(), "viewport changes must preserve selected participants");
     }
-    assert.deepEqual(categories.booking, { enabled: false, participant_ids: null });
+    assert.deepEqual(categories.booking, categories.change);
     assert.equal(await page.getByRole("button", { name: "Напоминания об уроках" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: "Изменение баланса занятий" }).count(), 0);
     await master.click();
     await page.waitForFunction(() => document.querySelector(".settings-notifications > .settings-section-heading > .push-toggle")?.getAttribute("aria-pressed") === "false");
     await checkCollapsed();
-    const closedFilter = page.locator('[aria-label="Участники: Перенос или отмена урока"]');
+    const closedFilter = page.locator('[aria-label="Участники: Запись, перенос и отмена уроков"]');
     assert.ok(await closedFilter.isDisabled());
     assert.ok(await closedFilter.evaluate(el => el.closest(".ui-disclosure-panel").inert));
-    assert.deepEqual(categories.change, { enabled: true, participant_ids: [12] });
+    assert.deepEqual(categories.change, { enabled: true, participant_ids: [12], audience: "all" });
     await master.click();
     await page.waitForFunction(() => {
-      const button = document.querySelector('[aria-label="Перенос или отмена урока"]');
+      const button = document.querySelector('[aria-label="Запись, перенос и отмена уроков"]');
       return button?.getAttribute("aria-pressed") === "true" && !button.disabled;
     });
     await selection.waitFor();
@@ -232,10 +231,10 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     await page.reload();
     await page.locator(".settings-page").waitFor();
     await page.waitForFunction(() => {
-      const button = document.querySelector('[aria-label="Перенос или отмена урока"]');
+      const button = document.querySelector('[aria-label="Запись, перенос и отмена уроков"]');
       return button?.getAttribute("aria-pressed") === "true" && !button.disabled;
     });
-    assert.equal(await page.getByRole("button", { name: "Перенос или отмена урока" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.getByRole("button", { name: "Запись, перенос и отмена уроков" }).getAttribute("aria-pressed"), "true");
     assert.equal(await outgoing.inputValue(), "student");
     await page.goBack();
     await page.waitForURL("**/schedule");

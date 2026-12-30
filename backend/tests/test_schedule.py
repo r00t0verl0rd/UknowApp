@@ -580,6 +580,7 @@ def test_schedule_push_events_are_portable(school, tmp_path, monkeypatch, lesson
 
 def shared_notice_policy(hours, teacher_limit=5, student_limit=5):
     return {
+        "lesson_push_enabled": True,
         "lesson_recipients": "both",
         "lesson_recipient_ids": None,
         "change_notice_hours": hours,
