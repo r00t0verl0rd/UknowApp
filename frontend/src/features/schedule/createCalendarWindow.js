@@ -94,6 +94,7 @@ export function createCalendarWindow(options) {
     observedElement = element;
     const grid = element?.querySelector(".schedule-calendar");
     if (!grid) return;
+    let measureFrame = null;
     const measure = () => {
       const width = grid.querySelector("[data-calendar-date]")?.getBoundingClientRect().width;
       if (!width || !element.clientWidth) return;
@@ -116,15 +117,23 @@ export function createCalendarWindow(options) {
         } else goToToday();
       } else if (!adjusting && previous && previous !== width) {
         element.scrollLeft *= width / previous;
-        handleCalendarScroll();
+        // Resizing is not navigation: preserve the visible day without shifting the virtual window.
+        options.setVisibleDayOffset(options.dayRangeStart() + dayIndex(element.scrollLeft));
       }
     };
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => {
+      if (measureFrame !== null) return;
+      measureFrame = requestAnimationFrame(() => {
+        measureFrame = null;
+        measure();
+      });
+    });
     observer.observe(element);
     observer.observe(grid);
     measure();
     onCleanup(() => {
       observer.disconnect();
+      if (measureFrame !== null) cancelAnimationFrame(measureFrame);
       cancelAnimationFrame(frame);
       adjusting = false;
       savedView = { scale: Number(element.style.getPropertyValue("--schedule-scale")) || 1, top: element.scrollTop, left: element.scrollLeft };

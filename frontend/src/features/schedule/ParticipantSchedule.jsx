@@ -16,6 +16,8 @@ import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
 
+const counterFitFrames = new WeakMap();
+
 function FitScheduleText(props) {
   let host, label;
   createEffect(() => props.text, () => {
@@ -25,6 +27,10 @@ function FitScheduleText(props) {
       if (disposed || !host.clientWidth) return;
       if (host.closest(".schedule-participant-counters")) {
         const group = host.closest(".schedule-participant-counters");
+        if (counterFitFrames.has(group)) return;
+        counterFitFrames.set(group, requestAnimationFrame(() => {
+        counterFitFrames.delete(group);
+        if (!group.isConnected) return;
         const labels = [...group.querySelectorAll("dt .schedule-fit-text > span")];
         labels.forEach(item => { item.style.fontSize = ""; });
         const size = Math.min(...labels.map(item => {
@@ -33,6 +39,7 @@ function FitScheduleText(props) {
           return width > 0 ? base * Math.min(1, item.parentElement.clientWidth / width) : base;
         }));
         if (Number.isFinite(size) && size > 0) labels.forEach(item => { item.style.fontSize = size + "px"; });
+        }));
         return;
       }
       label.style.fontSize = "";
