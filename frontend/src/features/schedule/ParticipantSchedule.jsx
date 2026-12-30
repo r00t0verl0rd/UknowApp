@@ -424,7 +424,7 @@ export default function ParticipantSchedule(props) {
           <Show when={moveReceipt().quota}><MovePills quota={moveReceipt().quota} /></Show>
         </div>
       </Show>
-      <ScheduleDialogs scheduleData={scheduleData} restriction={restriction} setRestriction={setRestriction}
+      <ScheduleDialogs now={now} scheduleData={scheduleData} restriction={restriction} setRestriction={setRestriction}
         confirmation={confirmation} setConfirmation={setConfirmation} formError={formError}
         busy={busy} changeSlot={changeSlot} />
     </div>

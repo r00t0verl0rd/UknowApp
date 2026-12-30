@@ -24,6 +24,7 @@ DURATION = 50 * 60
 DEFAULT_CHANGE_NOTICE_HOURS = 5
 
 
+BOOKING_GRACE_SECONDS = 300
 MOVE_PERIOD = 30 * 86400
 MOVE_LIMITS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90)
 
@@ -361,6 +362,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         "student_name": student_name if participant.role == "teacher" else None,
         "student_id": slot.student_id if participant.role == "teacher" else None,
         "revision": slot.revision,
+        "free_change_until": slot.booking_grace_until if role != "admin" and slot.booking_grace_actor == participant.id else None,
         "can_change": slot.starts_at > now,
     } for slot, student_name in rows]}
 
@@ -485,6 +487,9 @@ def move_lesson(db, slot, payload, role):
             target.student_id = slot.student_id
             target.status = "booked"
             target.revision += 1
+            target.booking_grace_until = slot.booking_grace_until
+            target.booking_grace_actor = slot.booking_grace_actor
+            slot.booking_grace_until = slot.booking_grace_actor = None
             slot.student_id = None
             slot.status = "open" if role == "student" else "closed"
             return
@@ -557,13 +562,15 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         notice = policy[f"{principal['role']}_change_notice_hours"]
         if notice and slot.starts_at - now < notice * 3600:
             raise HTTPException(409, {"code": "change_notice", "message": change_notice_message(notice)})
-        quota = move_quota(db.get(User, actor), policy, now, consume=True)
+        free_change = slot.booking_grace_actor == actor and now < (slot.booking_grace_until or 0)
+        quota = move_quota(db.get(User, actor), policy, now, consume=not free_change)
     if staff_cancel or payload.action == "cancel":
         # Removing the booking restores one available lesson in student_totals.
         # A separate grant would count the refund twice.
         if slot.status != "booked":
             raise HTTPException(409, "Запись уже отменена")
         slot.student_id = None
+        slot.booking_grace_until = slot.booking_grace_actor = None
         slot.status = "closed" if staff_cancel else "open"
     elif moving:
         if student_move and slot.status != "booked":
@@ -579,6 +586,8 @@ def change_slot(slot_id: UUID, payload: SlotChange, principal: PanelUser, db: Db
         ensure_no_overlap(db, LessonSlot.student_id, student_id, slot.starts_at, role=principal["role"])
         slot.student_id = student_id
         slot.status = "booked"
+        slot.booking_grace_actor = actor
+        slot.booking_grace_until = int(now) + BOOKING_GRACE_SECONDS if actor is not None else None
     slot.revision += 1
     notification_start = int(payload.starts_at.timestamp()) if moving else slot.starts_at
     commit(db, teacher_id=teacher_id, student_id=student_id, refresh_balance=refund)

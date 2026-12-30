@@ -121,6 +121,7 @@ export function MovePills(props) {
 
 export default function ScheduleDialogs(options) {
   const quota = () => options.scheduleData()?.move_quota;
+  const freeChange = () => (options.confirmation()?.block.free_change_until ?? 0) * 1000 > (options.now?.()?.getTime() ?? Date.now());
   const studentChoice = () => ["cancel", "select_move"].includes(options.confirmation()?.action) || Boolean(options.confirmation()?.target);
   const destinations = createMemo(() => {
     if (!studentChoice()) return [];
@@ -179,14 +180,14 @@ export default function ScheduleDialogs(options) {
       </Show>
       <Show when={options.confirmation() && !["choose", "select_move"].includes(options.confirmation().action)}>
         <ConfirmDialog
-          confirmDisabled={["move", "cancel", "cancel_and_close"].includes(options.confirmation().action) && options.confirmation().block.status === "booked" && quota()?.remaining === 0}
+          confirmDisabled={["move", "cancel", "cancel_and_close"].includes(options.confirmation().action) && options.confirmation().block.status === "booked" && quota()?.remaining === 0 && !freeChange()}
           titleId="schedule-confirmation-title"
           hideTitle={options.confirmation().action === "cancel"}
           describedBy="schedule-confirmation-description"
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
           cancelLabel={options.confirmation().action === "cancel" ? "Перенести" : options.confirmation().action === "close" ? "Отмена" : "Назад"}
-          cancelDisabled={options.confirmation().action === "cancel" && quota()?.remaining === 0}
+          cancelDisabled={options.confirmation().action === "cancel" && quota()?.remaining === 0 && !freeChange()}
           onCancel={() => options.confirmation().action === "cancel" ? options.setConfirmation(current => ({ ...current, action: "select_move" })) : options.setConfirmation(null)}
           tone={options.confirmation().action === "cancel" ? "ghost" : ["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
@@ -199,6 +200,7 @@ export default function ScheduleDialogs(options) {
           <Show when={quota() && options.confirmation().block.status === "booked" &&
               (studentChoice() || options.confirmation().action === "move")}>
             <MovePills quota={quota()} />
+            <Show when={freeChange()}><span>Перенос или отмена без расхода лимита в течение 5 минут после записи.</span></Show>
           </Show>
           <Show when={options.confirmation().action === "cancel_past"}>
             <strong class="schedule-refund-name">{options.confirmation().studentName}</strong>

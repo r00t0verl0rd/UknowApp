@@ -210,6 +210,8 @@ class LessonSlot(Base):
     ends_at: Mapped[int] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(String(12), default="open")
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    booking_grace_until: Mapped[int | None] = mapped_column(BigInteger)
+    booking_grace_actor: Mapped[int | None] = mapped_column(Integer)
 
 
 class Conversation(Base):

@@ -813,11 +813,16 @@ def test_personal_move_limits(school, lesson_time, monkeypatch):
     move = {"action": "move", "revision": 2, "starts_at": later.isoformat(), "target_id": dest, "target_revision": 1}
     assert send(school, "PATCH", 13, "/slots/" + source, move).status_code == 404
     assert send(school, "PATCH", 12, "/slots/" + source, {**move, "target_revision": 3}).status_code == 409
-    quota = send(school, "PATCH", 12, "/slots/" + source, move).json()["move_quota"]
+    free = send(school, "PATCH", 12, "/slots/" + source, move).json()["move_quota"]
+    assert free["remaining"] == 1
+    clock = schedule.time()
+    monkeypatch.setattr(schedule, "time", lambda: clock + 301)
+    reverse = {**move, "target_id": source, "starts_at": lesson_time.isoformat(), "target_revision": 3}
+    quota = send(school, "PATCH", 12, "/slots/" + dest, reverse).json()["move_quota"]
     assert quota["remaining"] == 0
-    back = {**move, "target_id": source, "starts_at": lesson_time.isoformat(), "target_revision": 3}
-    assert send(school, "PATCH", 12, "/slots/" + dest, back).json()["detail"]["code"] == "move_limit"
-    assert send(school, "PATCH", 11, "/slots/" + dest, back).json()["move_quota"]["remaining"] == 1
+    back = {**move, "revision": 4, "target_revision": 3}
+    assert send(school, "PATCH", 12, "/slots/" + source, back).json()["detail"]["code"] == "move_limit"
+    assert send(school, "PATCH", 11, "/slots/" + source, back).json()["move_quota"]["remaining"] == 1
     assert send(school, "GET", 12).json()["move_quota"] == quota
     monkeypatch.setattr(schedule, "time", lambda: quota["resets_at"] + 30 * 86400)
     renewed = send(school, "GET", 12).json()["move_quota"]

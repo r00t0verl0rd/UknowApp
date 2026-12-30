@@ -196,6 +196,13 @@ def migrate_teacher_student_notes(connection):
 
 
 # Не меняйте старые ID миграций; новые добавляйте в конец.
+def add_booking_grace(connection):
+    columns = {col["name"] for col in inspect(connection).get_columns("lesson_slots")}
+    for name, kind in (("booking_grace_until", "BIGINT"), ("booking_grace_actor", "INTEGER")):
+        if name not in columns:
+            connection.execute(text(f"ALTER TABLE lesson_slots ADD COLUMN {name} {kind}"))
+
+
 MIGRATIONS = (
     ("2026-11-22-login-lookup", migrate_login_keys),
     ("2026-11-22-remove-interactive-boards", remove_board_tables),
@@ -228,6 +235,7 @@ MIGRATIONS = (
     ("2026-12-31-school-lesson-recipients", add_school_lesson_recipients),
     ("2026-12-31-school-lesson-recipient-ids", add_school_lesson_recipient_ids),
     ("2026-12-31-school-lesson-push-enabled", add_school_lesson_push_enabled),
+    ("2026-12-31-booking-grace", add_booking_grace),
 )
 
 
