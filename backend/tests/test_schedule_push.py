@@ -319,3 +319,22 @@ def test_student_lesson_change_push(api, monkeypatch, role, action, title, body)
                     int(datetime.now(UTC).timestamp()), (role, actor_id))
     assert [(uid, payload["title"], payload["body"]) for recipient, uid, payload in jobs()
             if recipient == "student"] == [(student_id, title, body)]
+
+
+def test_extended_reminder_intervals(api, monkeypatch):
+    accounts, users, sessions = clients(api, monkeypatch)
+    student = accounts["student"]
+    for minutes in (5, 10, 15, 20, 30, 45, 60, 120, 180, 240, 300, 360, 720, 1440):
+        assert category(student, "reminder", enabled=True, minutes=minutes)["minutes"] == minutes
+        assert student.get("/api/push/preferences").json()["categories"]["reminder"]["minutes"] == minutes
+    assert student.put("/api/push/preferences/reminder",
+        json={"enabled": True, "minutes": 90}).status_code == 422
+    now = datetime.now(UTC)
+    start = int(now.timestamp()) + 1440 * 60
+    slot_id = str(uuid4())
+    with sessions() as db:
+        db.add(LessonSlot(id=slot_id, teacher_id=users["teacher-one"], student_id=users["student-one"],
+                          starts_at=start, ends_at=start + 3000, status="booked"))
+        db.commit()
+    enqueue_due_reminders(now)
+    assert [(role, payload["body"]) for role, _, payload in jobs()] == [("student", "Урок через 24 часа")]
