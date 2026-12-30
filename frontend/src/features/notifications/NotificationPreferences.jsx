@@ -33,6 +33,8 @@ const participantRoles = [["student", "Ученики"], ["teacher", "Препо
 
 export function ParticipantFilter(props) {
   const [query, setQuery] = createSignal("");
+  const outgoing = () => props.name === "lesson_recipients";
+  const audienceLabels = () => outgoing() ? ["Всем участникам", "Только ученикам", "Только учителям", "Выбранным участникам"] : ["Всех участников", "Только учеников", "Только учителей", "Выбранных участников"];
   const groups = createMemo(() => {
     const term = query().trim().toLocaleLowerCase("ru");
     const grouped = { student: [], teacher: [] };
@@ -65,10 +67,10 @@ export function ParticipantFilter(props) {
     <ToolbarSelect name={props.name} aria-label={"Участники: " + props.label} disabled={props.busy}
       value={selected() === null ? (props.audience || "all") : "selected"} count={selectedCount()}
       onChange={event => props.onModeChange ? props.onModeChange(event.currentTarget.value) : props.save({ participant_ids: event.currentTarget.value === "all" ? null : [] })}>
-      <option value="all">Всем участникам</option>
-      <Show when={props.onModeChange}><option value="student">Только ученикам</option><option value="teacher">Только учителям</option></Show>
-      <option value="selected" label="Выбранные участники">
-        Выбранные участники <CountBadge value={selectedCount()} label="выбрано" />
+      <option value="all">{audienceLabels()[0]}</option>
+      <Show when={props.onModeChange}><option value="student">{audienceLabels()[1]}</option><option value="teacher">{audienceLabels()[2]}</option></Show>
+      <option value="selected" label={audienceLabels()[3]}>
+        {audienceLabels()[3]} <CountBadge value={selectedCount()} label="выбрано" />
       </option>
     </ToolbarSelect>
     <DisclosurePanel open={selected() !== null} instant>
