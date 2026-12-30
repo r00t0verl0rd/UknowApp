@@ -213,14 +213,14 @@ test("panoramas and tall screenshots keep their full aspect ratio and bounded he
 });
 
 
-test("focus outlines use a neutral palette rather than purple or selection colors", () => {
+test("focus outlines use the dedicated focus palette rather than selection colors", () => {
   const root = path.join(frontend, "src/shared/styles");
   const walk = dir => readdirSync(dir, { withFileTypes:true }).flatMap(entry => {
     const file = path.join(dir, entry.name);
     return entry.isDirectory() ? walk(file) : /\.(scss|css)$/.test(file) ? [file] : [];
   });
   const tokens = readFileSync(path.join(root, "core/tokens.scss"), "utf8");
-  assert.match(tokens, /--ui-focus-color: #78655F;/);
+  assert.match(tokens, /--ui-focus-color: #78658E;/);
   assert.match(tokens, /--ui-focus-color: #a0aec0;/);
   for (const file of walk(root)) {
     const css = readFileSync(file, "utf8");
