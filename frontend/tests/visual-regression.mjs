@@ -102,7 +102,7 @@ async function capture(browser, url, scene, baseline) {
       }
       await page.locator(target).waitFor({ timeout: 8000 });
       if (scene.screen === "settings") {
-        await page.getByRole("group", { name: "Входящие уведомления" }).waitFor({ timeout: 8000 });
+        await page.locator(".settings-incoming").waitFor({ state: "attached", timeout: 8000 });
         if (scene.role === "admin") await page.waitForFunction(() => !document.querySelector('[name="student_change_notice_hours"]')?.disabled
           && Boolean(document.querySelector('[name="student_change_notice_hours"]')));
       }

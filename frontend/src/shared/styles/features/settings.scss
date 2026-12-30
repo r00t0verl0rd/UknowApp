@@ -794,8 +794,9 @@
   padding:16px;
   align-content:start;
 }
-.settings-timezone { --settings-section-gap:0; }
-.settings-timezone > .settings-section-heading { margin-bottom:var(--settings-gap); }
+.settings-timezone, .settings-notifications { --settings-section-gap:0; }
+:is(.settings-timezone, .settings-notifications) > .settings-section-heading { margin-bottom:var(--settings-gap); }
+.settings-notifications > .ui-disclosure-panel > .ui-disclosure-content > * { margin-block-start:var(--settings-gap); }
 .settings-page .settings-section-heading { gap:12px; }
 .settings-page .settings-section-icon { flex-basis:42px; height:42px; }
 .settings-page .settings-notifications > .workspace-notification-options {

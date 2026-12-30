@@ -157,7 +157,7 @@ export default function NotificationPreferences(props) {
       if (pendingWrites.get(key) === task) pendingWrites.delete(key);
     });
   };
-  return <>
+  return <DisclosurePanel open={props.deviceEnabled}>
     <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
       <div class="settings-incoming" role="group" aria-label="Входящие уведомления">
         <For each={topics}>{topic => {
@@ -207,5 +207,5 @@ export default function NotificationPreferences(props) {
       </div>
     </Show>
     <Show when={error()}><p role="alert">{error()} <Button size="small" onClick={() => setRetry(value => value + 1)}>Обновить</Button></p></Show>
-  </>;
+  </DisclosurePanel>;
 }
