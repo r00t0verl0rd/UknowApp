@@ -27,7 +27,7 @@ DEFAULTS = {
 
 class CategoryInput(BaseModel):
     enabled: bool
-    minutes: ReminderMinutes = 30
+    minutes: ReminderMinutes = 60
     participant_ids: Annotated[list[Annotated[int, Field(gt=0)]] | None, Field(max_length=1000)] = None
 
 
@@ -36,7 +36,7 @@ def category_setting(role, category, raw=None):
         return {"enabled": False}
     default = {"enabled": DEFAULTS[role][category]}
     if category == "reminder":
-        default["minutes"] = 30
+        default["minutes"] = 60
     if role == "admin" and category != "chat":
         default["participant_ids"] = None
     if raw is not None:
