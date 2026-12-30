@@ -26,8 +26,8 @@ export default function ConfirmDialog(options) {
       labelledBy={options.titleId}
       describedBy={options.describedBy}
     >
-      <div class="modal-head">
-        <h2 id={options.titleId}>{options.title}</h2>
+      <div class="modal-head" style={options.hideTitle ? { "justify-content": "flex-end" } : undefined}>
+        <h2 id={options.titleId} style={options.hideTitle ? { position: "absolute", width: "1px", height: "1px", overflow: "hidden", "clip-path": "inset(50%)" } : undefined}>{options.title}</h2>
         {options.dismissible !== false && (
           <IconButton aria-label="Закрыть" disabled={options.busy} onClick={options.onClose}>
             <X />

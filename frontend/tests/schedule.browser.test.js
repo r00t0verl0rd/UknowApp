@@ -260,9 +260,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await mover.locator(".schedule-free-time-block.is-booked").click();
     const modal = mover.getByRole("alertdialog");
     assert.match(await modal.locator(".schedule-move-pills").textContent(), /5 из 5.*Обновление/);
-    await modal.getByRole("combobox").selectOption("next");
     await modal.getByRole("button", { name: "Перенести", exact: true }).click();
-    assert.match(await mover.locator(".schedule-move-receipt").textContent(), /4 из 5.*Обновление/);
+    await mover.getByRole("dialog", { name: "Выберите время переноса" }).getByRole("button").filter({ hasNotText: "Назад" }).filter({ hasText: /\d{2}:\d{2}/ }).click();
+    await modal.getByRole("button", { name: "Перенести", exact: true }).click();
+    assert.match(await mover.locator(".schedule-move-receipt").textContent(), /Урок перенесён.*4 из 5.*Обновление лимита/);
     await mover.close();
 
     const admin = await calendar("admin");
@@ -1103,6 +1104,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const cancelBooking = studentCancel.getByRole("button", { name: "Отменить", exact: true });
     assert.ok(await cancelBooking.evaluate(button => button.scrollWidth <= button.clientWidth + 1));
     await cancelBooking.click();
+    assert.match(await student.locator(".schedule-move-receipt").textContent(), /Запись отменена/);
     await student.getByRole("button", { name: /Свободное,.*13:00/ }).waitFor();
     assert.deepEqual(actions, ["grant", "open", "book", "move", "cancel"]);
     const days = student.locator("[data-calendar-date]");

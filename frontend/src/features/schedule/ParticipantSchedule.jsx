@@ -169,8 +169,9 @@ export default function ParticipantSchedule(props) {
     clearOverlap();
     try {
       const result = await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
-      if (result?.move_quota) {
-        setMoveReceipt(result.move_quota);
+      const receiptLabel = { book: "Запись на урок подтверждена", move: body?.target_id || result?.move_quota ? "Урок перенесён" : "Время изменено", cancel: "Запись отменена", cancel_and_close: "Запись отменена, слот закрыт", cancel_past: "Урок отменён", close: "Слот закрыт", open: "Слот открыт" }[body?.action];
+      if (receiptLabel) {
+        setMoveReceipt({ label: receiptLabel, quota: result?.move_quota });
         overlapTimer = window.setTimeout(clearOverlap, 5000);
       }
       if (path.startsWith("/students/") || body?.action === "cancel_past") setBalanceRefreshing(true);
@@ -419,8 +420,8 @@ export default function ParticipantSchedule(props) {
       </Show>
       <Show when={props.open && moveReceipt()}>
         <div class="schedule-move-receipt" role="status">
-          Урок перенесён
-          <MovePills quota={moveReceipt()} />
+          {moveReceipt().label}
+          <Show when={moveReceipt().quota}><MovePills quota={moveReceipt().quota} /></Show>
         </div>
       </Show>
       <ScheduleDialogs scheduleData={scheduleData} restriction={restriction} setRestriction={setRestriction}
