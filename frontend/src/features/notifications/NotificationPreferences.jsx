@@ -57,9 +57,6 @@ function ParticipantFilter(props) {
     </ToolbarSelect>
     <DisclosurePanel open={selected() !== null} instant>
       <div class="workspace-timezone-choices">
-        <p class="notification-filter-hint" role="status">{selected()?.length
-          ? "Пуши об уроках с любым из выбранных участников."
-          : "Нет участников — нет пушей."}</p>
         <label class="search workspace-search ui-toolbar-control">
           <Search aria-hidden="true" />
           <input type="search" disabled={props.busy} value={query()} onInput={event => setQuery(event.currentTarget.value)}
