@@ -196,9 +196,6 @@ export default function NotificationPreferences(props) {
             <div class="settings-notification-list" data-role={props.role} role="group" aria-label={topic.title}>
               <div class="settings-device-copy">
                 <h3 class="settings-zone-label">{topic.title}</h3>
-                <Show when={props.role === "admin" && topic.keys.includes("booking")}>
-                  <p>Пуши себе о действиях участников и администраторов</p>
-                </Show>
               </div>
               <For each={categories()}>{category => {
                 if (combined() && category === "booking") return <div class="workspace-settings-row">
