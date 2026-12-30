@@ -789,9 +789,9 @@
 .settings-left {
   display:contents;
 }
-.settings-notifications { order:0; }
-.settings-personal { order:1; }
-.settings-appearance { order:2; }
+.settings-appearance { order:0; }
+.settings-notifications { order:1; }
+.settings-personal { order:2; }
 @container (min-width: 720px) and (max-width: 1119.98px) {
   .settings-layout {
     grid-template-columns:repeat(2, minmax(0, 1fr));
