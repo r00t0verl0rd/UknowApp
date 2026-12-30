@@ -166,10 +166,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     if (status !== "live") assert.notDeepEqual(colors[0].rgb, colors[1].rgb);
     for (const { rgb: [r, g, b], glow } of colors) {
       const palette = {
-        open: [[224, 237, 235], [41, 61, 64]],
-        booked: [[245, 233, 219], [57, 51, 47]],
+        open: [[214, 232, 196], [41, 61, 64]],
+        booked: [[255, 214, 173], [57, 51, 47]],
         live: [[255, 130, 40]],
-        past: [[240, 228, 237], [56, 48, 62]],
+        past: [[244, 205, 215], [56, 48, 62]],
       };
       assert.ok(palette[status].some(([red, green, blue]) => r === red && g === green && b === blue),
         `Unexpected ${status} color: ${r}, ${g}, ${b}`);
