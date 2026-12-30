@@ -51,6 +51,8 @@ def lesson_push(db, category, action, teacher_id, student_id, start, actor):
             policy = db.get(ScheduleSettings, 1)
             if policy:
                 audience, selected = policy.lesson_recipients, policy.lesson_recipient_ids
+                if not policy.lesson_push_enabled:
+                    audience = "none"
         names = dict(db.execute(select(User.id, User.full_name).where(
             User.id.in_((teacher_id, student_id)),
         )).all())

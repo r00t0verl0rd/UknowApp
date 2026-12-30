@@ -141,6 +141,16 @@ def add_school_lesson_recipients(connection):
     connection.execute(prefs.delete().where(legacy))
 
 
+def add_school_lesson_push_enabled(connection):
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from app.models import ScheduleSettings
+
+    table = ScheduleSettings.__table__
+    if "lesson_push_enabled" not in {col["name"] for col in inspect(connection).get_columns(table.name)}:
+        Operations(MigrationContext.configure(connection)).add_column(table.name, table.c.lesson_push_enabled)
+
+
 def add_school_lesson_recipient_ids(connection):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
@@ -217,6 +227,7 @@ MIGRATIONS = (
     ("2026-12-30-teacher-student-notes", migrate_teacher_student_notes),
     ("2026-12-31-school-lesson-recipients", add_school_lesson_recipients),
     ("2026-12-31-school-lesson-recipient-ids", add_school_lesson_recipient_ids),
+    ("2026-12-31-school-lesson-push-enabled", add_school_lesson_push_enabled),
 )
 
 

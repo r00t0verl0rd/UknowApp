@@ -366,10 +366,18 @@ function ScheduleSettings(props) {
     </div>
     </div>
     <div class="settings-rule-zone settings-rule-recipients">
+      <div class="workspace-settings-row settings-recipient-heading">
       <div class="settings-device-copy">
         <h3 id="lesson-recipients-label" class="settings-zone-label">Пуши участникам</h3>
         <p id="lesson-recipients-description">О действиях любого администратора в календаре</p>
       </div>
+      <Button class="push-toggle" aria-label="Пуши участникам" aria-pressed={String(policy()?.lesson_push_enabled !== false)}
+        disabled={!policy()} onClick={() => saveField("lesson_push_enabled", policy()?.lesson_push_enabled === false)}>
+        {policy()?.lesson_push_enabled !== false ? "Включено" : "Выключено"}
+      </Button>
+      </div>
+      <DisclosurePanel open={policy()?.lesson_push_enabled !== false} instant>
+      <div class="settings-recipient-options">
       <ToolbarSelect name="lesson_recipients" aria-labelledby="lesson-recipients-label" aria-describedby="lesson-recipients-description"
         disabled={!policy()} value={policy()?.lesson_recipients ?? "both"} onChange={save}>
         <option value="both">Ученикам и учителям</option>
@@ -383,6 +391,8 @@ function ScheduleSettings(props) {
         value={{ participant_ids: policy()?.lesson_recipient_ids ?? null }}
         busy={!policy() || props.participantsLoading}
         save={patch => saveField("lesson_recipient_ids", patch.participant_ids)} />
+      </div>
+      </DisclosurePanel>
     </div>
     {error() && <p role="alert">{error()} {!policy() && <Button onClick={() => setLoadVersion(v => v + 1)}>Повторить</Button>}</p>}
   </section>;
