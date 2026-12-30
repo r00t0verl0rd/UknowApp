@@ -159,11 +159,25 @@ export default function NotificationPreferences(props) {
       if (pendingWrites.get(key) === task) pendingWrites.delete(key);
     });
   };
+  const combined = () => props.role === "admin" &&
+    ["booking", "change"].every(key => Object.hasOwn(data()?.categories || {}, key));
+  const lessonKeys = ["booking", "change"];
+  const lessonEnabled = () => props.deviceEnabled && lessonKeys.some(key => data().categories[key].enabled);
+  const lessonParticipants = () => {
+    const values = lessonKeys.map(key => data().categories[key]);
+    const active = values.filter(value => value.enabled);
+    const relevant = active.length ? active : values;
+    return relevant.some(value => value.participant_ids == null) ? null :
+      [...new Set(relevant.flatMap(value => value.participant_ids))];
+  };
+  const saveLesson = patch => {
+    for (const key of lessonKeys) save(key, patch);
+  };
   return <DisclosurePanel open={props.deviceEnabled}>
     <Show when={data()} fallback={<p role="status">{error() ? "Не удалось загрузить уведомления." : "Загрузка уведомлений…"}</p>}>
       <div class="settings-incoming" role="group" aria-label="Входящие уведомления">
         <For each={topics}>{topic => {
-          const categories = createMemo(() => topic.keys.filter(key => Object.hasOwn(data().categories, key)));
+          const categories = createMemo(() => topic.keys.filter(key => Object.hasOwn(data().categories, key) && !(combined() && key === "change")));
           return <Show when={categories().length}>
             <div class="settings-notification-list" data-role={props.role} role="group" aria-label={topic.title}>
               <div class="settings-device-copy">
@@ -173,6 +187,20 @@ export default function NotificationPreferences(props) {
                 </Show>
               </div>
               <For each={categories()}>{category => {
+                if (combined() && category === "booking") return <div class="workspace-settings-row">
+                  <div class="settings-device-copy"><strong>Запись, перенос и отмена уроков</strong></div>
+                  <Button class="push-toggle" aria-label="Запись, перенос и отмена уроков" aria-pressed={String(Boolean(lessonEnabled()))}
+                    disabled={incomingDisabled()} onClick={() => saveLesson({ enabled: !lessonEnabled(), participant_ids: lessonParticipants() })}>
+                    {lessonEnabled() ? "Включено" : "Выключено"}
+                  </Button>
+                  <div class="workspace-notification-options">
+                    <DisclosurePanel open={lessonEnabled()} instant>
+                      <ParticipantFilter label="Запись, перенос и отмена уроков" people={data().participants}
+                        value={{ participant_ids: lessonParticipants() }} busy={incomingDisabled() || !lessonEnabled()}
+                        save={patch => saveLesson({ ...patch, enabled: true })} />
+                    </DisclosurePanel>
+                  </div>
+                </div>;
                 const value = () => data().categories[category];
                 const enabled = () => props.deviceEnabled && value().enabled;
                 return <div class="workspace-settings-row">
