@@ -765,7 +765,7 @@
   padding:var(--settings-zone-padding);
   border:1px solid color-mix(in srgb, var(--zone-accent, var(--settings-accent)) var(--settings-zone-border-mix, 12%), var(--ui-border));
   border-radius:var(--settings-zone-radius);
-  background:color-mix(in srgb, var(--zone-accent, var(--settings-accent)) var(--settings-zone-tint, 3%), var(--surface-soft));
+  background:color-mix(in srgb, var(--zone-accent, var(--settings-accent)) var(--settings-zone-tint, 3%), var(--settings-zone-surface, var(--surface-soft)));
 }
 .settings-page .settings-rule-zone {
   display:grid;
@@ -839,12 +839,14 @@
 
 /* Keep the input surface readable and separate from the inactive switch. */
 :root[data-theme] .settings-page {
+  --settings-zone-surface:var(--surface-input);
   --settings-control-bg:var(--surface-input);
   --settings-switch-off:color-mix(in srgb, var(--muted) 25%, var(--surface));
   --settings-control-text:var(--ink);
   --settings-control-arrow:var(--muted);
 }
 :root[data-theme="dark-soft"] .settings-page {
+  --settings-zone-surface:var(--surface-soft);
   --settings-zone-tint:8%;
   --settings-zone-border-mix:25%;
   --settings-control-bg:color-mix(in srgb, var(--muted) 32%, var(--surface));
