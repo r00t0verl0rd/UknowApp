@@ -3,6 +3,7 @@ import { effectiveTimezone } from "../../shared/services/timezone.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
+import { IconPlusMinus } from "../../shared/components/Icons.jsx";
 import { request } from "../../shared/services/api.js";
 import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
@@ -338,7 +339,11 @@ export default function ParticipantSchedule(props) {
               class={balancePending() ? "is-loading" : undefined}
               aria-busy={String(balancePending() || switchingParticipant())} aria-haspopup="dialog"
               aria-expanded={String(Boolean(grant()))} aria-controls={grant() ? "schedule-balance-popover" : undefined}
-              onClick={openGrant}>Урок +/-</Button>
+              aria-label="Уроки — изменить баланс" title="Начислить или списать уроки"
+              onClick={openGrant}>
+              <IconPlusMinus aria-hidden="true" />
+              Уроки
+            </Button>
           </div>
         } balance={
           <Show when={grant()}>

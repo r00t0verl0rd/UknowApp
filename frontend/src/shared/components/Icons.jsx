@@ -171,6 +171,13 @@ export const IconPlus = icon("plus", () => (
     <path d="M12 5v14" />
   </>
 ));
+export const IconPlusMinus = icon("plus-minus", () => (
+  <>
+    <path d="M5 9h14" />
+    <path d="M12 3v12" />
+    <path d="M5 21h14" />
+  </>
+));
 export const IconSearch = icon("search", () => (
   <>
     <circle cx="11" cy="11" r="8" />

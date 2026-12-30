@@ -266,11 +266,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await mover.close();
 
     const admin = await calendar("admin");
-    const balanceButton = admin.getByRole("button", { name: "Урок +/-", exact: true });
+    const balanceButton = admin.getByRole("button", { name: "Уроки — изменить баланс", exact: true });
     const picker = admin.getByRole("group", { name: "Список участников" });
     const search = admin.getByRole("searchbox", { name: "Поиск участника по имени" });
     await picker.getByRole("button", { name: "Тестовый ученик", exact: true }).waitFor();
     assert.ok(await balanceButton.isDisabled());
+    assert.equal((await balanceButton.innerText()).trim(), "Уроки");
+    assert.equal(await balanceButton.locator(":scope > svg.lucide-plus-minus[aria-hidden=true]").count(), 1);
     assert.deepEqual(await picker.getByRole("button").allTextContents(),
       ["Другой ученик", "Тестовый ученик", "Ученик без уроков", "Тестовый учитель"]);
     assert.equal(await picker.locator(".schedule-participant-group-label").count(), 0);
