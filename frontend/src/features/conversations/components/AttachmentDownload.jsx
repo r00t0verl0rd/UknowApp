@@ -115,7 +115,6 @@ function StandaloneDownload(options) {
       </Show>
     </div>
     <div class="modal-actions">
-      <Button variant="ghost" onClick={options.onClose}>Отмена</Button>
       <Button variant="primary" disabled={!file() || Boolean(error()) || sharing()} onClick={share}>Сохранить</Button>
     </div>
   </Modal>;

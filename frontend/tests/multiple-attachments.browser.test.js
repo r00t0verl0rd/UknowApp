@@ -2072,7 +2072,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     assert.equal(await progress.getAttribute("aria-valuenow"), null, "unknown total has no invented percentage");
     assert.equal(await shareButton.isEnabled(), false);
     assert.equal(await saveDialog.locator("h2").innerText(), "Скачивание");
-    assert.equal(await saveDialog.locator(".modal-actions > .btn.ghost").innerText(), "Отмена");
+    assert.equal(await saveDialog.locator(".modal-actions > .btn").count(), 1);
     assert.equal(await saveDialog.evaluate(el => getComputedStyle(el).borderRadius), "12px");
     assert.ok(await saveDialog.locator(".modal-head h2").evaluate(el => {
       const style = getComputedStyle(el);
@@ -2232,7 +2232,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await tapThrough(".chat-viewer-rotate");
     await imageViewer.locator('.chat-viewer-stage[data-turns="1"]').waitFor({ timeout:3000 });
     await tapThrough(".chat-viewer-toolbar .chat-media-download");
-    await saveDialog.getByRole("button", { name:"Отмена", exact:true }).tap();
+    await saveDialog.getByRole("button", { name:"Закрыть сохранение", exact:true }).tap();
     await tapThrough(".chat-viewer-chrome-toggle");
     await imageViewer.locator(".chat-viewer-toolbar").waitFor({ state:"hidden" });
     await page.touchscreen.tap(195, 422);
@@ -2250,7 +2250,7 @@ test("responsive attachment gallery keeps previews, role color and original acti
     await saveDialog.waitFor();
     assert.equal(await saveDialog.evaluate(el => el.classList.contains("role-student")), true,
       "viewer download keeps the attachment sender palette");
-    await saveDialog.getByRole("button", { name: "Отмена", exact: true }).click();
+    await saveDialog.getByRole("button", { name: "Закрыть сохранение", exact: true }).click();
     await saveDialog.waitFor({ state: "detached" });
     assert.equal(await iosViewer.count(), 1, "cancel returns to the original viewer");
     await iosSave.click();

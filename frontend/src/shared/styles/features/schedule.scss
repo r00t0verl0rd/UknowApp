@@ -219,7 +219,7 @@
   overflow-anchor:none;
   > .ui-disclosure-content {
     position:relative;
-    // Keep the divider above opaque weekend tracks at fractional zoom.
+    // Keep the divider above the scrolling grid at fractional zoom.
     &::after {
       content:"";
       position:absolute;
@@ -326,7 +326,8 @@
   touch-action:pan-x pan-y pinch-zoom;
 }
 .schedule-calendar-day-track.is-weekend {
-  background-color:color-mix(in srgb, var(--surface-soft) 42%, var(--surface));
+  --schedule-grid-tint:11%;
+  --schedule-grid-minor:28%;
 }
 .schedule-calendar-notice {
   margin:7px 2px 0;
@@ -755,7 +756,7 @@ body.schedule-pointer-lock {
   position:absolute;
   inset:0;
   pointer-events:none;
-  background-color:color-mix(in srgb, var(--purple) 7%, transparent);
+  background-color:color-mix(in srgb, var(--purple) var(--schedule-grid-tint, 7%), transparent);
   background-image:
     repeating-linear-gradient(
       to bottom,
@@ -764,7 +765,7 @@ body.schedule-pointer-lock {
     ),
     repeating-linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--ui-border) 20%, transparent) 0 1px,
+      color-mix(in srgb, var(--ui-border) var(--schedule-grid-minor, 20%), transparent) 0 1px,
       transparent 1px var(--schedule-five-minute-height)
     );
   border-left:1px solid var(--ui-border);
@@ -821,6 +822,7 @@ body.schedule-pointer-lock {
 }
 .schedule-counter-popover table {
   width:100%;
+  table-layout:auto;
   border-collapse:collapse;
   font-size:12px;
 }
@@ -831,6 +833,11 @@ body.schedule-pointer-lock {
 }
 .schedule-counter-popover :is(th, td):last-child {
   text-align:right;
+}
+.schedule-counter-popover:not(.schedule-lesson-popover) :is(th, td):nth-child(2) {
+  width:1%;
+  white-space:nowrap;
+  overflow-wrap:normal;
 }
 .schedule-counter-popover tbody tr {
   border-top:1px solid var(--ui-border);

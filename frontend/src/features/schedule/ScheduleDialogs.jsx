@@ -186,9 +186,9 @@ export default function ScheduleDialogs(options) {
           describedBy="schedule-confirmation-description"
           title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
           confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
-          cancelLabel={options.confirmation().action === "cancel" ? "Перенести" : options.confirmation().action === "close" ? "Отмена" : "Назад"}
+          cancelLabel="Перенести"
           cancelDisabled={options.confirmation().action === "cancel" && quota()?.remaining === 0 && !freeChange()}
-          onCancel={() => options.confirmation().action === "cancel" ? options.setConfirmation(current => ({ ...current, action: "select_move" })) : options.setConfirmation(null)}
+          onCancel={options.confirmation().action === "cancel" ? () => options.setConfirmation(current => ({ ...current, action: "select_move" })) : undefined}
           tone={options.confirmation().action === "cancel" ? "ghost" : ["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
           onClose={() => options.setConfirmation(null)}

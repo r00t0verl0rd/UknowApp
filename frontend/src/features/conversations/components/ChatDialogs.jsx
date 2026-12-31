@@ -100,9 +100,6 @@ export default function ChatDialogs(options) {
               </div>
             </FormField>
             <div class="modal-actions">
-              <Button variant="ghost" disabled={options.creating} onClick={() => options.setModal(null)}>
-                Отмена
-              </Button>
               <Button type="submit" variant="primary" disabled={options.creating || !selectedParticipantId()}>
                 {options.creating ? "Открываем…" : "Создать диалог"}
               </Button>

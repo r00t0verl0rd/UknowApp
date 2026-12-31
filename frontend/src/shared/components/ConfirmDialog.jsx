@@ -4,8 +4,7 @@ import Button from "./Button.jsx";
 import IconButton from "./IconButton.jsx";
 import { IconX as X } from "./Icons.jsx";
 
-// Диалог подтверждения действия: заголовок, пояснение, «Отмена» и кнопка подтверждения.
-// Пока выполняется действие (busy), закрытие и обе кнопки заблокированы.
+// A second footer action is for navigation or dialogs without a close icon.
 export default function ConfirmDialog(options) {
   const description = children(() => options.children);
   const confirmContent = () =>
@@ -37,9 +36,11 @@ export default function ConfirmDialog(options) {
       {description() != null && <div class="hint" id={options.describedBy}>{description()}</div>}
       {options.preview}
       <div class="modal-actions">
-        <Button variant="ghost" onClick={options.onCancel ?? options.onClose} disabled={options.busy || options.cancelDisabled}>
-          {options.cancelLabel ?? "Отмена"}
-        </Button>
+        {(options.onCancel || options.dismissible === false) && (
+          <Button variant="ghost" onClick={options.onCancel ?? options.onClose} disabled={options.busy || options.cancelDisabled}>
+            {options.cancelLabel ?? "Отмена"}
+          </Button>
+        )}
         <Button variant={options.tone ?? "danger"} onClick={options.onConfirm} disabled={options.busy || options.confirmDisabled}>
           {confirmContent()}
         </Button>

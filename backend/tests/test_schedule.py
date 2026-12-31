@@ -26,7 +26,7 @@ from app.modules.auth.service import require_panel_user
 from app.modules.dependencies import get_db
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import Session
 from test_sqlite_to_postgres import target  # noqa: F401
 
@@ -406,6 +406,22 @@ def test_counter_deadline_is_independent_of_visible_days(school, lesson_time, mo
     assert data["next_counter_change_at"] is None
 
 
+def test_one_schedule_read_per_participant(school):
+    statements = []
+
+    def record_read(conn, cursor, statement, params, context, many):
+        statements.append(statement)
+
+    event.listen(school.state.engine, "before_cursor_execute", record_read)
+    try:
+        for actor, suffix in [(1, "?participant_id=11"), (11, ""), (12, ""), (1, "?participant_id=12&include_slots=false")]:
+            statements.clear()
+            assert send(school, "GET", actor, suffix).is_success
+            assert len(statements) == 1
+    finally:
+        event.remove(school.state.engine, "before_cursor_execute", record_read)
+
+
 def test_teacher_student_counters(school, lesson_time, monkeypatch):
     first = open_lesson(school, lesson_time)
     second = open_lesson(school, lesson_time + timedelta(days=1))
@@ -424,6 +440,16 @@ def test_teacher_student_counters(school, lesson_time, monkeypatch):
     other = send(school, "GET", 14, "/student-past").json()
     assert all(other[metric] == {} for metric in ("past", "active", "queue"))
     assert send(school, "GET", 12, "/student-past").status_code == 403
+    monkeypatch.setattr(schedule, "time", lambda: now + 86400)
+    # The breakdown covers both lessons even when the displayed dates exclude them.
+    start = (lesson_time + timedelta(days=60)).strftime("%Y-%m-%dT00:00:00Z")
+    end = (lesson_time + timedelta(days=61)).strftime("%Y-%m-%dT00:00:00Z")
+    summary = send(school, "GET", 11, f"?start={start}&end={end}").json()
+    assert summary["slots"] == []
+    assert summary["counters"]["past"] == 2
+    assert summary["counter_details"]["past"] == [{"name": "Student A", "count": 2}]
+    assert send(school, "GET", 14).json()["counter_details"]["past"] == []
+    assert send(school, "GET", 12).json()["counter_details"] == {}
 
 
 def test_archived_at_column_uses_timezone_aware_postgres_type(school):
@@ -724,7 +750,11 @@ def test_admin_refunds_finished_lesson_once(school, lesson_time, monkeypatch):
     assert send(school, "GET", 12).json()["counters"] == {
         "purchased": 1, "available": 0, "active": 0, "past": 1,
     }
-    assert send(school, "GET", 11).json()["counters"]["past"] == 1
+    for actor, query in [(11, ""), (1, "?participant_id=11&include_slots=false")]:
+        result = send(school, "GET", actor, query).json()
+        assert result["counters"]["past"] == 1
+        assert result["counter_details"]["past"] == [{"name": "Student A", "count": 1}]
+        assert result["counter_details"]["active"] == []
     assert send(school, "PATCH", 1, path, refund).is_success
     for revision in (2, 3):
         assert send(school, "PATCH", 1, path, {**refund, "revision": revision}).status_code == 409
@@ -733,6 +763,7 @@ def test_admin_refunds_finished_lesson_once(school, lesson_time, monkeypatch):
     assert student["counters"] == {"purchased": 1, "available": 1, "active": 0, "past": 0}
     teacher = send(school, "GET", 11).json()
     assert teacher["slots"] == []
+    assert teacher["counter_details"]["past"] == []
     assert teacher["counters"] == {"open": 0, "past": 0, "active": 0, "queue": 1}
     totals = send(school, "GET", 11, "/student-past").json()
     assert (totals["queue"]["12"], totals["past"]["12"], totals["active"]["12"]) == (1, 0, 0)

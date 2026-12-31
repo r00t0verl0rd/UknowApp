@@ -295,7 +295,7 @@ test("administration explains statistics HTTP 500 and retries without hiding bac
       await page.getByRole("alertdialog", { name: "Удалить старые сообщения?" })
         .getByText("Сообщения и вложения старше 60 дней", { exact: false }).waitFor();
       await page.getByRole("alertdialog", { name: "Удалить старые сообщения?" })
-        .getByRole("button", { name: "Отмена" }).click();
+        .getByRole("button", { name: "Закрыть", exact: true }).click();
     }
   } finally {
     await browser.close();

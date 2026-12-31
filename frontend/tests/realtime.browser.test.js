@@ -555,7 +555,7 @@ test("global SSE updates real counters across tabs and replays missed events", {
       await deleteButton.click();
       await page.getByRole("alertdialog", { name: "Удалить сообщение у всех?" }).waitFor({ state: "visible" });
       await page.getByRole("alertdialog", { name: "Удалить сообщение у всех?" })
-        .getByRole("button", { name: "Отмена" }).click();
+        .getByRole("button", { name: "Закрыть", exact: true }).click();
     }
     await page.setViewportSize(originalViewport);
     await page.evaluate(() => {

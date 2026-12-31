@@ -7,7 +7,20 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, Field, field_validator
-from sqlalchemy import and_, case, func, or_, select, union_all
+from sqlalchemy import (
+    BigInteger,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    true,
+    union_all,
+)
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
@@ -30,7 +43,10 @@ MOVE_LIMITS = (0, 1, 2, 3, 4, 5, 10, 15, 20, 30, 60, 90)
 
 
 def schedule_policy(db):
-    row = db.get(ScheduleSettings, 1)
+    return policy_values(db.get(ScheduleSettings, 1))
+
+
+def policy_values(row):
     return {"lesson_push_enabled": row.lesson_push_enabled if row else True,
             "lesson_recipients": row.lesson_recipients if row else "both",
             "lesson_recipient_ids": row.lesson_recipient_ids if row else None,
@@ -214,9 +230,7 @@ def active_assignments():
     return select(Assignment).where(Assignment.active.is_(True))
 
 
-def student_totals(db, student_ids, now, teacher_id=None):
-    if not student_ids:
-        return {}
+def student_totals_query(student_ids, now, teacher_id=None):
     ledger = union_all(*(select(entry.student_id, entry.quantity).where(entry.student_id.in_(student_ids))
                          for entry in (LessonGrant, LessonCorrection))).subquery()
     granted = (
@@ -236,7 +250,7 @@ def student_totals(db, student_ids, now, teacher_id=None):
         .group_by(LessonSlot.student_id)
         .subquery()
     )
-    rows = db.execute(
+    return (
         select(
             User.id, func.coalesce(granted.c.total, 0).label("purchased"),
             func.coalesce(booked.c.total, 0).label("used"),
@@ -247,6 +261,12 @@ def student_totals(db, student_ids, now, teacher_id=None):
         .outerjoin(booked, booked.c.student_id == User.id)
         .where(User.id.in_(student_ids))
     )
+
+
+def student_totals(db, student_ids, now, teacher_id=None):
+    if not student_ids:
+        return {}
+    rows = db.execute(student_totals_query(student_ids, now, teacher_id))
     return {row.id: {"purchased": row.purchased, "available": row.purchased - row.used,
                      "past": row.past, "active": row.active} for row in rows}
 
@@ -279,75 +299,98 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     target_id = participant_id if role == "admin" else principal["user_id"]
     if target_id is None:
         raise HTTPException(422, "Выберите участника")
-    participant = db.get(User, target_id)
-    if participant is None or (participant.archived_at and role != "admin") or participant.role not in {"teacher", "student"}:
-        raise HTTPException(404, "Участник не найден")
     server_now = time()
     now = int(server_now)
     start = start or datetime.now(UTC) - timedelta(days=14)
     end = end or start + timedelta(days=42)
     if not timedelta(0) < end - start <= timedelta(days=100):
         raise HTTPException(422, "Можно запросить расписание максимум на 100 дней")
-    slots = select(LessonSlot, User.full_name).outerjoin(User, User.id == LessonSlot.student_id).where(
-        or_(LessonSlot.status == "booked", and_(LessonSlot.status == "open", LessonSlot.starts_at > now)),
-        LessonSlot.starts_at >= int(start.timestamp()),
-        LessonSlot.starts_at < int(end.timestamp()),
-    )
-    counter_details = {}
-    assigned_teachers = []
-    assigned_students = []
-    if participant.role == "teacher":
-        slots = slots.where(LessonSlot.teacher_id == participant.id)
-        attached = db.scalars(active_assignments().with_only_columns(Assignment.student_id)
-                              .where(Assignment.teacher_id == participant.id).distinct()).all()
-        totals = student_totals(db, attached, now, participant.id)
-        counts = dict(db.execute(select(LessonSlot.status, func.count()).where(
-            LessonSlot.teacher_id == participant.id,
-            or_(and_(LessonSlot.status == "open", LessonSlot.starts_at > now),
-                and_(LessonSlot.status == "booked", LessonSlot.ends_at > now)),
-        ).group_by(LessonSlot.status)).all())
-        past = db.scalar(select(func.count()).select_from(LessonSlot).where(
-            LessonSlot.teacher_id == participant.id, LessonSlot.status == "booked",
-            LessonSlot.ends_at <= now,
-        ))
-        counters = {"active": counts.get("booked", 0), "open": counts.get("open", 0),
-                    "queue": sum(row["available"] for row in totals.values()), "past": past}
-        active_rows = db.execute(select(User.full_name, func.count()).join(
-            LessonSlot, LessonSlot.student_id == User.id).where(
-            LessonSlot.teacher_id == participant.id, LessonSlot.status == "booked", LessonSlot.ends_at > now,
-        ).group_by(User.id, User.full_name).order_by(User.full_name, User.id)).all()
-        queue_rows = db.execute(select(User.id, User.full_name).where(User.id.in_(attached), User.archived_at.is_(None))
-                                .order_by(User.full_name, User.id)).all()
-        if role in {"admin", "teacher"}:
-            assigned_students = [{"id": user_id, "full_name": name} for user_id, name in queue_rows]
-        counter_details = {
-            "active": [{"name": name, "count": count} for name, count in active_rows],
-            "queue": [{"id": user_id, "name": name, "count": totals[user_id]["available"]}
-                      for user_id, name in queue_rows if totals[user_id]["available"] != 0],
-        }
-    else:
-        teachers = active_assignments().with_only_columns(Assignment.teacher_id).where(
-            Assignment.student_id == participant.id)
-        slots = slots.where(or_(LessonSlot.student_id == participant.id, and_(
-            LessonSlot.status == "open", LessonSlot.starts_at > now, LessonSlot.teacher_id.in_(teachers),
-        )))
-        counters = student_totals(db, [participant.id], now)[participant.id]
-        if role == "admin":
-            assigned_teachers = [{"id": user_id, "full_name": name} for user_id, name in db.execute(
-                select(User.id, User.full_name).where(User.id.in_(teachers), User.role == "teacher",
-                    User.archived_at.is_(None)).order_by(User.full_name, User.id)).all()]
-    # Counters cover the full schedule, including dates outside the requested window.
+    # One statement, including permissions scope, totals, labels and the visible slots.
+    # Stack independent row sets instead of multiplying lessons by assignments.
+    target = select(User.id, User.role).where(User.id == target_id, User.role.in_(("student", "teacher")))
+    if role != "admin":
+        target = target.where(User.archived_at.is_(None))
+    target = target.cte("participant")
+    teacher = select(target.c.role).scalar_subquery() == "teacher"
+    attached = active_assignments().with_only_columns(Assignment.student_id).where(
+        teacher, Assignment.teacher_id == target_id).distinct().cte("attached")
+    teachers = active_assignments().with_only_columns(Assignment.teacher_id).where(
+        ~teacher, Assignment.student_id == target_id).distinct().cte("teachers")
+    students = select(attached.c.student_id).union_all(select(target.c.id).where(~teacher))
+    balances = student_totals_query(students, now).subquery()
     boundary = case((LessonSlot.status == "open", LessonSlot.starts_at), else_=LessonSlot.ends_at)
     upcoming = select(func.min(boundary)).where(
         LessonSlot.status != "closed", LessonSlot.starts_at > now - DURATION, boundary > now,
-    )
+        or_(and_(teacher, LessonSlot.teacher_id == target_id), and_(~teacher, LessonSlot.student_id == target_id)),
+    ).scalar_subquery()
+    free = and_(LessonSlot.status == "open", LessonSlot.starts_at > now)
+    open_count = select(func.count()).select_from(LessonSlot).where(
+        teacher, LessonSlot.teacher_id == target_id, free).scalar_subquery()
+    # Numeric columns have a single meaning across all branches.
+    parts = [
+        select(literal("summary").label("kind"), literal(target_id).label("person"),
+               cast(null(), String(36)).label("slot_id"), open_count.label("opened"),
+               upcoming.label("next_change"), cast(null(), BigInteger).label("purchased"),
+               cast(null(), BigInteger).label("used"), cast(null(), BigInteger).label("active"),
+               cast(null(), BigInteger).label("past")),
+        select(literal("balance"), balances.c.id, None, None, None, balances.c.purchased,
+               balances.c.used, balances.c.active, balances.c.past),
+        select(literal("booking"), LessonSlot.student_id, None, None, None, None, None,
+               func.count().filter(LessonSlot.ends_at > now), func.count().filter(LessonSlot.ends_at <= now))
+        .where(teacher, LessonSlot.teacher_id == target_id, LessonSlot.status == "booked")
+        .group_by(LessonSlot.student_id),
+    ]
+    if role == "admin":
+        parts.append(select(literal("teacher"), teachers.c.teacher_id, None, None, None, None, None, None, None))
+    if include_slots:
+        parts.append(select(literal("slot"), LessonSlot.student_id, LessonSlot.id, None, None, None, None, None, None)
+                     .where(LessonSlot.starts_at >= int(start.timestamp()), LessonSlot.starts_at < int(end.timestamp()),
+                            or_(free, LessonSlot.status == "booked"),
+                            or_(and_(teacher, LessonSlot.teacher_id == target_id),
+                                and_(~teacher, or_(LessonSlot.student_id == target_id,
+                                                  and_(free, LessonSlot.teacher_id.in_(select(teachers.c.teacher_id))))))))
+    data = union_all(*parts).subquery()
+    statement = (select(data, User.full_name, User.archived_at, User.role, User.created_at, User.moves_used,
+                        User.move_period, LessonSlot, ScheduleSettings)
+                 .select_from(target.join(data, true()))
+                 .outerjoin(User, User.id == data.c.person)
+                 .outerjoin(LessonSlot, LessonSlot.id == data.c.slot_id)
+                 .outerjoin(ScheduleSettings, and_(data.c.kind == "summary", ScheduleSettings.id == 1))
+                 .order_by(LessonSlot.starts_at, LessonSlot.id, User.full_name, User.id))
+    result = db.execute(statement).all()
+    if not result:
+        raise HTTPException(404, "Участник не найден")
+    participant = next(row for row in result if row.kind == "summary")
+    policy = policy_values(participant.ScheduleSettings)
+    next_change = participant.next_change
+    assigned_teachers = []
+    assigned_students = []
+    rows = []
+    counter_details = {}
+    counters = {}
     if participant.role == "teacher":
-        upcoming = upcoming.where(LessonSlot.teacher_id == participant.id)
-    else:
-        upcoming = upcoming.where(LessonSlot.student_id == participant.id)
-    next_change = db.scalar(upcoming)
-    rows = db.execute(slots.order_by(LessonSlot.starts_at, LessonSlot.id)) if include_slots else ()
-    policy = schedule_policy(db)
+        counters = {"active": 0, "past": 0, "queue": 0, "open": participant.opened}
+        counter_details = {"active": [], "past": [], "queue": []}
+    for row in result:
+        if row.kind == "slot":
+            rows.append((row.LessonSlot, row.full_name))
+        elif row.kind == "teacher" and row.role == "teacher" and row.archived_at is None:
+            assigned_teachers.append({"id": row.person, "full_name": row.full_name})
+        elif row.kind == "booking":
+            for key, count in (("active", row.active), ("past", row.past)):
+                if count:
+                    counters[key] += count
+                    counter_details[key].append({"name": row.full_name, "count": count})
+        elif row.kind == "balance":
+            available = row.purchased - row.used
+            if participant.role == "student":
+                counters = {"purchased": row.purchased, "available": available, "active": row.active, "past": row.past}
+            else:
+                counters["queue"] += available
+                if row.archived_at is None:
+                    assigned_students.append({"id": row.person, "full_name": row.full_name})
+                    if available:
+                        counter_details["queue"].append({"id": row.person, "name": row.full_name, "count": available})
     notice_hours = policy[f"{role}_change_notice_hours"] if role in {"teacher", "student"} else 0
     quota = move_quota(participant, policy, server_now) if role != "admin" else None
     if quota and quota["limit"] and quota["remaining"] < quota["limit"]:
@@ -362,7 +405,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         "student_name": student_name if participant.role == "teacher" else None,
         "student_id": slot.student_id if participant.role == "teacher" else None,
         "revision": slot.revision,
-        "free_change_until": slot.booking_grace_until if role != "admin" and slot.booking_grace_actor == participant.id else None,
+        "free_change_until": slot.booking_grace_until if role != "admin" and slot.booking_grace_actor == target_id else None,
         "can_change": slot.starts_at > now,
     } for slot, student_name in rows]}
 

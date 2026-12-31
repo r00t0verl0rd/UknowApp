@@ -112,8 +112,9 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         }
         const booked = slot?.status === "booked";
         return route.fulfill({ json: { change_notice_hours: 5, slots: [slot].filter(item => item && item.status !== "closed"), queue: [],
-          counter_details: role === "teacher" ? { queue: [{ id: 12, name: "Тестовый ученик", count: 1 }] } : {},
-          counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: 0 } } });
+          counter_details: role === "teacher" || url.searchParams.get("participant_id") === "11"
+            ? { queue: [{ id: 12, name: "Тестовый ученик", count: 1 }], past: [{ name: "Александрова Екатерина", count: 3 }] } : {},
+          counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: role === "teacher" || url.searchParams.get("participant_id") === "11" ? 3 : 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {
         const body = route.request().postDataJSON();
@@ -339,6 +340,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       });
       const region = page.locator(".schedule-calendar-scroll");
       assert.equal(await region.locator(".schedule-calendar-time").count(), 24);
+      assert.ok(await region.evaluate(el => {
+        const divider = getComputedStyle(el.closest(".ui-disclosure-content"), "::after");
+        const weekends = el.querySelectorAll(".schedule-calendar-day-track.is-weekend");
+        return divider.height === "1px" && divider.backgroundColor !== "rgba(0, 0, 0, 0)" &&
+          weekends.length > 0 && Array.from(weekends).every(day =>
+            getComputedStyle(day).backgroundColor === "rgba(0, 0, 0, 0)" &&
+            getComputedStyle(day, "::before").backgroundImage.includes("repeating-linear-gradient"));
+      }), "Weekend tint shares the grid layer below the continuous divider");
       assert.ok(await region.evaluate(el => {
         const times = el.querySelector(".schedule-calendar-time-track");
         const day = el.querySelector(".schedule-calendar-day-track");
@@ -576,6 +585,35 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.locator(".schedule-counter-popover:popover-open").waitFor();
     await details.click();
     await admin.locator(".schedule-counter-popover:popover-open").waitFor({ state: "hidden" });
+    const reopens = [];
+    const countFetches = request => {
+      if (new URL(request.url()).pathname === "/api/schedule") reopens.push(request.url());
+    };
+    admin.on("request", countFetches);
+    const teacherButton = picker.getByRole("button", { name: "Тестовый учитель", exact: true });
+    const labels = await admin.locator(".schedule-counter dt").allTextContents();
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await teacherButton.click();
+      assert.equal(await teacherButton.getAttribute("aria-pressed"), "false");
+      assert.deepEqual(await admin.locator(".schedule-counter dt").allTextContents(), labels);
+      await teacherButton.click();
+      assert.equal(await teacherButton.getAttribute("aria-pressed"), "true");
+      assert.equal(await admin.locator('[data-counter="past"] dd').textContent(), "3");
+    }
+    admin.off("request", countFetches);
+    assert.deepEqual(reopens, [], "Reopening a loaded participant reuses the live snapshot");
+    const pastDetails = admin.getByRole("button", { name: "Проведённые уроки: подробности" });
+    await pastDetails.click();
+    const pastPanel = admin.locator('[data-counter="past"] .schedule-counter-popover:popover-open');
+    await pastPanel.waitFor();
+    assert.deepEqual(await pastPanel.locator("td").allTextContents(), ["Александрова Екатерина", "3"]);
+    assert.ok(await pastPanel.evaluate(panel => {
+      const range = document.createRange();
+      range.selectNodeContents(panel.querySelector("th:last-child"));
+      return range.getClientRects().length === 1 && panel.scrollWidth <= panel.clientWidth + 1;
+    }), "The count heading stays on one line without horizontal scrolling");
+    await pastDetails.click();
+    await pastPanel.waitFor({ state: "hidden" });
     const filterButton = admin.locator(".schedule-calendar-filter");
     await filterButton.click();
     const filterInput = admin.getByRole("searchbox", { name: "Поиск ученика" });
@@ -1023,7 +1061,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.equal(await closeSlot.locator(".schedule-lesson-duration").textContent(), "50 мин");
     await teacher.setViewportSize({ width: 320, height: 800 });
     assert.ok(await closeSlot.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-    await closeSlot.getByRole("button", { name: "Отмена", exact: true }).click();
+    await closeSlot.getByRole("button", { name: "Закрыть", exact: true }).click();
     await closeSlot.waitFor({ state: "hidden" });
 
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).waitFor({ timeout: 5000 });
@@ -1031,7 +1069,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
     await checkLayout(student);
     await student.setViewportSize({ width: 390, height: 844 });
-    await student.getByRole("button", { name: "Назад" }).click();
+    await student.getByRole("alertdialog").getByRole("button", { name: "Закрыть", exact: true }).click();
     assert.deepEqual(actions, ["grant", "open"]);
     await student.getByRole("button", { name: /Свободное,.*12:00/ }).click();
     assert.doesNotMatch(await student.getByRole("alertdialog", { name: "Записаться на урок?" }).textContent(),
@@ -1043,9 +1081,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await teacherBooked.click();
     const teacherCancel = teacher.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
     await teacherCancel.waitFor();
+    assert.equal(await teacherCancel.locator(".modal-actions button").count(), 1);
     assert.doesNotMatch(await teacherCancel.textContent(), /Будет использовано|На баланс.*верн[её]тся/i);
     assert.equal(await teacherCancel.getByRole("button", { name: "Перенести урок", exact: true }).count(), 0);
-    await teacherCancel.getByRole("button", { name: "Назад" }).click();
+    await teacherCancel.getByRole("button", { name: "Закрыть", exact: true }).click();
     // A real touch gesture is distinct from a mouse drag: tap to close,
     // swipe to scroll, hold to lift. Moving is never enabled by a quick swipe.
     await teacher.setViewportSize({ width: 390, height: 900 });
@@ -1073,7 +1112,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await touch("touchStart", point);
     await touch("touchEnd");
     await teacherCancel.waitFor();
-    await teacherCancel.getByRole("button", { name: "Назад" }).click();
+    assert.equal(await teacherCancel.locator(".modal-actions button").count(), 1);
+    await teacherCancel.getByRole("button", { name: "Закрыть", exact: true }).click();
     point = await touchAt("right");
     await touch("touchStart", point);
     await touch("touchMove", { x: point.x - 25, y: point.y });
@@ -1099,7 +1139,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         const confirmation = teacher.getByRole("alertdialog", { name: "Перенести урок?" });
         await confirmation.waitFor();
         assert.deepEqual(await confirmation.locator(".schedule-lesson-range").allTextContents(), ["12:00 – 12:50", "13:00 – 13:50"]);
-        await confirmation.getByRole("button", { name: "Назад" }).click();
+        await confirmation.getByRole("button", { name: "Закрыть", exact: true }).click();
       }
       assert.equal(await teacher.getByRole("alertdialog").count(), 0);
       assert.equal(await teacher.locator(".schedule-free-time-block.is-dragging").count(), 0);
@@ -1226,7 +1266,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await adminBooked.click();
     const adminCancel = adminEditor.getByRole("alertdialog", { name: "Отменить запись и закрыть слот?" });
     await adminCancel.waitFor();
-    await adminCancel.getByRole("button", { name: "Назад" }).click();
+    await adminCancel.getByRole("button", { name: "Закрыть", exact: true }).click();
     const adminDrag = await adminBooked.evaluate(el => {
       const rect = el.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2,

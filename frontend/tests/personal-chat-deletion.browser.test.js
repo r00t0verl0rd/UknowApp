@@ -62,7 +62,7 @@ test("admin confirms before deleting personal conversation; participant cannot d
         await confirm.waitFor({ state: "visible" });
         assert.match(await confirm.innerText(), /безвозвратно удалены/);
         assert.equal(deletes, 0);
-        await confirm.getByRole("button", { name: "Отмена" }).click();
+        await confirm.getByRole("button", { name: "Закрыть", exact: true }).click();
         await confirm.waitFor({ state: "detached" });
         assert.equal(deletes, 0);
         assert.equal(await admin.page.locator(".chat-item").count(), 1);

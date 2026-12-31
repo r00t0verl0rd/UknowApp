@@ -68,17 +68,20 @@ export default function ParticipantSchedule(props) {
   const [selection, setSelection] = createSignal({
     id: String(props.participant?.id ?? link.participant ?? restored?.id ?? ""),
     calendarVisible: link.instant ? true : restored?.calendarVisible !== false,
-    pendingId: "", snapshot: null,
+    pendingId: "", collapsed: false, snapshot: null,
   });
   const selectedParticipant = createMemo(() => props.participant ?? props.people?.().find(person => String(person.id) === selection().id));
   const selectedParticipantId = createMemo(() => selectedParticipant() ? selection().id : "");
   const pendingParticipantId = createMemo(() => selection().pendingId);
   const requestedParticipantId = createMemo(() => pendingParticipantId() || selectedParticipantId());
+  // Folding the selected row must not tear down the loaded calendar or swap
+  // teacher labels for student labels during the disclosure animation.
+  const expandedId = createMemo(() => selection().collapsed ? "" : requestedParticipantId());
   const selectedRole = () => selectedParticipant()?.role ?? props.role;
   const calendarVisible = createMemo(() => Boolean(selectedParticipantId()) && selection().calendarVisible);
   const switchingParticipant = () => Boolean(pendingParticipantId());
   const calendarConfig = {
-    get open() { return props.open && Boolean(selectedParticipantId()); },
+    get open() { return props.open && Boolean(expandedId()); },
     get role() { return selectedRole(); },
     get canFilterStudents() { return selectedRole() === "teacher" && Boolean(props.participant ? props.role === "teacher" : props.canManageSlots); },
     get personalStudent() { return Boolean(props.participant) && props.role === "student"; },
@@ -90,8 +93,8 @@ export default function ParticipantSchedule(props) {
   };
   const updateSelection = update => setSelection(previous => {
     const next = update(previous);
-    if (next.id !== previous.id || next.calendarVisible !== previous.calendarVisible) {
-      savePersistentViewValue(accountKey, preferenceKey, { id: next.id, calendarVisible: next.calendarVisible });
+    if (next.id !== previous.id || next.collapsed !== previous.collapsed || next.calendarVisible !== previous.calendarVisible) {
+      savePersistentViewValue(accountKey, preferenceKey, { id: next.collapsed ? "" : next.id, calendarVisible: next.calendarVisible });
     }
     return next;
   });
@@ -198,7 +201,7 @@ export default function ParticipantSchedule(props) {
     }
     setConfirmation({ block, action, studentId: props.canManageSlots && action === "book" ? Number(selectedParticipantId()) : undefined });
   };
-  const balanceDisabled = () => busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
+  const balanceDisabled = () => !expandedId() || busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
   const balancePending = () => selectedRole() === "student"
     ? switchingParticipant() || balanceRefreshing() || (!scheduleData() && !loadError())
     : Boolean(selection().id && !selectedParticipant() && props.directoryLoading);
@@ -246,7 +249,7 @@ export default function ParticipantSchedule(props) {
   const chooseParticipant = (participant, forceOpen = false) => {
     const id = String(participant.id);
     if (busy()) return;
-    const deselect = !forceOpen && id === requestedParticipantId();
+    const deselect = !forceOpen && id === expandedId();
     setGrant(null);
     closeCounterPopup();
     setConfirmation(null);
@@ -258,10 +261,11 @@ export default function ParticipantSchedule(props) {
       // A second click on a pending row cancels the switch, keeping the
       // confirmed participant and their data together even after a failed load.
       if (deselect && previous.pendingId) return { ...previous, pendingId: "" };
+      if (deselect && previous.snapshot) return { ...previous, collapsed: true };
       if (deselect) return { ...previous, id: "", pendingId: "", snapshot: null };
-      if (id === previous.id) return { ...previous, pendingId: "" };
-      if (scheduleData()) return { ...previous, pendingId: id, calendarVisible: forceOpen || previous.calendarVisible };
-      return { ...previous, id, pendingId: "", snapshot: null, calendarVisible: forceOpen || previous.calendarVisible };
+      if (id === previous.id) return { ...previous, collapsed: false, pendingId: "" };
+      if (scheduleData() && !previous.collapsed) return { ...previous, pendingId: id, calendarVisible: forceOpen || previous.calendarVisible };
+      return { ...previous, id, collapsed: false, pendingId: "", snapshot: null, calendarVisible: forceOpen || previous.calendarVisible };
     });
   };
   createEffect(() => props.open && Boolean(selectedParticipantId()), (active) => {
@@ -305,7 +309,7 @@ export default function ParticipantSchedule(props) {
   return (
     <div class="schedule-calendar-panel">
 
-      {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={requestedParticipantId}
+      {!props.participant && <ScheduleParticipantPicker config={props} selectedParticipantId={expandedId}
         chooseParticipant={chooseParticipant} participantJump={participantJump} busy={busy} pendingParticipantId={pendingParticipantId} balanceOpen={() => Boolean(grant())} action={
           <div class="schedule-balance-anchor" ref={element => { balanceAnchor = element; }}>
             <Button variant="action" disabled={balanceDisabled()}
@@ -324,7 +328,7 @@ export default function ParticipantSchedule(props) {
               busy={busy} save={save} formError={formError} />
           </Show>
         } />}
-      <DisclosurePanel open={Boolean(selectedParticipantId())}>
+      <DisclosurePanel open={Boolean(expandedId())}>
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
             {!props.participant && <div class="schedule-summary-heading" data-role={selectedRole()}>
@@ -351,7 +355,7 @@ export default function ParticipantSchedule(props) {
                       : scheduleData()?.counters[key] ?? 0}
                       label={label.toLocaleLowerCase("ru")} />}
                   </dd>
-                  <Show when={selectedRole() === "teacher" && (key === "active" || key === "queue")}>
+                  <Show when={selectedRole() === "teacher" && (key === "active" || key === "queue" || key === "past")}>
                     <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
                       aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant()}
                       popovertarget={`schedule-${props.viewKey}-${key}`} />

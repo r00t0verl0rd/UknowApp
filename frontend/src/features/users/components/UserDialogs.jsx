@@ -124,9 +124,6 @@ export default function UserDialogs(options) {
               </FormField>
               <p class="hint">Если ученик уже занимается с другим учителем, новое назначение заменит прежнее.</p>
               <div class="modal-actions">
-                <Button variant="ghost" onClick={() => options.setModal(null)}>
-                  Отмена
-                </Button>
                 <Button type="submit" variant="primary" disabled={!options.allStudents.length}>
                   Создать связь
                 </Button>
@@ -300,15 +297,13 @@ export default function UserDialogs(options) {
                 <span class="hint" id="participant-purge-description">Профиль, уроки и чаты удалятся навсегда.</span>
               </span>
             </button>
-            <Button class="participant-action-cancel" variant="ghost" disabled={options.deletingUser}
-              onClick={() => options.setDeleteCandidate(null)}>Отмена</Button>
           </div>
         </Modal>
       )}
 
       {options.deleteCandidate && permanentCandidate() === options.deleteCandidate.id && (
         <ConfirmDialog title="Удалить полностью?" titleId="purge-participant-title"
-          describedBy="purge-participant-description" confirmLabel="Удалить" cancelLabel="Назад"
+          describedBy="purge-participant-description" confirmLabel="Удалить" dismissible={false} cancelLabel="Назад"
           busy={options.deletingUser} busyLabel="Удаляем…"
           onClose={() => setPermanentCandidate(null)}
           onConfirm={() => options.confirmRemoveUser(false)}>
@@ -434,7 +429,7 @@ export default function UserDialogs(options) {
               <div class="eyebrow">Подключение Telegram или MAX</div>
               <h2>{options.code.full_name}</h2>
             </div>
-            <IconButton onClick={() => options.setCode(null)}>
+            <IconButton aria-label="Закрыть" onClick={() => options.setCode(null)}>
               <X />
             </IconButton>
           </div>
@@ -446,9 +441,6 @@ export default function UserDialogs(options) {
               : "Передайте код ученику для подключения Telegram или MAX. Использовать его можно только один раз."}
           </p>
           <div class="modal-actions">
-            <Button variant="ghost" onClick={() => options.setCode(null)}>
-              Закрыть
-            </Button>
             <Button
               variant="primary"
               onClick={async () =>
