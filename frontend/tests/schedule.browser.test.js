@@ -189,9 +189,10 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
             const style = getComputedStyle(counter);
             const label = getComputedStyle(counter.querySelector("dt"));
             const value = getComputedStyle(counter.querySelector(".ui-count-badge"));
-            if (value.borderWidth !== "0px" || value.backgroundColor !== "rgba(0, 0, 0, 0)" ||
-                value.boxShadow !== "none" || value.color !== label.color || style.boxShadow !== "none") {
-              throw new Error("Expected one counter outline and matching text: " + counter.dataset.counter);
+            if (value.borderWidth !== "1px" || value.backgroundColor === "rgba(0, 0, 0, 0)" ||
+                value.height !== "22px" || value.minWidth !== "22px" || parseFloat(value.borderRadius) < 11 ||
+                value.alignItems !== "center" || value.justifyContent !== "center" || style.boxShadow !== "none") {
+              throw new Error("Expected a centered message-style count badge: " + counter.dataset.counter);
             }
             return [style.backgroundColor, style.borderColor, label.color];
           });
