@@ -24,14 +24,15 @@ function fit() {
   for (const record of batch) {
     const { box, content } = record;
     if (records.get(box) !== record || !box.isConnected || !box.clientWidth) continue;
-    visible.push({ record, content, base:parseFloat(getComputedStyle(box).fontSize), available:box.clientWidth });
+    visible.push({ record, content, available:box.clientWidth });
   }
   // Measure at the real CSS font size, including nested spans and breakpoint
   // styles. Batch resets, reads and writes to avoid forced layout for each row.
   for (const { content } of visible) if (content.style.fontSize) content.style.fontSize = "";
   const groupSizes = new Map();
   for (const item of visible) {
-    const { record, content, base, available } = item;
+    const { record, content, available } = item;
+    const base = item.base = parseFloat(getComputedStyle(content).fontSize);
     const natural = content.getBoundingClientRect().width;
     item.natural = natural;
     item.size = natural <= available ? base : rounded(base * Math.max(.05, available - 1) / natural);
@@ -46,18 +47,32 @@ function fit() {
     item.applied = record.group ? groupSizes.get(record.group) : item.size;
     if (item.applied < base) content.style.fontSize = item.applied + "px";
   }
-  // Width does not scale perfectly with font size (hinting and letter spacing).
-  // Do one bounded downward correction, never observe our own font writes.
+  // Width does not scale perfectly with font size (hinting, letter spacing,
+  // and mobile font adjustment). Fill the available space as closely as
+  // possible, then allow one final downward correction. No observer feedback.
   const corrections = new Map();
+  for (const item of visible) {
+    const width = item.content.getBoundingClientRect().width;
+    item.corrected = item.applied < item.base && width > 0
+      ? Math.min(item.base, rounded(item.applied * Math.max(.05, item.available - 1) / width))
+      : width > item.available ? rounded(item.applied * Math.max(.05, item.available - 1) / width) : item.applied;
+    if (item.record.group) corrections.set(item.record.group, Math.min(corrections.get(item.record.group) ?? Infinity, item.corrected));
+  }
+  for (const item of visible) {
+    const size = item.record.group ? corrections.get(item.record.group) : item.corrected;
+    if (Math.abs(size - item.applied) > .05) item.content.style.fontSize = size >= item.base ? "" : size + "px";
+    item.applied = size;
+  }
+  const limits = new Map();
   for (const item of visible) {
     const width = item.content.getBoundingClientRect().width;
     item.corrected = width > item.available
       ? Math.min(item.applied, rounded(item.applied * Math.max(.05, item.available - 1) / width))
       : item.applied;
-    if (item.record.group) corrections.set(item.record.group, Math.min(corrections.get(item.record.group) ?? Infinity, item.corrected));
+    if (item.record.group) limits.set(item.record.group, Math.min(limits.get(item.record.group) ?? Infinity, item.corrected));
   }
   for (const item of visible) {
-    const size = item.record.group ? corrections.get(item.record.group) : item.corrected;
+    const size = item.record.group ? limits.get(item.record.group) : item.corrected;
     if (size < item.applied) item.content.style.fontSize = size + "px";
   }
 }
@@ -90,6 +105,7 @@ function observe(box, content, group) {
       }
     });
     document.fonts?.addEventListener("loadingdone", fontChanged);
+    document.fonts?.ready.then(fontChanged);
     viewportWidth = window.innerWidth;
     window.addEventListener("resize", viewportChanged);
   }

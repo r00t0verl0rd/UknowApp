@@ -115,6 +115,14 @@ async function capture(browser, url, scene, baseline) {
       if (heading) {
         await page.locator(".chat-item").first().click({timeout:8000});
         await page.locator(".participant-dialog-title").waitFor({timeout:8000});
+        if (!baseline) await page.waitForFunction(() => {
+          const box = document.querySelector(".participant-dialog-title .fit-text");
+          const content = box.querySelector(".fit-text-content");
+          const range = document.createRange();
+          range.selectNodeContents(content);
+          const width = range.getBoundingClientRect().width;
+          return width <= box.clientWidth + 1 && (width >= box.clientWidth * .75 || !content.style.fontSize);
+        }, null, {timeout:5000});
       }
       if (scene.screen === "settings") {
         await page.locator(".settings-incoming").waitFor({ state: "attached", timeout: 8000 });

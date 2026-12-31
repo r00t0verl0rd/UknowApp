@@ -144,7 +144,15 @@ test("long mobile names fit, retain role colors, and share a bounded number of r
     }
     await page.locator(".chat-item").first().click();
     await page.locator(".participant-dialog-title").waitFor();
-    if (!baseline) await assertFits(page, ".participant-dialog-title .fit-text");
+    if (!baseline) {
+      await assertFits(page, ".participant-dialog-title .fit-text");
+      await page.waitForFunction(() => {
+        const box = document.querySelector(".participant-dialog-title .fit-text");
+        const content = box.querySelector(".fit-text-content");
+        const width = content.getBoundingClientRect().width;
+        return width >= box.clientWidth * .75 || !content.style.fontSize;
+      }, null, {timeout:5000});
+    }
     const colors = await page.locator(".brand .fit-text-content").evaluate(el => ({
       primary:getComputedStyle(el).color, accent:getComputedStyle(el.lastElementChild).color,
     }));
