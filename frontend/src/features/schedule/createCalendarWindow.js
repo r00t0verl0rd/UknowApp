@@ -15,6 +15,7 @@ export function createCalendarWindow(options) {
   let savedView;
   let observedElement;
   let resizeScroll = null;
+  let resizeAnchor = null;
 
   const windowBounds = () => {
     const { minDayOffset, maxDayOffset } = options.navigationBounds();
@@ -28,6 +29,7 @@ export function createCalendarWindow(options) {
     // Preserve the visible date if the final virtual window shifts by fewer
     // than fourteen days at either hard boundary.
     const clampedLeft = left + (start - clampedStart) * dayWidth;
+    resizeAnchor = null;
     adjusting = true;
     const element = options.scrollElement();
     const previousStart = options.dayRangeStart();
@@ -56,6 +58,7 @@ export function createCalendarWindow(options) {
   function setCalendarScale(scale) {
     const element = options.scrollElement();
     if ((Number(element.style.getPropertyValue("--schedule-scale")) || 1) === scale) return dayWidth;
+    resizeAnchor = null;
     element.style.setProperty("--schedule-scale", scale);
     // Update before ResizeObserver runs so it won't scale the gesture offset twice.
     dayWidth = element.querySelector("[data-calendar-date]").getBoundingClientRect().width;
@@ -78,6 +81,7 @@ export function createCalendarWindow(options) {
     const compensated = resizeScroll?.element === element && Math.abs(resizeScroll.left - left) < 0.5;
     resizeScroll = null;
     if (compensated) return;
+    resizeAnchor = null;
     const start = options.dayRangeStart();
     options.setVisibleDayOffset(start + dayIndex(left));
     if (options.activeDrag()) return;
@@ -100,7 +104,7 @@ export function createCalendarWindow(options) {
     observedElement = element;
     const grid = element?.querySelector(".schedule-calendar");
     if (!grid) return;
-    let measureFrame = null;
+
     const measure = () => {
       const width = grid.querySelector("[data-calendar-date]")?.getBoundingClientRect().width;
       if (!width || !element.clientWidth) return;
@@ -124,25 +128,23 @@ export function createCalendarWindow(options) {
         } else goToToday();
       } else if (!adjusting && previous && previous !== width) {
         const left = element.scrollLeft;
-        element.scrollLeft = left * width / previous;
+        // Keep fractional days across resize steps, even when scrollLeft rounds.
+        const logical = resizeAnchor?.left === left ? resizeAnchor.logical : left / previous;
+        element.scrollLeft = logical * width;
+        resizeAnchor = { left: element.scrollLeft, logical };
         if (element.scrollLeft !== left) resizeScroll = { element, left: element.scrollLeft };
         // Resizing is not navigation: preserve the visible day without shifting the virtual window.
         options.setVisibleDayOffset(options.dayRangeStart() + dayIndex(element.scrollLeft));
       }
     };
-    const observer = new ResizeObserver(() => {
-      if (measureFrame !== null) return;
-      measureFrame = requestAnimationFrame(() => {
-        measureFrame = null;
-        measure();
-      });
-    });
+    // Compensate before paint. Another animation frame exposes the old offset.
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     observer.observe(grid);
     measure();
     onCleanup(() => {
       observer.disconnect();
-      if (measureFrame !== null) cancelAnimationFrame(measureFrame);
+      resizeAnchor = null;
       cancelAnimationFrame(frame);
       adjusting = false;
       resizeScroll = null;

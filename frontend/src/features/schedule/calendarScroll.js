@@ -1,9 +1,8 @@
 // A vertical gesture consumes the remaining calendar hours first. Pass any
 // excess to the nearest scrolling section (or the document in mobile Safari).
-// Horizontal touch swipes use controlled travel on phones and tablets;
+// Horizontal swipes follow the finger until release;
 // mouse/trackpad scrolling and the existing slot drag remain independent.
 const zoomSensitivity = 0.6;
-const horizontalTouchScale = width => width > 1366 ? 1 : Math.max(0.78, Math.min(1.15, width / 950));
 function scrollChain(calendar) {
   const { ownerDocument: doc } = calendar;
   const chain = [calendar];
@@ -235,7 +234,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     resetClickGuard();
     const touch = event.touches[0];
     gesture = { x: touch.clientX, y: touch.clientY,
-      lastX: touch.clientX, horizontalScale: horizontalTouchScale(win.innerWidth),
+      lastX: touch.clientX,
       lastY: touch.clientY, lastTime: performance.now(), velocity: 0, direction: null };
   }
   function touchMove(event) {
@@ -264,7 +263,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     }
     const now = performance.now();
     const delta = gesture.direction === "horizontal"
-      ? (gesture.lastX - touch.clientX) * gesture.horizontalScale
+      ? gesture.lastX - touch.clientX
       : gesture.lastY - touch.clientY;
     gesture.lastX = touch.clientX;
     const sample = Math.max(-2.5, Math.min(2.5, delta / Math.max(8, now - gesture.lastTime)));

@@ -70,7 +70,7 @@ export default function ScheduleParticipantPicker(options) {
                       <button type="button" data-participant-id={String(participant().id)} class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
                         aria-pressed={String(selected())} aria-busy={pending() ? "true" : undefined}
                         onClick={() => options.chooseParticipant(participant())}>
-                        <span class="schedule-participant-name"><FitText text={participant().full_name}>{participant().full_name}</FitText></span>
+                        <span class="schedule-participant-name"><FitText deferOffscreen text={participant().full_name}>{participant().full_name}</FitText></span>
                       </button>
                     );
                   }}

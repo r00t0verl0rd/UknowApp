@@ -5,11 +5,11 @@ import { createEffect } from "solid-js";
 const records = new Map();
 const groups = new Map();
 const pending = new Set();
-let observer, frame = 0, viewportWidth = 0;
+let observer, visibility, frame = 0, viewportWidth = 0;
 const rounded = size => Math.floor(size * 20) / 20;
 
 function schedule(record) {
-  if (records.get(record.box) !== record) return;
+  if (record.offscreen || records.get(record.box) !== record) return;
   if (record.group) {
     for (const member of groups.get(record.group)) pending.add(member);
   } else pending.add(record);
@@ -99,7 +99,7 @@ function viewportChanged() {
   fontChanged();
 }
 
-function observe(box, content, group, maximize) {
+function observe(box, content, group, maximize, deferOffscreen) {
   const record = { box, content, group, maximize, width:-1, natural:-1 };
   records.set(box, record);
   if (group) {
@@ -119,10 +119,25 @@ function observe(box, content, group, maximize) {
     viewportWidth = window.innerWidth;
     window.addEventListener("resize", viewportChanged);
   }
+  // Only opt in for independent rows whose width is set by the list.
+  if (deferOffscreen && !group && typeof IntersectionObserver === "function") {
+    visibility ??= new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        const item = records.get(entry.target);
+        if (!item) continue;
+        item.offscreen = !entry.isIntersecting;
+        if (item.offscreen) pending.delete(item);
+        else schedule(item);
+      }
+    });
+    record.offscreen = true;
+    visibility.observe(box);
+  }
   observer?.observe(box);
   schedule(record);
   if (maximize) document.fonts?.ready.then(() => schedule(record));
   return () => {
+    if (deferOffscreen) visibility?.unobserve(box);
     observer?.unobserve(box);
     records.delete(box);
     pending.delete(record);
@@ -135,6 +150,8 @@ function observe(box, content, group, maximize) {
     if (!records.size) {
       observer?.disconnect();
       observer = undefined;
+      visibility?.disconnect();
+      visibility = undefined;
       document.fonts?.removeEventListener("loadingdone", fontChanged);
       window.removeEventListener("resize", viewportChanged);
       if (frame) cancelAnimationFrame(frame);
@@ -148,7 +165,7 @@ export default function FitText(options) {
   // A reactive revision covers fixed-width style changes (e.g. unread weight).
   createEffect(() => [options.text, options.revision], () => {
     if (!box || !content) return;
-    return observe(box, content, options.group ? box.closest(options.group) : null, options.maximize);
+    return observe(box, content, options.group ? box.closest(options.group) : null, options.maximize, options.deferOffscreen);
   });
   return (
     <span class={"fit-text" + (options.maximize ? " fit-text--centered" : "") + (options.class ? " " + options.class : "")} ref={element => { box = element; }}

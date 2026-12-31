@@ -101,8 +101,10 @@ function createSlotObserver() {
 
 function CalendarSlotText(props) {
   let name;
-  createEffect(() => [props.name, props.time], () => props.observe(name.parentElement));
-  return <><span ref={name} hidden={!props.name}>{props.name}</span><small>{props.time}</small></>;
+  const label = createMemo(() => props.name);
+  const time = createMemo(() => props.time);
+  createEffect(() => [label(), time()], () => props.observe(name.parentElement));
+  return <><span ref={name} hidden={!label()}>{label()}</span><small>{time()}</small></>;
 }
 
 function PastLessonDetails(props) {

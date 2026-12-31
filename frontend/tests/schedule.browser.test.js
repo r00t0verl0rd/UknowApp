@@ -475,9 +475,30 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       }
     }
     assert.deepEqual([...columnCounts].sort(), [2, 4], "All responsive statistic layouts exercised");
+    // Sample the layout before paint, not just the final settled scrollLeft.
+    const resizeGrid = admin.locator(".schedule-calendar-scroll");
+    await resizeGrid.evaluate(region => {
+      const day = region.querySelector("[data-calendar-date]");
+      const anchor = region.scrollLeft / day.getBoundingClientRect().width;
+      window.resizeErrors = [];
+      window.dayObserver = new ResizeObserver(() => {
+        window.resizeErrors.push(Math.abs(region.scrollLeft - anchor * day.getBoundingClientRect().width));
+      });
+      window.dayObserver.observe(day);
+    });
+    for (const width of [820, 810, 800, 810, 820]) {
+      await admin.setViewportSize({ width, height: 900 });
+      await admin.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    }
+    const anchorErrors = await admin.evaluate(() => {
+      window.dayObserver.disconnect();
+      return window.resizeErrors;
+    });
+    assert.ok(anchorErrors.length >= 5 && anchorErrors.every(error => error < 2), "Resize preserves the date before paint: " + anchorErrors);
     for (const width of [768, 390]) {
       await admin.setViewportSize({ width, height: 900 });
       const calendar = admin.locator(".schedule-calendar-scroll");
+      await admin.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const before = await calendar.evaluate(el => {
         el.scrollTop = 315;
         return [el.clientHeight, el.scrollTop, el.scrollLeft];
@@ -856,7 +877,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       }, { installed, direction, state }, { timeout: 5000 });
     }
     await admin.emulateMedia({ reducedMotion: "reduce" });
-    // Touch travel is proportional to the screen size instead of native fling.
+    // With momentum disabled the calendar follows the finger at every width.
     for (const width of [390, 768, 1024]) {
       await admin.setViewportSize({ width, height: 900 });
       await admin.waitForTimeout(150);
@@ -878,7 +899,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
         await admin.waitForTimeout(150);
         const after = await adminCalendar.evaluate(region => ({ left: region.scrollLeft, top: region.scrollTop }));
-        const expected = ({ 390: 78, 768: 80.8, 1024: 107.8 })[width];
+        const expected = 100;
         assert.ok(Math.abs((after.left - point.left) * direction - expected) <= 3,
           `Touch swipe at ${width}px moves ${after.left - point.left}px, expected ${direction * expected}px`);
         assert.equal(after.top, point.top, "Horizontal swipes do not scroll the calendar vertically");
