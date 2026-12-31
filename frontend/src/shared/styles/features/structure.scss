@@ -128,7 +128,7 @@
     border-radius:999px;
     background:var(--surface-input);
   }
-  .legend span {
+  .legend :is(.teacher-dot, .student-dot) {
     width:9px;
     height:9px;
   }

@@ -123,7 +123,7 @@ export default function ParticipantSchedule(props) {
         setBalanceRefreshing(false);
       }
     }).catch((error) => {
-      if (!controller.signal.aborted) {
+      if (!controller.signal.aborted && requestedParticipantId() === id) {
         setLoadError({ participantId: id, message: error.message });
         setBalanceRefreshing(false);
       }
@@ -255,6 +255,9 @@ export default function ParticipantSchedule(props) {
     setScheduleNotice("");
     clearOverlap();
     updateSelection(previous => {
+      // A second click on a pending row cancels the switch, keeping the
+      // confirmed participant and their data together even after a failed load.
+      if (deselect && previous.pendingId) return { ...previous, pendingId: "" };
       if (deselect) return { ...previous, id: "", pendingId: "", snapshot: null };
       if (id === previous.id) return { ...previous, pendingId: "" };
       if (scheduleData()) return { ...previous, pendingId: id, calendarVisible: forceOpen || previous.calendarVisible };
@@ -369,6 +372,7 @@ export default function ParticipantSchedule(props) {
             <p class="hint">Для новой записи нет свободных уроков. Обратитесь к администратору.</p>}
           {loadError()?.participantId === requestedParticipantId() && <p class="schedule-calendar-notice" role="status">
             {switchingParticipant() ? `Не удалось загрузить расписание: ${props.people?.().find(person => String(person.id) === pendingParticipantId())?.full_name ?? ""}. ` : ""}{loadError().message} <Button variant="ghost" onClick={refresh}>Повторить загрузку</Button>
+            {switchingParticipant() && <Button variant="ghost" onClick={() => chooseParticipant(selectedParticipant(), true)}>Остаться на текущем расписании</Button>}
           </p>}
           {scheduleNotice() && <p class="schedule-calendar-notice" role="status">
             {scheduleNotice()}

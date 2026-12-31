@@ -145,6 +145,7 @@
   margin:0;
 }
 .schedule-counter .ui-count-badge {
+  color:var(--schedule-counter-accent, var(--ink));
   font-size:12px;
   font-weight:var(--type-control-weight);
   margin-left:0;

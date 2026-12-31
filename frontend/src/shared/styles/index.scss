@@ -24,19 +24,18 @@
 
 
 // Shared static frosted capsule surfaces.
-:root :is(.schedule-counter, .ui-count-badge, .schedule-lesson-duration, .schedule-move-pills > span,
+:root :is(.schedule-counter, .schedule-lesson-duration, .schedule-move-pills > span,
   .schedule-overlap-pill, .schedule-teacher-link, .user-summary-pill,
-  .user-summary-pill > b, .user-messenger-status, .workspace-content .legend,
+  .user-messenger-status, .workspace-content .legend,
   .teacher-constellation-count, .teacher-constellation-student-lessons > div) {
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, currentColor 12%, transparent);
 }
 
 :root .schedule-counter {
   background-color: color-mix(in srgb, var(--schedule-counter-bg, var(--ui-control-bg)) 78%, transparent);
 }
-:root :is(.ui-count-badge, .user-summary-pill, .user-messenger-status) {
+:root :is(.user-summary-pill, .user-messenger-status) {
   background-color: color-mix(in srgb, var(--ui-control-bg) 80%, transparent);
 }
 :root .schedule-teacher-link {

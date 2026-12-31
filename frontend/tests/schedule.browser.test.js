@@ -186,7 +186,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           root.setAttribute("data-theme", theme);
           return counters.map(counter => {
             const style = getComputedStyle(counter);
-            return [style.backgroundColor, style.borderColor, getComputedStyle(counter.querySelector("dt")).color];
+            const label = getComputedStyle(counter.querySelector("dt"));
+            const value = getComputedStyle(counter.querySelector(".ui-count-badge"));
+            if (value.borderWidth !== "0px" || value.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+                value.boxShadow !== "none" || value.color !== label.color || style.boxShadow !== "none") {
+              throw new Error("Expected one counter outline and matching text: " + counter.dataset.counter);
+            }
+            return [style.backgroundColor, style.borderColor, label.color];
           });
         });
       } finally {
@@ -711,6 +717,18 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await studentRow.click();
     await admin.getByRole("heading", { name: "Тестовый ученик", exact: true }).waitFor();
     const valuesBeforeSwitch = await admin.locator(".schedule-counter dd").allTextContents();
+    // A failed switch must not strand the previous schedule in a pending state.
+    rejectLoad = true;
+    await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
+    const stay = admin.getByRole("button", { name: "Остаться на текущем расписании" });
+    await stay.waitFor();
+    assert.ok(await balanceButton.isDisabled());
+    rejectLoad = false;
+    await stay.click();
+    await stay.waitFor({ state: "hidden" });
+    assert.equal(await admin.locator(".schedule-statistics-title").textContent(), "Тестовый ученик");
+    assert.deepEqual(await admin.locator(".schedule-counter dd").allTextContents(), valuesBeforeSwitch);
+    assert.ok(await balanceButton.isEnabled());
     const switching = admin.waitForRequest(request =>
       new URL(request.url()).searchParams.get("participant_id") === "13");
     await picker.getByRole("button", { name: "Другой ученик", exact: true }).click();
