@@ -13,7 +13,7 @@
 | Документация, baseline секретов | Проверка планировщика и секретов, без сборки образов |
 | CSS/компоненты диалогов и их браузерные тесты | Frontend и сценарии диалогов; образ web_panel только при изменениях runtime |
 | Остальной интерфейс | Frontend и полный браузерный набор |
-| Unit-тест frontend | Frontend unit-тесты; без сборки образа и Chromium |
+| Unit-тест frontend | Frontend unit-тесты; без сборки образа и браузера |
 | Caddyfile, frontend Dockerfile | Валидация Caddy (отсутствующий/пустой/тестовый домен, HTTP smoke), сборка web_panel; изменение Caddyfile также проверяет браузер |
 | Dockerfile Core/MAX/Telegram | Сборка только соответствующего образа, проверка runtime-зависимостей, запуска Core и импорта коннекторов |
 | Изолированные модули предпросмотра, содержимого уведомлений | Backend на Python 3.11 и образ Core |
@@ -61,11 +61,11 @@ npm test
 
 ```bash
 npm install --no-save playwright@1.56.1
-npx playwright install --only-shell chromium
+# Установите Helium или Thorium и добавьте его в PATH.
 npm run test:browser
 ```
 
-Можно использовать уже установленный совместимый браузер через `CHROMIUM_PATH`. Тесты проверяют собранный `dist` через `vite preview`.
+Команда `npm run test:browser` ищет Helium и Thorium в PATH и стандартных папках приложений macOS. Явный путь имеет приоритет в порядке `HELIUM_PATH`, `THORIUM_PATH`, `CHROMIUM_PATH`. Для запуска отдельных файлов через node задайте `CHROMIUM_PATH` напрямую. Тесты проверяют собранный `dist` через `vite preview`.
 
 ### Backend
 
@@ -96,7 +96,7 @@ python -m pytest -q tests/test_admin_data_backup.py tests/test_restore_startup.p
 ## Как ускорены проверки
 
 - Быстрые и интеграционные задания выполняются параллельно; Python-зависимости кэшируются через uv.
-- Chromium Headless Shell кэшируется; браузерные тесты используют production-сборку.
+- CI устанавливает Helium из стабильного репозитория APT, браузерные тесты используют production-сборку.
 - Полный Gateway больше не повторяет unit-тесты frontend и backend.
 - Миграции и образы обязательны при затрагивающих их изменениях; расширенная нагрузка и Python 3.12 не блокируют обычный push в main. Каждый выбранный обязательный job должен завершиться успешно.
 - Локальные исключения Bandit B608 относятся к статическим SQL-триггерам и фиксированным именам таблиц в тестах; произвольные ссылки в генераторе SQL отклоняются регрессионным тестом.

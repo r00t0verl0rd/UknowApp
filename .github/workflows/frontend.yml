@@ -62,16 +62,17 @@ jobs:
       - name: Install browser test runtime
         if: (inputs.browser_mode != '' && inputs.browser_mode != 'none') || inputs.visual_base != ''
         run: npm install --no-save playwright@1.56.1
-      - name: Restore cached Chromium headless shell
+      - name: Install stable Helium for Playwright
         if: (inputs.browser_mode != '' && inputs.browser_mode != 'none') || inputs.visual_base != ''
-        id: browser-cache
-        uses: actions/cache@v5
-        with:
-          path: ~/.cache/ms-playwright
-          key: chromium-headless-shell-1.56.1-${{ runner.os }}
-      - name: Install Chromium headless shell on cache miss
-        if: ((inputs.browser_mode != '' && inputs.browser_mode != 'none') || inputs.visual_base != '') && steps.browser-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --only-shell chromium
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/imputnet/helium-linux/main/pubkey.asc | sudo gpg --dearmor -o /usr/share/keyrings/helium.gpg
+          echo "deb [signed-by=/usr/share/keyrings/helium.gpg] https://pkg.helium.computer/deb stable main" | sudo tee /etc/apt/sources.list.d/helium.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends helium-bin
+          browser=$(command -v helium || command -v helium-browser || command -v helium-bin)
+          "$browser" --version
+          echo "CHROMIUM_PATH=$browser" >> "$GITHUB_ENV"
       - name: Run selected browser integration tests
         if: inputs.browser_mode != '' && inputs.browser_mode != 'none'
         env:
