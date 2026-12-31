@@ -403,7 +403,6 @@ export default function ScheduleCalendar(options) {
                   onPointerDown={event => {
                     if (props.canEditSlots && !options.busy() && event.pointerType === "touch" && !event.target.closest(".schedule-free-time-block")) startDrag(event);
                   }}
-                  onContextMenu={event => { if (hasTouchPress() || event.pointerType === "touch") event.preventDefault(); }}
                   onClick={event => {
                      // Resolve permission at click time: the admin can switch from a student to a teacher.
                      if (props.canEditSlots && event.button === 0 && !event.target.closest(".schedule-free-time-block")) addFreeTime(event, day());
@@ -477,9 +476,6 @@ export default function ScheduleCalendar(options) {
                           onPointerDown={(event) => {
                             if (!canEdit() || options.busy()) return;
                             startDrag(event, block());
-                          }}
-                          onContextMenu={event => {
-                            if (event.pointerType === "touch" || hasTouchPress()) event.preventDefault();
                           }}
                           onClick={(event) => {
                             event.stopPropagation();

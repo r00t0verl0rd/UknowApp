@@ -106,7 +106,11 @@ test("floating forms share the capsule popover surface in both themes and across
           assert.ok(await dialog.evaluate(el => el.contains(document.activeElement)));
           if (role === "teacher") {
             assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isDisabled(), true);
-            await dialog.getByLabel("Ученик для записи").selectOption("12");
+            const search = dialog.getByRole("searchbox", { name: "Поиск ученика по имени" });
+            await search.fill("УЧЕ");
+            const result = dialog.getByRole("button", { name: /^Ученик/ });
+            if (width < 1024) await result.tap();
+            else await result.click();
             assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isEnabled(), true);
             assert.equal(await dialog.getByRole("button", { name: "Назад", exact: true }).count(), 0);
             assert.equal(await dialog.locator(".modal-actions > .btn").count(), 2);
@@ -118,6 +122,7 @@ test("floating forms share the capsule popover surface in both themes and across
             await dialog.waitFor({ state: "hidden" });
             await page.getByRole("button", { name: /Свободное,.*12:00/ }).click();
             await dialog.waitFor();
+            assert.equal(await dialog.getByRole("searchbox", { name: "Поиск ученика по имени" }).inputValue(), "");
             assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isDisabled(), true);
           }
           await page.keyboard.press("Escape");

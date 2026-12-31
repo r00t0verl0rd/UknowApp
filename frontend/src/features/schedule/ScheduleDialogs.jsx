@@ -1,12 +1,13 @@
 import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { IconClock3, IconRotateCw, IconX } from "../../shared/components/Icons.jsx";
+import { IconClock3, IconRotateCw, IconSearch, IconX } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import Modal from "../../shared/components/Modal.jsx";
-import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
+import CountBadge from "../../shared/components/CountBadge.jsx";
+import FitText from "../../shared/components/FitText.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
-import { freeTimeDuration } from "./calendarDates.js";
+import { entryId, freeTimeDuration } from "./calendarDates.js";
 
 const lessonDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric",
@@ -119,6 +120,49 @@ export function MovePills(props) {
   </span>;
 }
 
+const normalizeStudentName = value => value.toLocaleLowerCase("ru").replace(/ё/g, "е");
+
+function BookingStudentPicker(props) {
+  const [query, setQuery] = createSignal("");
+  const names = createMemo(() => props.students.map(student => ({
+    student, name: normalizeStudentName(student.name),
+  })));
+  const matches = createMemo(() => {
+    const words = normalizeStudentName(query()).trim().split(/\s+/);
+    return names().filter(({ name }) => words.every(word => name.includes(word))).map(({ student }) => student);
+  });
+  let results;
+  return (
+    <div class="schedule-booking-picker">
+      <label class="search workspace-search ui-toolbar-control">
+        <IconSearch aria-hidden="true" />
+        <input type="search" aria-label="Поиск ученика по имени" placeholder="Поиск по имени"
+          aria-controls="free-slot-students" value={query()} onInput={event => {
+            setQuery(event.currentTarget.value);
+            if (props.selectedId) props.onSelect(undefined);
+            if (results) results.scrollTop = 0;
+          }} />
+      </label>
+      <div id="free-slot-students" class="schedule-participant-results"
+        style={{ "--booking-rows": Math.min(4, props.students.length) }}
+        role="group" aria-label="Ученики с доступными уроками"
+        ref={element => { results = element; }}>
+        <div class="schedule-participant-group" data-role="student">
+          <For each={matches()} keyed={entryId}>{student => (
+            <button type="button" class={["schedule-participant-option", { "is-selected": props.selectedId === student().id }]}
+              aria-pressed={String(props.selectedId === student().id)}
+              onClick={() => props.onSelect(student().id)}>
+              <span class="schedule-participant-name"><FitText deferOffscreen text={student().name}>{student().name}</FitText></span>
+              <CountBadge value={student().count} label="доступно уроков" title="Доступно уроков" />
+            </button>
+          )}</For>
+          {matches().length === 0 && <p class="schedule-participant-empty" role="status">Ничего не найдено.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ScheduleDialogs(options) {
   const quota = () => options.scheduleData()?.move_quota;
   const freeChange = () => (options.confirmation()?.block.free_change_until ?? 0) * 1000 > (options.now?.()?.getTime() ?? Date.now());
@@ -149,16 +193,9 @@ export default function ScheduleDialogs(options) {
           </div>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at} />
           <Show when={options.confirmation().students.length} fallback={<p>Нет учеников с доступными уроками для записи.</p>}>
-            <ToolbarSelect aria-label="Ученик для записи" value={String(options.confirmation().studentId ?? "")}
-              onChange={event => {
-                const studentId = Number(event.currentTarget.value);
-                options.setConfirmation(current => ({ ...current, studentId }));
-              }}>
-              <option value="" disabled>Выберите ученика</option>
-              <For each={options.confirmation().students}>{student =>
-                <option value={String(student.id)}>{student.name} · доступно {student.count}</option>
-              }</For>
-            </ToolbarSelect>
+            <BookingStudentPicker students={options.confirmation().students}
+              selectedId={options.confirmation().studentId}
+              onSelect={studentId => options.setConfirmation(current => ({ ...current, studentId }))} />
           </Show>
           <div class="modal-actions">
             <Button variant="danger" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>

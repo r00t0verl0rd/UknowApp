@@ -11,7 +11,7 @@ import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
 import ScheduleDialogs, { MovePills, ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
-import { calendarDateKey, calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
+import { calendarDateKey, calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink, weekDays } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
@@ -217,13 +217,26 @@ export default function ParticipantSchedule(props) {
   const openSlotDays = createMemo(() => {
     if (!showOpenSlots()) return [];
     const days = new Map();
-    const year = calendarDateKey(new Date()).slice(0, 4);
+    const today = calendarDateKey(new Date());
+    let lastMonth;
     for (const slot of openSlots()) {
       const key = calendarDateKey(slot.starts_at);
-      if (!days.has(key)) days.set(key, { key, label: formatZoned(slot.starts_at, {
-        weekday: "long", day: "numeric", month: "long",
-        ...(key.slice(0, 4) !== year ? { year: "numeric" } : {}),
-      }), slots: [] });
+      if (!days.has(key)) {
+        const date = new Date(key + "T00:00:00Z");
+        const weekday = date.getUTCDay();
+        const month = key.slice(0, 7);
+        days.set(key, {
+          key, shortLabel: `${weekDays[weekday]} ${date.getUTCDate()}`,
+          label: formatZoned(slot.starts_at, {
+            weekday: "long", day: "numeric", month: "long",
+            ...(key.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
+          }),
+          monthLabel: month !== lastMonth ? formatZoned(slot.starts_at, { month: "long", year: "numeric" }) : "",
+          isWeekend: weekday === 0 || weekday === 6,
+          isToday: key === today, slots: [],
+        });
+        lastMonth = month;
+      }
       days.get(key).slots.push(slot);
     }
     return [...days.values()];
@@ -247,7 +260,18 @@ export default function ParticipantSchedule(props) {
     trigger.setAttribute("aria-expanded", String(event.newState === "open"));
     if (event.newState !== "open") return;
     const rect = trigger.getBoundingClientRect();
-    const width = Math.min(Math.max(rect.width, minWidth), window.innerWidth - 16);
+    let contentWidth = 0;
+    if (panel.classList.contains("schedule-counter-names-popover")) {
+      // Measure the full name and count together before limiting the panel to the screen.
+      const table = panel.querySelector("table");
+      table.style.width = "max-content";
+      const style = getComputedStyle(panel);
+      contentWidth = Math.ceil(table.getBoundingClientRect().width +
+        parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) +
+        panel.offsetWidth - panel.clientWidth);
+      table.style.removeProperty("width");
+    }
+    const width = Math.min(Math.max(rect.width, minWidth, contentWidth), window.innerWidth - 16);
     panel.style.width = width + "px";
     panel.style.left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)) + "px";
     panel.style.top = Math.min(rect.bottom + 6, window.innerHeight - 8) + "px";
@@ -392,7 +416,7 @@ export default function ParticipantSchedule(props) {
                     <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
                       aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant() || busy()}
                       popovertarget={`schedule-${props.viewKey}-${key}`} />
-                      <div id={`schedule-${props.viewKey}-${key}`} class={["schedule-counter-popover", { "schedule-open-slots-popover": key === "open" }]} popover="auto" role="region" aria-label={label}
+                      <div id={`schedule-${props.viewKey}-${key}`} class={["schedule-counter-popover", { "schedule-open-slots-popover": key === "open", "schedule-counter-names-popover": key !== "open" }]} popover="auto" role="region" aria-label={label}
                         onBeforeToggle={event => {
                           if (key === "open") setShowOpenSlots(event.newState === "open");
                         }}
@@ -405,7 +429,9 @@ export default function ParticipantSchedule(props) {
                             <div class="schedule-open-slots">
                               <For each={openSlotDays()} fallback={<p class="schedule-open-slots-hint">Нет открытых слотов</p>}>
                                 {day => <section class="schedule-open-slot-day" aria-label={day.label}>
-                                  <h3>{day.label}</h3>
+                                  <Show when={day.monthLabel}><span class="schedule-open-slot-month">{day.monthLabel}</span></Show>
+                                  <h3 class={["schedule-open-slot-date", { "is-weekend": day.isWeekend, "is-today": day.isToday }]}
+                                    title={day.label} aria-label={day.label}>{day.shortLabel}</h3>
                                   <ul>
                                     <For each={day.slots}>
                                       {slot => <li><button type="button" class="schedule-open-slot"

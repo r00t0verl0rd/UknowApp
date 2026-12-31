@@ -117,6 +117,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   const releasePosition = preserveCalendarPosition(calendar);
   const releaseDates = pinCalendarDates(calendar);
   let gesture = null;
+  let touchingCalendar = false;
   let frame = 0;
   let touchFrame = 0;
   let pendingDelta = 0;
@@ -230,7 +231,29 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       trackpad = zoomAnchor(point);
     } else if (trackpad) queueZoom(trackpad, point, trackpad.scale * event.scale ** zoomSensitivity);
   }
+  // iOS may select the nearest text outside a non-selectable grid and show
+  // its loupe even when the calendar's own long-press gesture has succeeded.
+  function preventTouchSelection(event) {
+    if (touchingCalendar) event.preventDefault();
+  }
+  function clearTouchSelection() {
+    if (!touchingCalendar) return;
+    const selection = doc.getSelection();
+    if (selection && !selection.isCollapsed) selection.removeAllRanges();
+  }
+  function touchContextMenu(event) {
+    if (touchingCalendar || activeDrag()?.touch || event.pointerType === "touch") event.preventDefault();
+  }
+  function rememberTouches(event) {
+    touchingCalendar = Array.from(event.touches).some(touch => calendar.contains(touch.target));
+  }
   function touchStart(event) {
+    touchingCalendar = true;
+    clearTouchSelection();
+    // Blank days are driven exclusively by pointer gestures. Cancel the native
+    // touch default before Safari starts its hold recognizer. Keep button
+    // touch defaults intact so short taps still perform their normal actions.
+    if (event.cancelable && !event.target.closest?.(".schedule-free-time-block")) event.preventDefault();
     if (event.touches.length !== 1) {
       cancelDrag();
       suppressClick();
@@ -282,7 +305,8 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     pendingDelta += delta;
     if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
   }
-  function touchEnd() {
+  function touchEnd(event) {
+    rememberTouches(event);
     if (touchFrame) flushTouch();
     const ended = gesture;
     gesture = null;
@@ -300,7 +324,8 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     }
     frame = win.requestAnimationFrame(glide);
   }
-  function touchCancel() {
+  function touchCancel(event) {
+    rememberTouches(event);
     if (gesture) suppressClick();
     stop();
   }
@@ -310,7 +335,10 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   calendar.addEventListener("gesturechange", trackpadZoom, { passive: false });
   calendar.addEventListener("pointermove", pan, { passive: true });
   calendar.addEventListener("wheel", wheel, { passive: false });
-  calendar.addEventListener("touchstart", touchStart, { passive: true });
+  doc.addEventListener("selectstart", preventTouchSelection, true);
+  doc.addEventListener("selectionchange", clearTouchSelection);
+  calendar.addEventListener("contextmenu", touchContextMenu);
+  calendar.addEventListener("touchstart", touchStart, { passive: false });
   calendar.addEventListener("touchmove", touchMove, { passive: false });
   calendar.addEventListener("touchend", touchEnd, { passive: true });
   calendar.addEventListener("touchcancel", touchCancel, { passive: true });
@@ -323,6 +351,10 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     calendar.removeEventListener("gesturechange", trackpadZoom);
     calendar.removeEventListener("pointermove", pan);
     calendar.removeEventListener("wheel", wheel);
+    touchingCalendar = false;
+    doc.removeEventListener("selectstart", preventTouchSelection, true);
+    doc.removeEventListener("selectionchange", clearTouchSelection);
+    calendar.removeEventListener("contextmenu", touchContextMenu);
     calendar.removeEventListener("touchstart", touchStart);
     calendar.removeEventListener("touchmove", touchMove);
     calendar.removeEventListener("touchend", touchEnd);

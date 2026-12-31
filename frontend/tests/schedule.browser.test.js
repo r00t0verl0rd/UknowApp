@@ -32,8 +32,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   tomorrow.setHours(12, 0, 0, 0);
-  const futureSlots = [0, 3600000, 86400000].map((delta, index) => {
-    const start = tomorrow.getTime() + 60 * 86400000 + delta;
+  const futureSlots = [0, 3600000, 7200000, 10800000, 86400000].map((delta, index) => {
+    const start = new Date(tomorrow.getFullYear(), tomorrow.getMonth() + 2, 15, 12).getTime() + delta;
     return { id: "future-" + index, teacher_id: 11, teacher_name: "Тестовый учитель", status: "open",
       revision: 1, can_change: true, starts_at: new Date(start).toISOString(),
       ends_at: new Date(start + 3000000).toISOString() };
@@ -123,7 +123,14 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
           : !slot && isTeacher ? futureSlots : [];
         return route.fulfill({ json: { change_notice_hours: 5, slots: [slot].filter(item => item && item.status !== "closed"), open_slots: openSlots, queue: [],
           counter_details: role === "teacher" || url.searchParams.get("participant_id") === "11"
-            ? { open: openSlots.map(slot => Date.parse(slot.starts_at) / 1000), queue: [{ id: 12, name: "Тестовый ученик", count: 1 }], past: [{ name: "Александрова Екатерина", count: 3 }] } : {},
+            ? { open: openSlots.map(slot => Date.parse(slot.starts_at) / 1000), queue: [
+              { id: 12, name: "Тестовый ученик", count: 1 },
+              { id: 13, name: "Семёнов Другой", count: 3 },
+              { id: 15, name: "Ученик без уроков", count: 0 },
+              { id: 16, name: "Александрова Екатерина", count: 10 },
+              { id: 17, name: "Иванова Анна", count: 2 },
+              { id: 18, name: "Петров Пётр", count: 4 },
+            ], active: [{ name: "Веденеева Екатерина", count: 1 }], past: [{ name: "Александрова Екатерина", count: 3 }] } : {},
           counters: { open: openSlots.length, purchased: credits, active: Number(booked), available: credits - Number(booked), past: role === "teacher" || url.searchParams.get("participant_id") === "11" ? 3 : 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {
@@ -607,10 +614,45 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     assert.deepEqual(await availableTimes.evaluateAll(items => items.map(item => Date.parse(item.dateTime))),
       futureSlots.map(slot => Date.parse(slot.starts_at)));
     assert.equal(await admin.locator(".schedule-open-slot-day").count(), 2);
-    assert.deepEqual(await admin.locator(".schedule-open-slot-day").evaluateAll(days => days.map(day => day.querySelectorAll("button").length)), [2, 1]);
+    assert.deepEqual(await admin.locator(".schedule-open-slot-day").evaluateAll(days => days.map(day => day.querySelectorAll("button").length)), [4, 1]);
+    assert.ok(await admin.locator(".schedule-open-slot-day").evaluateAll(days => days.every(day => {
+      const date = day.querySelector("h3").getBoundingClientRect();
+      const slots = day.querySelector("ul").getBoundingClientRect();
+      return date.right < slots.left && Math.abs(date.top - slots.top) < 6 &&
+        day.querySelector("h3").textContent.match(/^[А-Яа-я]{2} \d{1,2}$/) &&
+        [...day.querySelectorAll("button")].every(button => button.getBoundingClientRect().right <= slots.right + 1);
+    })), "Short date pills stay on the left of the compact slot rows");
+    assert.equal(await admin.locator(".schedule-open-slot-month").count(), 1);
     await admin.locator(".schedule-open-slot").first().click();
     const chooseFromSummary = admin.getByRole("dialog", { name: "Свободный слот" });
-    await chooseFromSummary.getByRole("combobox", { name: "Ученик для записи" }).selectOption("12");
+    const studentSearch = chooseFromSummary.getByRole("searchbox", { name: "Поиск ученика по имени" });
+    const studentOptions = chooseFromSummary.locator(".schedule-participant-option");
+    const bookStudent = chooseFromSummary.getByRole("button", { name: "Записать ученика" });
+    await studentSearch.waitFor();
+    assert.equal(await studentSearch.inputValue(), "");
+    assert.equal(await studentOptions.count(), 5, "Only eligible students appear");
+    const listHeight = (await chooseFromSummary.locator(".schedule-participant-results").boundingBox()).height;
+    const searchRequests = [];
+    const trackSearchRequest = request => {
+      if (new URL(request.url()).pathname === "/api/schedule") searchRequests.push(request.url());
+    };
+    admin.on("request", trackSearchRequest);
+    await studentSearch.fill("ДРУГОЙ семен");
+    assert.equal(await studentOptions.count(), 1);
+    await studentOptions.first().click();
+    assert.equal(await studentOptions.first().getAttribute("aria-pressed"), "true");
+    assert.ok(await bookStudent.isEnabled());
+    await studentSearch.fill("несуществующее имя");
+    assert.ok(await bookStudent.isDisabled(), "Changing the query clears the selected student");
+    await chooseFromSummary.getByRole("status").filter({ hasText: "Ничего не найдено." }).waitFor();
+    assert.equal((await chooseFromSummary.locator(".schedule-participant-results").boundingBox()).height, listHeight);
+    await studentSearch.fill("  уЧеНик ТЕСТ  ");
+    assert.equal(await studentOptions.count(), 1);
+    await studentSearch.press("Tab");
+    await admin.keyboard.press("Space");
+    assert.equal(await studentOptions.first().getAttribute("aria-pressed"), "true");
+    admin.off("request", trackSearchRequest);
+    assert.deepEqual(searchRequests, [], "Searching uses the already loaded queue");
     await chooseFromSummary.getByRole("button", { name: "Записать ученика" }).click();
     const confirmFromSummary = admin.getByRole("alertdialog", { name: "Записать ученика на урок?" });
     await confirmFromSummary.getByText("Тестовый ученик", { exact: true }).waitFor();
@@ -643,13 +685,33 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const pastPanel = admin.locator('[data-counter="past"] .schedule-counter-popover:popover-open');
     await pastPanel.waitFor();
     assert.deepEqual(await pastPanel.locator("td").allTextContents(), ["Александрова Екатерина", "3"]);
-    assert.ok(await pastPanel.evaluate(panel => {
-      const range = document.createRange();
-      range.selectNodeContents(panel.querySelector("th:last-child"));
-      return range.getClientRects().length === 1 && panel.scrollWidth <= panel.clientWidth + 1;
-    }), "The count heading stays on one line without horizontal scrolling");
+    const assertNamesFit = panel => panel.evaluate(el => {
+      const rect = el.getBoundingClientRect();
+      const columns = [0, 0];
+      const singleLine = [...el.querySelectorAll("th, td")].every(cell => {
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        columns[cell.cellIndex] = Math.max(columns[cell.cellIndex], range.getBoundingClientRect().width);
+        return range.getClientRects().length === 1;
+      });
+      const needed = Math.max(220, el.previousElementSibling.getBoundingClientRect().width, columns[0] + columns[1] + 42);
+      return rect.left >= 7 && rect.right <= innerWidth - 7 && rect.width <= needed + 1 &&
+        el.scrollWidth <= el.clientWidth + 1 && singleLine;
+    });
+    assert.ok(await assertNamesFit(pastPanel), "Full names and counts fit without wrapping or horizontal scrolling");
     await pastDetails.click();
     await pastPanel.waitFor({ state: "hidden" });
+    for (const width of [320, 390, 1280]) {
+      await admin.setViewportSize({ width, height: 812 });
+      const activeDetails = admin.getByRole("button", { name: "Активные записи: подробности" });
+      await activeDetails.click();
+      const activePanel = admin.locator('[data-counter="active"] .schedule-counter-names-popover:popover-open');
+      await activePanel.waitFor();
+      assert.ok(await assertNamesFit(activePanel), "Full names fit at " + width + "px");
+      await admin.keyboard.press("Escape");
+      await activePanel.waitFor({ state: "hidden" });
+    }
+    await admin.setViewportSize({ width: 375, height: 812 });
     const filterButton = admin.locator(".schedule-calendar-filter");
     await filterButton.click();
     const filterInput = admin.getByRole("searchbox", { name: "Поиск ученика" });
@@ -1294,7 +1356,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     const bookingTeacher = await calendar("teacher");
     await bookingTeacher.getByRole("button", { name: "Открытые слоты: подробности" }).click();
     await bookingTeacher.locator(".schedule-open-slot").click();
-    await bookingTeacher.getByRole("combobox", { name: "Ученик для записи" }).selectOption("12");
+    await bookingTeacher.getByRole("searchbox", { name: "Поиск ученика по имени" }).fill("тест");
+    await bookingTeacher.getByRole("button", { name: /^Тестовый ученик/ }).click();
     await bookingTeacher.getByRole("button", { name: "Записать ученика" }).click();
     const confirmBooking = bookingTeacher.getByRole("alertdialog", { name: "Записать ученика на урок?" });
     await confirmBooking.getByText("Тестовый ученик", { exact: true }).waitFor();
@@ -1328,10 +1391,43 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await adminBooked.waitFor({ state: "hidden" });
     assert.deepEqual(actions, ["grant", "open", "book", "move", "cancel", "book", "move", "cancel_and_close"]);
     const adminTrack = adminEditor.locator(`[data-calendar-date="${localStart.slice(0, 10)}"]`);
-    const grid = await adminTrack.boundingBox();
-    await adminTrack.click({ position: { x: grid.width / 2, y: grid.height / 2 } });
+    await adminEditor.setViewportSize({ width: 390, height: 900 });
+    const holdSession = await adminEditor.context().newCDPSession(adminEditor);
+    await holdSession.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 1 });
+    const holdPoint = await adminTrack.evaluate(track => {
+      const region = track.closest(".schedule-calendar-scroll");
+      region.scrollIntoView({ block: "start", inline: "nearest" });
+      const rect = region.getBoundingClientRect();
+      const bounds = track.getBoundingClientRect();
+      region.scrollLeft += bounds.left - rect.left - 65;
+      region.scrollTop += bounds.top + bounds.height / 2 - rect.top - 180;
+      document.addEventListener("touchstart", event => {
+        window.blankGridTouchPrevented = event.defaultPrevented;
+      }, { once: true });
+      const target = track.getBoundingClientRect();
+      return { x: Math.round(target.left + target.width / 2), y: Math.round(target.top + target.height / 2) };
+    });
+    const selectStart = () => adminEditor.evaluate(() => document.body.dispatchEvent(new Event("selectstart", {
+      bubbles: true, cancelable: true,
+    })));
+    assert.ok(await selectStart(), "Text remains selectable outside a calendar gesture");
+    assert.equal(await adminEditor.locator(".schedule-calendar-range > span").evaluate(el =>
+      getComputedStyle(el).webkitUserSelect), "none");
+    await holdSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [holdPoint] });
+    assert.ok(await adminEditor.evaluate(() => window.blankGridTouchPrevented),
+      "Cancel the blank grid touch before native long-press recognition");
+    assert.equal(await selectStart(), false);
+    await adminEditor.locator(".schedule-cursor-time-indicator").waitFor();
+    assert.equal(await adminEditor.evaluate(() => document.getSelection().toString()), "");
+    await holdSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    assert.ok(await selectStart(), "Selection guard is released with the finger");
+    await holdSession.send("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await holdSession.detach();
     const adminOpen = adminEditor.getByRole("button", { name: /Свободное,.*12:00/ });
     await adminOpen.waitFor();
+    assert.equal(actions.filter(action => action === "open").length, 2, "One hold creates exactly one slot");
+    await adminEditor.setViewportSize({ width: 1280, height: 900 });
+    const grid = await adminTrack.boundingBox();
     await checkLessonColor(adminOpen, "open");
     await adminOpen.scrollIntoViewIfNeeded();
     const box = await adminOpen.boundingBox();
