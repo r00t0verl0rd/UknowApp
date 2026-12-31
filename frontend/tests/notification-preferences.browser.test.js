@@ -115,7 +115,7 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.ok(await outgoing.evaluate(el => {
       const field = el.getBoundingClientRect(), row = el.options[0].getBoundingClientRect();
       return el.matches(":open") && Math.abs(row.left - field.left) < 10 &&
-        (Math.abs(row.top - field.bottom) < 16 || Math.abs(el.options[2].getBoundingClientRect().bottom - field.top) < 16);
+        (Math.abs(row.top - field.bottom) < 16 || Math.abs(el.options[el.options.length - 1].getBoundingClientRect().bottom - field.top) < 16);
     }));
     assert.deepEqual(await outgoing.locator("option").evaluateAll(items => items.map(o => o.value)), ["all", "student", "teacher", "selected"]);
     await page.keyboard.press("Escape");

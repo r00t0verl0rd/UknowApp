@@ -124,9 +124,13 @@ test("long mobile names fit, retain role colors, and share a bounded number of r
       }
     });
     const scrolled = await page.locator(".chat-items").evaluate(el=>el.scrollTop);
-    if (!baseline) assert.ok(scrolled>0,"chat list scrolls using a touch gesture");
     console.log("FitText profile", JSON.stringify({cpuRate,observers,resize,scroll,scrolled}));
     if (reportDir) await writeFile(resolve(reportDir,"report.json"),JSON.stringify({cpuRate,observers,resize,scroll,scrolled},null,2));
+    if (!baseline) {
+      assert.ok(scrolled>0,"chat list scrolls using a touch gesture");
+      assert.ok(scroll.metrics.LayoutCount < 30,
+        "stable-width scrolling must not refit text every frame: " + JSON.stringify(scroll.metrics));
+    }
     await page.locator(".chat-item").first().click();
     await page.locator(".participant-dialog-title").waitFor();
     if (!baseline) await assertFits(page, ".participant-dialog-title .fit-text");
