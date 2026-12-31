@@ -1155,12 +1155,6 @@
   font-size:12px;
   line-height:1.4;
 }
-.participant-heading-fit {
-  display:flex;
-  align-items:center;
-  min-height:1.35em;
-  > .fit-text-content { flex:none; }
-}
 .participant-heading-fit .participant-dialog-arrow {
   margin-inline:.4em;
 }

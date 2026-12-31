@@ -121,7 +121,9 @@ async function capture(browser, url, scene, baseline) {
           const range = document.createRange();
           range.selectNodeContents(content);
           const width = range.getBoundingClientRect().width;
-          return width <= box.clientWidth + 1 && (width >= box.clientWidth * .75 || !content.style.fontSize);
+          const outer = box.getBoundingClientRect(), inner = content.getBoundingClientRect();
+          return width <= box.clientWidth + 1 && (width >= box.clientWidth * .75 || !content.style.fontSize) &&
+            Math.abs((outer.top + outer.bottom - inner.top - inner.bottom) / 2) <= 2;
         }, null, {timeout:5000});
       }
       if (scene.screen === "settings") {

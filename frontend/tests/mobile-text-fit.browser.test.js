@@ -150,7 +150,9 @@ test("long mobile names fit, retain role colors, and share a bounded number of r
         const box = document.querySelector(".participant-dialog-title .fit-text");
         const content = box.querySelector(".fit-text-content");
         const width = content.getBoundingClientRect().width;
-        return width >= box.clientWidth * .75 || !content.style.fontSize;
+        const outer = box.getBoundingClientRect(), inner = content.getBoundingClientRect();
+        return (width >= box.clientWidth * .75 || !content.style.fontSize) &&
+          Math.abs((outer.top + outer.bottom - inner.top - inner.bottom) / 2) <= 2;
       }, null, {timeout:5000});
     }
     const colors = await page.locator(".brand .fit-text-content").evaluate(el => ({

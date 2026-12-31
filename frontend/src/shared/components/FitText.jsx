@@ -144,7 +144,7 @@ export default function FitText(options) {
     return observe(box, content, options.group ? box.closest(options.group) : null, options.maximize);
   });
   return (
-    <span class={"fit-text" + (options.class ? " " + options.class : "")} ref={element => { box = element; }}
+    <span class={"fit-text" + (options.maximize ? " fit-text--centered" : "") + (options.class ? " " + options.class : "")} ref={element => { box = element; }}
       title={options.text} aria-label={options.text}>
       <span class="fit-text-content" ref={element => { content = element; }}>{options.children}</span>
     </span>

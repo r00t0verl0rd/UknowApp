@@ -603,6 +603,12 @@ textarea::placeholder {
   min-width:0;
   max-width:100%;
   white-space:nowrap;
+  &.fit-text--centered {
+    display:flex;
+    align-items:center;
+    min-height:1.35em;
+    > .fit-text-content { flex:none; }
+  }
 }
 .fit-text-content {
   display:inline-block;
