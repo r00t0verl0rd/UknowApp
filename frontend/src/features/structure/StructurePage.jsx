@@ -12,6 +12,8 @@ import EmptyState from "../../shared/components/EmptyState.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import Button from "../../shared/components/Button.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
+import FitText from "../../shared/components/FitText.jsx";
+
 import { viewPreference, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 const nameOrder = new Intl.Collator("ru", { sensitivity: "base" });
 const sortedStudents = students => [...students].sort((a, b) => nameOrder.compare(a.full_name, b.full_name) || a.id - b.id);
@@ -23,9 +25,9 @@ function StudentPerson(options) {
         <Smile />
       </div>
       <div class="person-info">
-        <b>{options.student.full_name}</b>
+        <b><FitText text={options.student.full_name}>{options.student.full_name}</FitText></b>
         {options.student.additional_info && (
-          <small class="student-additional-info">{options.student.additional_info}</small>
+          <small class="student-additional-info"><FitText text={options.student.additional_info}>{options.student.additional_info}</FitText></small>
         )}
       </div>
     </div>
@@ -81,13 +83,13 @@ export default function StructurePage(options) {
           onClick={() => options.openCreate()}
         >
           <Plus aria-hidden="true" />
-          <span class="structure-add-label">Добавить<span class="structure-add-detail"> участника</span></span>
+          <span class="structure-add-label"><FitText text="Добавить участника">Добавить<span class="structure-add-detail"> участника</span></FitText></span>
         </Button>
       </div>
       <div class="structure-scroll" role="region" aria-label="Структура школы">
         <div class="admin-card">
           <img src="/logo-main.svg" alt="" />
-          <b>{options.profile?.full_name || "Администратор"}</b>
+          <b><FitText text={options.profile?.full_name || "Администратор"}>{options.profile?.full_name || "Администратор"}</FitText></b>
         </div>
         <div class="grid">
           <For each={options.allTeachers ?? []}>
@@ -102,8 +104,8 @@ export default function StructurePage(options) {
                         <GraduationCap />
                       </div>
                       <div class="person-info">
-                        <b>{teacher.full_name}</b>
-                        <small>Ученики: {students().length}</small>
+                        <b><FitText text={teacher.full_name}>{teacher.full_name}</FitText></b>
+                        <small><FitText text={"Ученики: " + students().length}>Ученики: {students().length}</FitText></small>
                       </div>
                     </div>
                     <div class="person-actions">

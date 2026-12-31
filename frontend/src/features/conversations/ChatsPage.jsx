@@ -28,19 +28,19 @@ import Button from "../../shared/components/Button.jsx";
 import PanelResizer from "../../shared/components/PanelResizer.jsx";
 import ToolbarSelect from "../../shared/components/ToolbarSelect.jsx";
 import IconFilterSelect from "../../shared/components/IconFilterSelect.jsx";
-import AutoFitText from "./components/AutoFitText.jsx";
+import FitText from "../../shared/components/FitText.jsx";
 import { createVoiceRecorder } from "./state/createVoiceRecorder.js";
 // Имена и стрелка остаются в одной строке.
 function ParticipantHeading(props) {
   const title = () => props.student + " ↔ " + props.teacher;
   return (
     <b class="participant-dialog-title" title={title()} aria-label={title()}>
-      <AutoFitText text={title()} baseSize={15}
+      <FitText text={title()}
         class="participant-heading-fit">
         <span data-chat-name-role="student">{props.student}</span>
         <span class="participant-dialog-arrow" aria-hidden="true">↔</span>
         <span data-chat-name-role="teacher">{props.teacher}</span>
-      </AutoFitText>
+      </FitText>
     </b>
   );
 }
@@ -338,19 +338,19 @@ export default function ChatsPage(options) {
                     <div class={"person-info" + (showMessageCount() ? " participant-chat-names" : "")}>
                       {showMessageCount() ? (
                         <>
-                          <b><AutoFitText text={row().teacher.full_name} baseSize={14}>
+                          <b><FitText text={row().teacher.full_name}>
                             <span data-chat-name-role="teacher">{row().teacher.full_name}</span>
-                          </AutoFitText></b>
-                          <b><AutoFitText text={row().student.full_name} baseSize={14}>
+                          </FitText></b>
+                          <b><FitText text={row().student.full_name}>
                             <span data-chat-name-role="student">{row().student.full_name}</span>
-                          </AutoFitText></b>
+                          </FitText></b>
                         </>
                       ) : (
                         <>
-                          <b><AutoFitText text={title()} baseSize={14}>
+                          <b><FitText text={title()}>
                             <span data-chat-name-role={titleRole(row())}>{title()}</span>
-                          </AutoFitText></b>
-                          {secondary() && <small>{secondary()}</small>}
+                          </FitText></b>
+                          {secondary() && <small><FitText text={secondary()}>{secondary()}</FitText></small>}
                         </>
                       )}
                     </div>
@@ -428,17 +428,17 @@ export default function ChatsPage(options) {
                   />
                 ) : (
                   <b data-chat-name-role={titleRole(options.selectedChat)}>
-                    <AutoFitText text={options.selectedChat.type === "personal"
+                    <FitText text={options.selectedChat.type === "personal"
                       ? options.selectedChat.title
                       : options.profile?.role === "student"
                         ? options.selectedChat.teacher.full_name
-                        : options.selectedChat.student.full_name} baseSize={15}>
+                        : options.selectedChat.student.full_name}>
                       {options.selectedChat.type === "personal"
                       ? options.selectedChat.title
                       : options.profile?.role === "student"
                         ? options.selectedChat.teacher.full_name
                         : options.selectedChat.student.full_name}
-                    </AutoFitText>
+                    </FitText>
                   </b>
                 )}
                 {options.selectedChat.type !== "personal" && options.profile?.role === "student" && (
@@ -622,7 +622,7 @@ export default function ChatsPage(options) {
                     <For each={options.attachments} keyed={entry => entry.id}>
                       {entry => (
                         <span class="selected-file">
-                          <span class="selected-file-name" title={entry().file.name}>{entry().file.name}</span>
+                          <span class="selected-file-name" title={entry().file.name}><FitText text={entry().file.name}>{entry().file.name}</FitText></span>
                           <IconButton
                             size="compact"
 

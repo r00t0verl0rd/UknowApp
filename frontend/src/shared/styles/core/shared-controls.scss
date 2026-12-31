@@ -394,7 +394,6 @@ textarea::placeholder {
   &:has(+ .ui-count-badge) { padding-right:calc(var(--workspace-control-padding) + 62px); }
   /* Оставляем место для стрелки справа. */
   padding:0 calc(var(--workspace-control-padding) + 18px) 0 var(--workspace-control-padding);
-  text-overflow:ellipsis;
   white-space:nowrap;
   background:var(--surface-input);
   color:var(--ink);
@@ -594,4 +593,24 @@ textarea::placeholder {
   
 }
 
+}
+
+/* Text keeps its line; FitText shrinks the font proportionally instead of clipping. */
+.fit-text {
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  white-space:nowrap;
+}
+.fit-text-content {
+  display:block;
+  min-width:0;
+  max-width:100%;
+  white-space:nowrap;
+}
+.fit-text-content > [data-chat-name-role] {
+  display:inline;
+  white-space:nowrap;
 }

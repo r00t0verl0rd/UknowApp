@@ -446,7 +446,6 @@
   :root .workspace-shell > .sidebar .brand > span {
     font-size:22px;
     line-height:1.15;
-    @include primitives.truncate;
     text-align:center;
     max-width:100%;
   }

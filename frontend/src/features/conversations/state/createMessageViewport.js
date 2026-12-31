@@ -42,9 +42,12 @@ function fitAttachmentGroups(history, groups, pendingLayouts) {
     // Measuring the outer block includes its existing assigned width.
     // Use the innermost text wrapper so decoded RAW cards and native PNG
     // cards converge to the same header minimum regardless of old geometry.
-    if (sender) nameRange.selectNodeContents(sender.querySelector(".chat-name-fit-content") || sender);
+    const nameContent = sender?.querySelector(".fit-text-content");
+    if (sender) nameRange.selectNodeContents(nameContent || sender);
+    // A fitted name is narrower than its natural width; the card minimum must not shrink with it.
+    const nameWidth = nameContent?.dataset.naturalWidth ? Number(nameContent.dataset.naturalWidth) : nameRange.getBoundingClientRect().width;
     const minimum = (tools?.getBoundingClientRect().width || 0) +
-      (sender ? (single ? Math.min(92, nameRange.getBoundingClientRect().width) : nameRange.getBoundingClientRect().width) : 0) + (single ? 8 : 16);
+      (sender ? (single ? Math.min(92, nameWidth) : nameWidth) : 0) + (single ? 8 : 16);
     const ratios = cards.map(card => {
       const decoded = Number(card.querySelector(".chat-media-frame[data-decoded-layout-ratio]")?.dataset.decodedLayoutRatio);
       return Number.isFinite(decoded) && decoded > 0 ? decoded :

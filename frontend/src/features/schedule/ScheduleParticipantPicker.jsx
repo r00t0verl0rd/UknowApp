@@ -2,6 +2,7 @@ import { For, createMemo, createSignal, createEffect } from "solid-js";
 import { IconSearch as Search } from "../../shared/components/Icons.jsx";
 import { persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import { entryId } from "./calendarDates.js";
+import FitText from "../../shared/components/FitText.jsx";
 
 const participantOrder = new Intl.Collator("ru", { sensitivity: "base" });
 const roles = [["student", "Ученики"], ["teacher", "Учителя"]];
@@ -69,7 +70,7 @@ export default function ScheduleParticipantPicker(options) {
                       <button type="button" data-participant-id={String(participant().id)} class={`schedule-participant-option${selected() ? " is-selected" : ""}`}
                         aria-pressed={String(selected())} aria-busy={pending() ? "true" : undefined}
                         onClick={() => options.chooseParticipant(participant())}>
-                        <span class="schedule-participant-name">{participant().full_name}</span>
+                        <span class="schedule-participant-name"><FitText text={participant().full_name}>{participant().full_name}</FitText></span>
                       </button>
                     );
                   }}

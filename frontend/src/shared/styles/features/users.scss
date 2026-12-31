@@ -91,7 +91,6 @@
   overflow:hidden;
   color:var(--ink);
   white-space:nowrap;
-  text-overflow:ellipsis;
   letter-spacing:-0.18px;
   font-size:var(--type-body);
   font-weight:600;
@@ -459,7 +458,6 @@
 :root .users-panel .user-row .user-person-info {
   white-space:nowrap;
   overflow:hidden;
-  text-overflow:ellipsis;
   font-size:clamp(12px, 3.8cqi, 15px);
 }
 :root .users-panel .user-row .user-actions {

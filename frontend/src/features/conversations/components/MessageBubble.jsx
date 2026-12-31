@@ -11,7 +11,7 @@ import {
 import { formatMessageTime } from "../services/formatMessageTime.js";
 import { messageTextParts } from "../services/messageTextParts.js";
 import { getMessageDeliverySummary, hasExternalDelivery, hasInternalDeliveryError, getReadReceiptState } from "../services/deliveryPresentation.js";
-import AutoFitText from "./AutoFitText.jsx";
+import FitText from "../../../shared/components/FitText.jsx";
 import IconButton from "../../../shared/components/IconButton.jsx";
 import { messageMediaUrl } from "../services/conversationsApi.js";
 import CachedChatImage from "./CachedChatImage.jsx";
@@ -342,9 +342,9 @@ function MessageBubble(options) {
         <div class="message-topline">
           <Show when={!options.grouped}>
             <b data-chat-name-role={options.message.sender_role}>
-              <AutoFitText text={options.message.sender} baseSize={13}>
+              <FitText text={options.message.sender}>
                 {options.message.sender}
-              </AutoFitText>
+              </FitText>
             </b>
           </Show>
           <div class="message-tools">
@@ -425,7 +425,7 @@ function MessageBubble(options) {
             <Show when={options.message.local_preview}>
               <img src={options.message.local_preview} alt={fileName()} />
             </Show>
-            <span>{fileName()}</span>
+            <span><FitText text={fileName()}>{fileName()}</FitText></span>
             <AttachmentUploadProgress message={options.message} />
           </div>
         </Show>

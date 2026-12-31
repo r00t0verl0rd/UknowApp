@@ -59,10 +59,6 @@
   gap:4px;
   min-width:0;
   overflow:hidden;
-  b,
-  small {
-    @include primitives.truncate;
-  }
   b {
     font-size:14px;
   }
@@ -199,17 +195,15 @@
   min-width:0;
   min-height:var(--message-action-height);
 }
-.message:has(.message-topline .chat-name-fit) {
+.message:has(.message-topline .fit-text) {
   min-width:min(190px, 90%);
 }
 .message-topline > b {
   min-width:0;
-  overflow:hidden;
   font-size:13px;
   font-weight:600;
   line-height:1.4;
   letter-spacing:0.005em;
-  text-overflow:ellipsis;
   white-space:nowrap;
 }
 /* One optical axis and pitch for the timestamp and all header controls.
@@ -698,7 +692,6 @@
 }
 .selected-file-name {
   min-width:0;
-  @include primitives.truncate;
 }
 .selected-file button {
   flex:0 0 26px;
@@ -1088,7 +1081,6 @@
   max-width:100%;
   overflow:hidden;
   white-space:nowrap;
-  text-overflow:clip;
   font-size:var(--type-section);
   line-height:1.35;
 }
@@ -1152,7 +1144,6 @@
   margin:0;
   overflow:hidden;
   white-space:nowrap;
-  text-overflow:clip;
   font-size:var(--type-body);
   line-height:1.35;
 }
@@ -1161,31 +1152,8 @@
   margin-top:3px;
   overflow:hidden;
   white-space:nowrap;
-  text-overflow:ellipsis;
   font-size:12px;
   line-height:1.4;
-}
-/* Подгонка имени общая для списка, сообщения и заголовка. */
-.chat-name-fit {
-  display:block;
-  box-sizing:border-box;
-  width:100%;
-  min-width:0;
-  max-width:100%;
-  overflow:hidden;
-  white-space:nowrap;
-}
-.chat-name-fit-content {
-  display:block;
-  min-width:0;
-  max-width:100%;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
-.chat-name-fit-content > [data-chat-name-role] {
-  display:inline;
-  white-space:nowrap;
 }
 .participant-heading-fit .participant-dialog-arrow {
   margin-inline:6px;
@@ -2105,7 +2073,6 @@
   min-width:0;
   max-width:100%;
   overflow:hidden;
-  text-overflow:ellipsis;
   white-space:nowrap;
   font-size:12px;
 }

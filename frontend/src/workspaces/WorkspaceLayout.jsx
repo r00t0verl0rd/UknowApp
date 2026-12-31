@@ -4,6 +4,7 @@ import { IconLogOut as LogOut, IconInfo as Info, IconSettings as Settings } from
 import ConfirmDialog from "../shared/components/ConfirmDialog.jsx";
 import IconButton from "../shared/components/IconButton.jsx";
 import PanelResizer from "../shared/components/PanelResizer.jsx";
+import FitText from "../shared/components/FitText.jsx";
 import { viewAccountKey, installViewRestoration } from "../shared/services/viewSession.js";
 
 const SettingsPage = lazy(() => import("../features/settings/SettingsPage.jsx"));
@@ -128,7 +129,7 @@ export default function WorkspaceLayout(options) {
         <div class="brand">
           <img src="/logo-main.svg" alt="" />
           <span>
-            Uknow<span>School</span>
+            <FitText text="UknowSchool">Uknow<span>School</span></FitText>
           </span>
         </div>
         <nav aria-label="Основная навигация">

@@ -86,7 +86,6 @@
   flex:1;
   min-width:0;
   overflow:hidden;
-  text-overflow:ellipsis;
   white-space:nowrap;
 }
 .schedule-participant-empty {
@@ -897,7 +896,6 @@ body.schedule-pointer-lock {
   min-width:0;
   max-width:100%;
   overflow:hidden;
-  text-overflow:ellipsis;
   text-align:center;
   color:var(--role-teacher);
   font-size:clamp(15px, 2vw, 18px);
@@ -928,7 +926,6 @@ body.schedule-pointer-lock {
   min-width:0;
   max-width:100%;
   overflow:hidden;
-  text-overflow:ellipsis;
   white-space:nowrap;
   border:1px solid var(--role-teacher-border);
   border-radius:999px;

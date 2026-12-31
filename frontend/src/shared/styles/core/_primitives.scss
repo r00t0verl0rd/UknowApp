@@ -12,11 +12,6 @@
   display:flex;
   flex-direction:column;
 }
-@mixin truncate {
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-}
 @mixin danger {
   background:var(--button-danger-bg);
   border-color:var(--button-danger-border);

@@ -14,6 +14,8 @@ import {
 import Modal from "../../shared/components/Modal.jsx";
 import Button from "../../shared/components/Button.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
+import FitText from "../../shared/components/FitText.jsx";
+
 import IconButton from "../../shared/components/IconButton.jsx";
 import IconFilterSelect from "../../shared/components/IconFilterSelect.jsx";
 const messengers = [
@@ -102,7 +104,7 @@ export default function UsersPage(options) {
                   <Users />
                 )}
               </div>
-              <b class="user-person-info" title={user.archived_at ? "В архиве с " + new Date(user.archived_at).toLocaleDateString("ru-RU") : user.full_name}>{user.full_name}</b>
+              <b class="user-person-info" title={user.archived_at ? "В архиве с " + new Date(user.archived_at).toLocaleDateString("ru-RU") : user.full_name}><FitText text={user.full_name}>{user.full_name}</FitText></b>
               <div class="user-actions">
                 {options.archived ? <>
                   <Button size="small" variant="outline" disabled={options.deletingUser} onClick={() => options.restoreArchivedUser(user)}

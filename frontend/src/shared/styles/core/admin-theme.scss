@@ -63,7 +63,6 @@
   display:block;
   max-width:100%;
   overflow-wrap:anywhere;
-  @include primitives.truncate;
   grid-column:2;
   grid-row:1;
   min-width:0;
