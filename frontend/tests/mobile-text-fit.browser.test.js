@@ -59,13 +59,13 @@ async function assertStableFits(page, selector, name) {
     const samples = [];
     for (let frame = 0; frame < 20; frame++) {
       await new Promise(resolve => requestAnimationFrame(resolve));
-      samples.push([...document.querySelectorAll(selector)].filter(el => el.clientWidth > 0).map(el => {
+      samples.push([...document.querySelectorAll(selector)].filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden").map(el => {
         const content = el.querySelector(".fit-text-content");
         const range = document.createRange();
         range.selectNodeContents(content);
         const rect = range.getBoundingClientRect(), bounds = el.getBoundingClientRect();
         return {text:content.textContent, width:bounds.width, font:parseFloat(getComputedStyle(content).fontSize),
-          base:parseFloat(getComputedStyle(el).fontSize), fits:rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
+          base:parseFloat(getComputedStyle(el).fontSize), fits:bounds.width > 1 && rect.width > 1 && rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1,
           intact:rect.bottom <= bounds.bottom + 2 && rect.top >= bounds.top - 2};
       }));
     }
@@ -221,6 +221,7 @@ test("long mobile names fit, retain role colors, and share a bounded number of r
     await assertStableFits(page, ".admin-card .fit-text, .structure-add-label .fit-text, .teacher-card .fit-text", "structure-labels");
     await page.getByRole("button",{name:"Пользователи",exact:true}).click();
     await page.locator(".user-row .fit-text").first().waitFor();
+    await assertStableFits(page, ".user-row:nth-child(-n+5) .fit-text", "users-labels");
     if (!baseline) await assertFits(page, ".user-row .fit-text");
     await page.getByRole("button",{name:"Расписание",exact:true}).click();
     await page.locator('.schedule-participant-option[data-participant-id="100"]').click();
@@ -228,14 +229,17 @@ test("long mobile names fit, retain role colors, and share a bounded number of r
     // This is the real regression: a teacher chip shrank to a dot while idle.
     for (const [step,width] of [390,320,768,1280,390].entries()) {
       await page.setViewportSize({width,height:844});
-      await assertStableFits(page, ".schedule-teacher-link .fit-text, .schedule-statistics-title .fit-text, .schedule-counter dt .fit-text", "schedule-single-" + step + "-" + width);
+      await assertStableFits(page, ".schedule-teacher-link .fit-text, .schedule-statistics-title .fit-text, .schedule-counter dt .fit-text, .brand .fit-text", "schedule-single-" + step + "-" + width);
     }
     await page.locator('.schedule-participant-option[data-participant-id="101"]').click();
     await page.waitForFunction(() => document.querySelectorAll(".schedule-teacher-link").length === 2);
     await assertStableFits(page, ".schedule-teacher-link .fit-text, .schedule-statistics-title .fit-text", "schedule-multiple");
     await page.locator(".schedule-teacher-link").first().click();
     await page.waitForFunction(() => document.querySelector(".schedule-summary-heading")?.dataset.role === "teacher");
-    await assertStableFits(page, ".schedule-statistics-title .fit-text, .schedule-counter dt .fit-text", "schedule-teacher");
+    for (const width of [390,1280,768,390]) {
+      await page.setViewportSize({width,height:844});
+      await assertStableFits(page, ".schedule-statistics-title .fit-text, .schedule-counter dt .fit-text, .brand .fit-text", "schedule-teacher-" + width);
+    }
     if (baseline) return;
     await page.getByRole("button",{name:"Структура",exact:true}).click();
     await assertFits(page,".admin-card .fit-text");
