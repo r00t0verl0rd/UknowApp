@@ -12,7 +12,7 @@ export default function CountBadge(props) {
         title={props.title}
         aria-label={props.label ? `${count()} ${props.label}` : undefined}
       >
-        {props.prefix}{count()}
+        <span class="ui-count-value">{props.prefix}{count()}</span>
       </Badge>
     </Show>
   );

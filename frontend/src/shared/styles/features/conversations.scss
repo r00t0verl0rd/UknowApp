@@ -856,6 +856,10 @@
   line-height:1;
   white-space:nowrap;
 }
+.ui-count-value {
+  // Center the digit ink without reserving space for descenders.
+  text-box:trim-both cap alphabetic;
+}
 .ui-count-badge--unread {
   border-color:#D4BF94;
   background:#E6D9B9;

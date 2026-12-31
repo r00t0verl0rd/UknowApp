@@ -154,6 +154,14 @@ test("admin opens a lesson date and saves a participant push filter", { timeout:
     assert.equal(await students.getAttribute("data-role"), "student");
     assert.equal(await teachers.getAttribute("data-role"), "teacher");
     assert.equal(await badge.textContent(), "0");
+    await badge.evaluate(element => document.fonts.ready.then(() => undefined));
+    const offset = await badge.evaluate(element => {
+      const outer = element.getBoundingClientRect();
+      const value = element.querySelector(".ui-count-value").getBoundingClientRect();
+      return [value.left + value.width / 2 - outer.left - outer.width / 2,
+        value.top + value.height / 2 - outer.top - outer.height / 2];
+    });
+    assert.ok(offset.every(delta => Math.abs(delta) < 0.6), "Count stays centered on both axes");
     assert.equal(await incoming.getByText(/Нет участников — нет пушей|Пуши об уроках с любым|Действия участников и других админов|Общие и личные чаты/).count(), 0);
     const search = page.getByRole("searchbox", { name: "Поиск: Запись, перенос и отмена уроков" });
     await search.fill("викт");
