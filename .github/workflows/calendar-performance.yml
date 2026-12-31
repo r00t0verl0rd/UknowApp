@@ -1,6 +1,16 @@
 name: Calendar performance
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [develop]
+    paths:
+      - '.github/workflows/calendar-performance.yml'
+      - 'frontend/tests/calendar-performance.mjs'
+      - 'frontend/tests/mobile-text-fit.browser.test.js'
+      - 'frontend/src/features/schedule/**'
+      - 'frontend/src/shared/components/FitText.jsx'
+      - 'frontend/src/features/conversations/**'
+      - 'frontend/src/shared/styles/**'
   push:
     branches: [develop]
     paths:
@@ -8,6 +18,7 @@ on:
       - 'frontend/tests/calendar-performance.mjs'
       - 'frontend/src/features/schedule/**'
       - 'frontend/src/shared/styles/features/schedule.scss'
+      - 'frontend/src/shared/components/FitText.jsx'
 permissions:
   contents: read
 jobs:
@@ -44,4 +55,47 @@ jobs:
         with:
           name: calendar-performance-${{ matrix.cpu }}x
           path: frontend/performance-report/
+          if-no-files-found: warn
+  mobile-profile:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm install --no-save playwright@1.56.1
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Compare mobile scrolling and adaptive text
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          base_dir=$(mktemp -d)
+          trap 'git worktree remove --force "$base_dir" || true' EXIT
+          git worktree add --detach "$base_dir" "$BASE_SHA"
+          if cmp -s package-lock.json "$base_dir/frontend/package-lock.json"; then
+            ln -s "$PWD/node_modules" "$base_dir/frontend/node_modules"
+          else
+            (cd "$base_dir/frontend" && npm ci)
+          fi
+          (cd "$base_dir/frontend" && npm run build)
+          FIT_BASELINE=1 FIT_BUILD_DIR="$base_dir/frontend/dist" FIT_REPORT_DIR="$PWD/performance-report/mobile/before" node --test tests/mobile-text-fit.browser.test.js
+          FIT_REPORT_DIR="$PWD/performance-report/mobile/after" node --test tests/mobile-text-fit.browser.test.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-interface-comparison
+          path: frontend/performance-report/mobile/
           if-no-files-found: warn

@@ -501,7 +501,7 @@ export default function ChatsPage(options) {
                       data-send-pending={item().messages.some(message => message.local_send_job && message.local_send_state !== "failed") ? "true" : undefined}
                       data-view-anchor={"message:" + item().messages[0].id}>
                       <div class="chat-attachment-group-heading message-topline">
-                        <b data-chat-name-role={item().messages[0].sender_role} title={item().messages[0].sender}>{item().messages[0].sender}</b>
+                        <b data-chat-name-role={item().messages[0].sender_role}><FitText text={item().messages[0].sender}>{item().messages[0].sender}</FitText></b>
                         <div class="message-tools">
                           <time class="message-time">{formatMessageTime((item().messages.find(message => message.local_send_job && message.local_send_state !== "failed") || item().messages[0]).created_at, messageNowMs())}</time>
                           <MessageReadReceipt messages={item().messages} viewerRole={options.profile?.role}

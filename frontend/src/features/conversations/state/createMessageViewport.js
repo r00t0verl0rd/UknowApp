@@ -264,6 +264,9 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
         if (event.type === "keydown" && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) return;
         if (event.type === "keydown" && event.target !== history) return;
         if (event.type === "wheel" && Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+        // The native scroll event already captures the new anchor. Only read
+        // geometry here when a pending layout correction must be cancelled.
+        if (!frame && !protectedPosition && !forced) return;
         if (frame) window.cancelAnimationFrame(frame);
         frame = 0;
         protectedPosition = false;
@@ -288,10 +291,12 @@ export function createMessageViewport(options, activeChatKey, openingRequest) {
           appliedTop = history.scrollTop;
         }
         setShowLatest(distanceToLatest() > 24);
-        if (!captureTimer) captureTimer = window.setTimeout(() => {
+        // Synchronous localStorage writes must not interrupt a swipe.
+        window.clearTimeout(captureTimer);
+        captureTimer = window.setTimeout(() => {
           captureTimer = 0;
           persist();
-        }, 100);
+        }, 180);
       };
       holdPosition = () => {
         if (!initialized || !current()) return () => {};

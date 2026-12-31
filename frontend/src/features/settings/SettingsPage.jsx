@@ -411,6 +411,9 @@ export default function SettingsPage(props) {
         <SectionHeading id="settings-notifications-title" title="Уведомления" icon={Bell}>
           {props.pushToggle}
         </SectionHeading>
+        {!props.pushState?.enabled && props.pushState?.reason && props.pushState.reason !== "Пуши выключены" && (
+          <p class="settings-push-status" role="status">{props.pushState.reason}</p>
+        )}
         <NotificationPreferences account={viewAccountKey(props.profile)} role={props.profile?.role}
           deviceEnabled={Boolean(props.pushState?.enabled)} />
       </section>
