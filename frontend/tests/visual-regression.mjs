@@ -23,6 +23,10 @@ for (const [i, role] of roles.entries()) {
     scenes.push({ role, theme, viewport: viewports[(i + j + 2) % 3], screen: "popup" });
   }
 }
+for (const theme of ["light", "dark-soft"]) {
+  scenes.push({ role:"admin", theme, viewport:viewports[0], screen:"structure" });
+  scenes.push({ role:"admin", theme, viewport:viewports[0], screen:"dialog-heading" });
+}
 function sceneName({ role, theme, viewport, screen }) {
   return [screen, role, theme, viewport.width].join("-");
 }
@@ -53,6 +57,12 @@ async function routeFixture(route, role, screen) {
     }, participants: admin ? people : [],
   } });
   if (path === "/api/admin/users") return route.fulfill({ json: people });
+  if (path === "/api/panel/conversations" && screen === "dialog-heading") return route.fulfill({ json:[{
+    id:25, status:"active", student:{...people[1],full_name:"Александрова Александра Вячеславовна"},
+    teacher:{...people[0],full_name:"Владимирова Екатерина Константиновна"}, message_count:0,
+    unread_count:0,admin_unread_count:0,created_at:"2026-01-12T10:00:00Z",
+  }] });
+  if (path.endsWith("/sync")) return route.fulfill({json:{messages:[],updated_messages:[],deleted_message_ids:[]}});
   if (path === "/api/admin/overview") return route.fulfill({ json: { teachers: [], counts: {} } });
   if (path === "/api/schedule/settings") return route.fulfill({ json: policy });
   if (path === "/api/schedule") return route.fulfill({ json: {
@@ -87,12 +97,13 @@ async function capture(browser, url, scene, baseline) {
     }, scene.theme);
     await page.route("**/api/**", route => routeFixture(route, scene.role, scene.screen));
     const popup = scene.screen === "popup";
-    const screen = popup ? (scene.role === "admin" ? "users" : "schedule") : scene.screen;
+    const heading = scene.screen === "dialog-heading";
+    const screen = popup ? (scene.role === "admin" ? "users" : "schedule") : heading ? "dialogs" : scene.screen;
     const query = popup && scene.role !== "admin" ? "?lessonAt=" + encodeURIComponent(openSlot.starts_at)
       : scene.role === "admin" && screen === "schedule" ? "?participant=12" : "";
     await page.goto(url + "/" + screen + query, { waitUntil: "domcontentloaded" });
     const target = popup ? "dialog.native-dialog[open]" :
-      { settings: ".settings-page", schedule: ".schedule-calendar-panel", dialogs: ".chat-list" }[screen];
+      { settings: ".settings-page", schedule: ".schedule-calendar-panel", dialogs: ".chat-list", structure:".admin-card" }[screen];
     try {
       if (popup) {
         const trigger = scene.role === "admin"
@@ -101,6 +112,20 @@ async function capture(browser, url, scene, baseline) {
         await trigger.click({ timeout: 8000 });
       }
       await page.locator(target).waitFor({ timeout: 8000 });
+      if (heading) {
+        await page.locator(".chat-item").first().click({timeout:8000});
+        await page.locator(".participant-dialog-title").waitFor({timeout:8000});
+        if (!baseline) await page.waitForFunction(() => {
+          const box = document.querySelector(".participant-dialog-title .fit-text");
+          const content = box.querySelector(".fit-text-content");
+          const range = document.createRange();
+          range.selectNodeContents(content);
+          const width = range.getBoundingClientRect().width;
+          const outer = box.getBoundingClientRect(), inner = content.getBoundingClientRect();
+          return width <= box.clientWidth + 1 && (width >= box.clientWidth * .75 || !content.style.fontSize) &&
+            Math.abs((outer.top + outer.bottom - inner.top - inner.bottom) / 2) <= 2;
+        }, null, {timeout:5000});
+      }
       if (scene.screen === "settings") {
         await page.locator(".settings-incoming").waitFor({ state: "attached", timeout: 8000 });
         if (scene.role === "admin") await page.waitForFunction(() => !document.querySelector('[name="student_change_notice_hours"]')?.disabled

@@ -32,10 +32,12 @@ test("login and workspace share the original theme colors and local brand typogr
   const tokens = readFileSync(new URL("core/tokens.scss", styles), "utf8");
   const workspace = readFileSync(new URL("core/participant-surfaces.scss", styles), "utf8");
   const login = readFileSync(new URL("features/login.scss", styles), "utf8");
+  const layout = readFileSync(new URL("../src/workspaces/WorkspaceLayout.jsx", import.meta.url), "utf8");
+  assert.match(layout, /Uknow<span class="brand-accent">School<\/span>/);
   assert.doesNotMatch(tokens, /--brand-(uknow|school):/);
   assert.match(tokens, /--font-family-brand: "Avenir Next", Avenir,/);
   assert.match(workspace, /\.brand\s*\{\s*color:var\(--purple\);/);
-  assert.match(workspace, /\.brand span span\s*\{\s*color:var\(--red\);/);
+  assert.match(workspace, /\.brand \.brand-accent\s*\{\s*color:var\(--red\);/);
   assert.match(login, /\.login-brand h1\s*\{[^}]*color:var\(--purple\);/);
   assert.match(login, /\.login-brand h1 span\s*\{\s*color:var\(--red\);/);
   for (const style of [workspace, login]) {

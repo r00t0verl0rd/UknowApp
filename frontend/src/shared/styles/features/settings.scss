@@ -59,6 +59,12 @@
     line-height:1.5;
   }
 }
+.settings-push-status {
+  margin:0;
+  font-size:var(--type-caption);
+  color:var(--muted);
+  overflow-wrap:anywhere;
+}
 .settings-incoming { display:grid; gap:var(--settings-gap); min-width:0; }
 .settings-notification-list {
   display:grid;

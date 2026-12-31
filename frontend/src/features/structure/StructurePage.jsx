@@ -89,7 +89,10 @@ export default function StructurePage(options) {
       <div class="structure-scroll" role="region" aria-label="Структура школы">
         <div class="admin-card">
           <img src="/logo-main.svg" alt="" />
-          <b><FitText text={options.profile?.full_name || "Администратор"}>{options.profile?.full_name || "Администратор"}</FitText></b>
+          <div class="admin-card-info">
+            <b><FitText text={options.profile?.full_name || "Администратор"}>{options.profile?.full_name || "Администратор"}</FitText></b>
+            <small><FitText text="Полное управление">Полное управление</FitText></small>
+          </div>
         </div>
         <div class="grid">
           <For each={options.allTeachers ?? []}>
@@ -172,6 +175,7 @@ export default function StructurePage(options) {
                         )}
                       </For>
                     </div>}
+                    {!students().length && <p class="empty-students">Нет назначенных учеников</p>}
                   </DisclosurePanel>
                 </section>
               );

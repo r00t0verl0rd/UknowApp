@@ -129,7 +129,7 @@ export default function WorkspaceLayout(options) {
         <div class="brand">
           <img src="/logo-main.svg" alt="" />
           <span>
-            <FitText text="UknowSchool">Uknow<span>School</span></FitText>
+            <FitText text="UknowSchool">Uknow<span class="brand-accent">School</span></FitText>
           </span>
         </div>
         <nav aria-label="Основная навигация">

@@ -152,20 +152,24 @@
     height:50px;
     object-fit:contain;
   }
-  .admin-card b {
-    flex:1 1 auto;
+  .admin-card-info {
+    flex:1 1 0;
     min-width:0;
-    overflow-wrap:anywhere;
-    display:block;
-    width:100%;
-    max-width:100%;
-    margin:0;
+    display:grid;
+    gap:4px;
     text-align:center;
-  }
-  .admin-card b {
-    letter-spacing:-0.2px;
-    font-size:15px;
-    line-height:1.2;
+    b {
+      min-width:0;
+      font-size:15px;
+      line-height:1.2;
+      letter-spacing:-0.013em;
+    }
+    small {
+      min-width:0;
+      font-size:var(--type-caption);
+      color:var(--muted);
+      line-height:1.25;
+    }
   }
   .grid {
     display:grid;
@@ -339,6 +343,12 @@
   margin:12px 0 0;
   padding:0;
   overflow:visible;
+}
+.empty-students {
+  margin:8px 0 0;
+  color:var(--muted);
+  font-size:var(--type-caption);
+  text-align:center;
 }
 .student-card > .structure-person-action svg {
   width:14px;

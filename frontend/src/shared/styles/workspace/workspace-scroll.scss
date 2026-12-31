@@ -457,6 +457,8 @@
     gap:5px;
   }
   :root .workspace-shell > .sidebar .brand > span {
+    flex:1 1 0;
+    min-width:0;
     font-size:22px;
     white-space:nowrap;
   }

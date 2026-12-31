@@ -603,12 +603,18 @@ textarea::placeholder {
   min-width:0;
   max-width:100%;
   white-space:nowrap;
+  &.fit-text--centered {
+    display:flex;
+    align-items:center;
+    min-height:1.35em;
+    > .fit-text-content { flex:none; }
+  }
 }
 .fit-text-content {
-  display:block;
-  min-width:0;
-  max-width:100%;
+  display:inline-block;
+  width:max-content;
   white-space:nowrap;
+  vertical-align:top;
 }
 .fit-text-content > [data-chat-name-role] {
   display:inline;

@@ -16,75 +16,7 @@ import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
 
-// Every fitted label shares one observer. A resize reads all label sizes before
-// it writes any font size, instead of forcing a style recalculation per label.
-const fitRecords = new Map();
-let fitObserver;
-
-function fitLabels(records) {
-  const live = records.filter(({ host }) => fitRecords.has(host) && host.clientWidth);
-  if (!live.length) return;
-  const groups = new Map();
-  const solo = [];
-  for (const record of live) {
-    const group = record.host.closest(".schedule-participant-counters");
-    if (!group) solo.push(record);
-    else if (!groups.has(group)) groups.set(group, [...group.querySelectorAll("dt .schedule-fit-text > span")]);
-  }
-  // Clear previous fits first, so every natural width is measured in one layout.
-  for (const { label } of solo) if (label.style.fontSize) label.style.fontSize = "";
-  for (const labels of groups.values()) for (const item of labels) if (item.style.fontSize) item.style.fontSize = "";
-  // Read phase: no writes below this line until every measurement is taken.
-  const soloFits = solo.map(({ host, label }) => ({
-    label,
-    base: parseFloat(getComputedStyle(label).fontSize),
-    width: label.getBoundingClientRect().width,
-    available: host.clientWidth,
-  }));
-  const groupSizes = new Map([...groups].map(([group, labels]) => [group, Math.min(...labels.map(item => {
-    const base = parseFloat(getComputedStyle(item).fontSize);
-    const width = item.getBoundingClientRect().width;
-    return width > 0 ? base * Math.min(1, item.parentElement.clientWidth / width) : base;
-  }))]));
-  // Write phase.
-  for (const { label, base, width, available } of soloFits) {
-    if (width > available) label.style.fontSize = (base * available / width) + "px";
-  }
-  for (const [group, size] of groupSizes) {
-    if (!Number.isFinite(size) || size <= 0) continue;
-    for (const item of groups.get(group)) item.style.fontSize = size + "px";
-  }
-}
-
-function handleFitEntries(entries) {
-  const stale = [];
-  for (const { target, contentRect } of entries) {
-    const record = fitRecords.get(target);
-    // Height changes caused by fitting do not require another width measurement.
-    if (!record || contentRect.width === record.width) continue;
-    record.width = contentRect.width;
-    stale.push(record);
-  }
-  if (stale.length) fitLabels(stale);
-}
-
-function FitScheduleText(props) {
-  let host, label;
-  createEffect(() => props.text, () => {
-    if (!host || !label) return;
-    const record = { host, label, width: -1 };
-    fitRecords.set(host, record);
-    fitObserver ??= new ResizeObserver(handleFitEntries);
-    fitObserver.observe(host);
-    document.fonts?.ready.then(() => fitRecords.get(host) === record && fitLabels([record]));
-    fitLabels([record]);
-    return () => {
-      fitRecords.delete(host);
-      fitObserver.unobserve(host);
-    };
-  });
-  return <span class="schedule-fit-text" ref={host}><span ref={label}>{props.text}</span></span>;
-}
+import FitText from "../../shared/components/FitText.jsx";
 
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
@@ -393,7 +325,7 @@ export default function ParticipantSchedule(props) {
         <div class={`${props.participant ? "participant-panel" : "workspace-panel"} schedule-participant-detail`}>
           <div class="schedule-summary" aria-busy={String(switchingParticipant() || !scheduleData() && !loadError())}>
             {!props.participant && <div class="schedule-summary-heading" data-role={selectedRole()}>
-              <h2 class="schedule-statistics-title" title={selectedParticipant()?.full_name}><FitScheduleText text={selectedParticipant()?.full_name} /></h2>
+              <h2 class="schedule-statistics-title" title={selectedParticipant()?.full_name}><FitText class="schedule-fit-text" text={selectedParticipant()?.full_name}>{selectedParticipant()?.full_name}</FitText></h2>
               
             <Show when={selectedRole() === "student" && scheduleData()}>
               <div class="schedule-assigned-teachers" role="group" aria-label="Преподаватели ученика">
@@ -401,7 +333,7 @@ export default function ParticipantSchedule(props) {
                 <For each={scheduleData()?.assigned_teachers ?? []} fallback={<span>Не назначен</span>}>
                   {teacher => <button type="button" class="schedule-teacher-link" title={teacher.full_name}
                     disabled={busy() || switchingParticipant() || !props.people?.().some(person => String(person.id) === String(teacher.id) && person.role === "teacher")}
-                    onClick={() => jumpToParticipant(teacher.id, "teacher")}><FitScheduleText text={teacher.full_name} /></button>}
+                    onClick={() => jumpToParticipant(teacher.id, "teacher")}><FitText class="schedule-fit-text" text={teacher.full_name}>{teacher.full_name}</FitText></button>}
                 </For>
               </div>
             </Show>
@@ -409,7 +341,7 @@ export default function ParticipantSchedule(props) {
             <dl class={`schedule-participant-counters schedule-participant-counters--${selectedRole()}`} aria-label="Показатели расписания" ref={element => { counterList = element; }}>
               <For each={selectedRole() === "teacher" ? teacherCounters : studentCounters}>{([key, label]) =>
                 <div class="schedule-counter ui-lesson-counter" data-counter={key}>
-                  <dt><FitScheduleText text={label} /></dt>
+                  <dt><FitText class="schedule-fit-text" group=".schedule-participant-counters" text={label}>{label}</FitText></dt>
                   <dd>
                     {!scheduleData() ? <span class="ui-count-badge schedule-counter-placeholder" aria-label={loadError() ? "Нет данных" : "Загрузка"}>{loadError() ? "—" : ""}</span> : <CountBadge as="b" value={key === "remaining"
                       ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)

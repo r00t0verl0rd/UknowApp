@@ -37,19 +37,21 @@ function CalendarRangeLabel(props) {
 // operations forces a style recalculation for every lesson during a pinch.
 function createSlotObserver() {
   const measured = new WeakMap();
-  const observer = new ResizeObserver(entries => {
-    entries = entries.filter(({ target, contentRect: { width, height } }) => {
-      const previous = measured.get(target);
-      if (!width || !height || (previous?.width === width && previous?.height === height)) return false;
-      measured.set(target, { width, height });
-      return true;
-    });
-    for (const { target } of entries) {
+  const cards = new Set();
+  const dirty = new Map();
+  let frame = 0;
+  const fit = () => {
+    frame = 0;
+    const entries = [...dirty].filter(([target]) => cards.has(target) && target.isConnected);
+    dirty.clear();
+    // Reset only cards whose dimensions or content changed, in one write
+    // phase. Measuring and writing inside ResizeObserver delivery can force
+    // another layout in the same frame and interfere with scrolling.
+    for (const [target] of entries) {
       if (target.style.getPropertyValue("--slot-fit")) target.style.removeProperty("--slot-fit");
     }
     const changes = [];
-    for (const { target, contentRect: { width, height } } of entries) {
-      if (!width || !height) continue;
+    for (const [target, { width, height }] of entries) {
       const name = target.firstElementChild;
       const time = target.lastElementChild;
       const nameBox = name.getBoundingClientRect();
@@ -59,18 +61,29 @@ function createSlotObserver() {
       if (scale < 1) changes.push([target, scale]);
     }
     for (const [target, scale] of changes) target.style.setProperty("--slot-fit", String(scale));
+  };
+  const observer = new ResizeObserver(entries => {
+    for (const { target, contentRect:{ width, height } } of entries) {
+      const previous = measured.get(target);
+      if (!width || !height || (previous?.width === width && previous?.height === height)) continue;
+      const size = { width, height };
+      measured.set(target, size);
+      dirty.set(target, size);
+    }
+    if (dirty.size && !frame) frame = requestAnimationFrame(fit);
   });
   const refit = () => {
     for (const card of cards) {
-      measured.delete(card);
-      observer.unobserve(card);
-      observer.observe(card);
+      const size = measured.get(card);
+      if (size) dirty.set(card, size);
     }
+    if (dirty.size && !frame) frame = requestAnimationFrame(fit);
   };
-  const cards = new Set();
   document.fonts?.addEventListener("loadingdone", refit);
   onCleanup(() => {
     observer.disconnect();
+    if (frame) cancelAnimationFrame(frame);
+    dirty.clear();
     document.fonts?.removeEventListener("loadingdone", refit);
   });
   return card => {
@@ -79,6 +92,7 @@ function createSlotObserver() {
     observer.observe(card);
     return () => {
       cards.delete(card);
+      dirty.delete(card);
       measured.delete(card);
       observer.unobserve(card);
     };

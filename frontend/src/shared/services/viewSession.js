@@ -247,7 +247,9 @@ export function installViewRestoration({ root, userId, page }) {
     queuedScroll[name] = name === "document"
       ? { top: Math.round(win.scrollY), left: Math.round(win.scrollX) }
       : readPosition(target);
-    if (!flushTimer) flushTimer = win.setTimeout(flushScroll, 90);
+    // Persist after the gesture, not in the middle of inertial scrolling.
+    if (flushTimer) win.clearTimeout(flushTimer);
+    flushTimer = win.setTimeout(flushScroll, 180);
   };
   // An explicit disclosure action owns the current page position. An offset
   // that was unreachable while collapsed must not be replayed as it opens.
@@ -277,8 +279,10 @@ export function installViewRestoration({ root, userId, page }) {
     });
   };
 
-  const observer = new MutationObserver(() => {
-    restoreDetails();
+  const observer = new MutationObserver(records => {
+    const touchesDetails = records.some(record => [...record.addedNodes, ...record.removedNodes].some(node =>
+      node.nodeType === 1 && (node.matches("details") || node.querySelector("details"))));
+    if (touchesDetails) restoreDetails();
     if (Object.keys(pendingRestore).length) {
       attachObservers();
       scheduleApply();

@@ -129,14 +129,6 @@
   border-radius:999px;
   background:var(--schedule-counter-bg, var(--ui-control-bg));
 }
-.schedule-fit-text {
-  display:block;
-  min-width:0;
-  width:100%;
-  white-space:nowrap;
-  overflow:hidden;
-}
-.schedule-fit-text > span { display:inline-block; white-space:nowrap; }
 .schedule-counter dt {
   flex:1;
   white-space:nowrap;
