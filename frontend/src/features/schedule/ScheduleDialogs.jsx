@@ -148,16 +148,18 @@ export default function ScheduleDialogs(options) {
             </IconButton>
           </div>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at} />
-          <ToolbarSelect aria-label="Ученик для записи" value={String(options.confirmation().studentId ?? "")}
-            onChange={event => {
-              const studentId = Number(event.currentTarget.value);
-              options.setConfirmation(current => ({ ...current, studentId }));
-            }}>
-            <option value="" disabled>Выберите ученика</option>
-            <For each={options.confirmation().students}>{student =>
-              <option value={String(student.id)}>{student.name} · доступно {student.count}</option>
-            }</For>
-          </ToolbarSelect>
+          <Show when={options.confirmation().students.length} fallback={<p>Нет учеников с доступными уроками для записи.</p>}>
+            <ToolbarSelect aria-label="Ученик для записи" value={String(options.confirmation().studentId ?? "")}
+              onChange={event => {
+                const studentId = Number(event.currentTarget.value);
+                options.setConfirmation(current => ({ ...current, studentId }));
+              }}>
+              <option value="" disabled>Выберите ученика</option>
+              <For each={options.confirmation().students}>{student =>
+                <option value={String(student.id)}>{student.name} · доступно {student.count}</option>
+              }</For>
+            </ToolbarSelect>
+          </Show>
           <div class="modal-actions">
             <Button variant="danger" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>
               Закрыть слот
@@ -204,6 +206,12 @@ export default function ScheduleDialogs(options) {
           </Show>
           <Show when={options.confirmation().action === "cancel_past"}>
             <strong class="schedule-refund-name">{options.confirmation().studentName}</strong>
+          </Show>
+          <Show when={options.confirmation().action === "book" && options.confirmation().studentName}>
+            <strong>{options.confirmation().studentName}</strong>
+          </Show>
+          <Show when={options.confirmation().action === "book" && options.confirmation().block.teacher_name && !options.confirmation().students}>
+            <strong>{options.confirmation().block.teacher_name}</strong>
           </Show>
           <Show when={options.confirmation().students}>
             <strong>{options.confirmation().students.find(student => student.id === options.confirmation().studentId)?.name}</strong>

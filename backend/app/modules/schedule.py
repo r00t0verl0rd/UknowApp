@@ -318,37 +318,37 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         ~teacher, Assignment.student_id == target_id).distinct().cte("teachers")
     students = select(attached.c.student_id).union_all(select(target.c.id).where(~teacher))
     balances = student_totals_query(students, now).subquery()
-    boundary = case((LessonSlot.status == "open", LessonSlot.starts_at), else_=LessonSlot.ends_at)
-    upcoming = select(func.min(boundary)).where(
-        LessonSlot.status != "closed", LessonSlot.starts_at > now - DURATION, boundary > now,
+    upcoming = select(func.min(LessonSlot.ends_at)).where(
+        LessonSlot.status == "booked", LessonSlot.starts_at > now - DURATION, LessonSlot.ends_at > now,
         or_(and_(teacher, LessonSlot.teacher_id == target_id), and_(~teacher, LessonSlot.student_id == target_id)),
     ).scalar_subquery()
     free = and_(LessonSlot.status == "open", LessonSlot.starts_at > now)
+    open_scope = or_(and_(teacher, LessonSlot.teacher_id == target_id),
+                     and_(~teacher, LessonSlot.teacher_id.in_(select(teachers.c.teacher_id))))
     # Numeric columns have a single meaning across all branches.
     parts = [
         select(literal("summary").label("kind"), literal(target_id).label("person"),
-               cast(null(), String(36)).label("slot_id"), cast(null(), BigInteger).label("open_start"),
+               cast(null(), String(36)).label("slot_id"),
                upcoming.label("next_change"), cast(null(), BigInteger).label("purchased"),
                cast(null(), BigInteger).label("used"), cast(null(), BigInteger).label("active"),
                cast(null(), BigInteger).label("past")),
-        select(literal("open"), None, None, LessonSlot.starts_at, None, None, None, None, None)
-        .where(teacher, LessonSlot.teacher_id == target_id, free),
-        select(literal("balance"), balances.c.id, None, None, None, balances.c.purchased,
+        select(literal("open"), LessonSlot.teacher_id, LessonSlot.id, None, None, None, None, None)
+        .where(open_scope, free),
+        select(literal("balance"), balances.c.id, None, None, balances.c.purchased,
                balances.c.used, balances.c.active, balances.c.past),
-        select(literal("booking"), LessonSlot.student_id, None, None, None, None, None,
+        select(literal("booking"), LessonSlot.student_id, None, None, None, None,
                func.count().filter(LessonSlot.ends_at > now), func.count().filter(LessonSlot.ends_at <= now))
         .where(teacher, LessonSlot.teacher_id == target_id, LessonSlot.status == "booked")
         .group_by(LessonSlot.student_id),
     ]
     if role == "admin":
-        parts.append(select(literal("teacher"), teachers.c.teacher_id, None, None, None, None, None, None, None))
+        parts.append(select(literal("teacher"), teachers.c.teacher_id, None, None, None, None, None, None))
     if include_slots:
-        parts.append(select(literal("slot"), LessonSlot.student_id, LessonSlot.id, None, None, None, None, None, None)
+        parts.append(select(literal("slot"), LessonSlot.student_id, LessonSlot.id, None, None, None, None, None)
                      .where(LessonSlot.starts_at >= int(start.timestamp()), LessonSlot.starts_at < int(end.timestamp()),
-                            or_(free, LessonSlot.status == "booked"),
+                            LessonSlot.status == "booked",
                             or_(and_(teacher, LessonSlot.teacher_id == target_id),
-                                and_(~teacher, or_(LessonSlot.student_id == target_id,
-                                                  and_(free, LessonSlot.teacher_id.in_(select(teachers.c.teacher_id))))))))
+                                and_(~teacher, LessonSlot.student_id == target_id))))
     data = union_all(*parts).subquery()
     statement = (select(data, User.full_name, User.archived_at, User.role, User.created_at, User.moves_used,
                         User.move_period, LessonSlot, ScheduleSettings)
@@ -365,19 +365,39 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     next_change = participant.next_change
     assigned_teachers = []
     assigned_students = []
-    rows = []
+    slots = []
+    open_slots = []
+    start_at, end_at = int(start.timestamp()), int(end.timestamp())
     counter_details = {}
     counters = {}
     if participant.role == "teacher":
         counters = {"active": 0, "past": 0, "queue": 0, "open": 0}
         counter_details = {"open": [], "active": [], "past": [], "queue": []}
     for row in result:
-        if row.kind == "slot":
-            rows.append((row.LessonSlot, row.full_name))
+        if row.kind in {"slot", "open"}:
+            slot = row.LessonSlot
+            is_open = row.kind == "open"
+            item = {
+                "id": slot.id, "teacher_id": slot.teacher_id,
+                "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
+                "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
+                "status": "past" if slot.student_id and slot.ends_at <= now else slot.status,
+                "student_name": row.full_name if not is_open and participant.role == "teacher" else None,
+                "student_id": slot.student_id if participant.role == "teacher" else None,
+                "revision": slot.revision,
+                "free_change_until": slot.booking_grace_until if role != "admin" and slot.booking_grace_actor == target_id else None,
+                "can_change": slot.starts_at > now,
+            }
+            if is_open:
+                item["teacher_name"] = row.full_name
+                open_slots.append(item)
+                next_change = min(next_change or slot.starts_at, slot.starts_at)
+                if start_at <= slot.starts_at < end_at and include_slots:
+                    slots.append(item)
+            else:
+                slots.append(item)
         elif row.kind == "teacher" and row.role == "teacher" and row.archived_at is None:
             assigned_teachers.append({"id": row.person, "full_name": row.full_name})
-        elif row.kind == "open":
-            counter_details["open"].append(row.open_start)
         elif row.kind == "booking":
             for key, count in (("active", row.active), ("past", row.past)):
                 if count:
@@ -394,8 +414,8 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
                     if available:
                         counter_details["queue"].append({"id": row.person, "name": row.full_name, "count": available})
     if participant.role == "teacher":
-        counter_details["open"].sort()
-        counters["open"] = len(counter_details["open"])
+        counter_details["open"] = [int(slot["starts_at"].timestamp()) for slot in open_slots]
+        counters["open"] = len(open_slots)
     notice_hours = policy[f"{role}_change_notice_hours"] if role in {"teacher", "student"} else 0
     quota = move_quota(participant, policy, server_now) if role != "admin" else None
     if quota and quota["limit"] and quota["remaining"] < quota["limit"]:
@@ -403,16 +423,7 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     return {"move_quota": quota, "counters": counters, "counter_details": counter_details, "assigned_teachers": assigned_teachers, "assigned_students": assigned_students, "server_now": server_now,
             "change_notice_hours": notice_hours,
             "change_notice_message": change_notice_message(notice_hours) if notice_hours else None,
-            "next_counter_change_at": next_change, "slots": [{
-        "id": slot.id, "teacher_id": slot.teacher_id, "starts_at": datetime.fromtimestamp(slot.starts_at, UTC),
-        "ends_at": datetime.fromtimestamp(slot.ends_at, UTC),
-        "status": "past" if slot.student_id and slot.ends_at <= now else slot.status,
-        "student_name": student_name if participant.role == "teacher" else None,
-        "student_id": slot.student_id if participant.role == "teacher" else None,
-        "revision": slot.revision,
-        "free_change_until": slot.booking_grace_until if role != "admin" and slot.booking_grace_actor == target_id else None,
-        "can_change": slot.starts_at > now,
-    } for slot, student_name in rows]}
+            "next_counter_change_at": next_change, "slots": slots, "open_slots": open_slots}
 
 
 @router.post("/students/{student_id}/grants")

@@ -422,6 +422,42 @@ def test_one_schedule_read_per_participant(school):
         event.remove(school.state.engine, "before_cursor_execute", record_read)
 
 
+def test_open_slots_are_bookable_outside_calendar_window(school, lesson_time, monkeypatch):
+    far = lesson_time + timedelta(days=60)
+    first = open_lesson(school, far)
+    other = open_lesson(school, far, teacher=14)
+    start = int(far.timestamp())
+    for actor, participant in ((1, 11), (11, None), (1, 12), (12, None)):
+        query = "?include_slots=false"
+        if participant:
+            query += f"&participant_id={participant}"
+        data = send(school, "GET", actor, query).json()
+        assert data["slots"] == []
+        assert [slot["id"] for slot in data["open_slots"]] == [first]
+        slot = data["open_slots"][0]
+        assert slot["teacher_id"] == 11 and slot["teacher_name"]
+        assert slot["revision"] == 1 and slot["can_change"]
+        assert int(datetime.fromisoformat(slot["starts_at"]).timestamp()) == start
+        assert data["next_counter_change_at"] == start
+    assert [slot["id"] for slot in send(school, "GET", 14).json()["open_slots"]] == [other]
+    assert send(school, "POST", 1, "/students/12/grants",
+                {"id": str(uuid4()), "quantity": 3}).is_success
+    assert send(school, "PATCH", 12, f"/slots/{first}", {"action": "book", "revision": 1}).is_success
+    assert send(school, "GET", 12).json()["open_slots"] == []
+    second = open_lesson(school, far + timedelta(hours=1))
+    assert send(school, "PATCH", 11, f"/slots/{second}",
+                {"action": "book", "revision": 1, "student_id": 12}).is_success
+    third = open_lesson(school, far + timedelta(hours=2))
+    assert send(school, "PATCH", 1, f"/slots/{third}",
+                {"action": "book", "revision": 1, "student_id": 12}).is_success
+    assert send(school, "GET", 11).json()["open_slots"] == []
+    fourth = open_lesson(school, far + timedelta(hours=3))
+    assert send(school, "GET", 12).json()["open_slots"][0]["id"] == fourth
+    assert send(school, "PATCH", 12, f"/slots/{fourth}", {"action": "book", "revision": 1}).status_code == 409
+    monkeypatch.setattr(schedule, "time", lambda: start + 3 * 3600)
+    assert send(school, "GET", 12).json()["open_slots"] == []
+
+
 def test_teacher_student_counters(school, lesson_time, monkeypatch):
     first = open_lesson(school, lesson_time)
     second = open_lesson(school, lesson_time + timedelta(days=1))

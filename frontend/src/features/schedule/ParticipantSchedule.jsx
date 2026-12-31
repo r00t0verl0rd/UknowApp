@@ -11,7 +11,7 @@ import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
 import ScheduleDialogs, { MovePills, ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
-import { calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
+import { calendarDateKey, calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
@@ -20,7 +20,7 @@ import FitText from "../../shared/components/FitText.jsx";
 
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
-  ["active", "Активные записи"], ["past", "Уроков завершено"],
+  ["active", "Активные записи"], ["past", "Уроков завершено"], ["open", "Открытые слоты"],
 ];
 const teacherCounters = [["open", "Открытые слоты"], ["queue", "В очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
@@ -121,6 +121,9 @@ export default function ParticipantSchedule(props) {
         if (selectedParticipantId() === id && equalJson(previousSlots, data.slots)) {
           data = { ...data, slots: previousSlots };
         }
+        if (selectedParticipantId() === id && equalJson(scheduleData()?.open_slots, data.open_slots)) {
+          data = { ...data, open_slots: scheduleData()?.open_slots };
+        }
         updateSelection(previous => ({ ...previous, id, pendingId: "", snapshot: { participantId: id, data } }));
         setLoadError(null);
         setBalanceRefreshing(false);
@@ -170,7 +173,7 @@ export default function ParticipantSchedule(props) {
   const teacherSlotsEditable = () => Boolean(props.canEditSlots) || (Boolean(props.canManageSlots) && selectedRole() === "teacher");
   const canManageOpen = block => teacherSlotsEditable() && block.status === "open" && block.can_change;
   const canBook = (block) => props.canManageSlots
-    ? selectedRole() === "student" && block.status === "open" && block.can_change
+    ? selectedRole() === "student" && block.status === "open" && block.can_change && scheduleData()?.counters.available > 0
     : props.participant && props.role === "student" && block.can_change
       && (block.status === "booked" || (block.status === "open" && scheduleData()?.counters.available > 0));
   const isAdminBooking = block => props.canCancelBookings && block.status === "booked" && block.can_change;
@@ -179,27 +182,30 @@ export default function ParticipantSchedule(props) {
   const canRefundPast = block => props.canCancelBookings && block.status === "past";
   const canCancelAsStaff = block => canRefundPast(block) || isAdminBooking(block) || (props.canEditSlots && block.status === "booked" && block.can_change);
   const openAction = (block) => {
-    if (switchingParticipant()) return;
+    if (busy() || switchingParticipant()) return;
     if (canRefundPast(block)) {
       setFormError("");
       setConfirmation({ block, action: "cancel_past", studentName: block.student_name || selectedParticipant()?.full_name });
       return;
     }
     if (!block.can_change) return;
+    if (block.status === "open" && (Date.parse(block.starts_at) <= Date.now() ||
+        (!canManageOpen(block) && !canBook(block)))) return;
     if (!isAdminBooking(block) && props.participant && block.status === "booked" && isWithinChangeNotice(block.starts_at, Date.now(), noticeHours())) {
       setRestriction(scheduleData()?.change_notice_message || "Изменить запись сейчас нельзя.");
       return;
     }
     const action = canCancelAsStaff(block) ? "cancel_and_close" : canManageOpen(block) ? "close" : block.status === "open" ? "book" : "cancel";
     setFormError("");
-    if (props.canEditSlots && action === "close") {
-      const students = scheduleData()?.counter_details?.queue?.filter(item => item.count > 0 && item.id);
-      if (students?.length) {
-        setConfirmation({ block, action: "choose", students });
-        return;
-      }
+    if (action === "close") {
+      const students = scheduleData()?.counter_details?.queue?.filter(item => item.count > 0 && item.id) ?? [];
+      setConfirmation({ block, action: "choose", students });
+      return;
     }
-    setConfirmation({ block, action, studentId: props.canManageSlots && action === "book" ? Number(selectedParticipantId()) : undefined });
+    const adminBooking = props.canManageSlots && action === "book";
+    setConfirmation({ block, action, studentId: adminBooking ? Number(selectedParticipantId()) : undefined,
+      studentName: adminBooking ? selectedParticipant()?.full_name : undefined });
+
   };
   const balanceDisabled = () => !expandedId() || busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
   const balancePending = () => selectedRole() === "student"
@@ -207,6 +213,32 @@ export default function ParticipantSchedule(props) {
     : Boolean(selection().id && !selectedParticipant() && props.directoryLoading);
   let counterList;
   const [showOpenSlots, setShowOpenSlots] = createSignal(false);
+  const openSlots = createMemo(() => scheduleData()?.open_slots ?? []);
+  const openSlotDays = createMemo(() => {
+    if (!showOpenSlots()) return [];
+    const days = new Map();
+    const year = calendarDateKey(new Date()).slice(0, 4);
+    for (const slot of openSlots()) {
+      const key = calendarDateKey(slot.starts_at);
+      if (!days.has(key)) days.set(key, { key, label: formatZoned(slot.starts_at, {
+        weekday: "long", day: "numeric", month: "long",
+        ...(key.slice(0, 4) !== year ? { year: "numeric" } : {}),
+      }), slots: [] });
+      days.get(key).slots.push(slot);
+    }
+    return [...days.values()];
+  });
+  const multipleTeachers = createMemo(() => new Set(openSlots().map(slot => slot.teacher_id)).size > 1);
+  const canSelectOpen = slot => !busy() && !switchingParticipant() && Date.parse(slot.starts_at) > now().getTime() && (canManageOpen(slot) || canBook(slot));
+  const selectOpenSlot = slot => {
+    if (!canSelectOpen(slot)) return;
+    if (Date.parse(slot.starts_at) <= Date.now()) {
+      subscription?.invalidate();
+      return;
+    }
+    closeCounterPopup();
+    openAction(slot);
+  };
   const closeCounterPopup = () => {
     counterList?.querySelectorAll(".schedule-counter-popover:popover-open").forEach(panel => panel.hidePopover());
   };
@@ -353,31 +385,44 @@ export default function ParticipantSchedule(props) {
                   <dd>
                     {!scheduleData() ? <span class="ui-count-badge schedule-counter-placeholder" aria-label={loadError() ? "Нет данных" : "Загрузка"}>{loadError() ? "—" : ""}</span> : <CountBadge as="b" value={key === "remaining"
                       ? (scheduleData()?.counters.purchased ?? 0) - (scheduleData()?.counters.past ?? 0)
-                      : scheduleData()?.counters[key] ?? 0}
+                      : key === "open" ? openSlots().length : scheduleData()?.counters[key] ?? 0}
                       label={label.toLocaleLowerCase("ru")} />}
                   </dd>
-                  <Show when={selectedRole() === "teacher"}>
+                  <Show when={selectedRole() === "teacher" || key === "open"}>
                     <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
-                      aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant()}
+                      aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant() || busy()}
                       popovertarget={`schedule-${props.viewKey}-${key}`} />
-                      <div id={`schedule-${props.viewKey}-${key}`} class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
+                      <div id={`schedule-${props.viewKey}-${key}`} class={["schedule-counter-popover", { "schedule-open-slots-popover": key === "open" }]} popover="auto" role="region" aria-label={label}
                         onBeforeToggle={event => {
                           if (key === "open") setShowOpenSlots(event.newState === "open");
                         }}
                         onToggle={event => positionPopup(event, undefined, key === "open" ? 344 : 220)}>
                         {key === "open" ? (
                           <Show when={showOpenSlots()}>
-                            <ul class="schedule-open-slots">
-                              <For each={scheduleData()?.counter_details?.open ?? []} fallback={<li>Нет открытых слотов</li>}>
-                                {start => {
-                                  const date = new Date(start * 1000);
-                                  return <li><time datetime={date.toISOString()}>
-                                    {formatZoned(date, { weekday: "short", day: "numeric", month: "short" })}
-                                    <strong>{formatZoned(date, { hour: "2-digit", minute: "2-digit" })}</strong>
-                                  </time></li>;
-                                }}
+                            <Show when={selectedRole() === "student" && !scheduleData()?.counters.available}>
+                              <p class="schedule-open-slots-hint">Нет доступных уроков для записи</p>
+                            </Show>
+                            <div class="schedule-open-slots">
+                              <For each={openSlotDays()} fallback={<p class="schedule-open-slots-hint">Нет открытых слотов</p>}>
+                                {day => <section class="schedule-open-slot-day" aria-label={day.label}>
+                                  <h3>{day.label}</h3>
+                                  <ul>
+                                    <For each={day.slots}>
+                                      {slot => <li><button type="button" class="schedule-open-slot"
+                                        aria-label={day.label + " " + formatZoned(slot.starts_at, { hour: "2-digit", minute: "2-digit" }) + (slot.teacher_name ? " · " + slot.teacher_name : "")}
+                                        disabled={!canSelectOpen(slot)} onClick={() => selectOpenSlot(slot)}>
+                                        <time datetime={slot.starts_at}>
+                                          <strong>{formatZoned(slot.starts_at, { hour: "2-digit", minute: "2-digit" })}</strong>
+                                        </time>
+                                        <Show when={selectedRole() === "student" && multipleTeachers() && slot.teacher_name}>
+                                          <span class="schedule-open-slot-teacher">{slot.teacher_name}</span>
+                                        </Show>
+                                      </button></li>}
+                                    </For>
+                                  </ul>
+                                </section>}
                               </For>
-                            </ul>
+                            </div>
                           </Show>
                         ) : <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
                           <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет уроков</td></tr>}>
