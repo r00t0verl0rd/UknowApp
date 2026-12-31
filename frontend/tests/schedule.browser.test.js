@@ -113,8 +113,8 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         const booked = slot?.status === "booked";
         return route.fulfill({ json: { change_notice_hours: 5, slots: [slot].filter(item => item && item.status !== "closed"), queue: [],
           counter_details: role === "teacher" || url.searchParams.get("participant_id") === "11"
-            ? { queue: [{ id: 12, name: "Тестовый ученик", count: 1 }], past: [{ name: "Александрова Екатерина", count: 3 }] } : {},
-          counters: { purchased: credits, active: Number(booked), available: credits - Number(booked), past: role === "teacher" || url.searchParams.get("participant_id") === "11" ? 3 : 0 } } });
+            ? { open: [1800000000, 1800003600], queue: [{ id: 12, name: "Тестовый ученик", count: 1 }], past: [{ name: "Александрова Екатерина", count: 3 }] } : {},
+          counters: { open: 2, purchased: credits, active: Number(booked), available: credits - Number(booked), past: role === "teacher" || url.searchParams.get("participant_id") === "11" ? 3 : 0 } } });
       }
       if (url.pathname.startsWith("/api/schedule/slots")) {
         const body = route.request().postDataJSON();
@@ -380,20 +380,29 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         slot.className = "schedule-free-time-block";
         const cursor = document.createElement("div");
         cursor.className = "schedule-cursor-time-indicator";
+        const pill = document.createElement("span");
+        pill.textContent = "10:00";
+        cursor.append(pill);
         day.append(slot, cursor);
         try {
+          const top = el.getBoundingClientRect().top + el.clientTop;
+          for (const edge of [0, el.clientHeight - 1]) {
+            cursor.style.setProperty("--cursor-position", (el.scrollTop + edge) + "px");
+            const box = pill.getBoundingClientRect();
+            if (box.top < top || box.bottom > top + el.clientHeight) return false;
+          }
           const slotLayer = layer(slot);
           slot.classList.add("is-dragging");
           return getComputedStyle(calendar).isolation === "isolate" &&
             getComputedStyle(day).isolation === "auto" &&
             getComputedStyle(day).zIndex === "auto" &&
-            slotLayer < layer(slot) && layer(slot) < layer(cursor) &&
-            layer(cursor) < layer(header) && layer(header) < layer(times);
+            slotLayer < layer(slot) &&
+            layer(slot) < layer(header) && layer(header) < layer(times) && layer(times) < layer(cursor);
         } finally {
           slot.remove();
           cursor.remove();
         }
-      }), "Dates stay visible above lessons without obscuring fixed times");
+      }), "Cursor time stays above dates and inside both viewport edges");
       await region.evaluate(el => { el.scrollTop = 0; });
       const checkAlignment = hour => region.evaluate((el, hour) => {
         const center = node => {
@@ -581,6 +590,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
     await admin.getByRole("heading", { name: "Тестовый учитель", exact: true }).waitFor();
     const adminTeacherPalette = await checkCounterPalette(admin);
     await admin.setViewportSize({ width: 375, height: 812 });
+    const openDetails = admin.getByRole("button", { name: "Открытые слоты: подробности" });
+    await openDetails.click();
+    const availableTimes = admin.locator(".schedule-open-slots time");
+    await availableTimes.first().waitFor({ timeout: 3000 });
+    assert.deepEqual(await availableTimes.evaluateAll(items => items.map(item => Date.parse(item.dateTime))),
+      [1800000000000, 1800003600000]);
+    await admin.keyboard.press("Escape");
     const details = admin.locator('[data-counter="queue"] .schedule-counter-trigger');
     await details.click();
     await admin.locator(".schedule-counter-popover:popover-open").waitFor();

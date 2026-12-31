@@ -373,7 +373,10 @@ export default function ScheduleCalendar(options) {
           inert={!calendarVisible()}
           tabindex="0"
           ref={(element) => { calendarScroll = element; }}
-          onScroll={handleCalendarScroll}
+          onScroll={() => {
+            if (cursorPosition() && !activeDrag()) setCursorPosition(null);
+            handleCalendarScroll();
+          }}
           onPointerDown={event => {
             if (event.isPrimary && !hasTouchPress()) resetClickGuard();
             if (event.pointerType === "touch") setCursorPosition(null);
@@ -427,7 +430,7 @@ export default function ScheduleCalendar(options) {
                   {indicator()?.dayKey === day().key && !isPast(day().key, indicator().minute) && (
                     <div
                       class={["schedule-cursor-time-indicator", { "is-left": indicator().side === "left" }]}
-                      style={{ top: `${indicator().minute / 1440 * 100}%` }}
+                      style={{ "--cursor-position": `${indicator().minute / 1440 * 100}%` }}
                       aria-hidden="true"
                     ><span>{formatCalendarTime(indicator().minute)}</span></div>
                   )}

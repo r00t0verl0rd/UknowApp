@@ -336,7 +336,7 @@ def test_admin_can_move_and_cancel_before_start_without_notice_limit(school, les
                 "starts_at": later.isoformat()}).is_success
     assert send(school, "GET", 12).json()["counters"]["active"] == 1
     for offset in (0, 60 * 60):
-        monkeypatch.setattr(schedule, "time", lambda: later.timestamp() + offset)
+        monkeypatch.setattr(schedule, "time", lambda offset=offset: later.timestamp() + offset)
         assert send(school, "PATCH", 1, path, {"action": "move", "revision": 3,
                     "starts_at": (later + timedelta(days=1)).isoformat()}).status_code == 409
         assert send(school, "PATCH", 1, path, {"action": "cancel_and_close", "revision": 3}).status_code == 409
@@ -425,6 +425,11 @@ def test_one_schedule_read_per_participant(school):
 def test_teacher_student_counters(school, lesson_time, monkeypatch):
     first = open_lesson(school, lesson_time)
     second = open_lesson(school, lesson_time + timedelta(days=1))
+    details = send(school, "GET", 1, "?participant_id=11&include_slots=false").json()
+    assert details["slots"] == []
+    assert details["counters"]["open"] == 2
+    assert details["counter_details"]["open"] == [int(lesson_time.timestamp()) + delta for delta in (0, 86400)]
+    assert send(school, "GET", 14).json()["counter_details"]["open"] == []
     for student, quantity in ((12, 3), (13, 2)):
         assert send(school, "POST", 1, f"/students/{student}/grants",
                     {"id": str(uuid4()), "quantity": quantity}).is_success
@@ -446,6 +451,7 @@ def test_teacher_student_counters(school, lesson_time, monkeypatch):
     end = (lesson_time + timedelta(days=61)).strftime("%Y-%m-%dT00:00:00Z")
     summary = send(school, "GET", 11, f"?start={start}&end={end}").json()
     assert summary["slots"] == []
+    assert summary["counter_details"]["open"] == []
     assert summary["counters"]["past"] == 2
     assert summary["counter_details"]["past"] == [{"name": "Student A", "count": 2}]
     assert send(school, "GET", 14).json()["counter_details"]["past"] == []
@@ -494,7 +500,7 @@ def test_move_booking_at_five_hours_keeps_credit_and_checks_destination(school, 
     source = open_lesson(school, lesson_time)
     path = f"/slots/{source}"
     later = lesson_time + timedelta(hours=2)
-    target = open_lesson(school, later)
+    destination_id = open_lesson(school, later)
     assert send(school, "POST", 1, "/students/12/grants", {"id": str(uuid4()), "quantity": 1}).is_success
     assert send(school, "PATCH", 12, path, {"action": "book", "revision": 1}).is_success
     monkeypatch.setattr(schedule, "time", lambda: lesson_time.timestamp() - 5 * 3600)
@@ -506,14 +512,14 @@ def test_move_booking_at_five_hours_keeps_credit_and_checks_destination(school, 
     arbitrary = {**move, "starts_at": (later + timedelta(hours=2)).isoformat()}
     assert send(school, "PATCH", 12, path, arbitrary).status_code == 403
     assert send(school, "PATCH", 11, path, {**move, "starts_at": (later + timedelta(minutes=5)).isoformat()}).status_code == 409
-    assert send(school, "PATCH", 11, path, {**move, "target_id": target, "target_revision": 1}).is_success
+    assert send(school, "PATCH", 11, path, {**move, "target_id": destination_id, "target_revision": 1}).is_success
     assert send(school, "PATCH", 11, path, move).status_code in (404, 409)
     data = send(school, "GET", 12).json()
     assert data["counters"] == {"active": 1, "available": 0, "past": 0, "purchased": 1}
     slots = {row["id"]: row for row in data["slots"]}
-    assert slots[target]["status"] == "booked" and slots[target]["revision"] == 2
+    assert slots[destination_id]["status"] == "booked" and slots[destination_id]["revision"] == 2
     assert source not in slots
-    assert send(school, "PATCH", 11, f"/slots/{target}", arbitrary).is_success
+    assert send(school, "PATCH", 11, f"/slots/{destination_id}", arbitrary).is_success
     assert send(school, "GET", 12).json()["counters"] == data["counters"]
 
 

@@ -259,7 +259,7 @@
 .schedule-calendar-day {
   position:sticky;
   top:var(--schedule-date-sticky-top, 0px);
-  // Keep date pills above lessons and time markers throughout vertical scrolling.
+  // Keep date pills above lessons throughout vertical scrolling.
   z-index:5;
   align-self:start;
   height:var(--schedule-label-height);
@@ -332,16 +332,13 @@
   font-size:12px;
   line-height:1.4;
 }
-.schedule-current-time-indicator,
-.schedule-cursor-time-indicator {
+.schedule-current-time-indicator {
   position:absolute;
   z-index:4;
   right:0;
   left:0;
   height:0;
   pointer-events:none;
-}
-.schedule-current-time-indicator {
   border-top:2px solid #ff9500;
   box-shadow:0 0 2px 0 #ff9500, 0 0 9px 2px #ff950066;
 }
@@ -358,8 +355,6 @@
 }
 .schedule-current-time-indicator > span,
 .schedule-cursor-time-indicator > span {
-  position:absolute;
-  top:-11px;
   z-index:1;
   padding:2px 5px;
   border-radius:5px;
@@ -370,21 +365,43 @@
   white-space:nowrap;
 }
 .schedule-current-time-indicator > span {
+  position:absolute;
+  top:-11px;
   right:2px;
   background:#ff9500;
   color:#171717;
   box-shadow:0 0 0 1px #ffd080, 0 0 4px 1px #ff9500, 0 0 14px 3px #ff950066;
 }
 .schedule-cursor-time-indicator {
-  border-top:1px dashed var(--purple);
+  // The line tracks the exact minute. Only the label sticks to the viewport.
+  position:absolute;
+  inset:0;
+  display:flex;
+  flex-direction:column;
+  align-items:flex-end;
+  pointer-events:none;
+  z-index:7;
+  &::before {
+    content:"";
+    height:max(0px, calc(var(--cursor-position) - 8px));
+  }
+  &::after {
+    content:"";
+    position:absolute;
+    inset:var(--cursor-position) 0 auto;
+    border-top:1px dashed var(--purple);
+  }
+  &.is-left { align-items:flex-start; }
 }
 .schedule-cursor-time-indicator > span {
-  right:5px;
+  position:sticky;
+  top:calc(var(--schedule-date-sticky-top, 0px) + 2px);
+  bottom:2px;
+  left:2px;
+  right:2px;
+  margin-inline:5px;
+  flex:none;
   background:var(--purple);
-}
-.schedule-cursor-time-indicator.is-left > span {
-  left:5px;
-  right:auto;
 }
 .schedule-free-time-block {
   position:absolute;
@@ -554,17 +571,11 @@ body.schedule-pointer-lock {
   }
   .schedule-current-time-indicator > span,
   .schedule-cursor-time-indicator > span {
-    top:-9px;
     padding:1px 3px;
     font-size:calc(8px * var(--schedule-text-scale));
   }
-  .schedule-cursor-time-indicator > span {
-    right:2px;
-  }
-  .schedule-cursor-time-indicator.is-left > span {
-    left:2px;
-    right:auto;
-  }
+  .schedule-current-time-indicator > span { top:-9px; }
+  .schedule-cursor-time-indicator > span { margin-inline:2px; }
 }
 
 
@@ -812,6 +823,31 @@ body.schedule-pointer-lock {
   box-sizing:border-box;
   padding:8px;
   @include primitives.popup-surface(var(--schedule-counter-border));
+}
+.schedule-open-slots {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:6px;
+  margin:0;
+  padding:0;
+  list-style:none;
+  font-size:12px;
+  time {
+    display:flex;
+    align-items:center;
+    gap:7px;
+    padding:6px 10px;
+    border-radius:999px;
+    border:1px solid var(--schedule-counter-border);
+    background:var(--schedule-counter-bg);
+    color:var(--ink);
+    white-space:nowrap;
+  }
+  strong {
+    color:var(--schedule-counter-accent);
+    font-variant-numeric:tabular-nums;
+  }
 }
 .schedule-lesson-popover {
   --schedule-counter-border:var(--lesson-past-border);

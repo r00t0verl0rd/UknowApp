@@ -324,15 +324,15 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
         or_(and_(teacher, LessonSlot.teacher_id == target_id), and_(~teacher, LessonSlot.student_id == target_id)),
     ).scalar_subquery()
     free = and_(LessonSlot.status == "open", LessonSlot.starts_at > now)
-    open_count = select(func.count()).select_from(LessonSlot).where(
-        teacher, LessonSlot.teacher_id == target_id, free).scalar_subquery()
     # Numeric columns have a single meaning across all branches.
     parts = [
         select(literal("summary").label("kind"), literal(target_id).label("person"),
-               cast(null(), String(36)).label("slot_id"), open_count.label("opened"),
+               cast(null(), String(36)).label("slot_id"), cast(null(), BigInteger).label("open_start"),
                upcoming.label("next_change"), cast(null(), BigInteger).label("purchased"),
                cast(null(), BigInteger).label("used"), cast(null(), BigInteger).label("active"),
                cast(null(), BigInteger).label("past")),
+        select(literal("open"), None, None, LessonSlot.starts_at, None, None, None, None, None)
+        .where(teacher, LessonSlot.teacher_id == target_id, free),
         select(literal("balance"), balances.c.id, None, None, None, balances.c.purchased,
                balances.c.used, balances.c.active, balances.c.past),
         select(literal("booking"), LessonSlot.student_id, None, None, None, None, None,
@@ -369,13 +369,15 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
     counter_details = {}
     counters = {}
     if participant.role == "teacher":
-        counters = {"active": 0, "past": 0, "queue": 0, "open": participant.opened}
-        counter_details = {"active": [], "past": [], "queue": []}
+        counters = {"active": 0, "past": 0, "queue": 0, "open": 0}
+        counter_details = {"open": [], "active": [], "past": [], "queue": []}
     for row in result:
         if row.kind == "slot":
             rows.append((row.LessonSlot, row.full_name))
         elif row.kind == "teacher" and row.role == "teacher" and row.archived_at is None:
             assigned_teachers.append({"id": row.person, "full_name": row.full_name})
+        elif row.kind == "open":
+            counter_details["open"].append(row.open_start)
         elif row.kind == "booking":
             for key, count in (("active", row.active), ("past", row.past)):
                 if count:
@@ -391,6 +393,9 @@ def schedule(principal: PanelUser, db: Db, participant_id: int | None = None,
                     assigned_students.append({"id": row.person, "full_name": row.full_name})
                     if available:
                         counter_details["queue"].append({"id": row.person, "name": row.full_name, "count": available})
+    if participant.role == "teacher":
+        counter_details["open"].sort()
+        counters["open"] = len(counter_details["open"])
     notice_hours = policy[f"{role}_change_notice_hours"] if role in {"teacher", "student"} else 0
     quota = move_quota(participant, policy, server_now) if role != "admin" else None
     if quota and quota["limit"] and quota["remaining"] < quota["limit"]:

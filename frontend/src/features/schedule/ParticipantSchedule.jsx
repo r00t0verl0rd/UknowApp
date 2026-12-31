@@ -1,5 +1,5 @@
 import { equalJson } from "../../shared/services/snapshotRows.js";
-import { effectiveTimezone } from "../../shared/services/timezone.js";
+import { effectiveTimezone, formatZoned } from "../../shared/services/timezone.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
@@ -206,6 +206,7 @@ export default function ParticipantSchedule(props) {
     ? switchingParticipant() || balanceRefreshing() || (!scheduleData() && !loadError())
     : Boolean(selection().id && !selectedParticipant() && props.directoryLoading);
   let counterList;
+  const [showOpenSlots, setShowOpenSlots] = createSignal(false);
   const closeCounterPopup = () => {
     counterList?.querySelectorAll(".schedule-counter-popover:popover-open").forEach(panel => panel.hidePopover());
   };
@@ -355,17 +356,34 @@ export default function ParticipantSchedule(props) {
                       : scheduleData()?.counters[key] ?? 0}
                       label={label.toLocaleLowerCase("ru")} />}
                   </dd>
-                  <Show when={selectedRole() === "teacher" && (key === "active" || key === "queue" || key === "past")}>
+                  <Show when={selectedRole() === "teacher"}>
                     <button type="button" class="schedule-counter-trigger" aria-label={label + ": подробности"}
                       aria-expanded="false" aria-haspopup="true" disabled={!scheduleData() || switchingParticipant()}
                       popovertarget={`schedule-${props.viewKey}-${key}`} />
                       <div id={`schedule-${props.viewKey}-${key}`} class="schedule-counter-popover" popover="auto" role="region" aria-label={label}
-                        onToggle={positionPopup}>
-                        <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
+                        onBeforeToggle={event => {
+                          if (key === "open") setShowOpenSlots(event.newState === "open");
+                        }}
+                        onToggle={event => positionPopup(event, undefined, key === "open" ? 344 : 220)}>
+                        {key === "open" ? (
+                          <Show when={showOpenSlots()}>
+                            <ul class="schedule-open-slots">
+                              <For each={scheduleData()?.counter_details?.open ?? []} fallback={<li>Нет открытых слотов</li>}>
+                                {start => {
+                                  const date = new Date(start * 1000);
+                                  return <li><time datetime={date.toISOString()}>
+                                    {formatZoned(date, { weekday: "short", day: "numeric", month: "short" })}
+                                    <strong>{formatZoned(date, { hour: "2-digit", minute: "2-digit" })}</strong>
+                                  </time></li>;
+                                }}
+                              </For>
+                            </ul>
+                          </Show>
+                        ) : <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
                           <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет уроков</td></tr>}>
                             {row => <tr><td>{row.name}</td><td>{row.count}</td></tr>}
                           </For>
-                        </tbody></table>
+                        </tbody></table>}
                       </div>
                   </Show>
                 </div>
