@@ -26,6 +26,7 @@ for (const [i, role] of roles.entries()) {
 for (const theme of ["light", "dark-soft"]) {
   scenes.push({ role:"admin", theme, viewport:viewports[0], screen:"structure" });
   scenes.push({ role:"admin", theme, viewport:viewports[0], screen:"dialog-heading" });
+  scenes.push({ role:"admin", theme, viewport:viewports[0], screen:"schedule" });
 }
 function sceneName({ role, theme, viewport, screen }) {
   return [screen, role, theme, viewport.width].join("-");
@@ -122,9 +123,21 @@ async function capture(browser, url, scene, baseline) {
           range.selectNodeContents(content);
           const width = range.getBoundingClientRect().width;
           const outer = box.getBoundingClientRect(), inner = content.getBoundingClientRect();
-          return width <= box.clientWidth + 1 && (width >= box.clientWidth * .75 || !content.style.fontSize) &&
+          return width <= box.clientWidth + 1 && (width >= box.clientWidth * .75 || !content.style.fontSize || box.hasAttribute("data-fit-wrap")) &&
+            parseFloat(getComputedStyle(content).fontSize) >= Math.min(10, parseFloat(getComputedStyle(box).fontSize)) - .1 &&
             Math.abs((outer.top + outer.bottom - inner.top - inner.bottom) / 2) <= 2;
         }, null, {timeout:5000});
+      }
+      if (scene.screen === "schedule" && scene.role === "admin") {
+        await page.locator(".schedule-teacher-link").first().waitFor({timeout:8000});
+        if (!baseline) await page.waitForFunction(() => [...document.querySelectorAll(".schedule-teacher-link .fit-text")].every(box => {
+          const content = box.querySelector(".fit-text-content");
+          const range = document.createRange();
+          range.selectNodeContents(content);
+          const rect = range.getBoundingClientRect(), bounds = box.getBoundingClientRect();
+          return parseFloat(getComputedStyle(content).fontSize) >= Math.min(10,parseFloat(getComputedStyle(box).fontSize)) - .1 &&
+            rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        }), null, {timeout:5000});
       }
       if (scene.screen === "settings") {
         await page.locator(".settings-incoming").waitFor({ state: "attached", timeout: 8000 });

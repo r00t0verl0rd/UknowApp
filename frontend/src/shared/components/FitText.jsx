@@ -6,7 +6,7 @@ const records = new Map();
 const groups = new Map();
 const pending = new Set();
 let observer, frame = 0, viewportWidth = 0;
-const rounded = size => Math.max(.05, Math.floor(size * 20) / 20);
+const rounded = size => Math.floor(size * 20) / 20;
 
 function schedule(record) {
   if (records.get(record.box) !== record) return;
@@ -20,65 +20,72 @@ function fit() {
   frame = 0;
   const batch = [...pending];
   pending.clear();
-  const visible = [];
-  for (const record of batch) {
-    const { box, content } = record;
-    if (records.get(box) !== record || !box.isConnected || !box.clientWidth) continue;
-    record.width = box.getBoundingClientRect().width;
-    visible.push({ record, content, available:box.clientWidth, maximize:record.maximize });
+  const visible = batch.filter(record => records.get(record.box) === record &&
+    record.box.isConnected && record.box.getClientRects().length);
+  // Restore the CSS font before measuring the intrinsic size. A hidden panel
+  // is skipped; its observer will fit it when it has a layout again.
+  for (const { box, content } of visible) {
+    if (content.style.fontSize) content.style.fontSize = "";
+    if (box.hasAttribute("data-fit-wrap")) box.removeAttribute("data-fit-wrap");
   }
-  // Measure at the real CSS font size, including nested spans and breakpoint
-  // styles. Batch resets, reads and writes to avoid forced layout for each row.
-  for (const { content } of visible) if (content.style.fontSize) content.style.fontSize = "";
-  const groupSizes = new Map();
-  for (const item of visible) {
-    const { record, content, available } = item;
-    const base = item.base = parseFloat(getComputedStyle(content).fontSize);
-    const natural = content.getBoundingClientRect().width;
-    item.natural = natural;
-    item.size = natural <= available ? base : rounded(base * Math.max(.05, available - 1) / natural);
-    if (record.group) groupSizes.set(record.group, Math.min(groupSizes.get(record.group) ?? Infinity, item.size));
-  }
-  for (const item of visible) {
-    const { record, content, base, natural } = item;
+  const metrics = visible.map(record => ({
+    record,
+    base:parseFloat(getComputedStyle(record.content).fontSize),
+    natural:record.content.getBoundingClientRect().width,
+  }));
+  // Freeze the host's intrinsic inline size at the *unfitted* width. In an
+  // auto-sized flex button/file chip, the fitted text must never feed back
+  // into its parent's width (which previously shrank the label every frame).
+  for (const { record, natural } of metrics) {
     if (record.natural !== natural) {
       record.natural = natural;
-      content.dataset.naturalWidth = String(natural);
+      record.box.style.setProperty("--fit-natural-width", Math.ceil(natural) + "px");
+      record.content.dataset.naturalWidth = String(natural);
     }
-    item.applied = record.group ? groupSizes.get(record.group) : item.size;
-    if (item.applied < base) content.style.fontSize = item.applied + "px";
   }
-  // Width does not scale perfectly with font size (hinting, letter spacing,
-  // and mobile font adjustment). Fill the available space as closely as
-  // possible, then allow one final downward correction. No observer feedback.
+  // Read constraints only AFTER publishing all natural widths. This avoids
+  // fitting against the transient zero-width box on first mount.
+  const items = [];
+  const groupSizes = new Map();
+  for (const item of metrics) {
+    const { record, base, natural } = item;
+    const available = record.box.clientWidth;
+    record.width = record.box.getBoundingClientRect().width;
+    if (!(available > 0 && base > 0)) continue;
+    const minimum = Math.min(base, 10);
+    const size = natural <= available ? base
+      : Math.max(minimum, rounded(base * Math.max(0, available - 1) / natural));
+    items.push({ ...item, available, minimum, size });
+    if (record.group) groupSizes.set(record.group, Math.min(groupSizes.get(record.group) ?? Infinity, size));
+  }
+  for (const item of items) {
+    const { record, base, size } = item;
+    item.applied = record.group ? groupSizes.get(record.group) : size;
+    if (item.applied < base) record.content.style.fontSize = item.applied + "px";
+  }
+  // Font hinting and letter spacing aren't perfectly proportional. Perform
+  // a bounded correction in batches; never observe the fitted content.
   const corrections = new Map();
-  for (const item of visible) {
-    const width = item.content.getBoundingClientRect().width;
-    item.corrected = item.maximize && item.applied < item.base && width > 0
-      ? Math.min(item.base, rounded(item.applied * Math.max(.05, item.available - 1) / width))
-      : width > item.available ? rounded(item.applied * Math.max(.05, item.available - 1) / width) : item.applied;
-    if (item.record.group) corrections.set(item.record.group, Math.min(corrections.get(item.record.group) ?? Infinity, item.corrected));
+  for (const item of items) {
+    const { record, applied, base, available, minimum } = item;
+    const width = record.content.getBoundingClientRect().width;
+    item.corrected = width > available || (record.maximize && applied < base && width > 0)
+      ? Math.min(base, Math.max(minimum, rounded(applied * Math.max(0, available - 1) / width)))
+      : applied;
+    if (record.group) corrections.set(record.group, Math.min(corrections.get(record.group) ?? Infinity, item.corrected));
   }
-  for (const item of visible) {
-    const size = item.record.group ? corrections.get(item.record.group) : item.corrected;
-    if (Math.abs(size - item.applied) > .05) item.content.style.fontSize = size >= item.base ? "" : size + "px";
-    item.grew = size > item.applied + .05;
+  for (const item of items) {
+    const { record, base } = item;
+    const size = record.group ? corrections.get(record.group) : item.corrected;
+    if (Math.abs(size - item.applied) > .05) record.content.style.fontSize = size >= base ? "" : size + "px";
     item.applied = size;
   }
-  const limits = new Map();
-  for (const item of visible) {
-    if (!item.grew) continue;
-    const width = item.content.getBoundingClientRect().width;
-    item.corrected = width > item.available
-      ? Math.min(item.applied, rounded(item.applied * Math.max(.05, item.available - 1) / width))
-      : item.applied;
-    if (item.record.group) limits.set(item.record.group, Math.min(limits.get(item.record.group) ?? Infinity, item.corrected));
-  }
-  for (const item of visible) {
-    if (!item.grew) continue;
-    const size = item.record.group ? limits.get(item.record.group) : item.corrected;
-    if (size < item.applied) item.content.style.fontSize = size + "px";
-  }
+  // When a single line would become unreadable, keep the full text at a
+  // readable size and allow a line break instead of clipping or shrinking
+  // to a dot. Keep grouped counters at the same font size.
+  const wrapping = items.filter(({ record, available }) =>
+    record.content.getBoundingClientRect().width > available + .5);
+  for (const { record } of wrapping) record.box.setAttribute("data-fit-wrap", "");
 }
 
 function fontChanged() {

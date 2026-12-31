@@ -914,7 +914,9 @@ body.schedule-pointer-lock {
 }
 .schedule-assigned-teachers::-webkit-scrollbar { display:none; }
 .schedule-teacher-link {
-  flex:0 1 auto;
+  // Each teacher has its own natural width, constrained by this lane.
+  // With several teachers the existing horizontal scrolling stays usable.
+  flex:0 0 auto;
   min-width:0;
   max-width:100%;
   overflow:hidden;
