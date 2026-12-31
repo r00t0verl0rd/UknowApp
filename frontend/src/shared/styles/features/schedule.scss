@@ -208,7 +208,7 @@
   overflow-anchor:none;
   max-width:100%;
   overflow:auto;
-  border-top:1px solid var(--ui-border);
+  border-top:1px solid transparent;
   background:var(--surface);
   overscroll-behavior-x:contain;
   overscroll-behavior-y:none;
@@ -217,6 +217,19 @@
 }
 .schedule-calendar-frame > .ui-disclosure-panel {
   overflow-anchor:none;
+  > .ui-disclosure-content {
+    position:relative;
+    // Keep the divider above opaque weekend tracks at fractional zoom.
+    &::after {
+      content:"";
+      position:absolute;
+      inset:0 0 auto;
+      height:1px;
+      background:var(--ui-border);
+      z-index:7;
+      pointer-events:none;
+    }
+  }
 }
 // Reveal the calendar without resizing its scroll viewport on every frame.
 @media (prefers-reduced-motion:no-preference) {

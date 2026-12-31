@@ -82,6 +82,25 @@ def source(tmp_path):
     return path
 
 
+def test_sqlite_lesson_push_boolean_upgrade(source):
+    engine = create_engine("sqlite:///" + str(source))
+    with engine.begin() as conn:
+        flag = "SELECT lesson_push_enabled FROM schedule_settings WHERE id = 1"
+        assert conn.exec_driver_sql(flag).scalar_one() == 1
+        # Exercise the database default independently of the ORM insert default.
+        conn.exec_driver_sql("DELETE FROM schedule_settings WHERE id = 1")
+        conn.exec_driver_sql("INSERT INTO schedule_settings (id) VALUES (1)")
+        assert conn.exec_driver_sql(flag).scalar_one() == 1
+        conn.exec_driver_sql("UPDATE schedule_settings SET lesson_push_enabled = 'true' WHERE id = 1")
+        conn.exec_driver_sql("DELETE FROM schema_migrations WHERE version = '2026-12-31-normalize-lesson-push-default'")
+        upgrade_schema(conn)
+        assert conn.exec_driver_sql(flag).scalar_one() == 1
+        conn.exec_driver_sql("UPDATE schedule_settings SET lesson_push_enabled = 0 WHERE id = 1")
+        upgrade_schema(conn)
+        assert conn.exec_driver_sql(flag).scalar_one() == 0
+    engine.dispose()
+
+
 @pytest.fixture
 def target():
     url = os.getenv("UKNOWAPP_TRANSFER_TEST_URL")

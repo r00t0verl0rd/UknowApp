@@ -287,7 +287,7 @@ test("student and teacher see categories collapsed when device pushes are off", 
       const categories = { chat: { enabled: true }, booking: { enabled: true },
         change: { enabled: true }, reminder: { enabled: role === "student", minutes: 30 },
         ...(role === "student" ? { balance: { enabled: true } } : {}) };
-      await page.route("**/api/**", async route => {
+      await page.context().route("**/api/**", async route => {
         const path = new URL(route.request().url()).pathname;
         if (path === "/api/panel/me") return route.fulfill({ json: { id: 1, role, full_name: "Пользователь",
           permissions: ["dialogs.own", "boards.view", ...(role === "teacher" ? ["structure.view"] : [])] } });

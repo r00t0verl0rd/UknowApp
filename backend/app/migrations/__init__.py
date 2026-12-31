@@ -144,11 +144,22 @@ def add_school_lesson_recipients(connection):
 def add_school_lesson_push_enabled(connection):
     from alembic.migration import MigrationContext
     from alembic.operations import Operations
+
     from app.models import ScheduleSettings
 
     table = ScheduleSettings.__table__
     if "lesson_push_enabled" not in {col["name"] for col in inspect(connection).get_columns(table.name)}:
         Operations(MigrationContext.configure(connection)).add_column(table.name, table.c.lesson_push_enabled)
+
+
+def normalize_lesson_push_default(connection):
+    # Older SQLite tables used the quoted string 'true' as the column default.
+    # Preserve explicit opt-outs and leave unknown values for strict validation.
+    if connection.dialect.name == "sqlite":
+        connection.execute(text(
+            "UPDATE schedule_settings SET lesson_push_enabled = 1 "
+            "WHERE lesson_push_enabled = 'true'"
+        ))
 
 
 def add_school_lesson_recipient_ids(connection):
@@ -236,6 +247,7 @@ MIGRATIONS = (
     ("2026-12-31-school-lesson-recipient-ids", add_school_lesson_recipient_ids),
     ("2026-12-31-school-lesson-push-enabled", add_school_lesson_push_enabled),
     ("2026-12-31-booking-grace", add_booking_grace),
+    ("2026-12-31-normalize-lesson-push-default", normalize_lesson_push_default),
 )
 
 

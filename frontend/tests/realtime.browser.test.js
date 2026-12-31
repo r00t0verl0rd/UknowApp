@@ -762,7 +762,7 @@ test("read receipts and push suppression follow the visible dialog", { timeout: 
         close() {}
       };
     });
-    await page.route("**/api/**", async route => {
+    await page.context().route("**/api/**", async route => {
       const request = route.request();
       const { pathname, searchParams } = new URL(request.url());
       let json = [];
@@ -771,6 +771,8 @@ test("read receipts and push suppression follow the visible dialog", { timeout: 
           id: 1, role: "admin", full_name: "Администратор",
           permissions: ["structure.view", "dialogs.own", "dialogs.observe", "boards.view"],
         };
+      } else if (pathname === "/api/view-preferences") {
+        json = { values: {} };
       } else if (pathname === "/api/panel/personal-conversations") {
         json = [summary()];
       } else if (pathname === openPath + "/messages") {

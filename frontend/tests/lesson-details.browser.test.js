@@ -21,7 +21,7 @@ test("student views completed lessons and adjusts the mixer", { timeout: 45000 }
       starts_at: new Date(+start + id * 3600000).toISOString(),
       ends_at: new Date(+start + id * 3600000 + minutes * 60000).toISOString(),
     }));
-    await page.route("**/api/**", route => {
+    await page.context().route("**/api/**", route => {
       const path = new URL(route.request().url()).pathname;
       const data = {
         "/api/panel/me": { id: 12, role: "student", full_name: "Ученик", permissions: ["dialogs.own"] },

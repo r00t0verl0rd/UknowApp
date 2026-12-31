@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from sqlalchemy import (
+    JSON,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -10,12 +11,12 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
-    JSON,
     String,
     Text,
     UniqueConstraint,
     event,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -574,7 +575,7 @@ class TeacherStudentNote(Base):
 class ScheduleSettings(Base):
     """Single school-wide policy for changing booked lessons."""
     __tablename__ = "schedule_settings"
-    lesson_push_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    lesson_push_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
     lesson_recipients: Mapped[str] = mapped_column(String(7), nullable=False, server_default="both")
     lesson_recipient_ids: Mapped[list[int] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     teacher_move_limit: Mapped[int] = mapped_column(Integer, nullable=False, server_default="5")

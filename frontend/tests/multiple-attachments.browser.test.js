@@ -2506,11 +2506,12 @@ test("converted RAW photo cards use decoded proportions like PNG cards", {timeou
         archive_status:"stored",file_size:100,...dimensions}},
     }));
     const requests=[];
-    await page.route("**/api/**",async route=>{
+    await page.context().route("**/api/**",async route=>{
       const url=new URL(route.request().url()),path=url.pathname;
       let json=[];
-      if(path==="/api/panel/me") json={role:"admin",full_name:"Администратор",
+      if(path==="/api/panel/me") json={id:1,role:"admin",full_name:"Администратор",
         permissions:["dialogs.observe","dialogs.own","structure.view","users.manage"]};
+      else if(path==="/api/view-preferences") json={values:{}};
       else if(path==="/api/panel/conversations") json=[participant];
       else if(path==="/api/admin/overview") json={teachers:[]};
       else if(path==="/api/panel/conversations/7/messages") json=url.searchParams.has("around_id")||url.searchParams.has("first_unread")
