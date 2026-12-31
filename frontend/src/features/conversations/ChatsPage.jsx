@@ -36,7 +36,7 @@ function ParticipantHeading(props) {
   return (
     <b class="participant-dialog-title" title={title()} aria-label={title()}>
       <FitText text={title()}
-        class="participant-heading-fit">
+        class="participant-heading-fit" maximize>
         <span data-chat-name-role="student">{props.student}</span>
         <span class="participant-dialog-arrow" aria-hidden="true">↔</span>
         <span data-chat-name-role="teacher">{props.teacher}</span>

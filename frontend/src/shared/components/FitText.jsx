@@ -24,7 +24,8 @@ function fit() {
   for (const record of batch) {
     const { box, content } = record;
     if (records.get(box) !== record || !box.isConnected || !box.clientWidth) continue;
-    visible.push({ record, content, available:box.clientWidth });
+    record.width = box.getBoundingClientRect().width;
+    visible.push({ record, content, available:box.clientWidth, maximize:record.maximize });
   }
   // Measure at the real CSS font size, including nested spans and breakpoint
   // styles. Batch resets, reads and writes to avoid forced layout for each row.
@@ -53,7 +54,7 @@ function fit() {
   const corrections = new Map();
   for (const item of visible) {
     const width = item.content.getBoundingClientRect().width;
-    item.corrected = item.applied < item.base && width > 0
+    item.corrected = item.maximize && item.applied < item.base && width > 0
       ? Math.min(item.base, rounded(item.applied * Math.max(.05, item.available - 1) / width))
       : width > item.available ? rounded(item.applied * Math.max(.05, item.available - 1) / width) : item.applied;
     if (item.record.group) corrections.set(item.record.group, Math.min(corrections.get(item.record.group) ?? Infinity, item.corrected));
@@ -61,10 +62,12 @@ function fit() {
   for (const item of visible) {
     const size = item.record.group ? corrections.get(item.record.group) : item.corrected;
     if (Math.abs(size - item.applied) > .05) item.content.style.fontSize = size >= item.base ? "" : size + "px";
+    item.grew = size > item.applied + .05;
     item.applied = size;
   }
   const limits = new Map();
   for (const item of visible) {
+    if (!item.grew) continue;
     const width = item.content.getBoundingClientRect().width;
     item.corrected = width > item.available
       ? Math.min(item.applied, rounded(item.applied * Math.max(.05, item.available - 1) / width))
@@ -72,6 +75,7 @@ function fit() {
     if (item.record.group) limits.set(item.record.group, Math.min(limits.get(item.record.group) ?? Infinity, item.corrected));
   }
   for (const item of visible) {
+    if (!item.grew) continue;
     const size = item.record.group ? limits.get(item.record.group) : item.corrected;
     if (size < item.applied) item.content.style.fontSize = size + "px";
   }
@@ -88,8 +92,8 @@ function viewportChanged() {
   fontChanged();
 }
 
-function observe(box, content, group) {
-  const record = { box, content, group, width:-1, natural:-1 };
+function observe(box, content, group, maximize) {
+  const record = { box, content, group, maximize, width:-1, natural:-1 };
   records.set(box, record);
   if (group) {
     if (!groups.has(group)) groups.set(group, new Set());
@@ -105,12 +109,12 @@ function observe(box, content, group) {
       }
     });
     document.fonts?.addEventListener("loadingdone", fontChanged);
-    document.fonts?.ready.then(fontChanged);
     viewportWidth = window.innerWidth;
     window.addEventListener("resize", viewportChanged);
   }
   observer?.observe(box);
   schedule(record);
+  if (maximize) document.fonts?.ready.then(() => schedule(record));
   return () => {
     observer?.unobserve(box);
     records.delete(box);
@@ -137,7 +141,7 @@ export default function FitText(options) {
   // A reactive revision covers fixed-width style changes (e.g. unread weight).
   createEffect(() => [options.text, options.revision], () => {
     if (!box || !content) return;
-    return observe(box, content, options.group ? box.closest(options.group) : null);
+    return observe(box, content, options.group ? box.closest(options.group) : null, options.maximize);
   });
   return (
     <span class={"fit-text" + (options.class ? " " + options.class : "")} ref={element => { box = element; }}
