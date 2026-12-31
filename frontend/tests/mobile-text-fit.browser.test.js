@@ -45,9 +45,9 @@ const conversations = students.map((student, i) => ({
 }));
 
 async function assertFits(page, selector) {
-  await page.waitForFunction(selector => {
+  const clipped = selector => {
     const labels = [...document.querySelectorAll(selector)].filter(el => el.clientWidth > 0);
-    return labels.length && labels.every(el => {
+    return !labels.length ? [{ missing:selector }] : labels.flatMap(el => {
       const content = el.querySelector(".fit-text-content");
       const range = document.createRange();
       range.selectNodeContents(content);
@@ -55,9 +55,20 @@ async function assertFits(page, selector) {
       const bounds = el.getBoundingClientRect();
       return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1 &&
         getComputedStyle(el).textOverflow !== "ellipsis" &&
-        getComputedStyle(content).textOverflow !== "ellipsis";
+        getComputedStyle(content).textOverflow !== "ellipsis" ? [] : [{text:content.textContent, width:bounds.width, textWidth:rect.width, font:getComputedStyle(content).fontSize}];
     });
-  }, selector, {timeout:5000});
+  };
+  try {
+    const deadline = Date.now() + 5000;
+    while ((await page.evaluate(clipped,selector)).length) {
+      assert.ok(Date.now() < deadline, "all labels fit: " + selector);
+      await page.waitForTimeout(100);
+    }
+  } catch (error) {
+    console.log("FitText overflow", JSON.stringify((await page.evaluate(clipped,selector)).slice(0,8)));
+    await snapshot(page,"overflow");
+    throw error;
+  }
 }
 
 test("long mobile names fit, retain role colors, and share a bounded number of resize observers", { timeout:90000 }, async () => {

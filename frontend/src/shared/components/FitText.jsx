@@ -1,12 +1,11 @@
 import { createEffect } from "solid-js";
 
-// Shared observer and frame for all mounted labels. Cache natural text width
-// at its CSS font size. Ordinary resizes only compute a ratio from the cache;
-// font writes cannot restart measurement on every animation frame.
+// A shared observer watches the available width, not the text itself: fitting
+// text must never feed back into another measurement during ordinary scrolling.
 const records = new Map();
 const groups = new Map();
 const pending = new Set();
-let observer, frame = 0, writeVersion = 0;
+let observer, frame = 0, viewportWidth = 0;
 const rounded = size => Math.max(.05, Math.floor(size * 20) / 20);
 
 function schedule(record) {
@@ -21,78 +20,61 @@ function fit() {
   frame = 0;
   const batch = [...pending];
   pending.clear();
-  const version = ++writeVersion;
   const visible = [];
-  // Read constraints before resetting any dirty natural measurements.
   for (const record of batch) {
     const { box, content } = record;
     if (records.get(box) !== record || !box.isConnected || !box.clientWidth) continue;
-    const style = getComputedStyle(box);
-    const base = parseFloat(style.fontSize);
-    const signature = [style.fontFamily, style.fontWeight, style.fontStyle, style.fontSize, style.letterSpacing].join("|");
-    if (signature !== record.signature) record.needsNatural = true;
-    record.signature = signature;
-    visible.push({ record, base, available:box.clientWidth, content });
+    visible.push({ record, content, base:parseFloat(getComputedStyle(box).fontSize), available:box.clientWidth });
   }
-  // Clear only genuinely invalid natural widths, never every label on resize.
-  // Read every natural size after all resets, then write every result.
-  for (const { record, content } of visible) {
-    if (record.needsNatural && content.style.fontSize) {
-      record.ownWrite = version;
-      content.style.fontSize = "";
-    }
-  }
+  // Measure at the real CSS font size, including nested spans and breakpoint
+  // styles. Batch resets, reads and writes to avoid forced layout for each row.
+  for (const { content } of visible) if (content.style.fontSize) content.style.fontSize = "";
   const groupSizes = new Map();
   for (const item of visible) {
-    const { record, base, available, content } = item;
-    if (record.needsNatural) {
-      record.natural = content.getBoundingClientRect().width;
-      record.needsNatural = false;
-      record.correction = 0;
-      record.correctedSize = Infinity;
-      item.naturalChanged = true;
-    }
-    const natural = record.natural;
-    let size = natural <= available ? base : rounded(base * Math.max(.05, available - .75) / natural);
-    if (record.correction && record.correction > available && record.appliedSize) {
-      // Correct residual font hinting/letter-spacing overflow only downward.
-      // Do not grow again until a genuine width or font change invalidates it.
-      record.correctedSize = Math.min(record.correctedSize, rounded(record.appliedSize * Math.max(.05, available - .75) / record.correction));
-    }
-    size = Math.min(size, record.correctedSize);
-    record.correction = 0;
-    item.size = Math.min(base, size);
+    const { record, content, base, available } = item;
+    const natural = content.getBoundingClientRect().width;
+    item.natural = natural;
+    item.size = natural <= available ? base : rounded(base * Math.max(.05, available - 1) / natural);
     if (record.group) groupSizes.set(record.group, Math.min(groupSizes.get(record.group) ?? Infinity, item.size));
   }
-  let wrote = false;
-  for (const { record, base, size, content, naturalChanged } of visible) {
-    // Attachment card layout consumes the unfitted sender width.
-    if (naturalChanged && content.dataset.naturalWidth !== String(record.natural)) content.dataset.naturalWidth = String(record.natural);
-    const target = record.group ? groupSizes.get(record.group) : size;
-    const css = target >= base ? "" : target + "px";
-    record.appliedSize = target;
-    if (content.style.fontSize !== css) {
-      record.ownWrite = version;
-      content.style.fontSize = css;
+  for (const item of visible) {
+    const { record, content, base, natural } = item;
+    if (record.natural !== natural) {
+      record.natural = natural;
+      content.dataset.naturalWidth = String(natural);
     }
-    wrote ||= record.ownWrite === version;
+    item.applied = record.group ? groupSizes.get(record.group) : item.size;
+    if (item.applied < base) content.style.fontSize = item.applied + "px";
   }
-  if (wrote) requestAnimationFrame(() => {
-    // ResizeObserver delivers our own font-size change after this frame's
-    // writes. Clear the flag before an unrelated later font/style change.
-    for (const { record } of visible) if (record.ownWrite === version) record.ownWrite = 0;
-  });
+  // Width does not scale perfectly with font size (hinting and letter spacing).
+  // Do one bounded downward correction, never observe our own font writes.
+  const corrections = new Map();
+  for (const item of visible) {
+    const width = item.content.getBoundingClientRect().width;
+    item.corrected = width > item.available
+      ? Math.min(item.applied, rounded(item.applied * Math.max(.05, item.available - 1) / width))
+      : item.applied;
+    if (item.record.group) corrections.set(item.record.group, Math.min(corrections.get(item.record.group) ?? Infinity, item.corrected));
+  }
+  for (const item of visible) {
+    const size = item.record.group ? corrections.get(item.record.group) : item.corrected;
+    if (size < item.applied) item.content.style.fontSize = size + "px";
+  }
 }
 
 function fontChanged() {
-  for (const record of records.values()) {
-    record.needsNatural = true;
-    schedule(record);
-  }
+  for (const record of records.values()) schedule(record);
+}
+
+function viewportChanged() {
+  // Mobile browser chrome can change only the height during a swipe.
+  if (window.innerWidth === viewportWidth) return;
+  viewportWidth = window.innerWidth;
+  fontChanged();
 }
 
 function observe(box, content, group) {
-  const record = { box, content, group, width:-1, natural:0, needsNatural:true, ownWrite:0, correction:0, correctedSize:Infinity };
+  const record = { box, content, group, width:-1, natural:-1 };
   records.set(box, record);
   if (group) {
     if (!groups.has(group)) groups.set(group, new Set());
@@ -101,38 +83,20 @@ function observe(box, content, group) {
   if (!observer && typeof ResizeObserver === "function") {
     observer = new ResizeObserver(entries => {
       for (const { target, contentRect } of entries) {
-        const owner = target.classList.contains("fit-text-content") ? target.parentElement : target;
-        const item = records.get(owner);
-        if (!item) continue;
-        const width = contentRect.width;
-        if (target === item.box) {
-          if (width === item.width) continue; // Ignore height-only callbacks.
-          item.width = width;
-          item.correction = 0;
-          item.correctedSize = Infinity;
-        } else {
-          if (item.ownWrite) {
-            // A fitted label changing its own width is not a new text or
-            // container size. Correct only actual overflow, not rounding noise.
-            if (item.width > 0 && width > item.width + .5) {
-              item.correction = width;
-              schedule(item);
-            }
-            continue;
-          }
-          item.needsNatural = true;
-        }
+        const item = records.get(target);
+        if (!item || Math.abs(contentRect.width - item.width) < .05) continue;
+        item.width = contentRect.width;
         schedule(item);
       }
     });
     document.fonts?.addEventListener("loadingdone", fontChanged);
+    viewportWidth = window.innerWidth;
+    window.addEventListener("resize", viewportChanged);
   }
   observer?.observe(box);
-  observer?.observe(content); // Catch external font/weight changes at fixed width.
   schedule(record);
   return () => {
     observer?.unobserve(box);
-    observer?.unobserve(content);
     records.delete(box);
     pending.delete(record);
     if (group) {
@@ -145,6 +109,7 @@ function observe(box, content, group) {
       observer?.disconnect();
       observer = undefined;
       document.fonts?.removeEventListener("loadingdone", fontChanged);
+      window.removeEventListener("resize", viewportChanged);
       if (frame) cancelAnimationFrame(frame);
       frame = 0;
     }
@@ -153,7 +118,8 @@ function observe(box, content, group) {
 
 export default function FitText(options) {
   let box, content;
-  createEffect(() => options.text, () => {
+  // A reactive revision covers fixed-width style changes (e.g. unread weight).
+  createEffect(() => [options.text, options.revision], () => {
     if (!box || !content) return;
     return observe(box, content, options.group ? box.closest(options.group) : null);
   });

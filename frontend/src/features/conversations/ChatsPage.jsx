@@ -347,7 +347,7 @@ export default function ChatsPage(options) {
                         </>
                       ) : (
                         <>
-                          <b><FitText text={title()}>
+                          <b><FitText text={title()} revision={unreadCount() > 0 && !isSelected()}>
                             <span data-chat-name-role={titleRole(row())}>{title()}</span>
                           </FitText></b>
                           {secondary() && <small><FitText text={secondary()}>{secondary()}</FitText></small>}
