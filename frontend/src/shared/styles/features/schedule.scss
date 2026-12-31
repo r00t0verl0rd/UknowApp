@@ -299,8 +299,7 @@ body.schedule-pointer-lock {
 .schedule-open-slot-date.is-weekend {
   background:color-mix(in srgb, var(--surface) 82%, var(--purple) 18%);
 }
-.schedule-calendar-day.is-today > span,
-.schedule-open-slot-date.is-today {
+.schedule-calendar-day.is-today > span {
   background:color-mix(in srgb, var(--surface) 78%, transparent);
   border-color:#ff9500;
   color:var(--ink);
@@ -628,6 +627,27 @@ body.schedule-pointer-lock {
 :root dialog.native-dialog.modal.schedule-slot-dialog[open] {
   width:min(440px, calc(100vw - 28px));
 }
+.schedule-slot-selection {
+  display:flex;
+  align-items:center;
+  gap:5px;
+  flex:1 1 128px;
+  min-width:0;
+  color:var(--ink);
+  font-size:var(--type-body);
+  font-weight:var(--type-control-weight);
+  svg { flex:none; color:var(--success); }
+}
+.schedule-move-title {
+  margin:12px 0 4px;
+  font-size:var(--type-body);
+  font-weight:var(--type-heading-weight);
+}
+.schedule-slot-dialog .schedule-open-slots {
+  max-height:min(230px, 32dvh);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
 .schedule-lesson-time {
   display:flex;
   align-items:center;
@@ -806,6 +826,7 @@ body.schedule-pointer-lock {
 
 
 .schedule-counter-trigger {
+  --ui-focus-offset:-1px;
   position:absolute;
   inset:0;
   width:100%;
@@ -825,18 +846,15 @@ body.schedule-pointer-lock {
 .schedule-free-time-block.is-past[aria-expanded="true"] {
   border-color:var(--schedule-counter-accent);
 }
-.schedule-counter-trigger:focus-visible {
-  outline:2px solid var(--ui-focus-color);
-  outline-offset:-3px;
-}
 .schedule-counter-popover {
+  --popover-divider:color-mix(in srgb, var(--ui-border) 65%, transparent);
   position:fixed;
   inset:auto;
   margin:0;
   width:220px;
   min-width:0;
   max-width:calc(100vw - 16px);
-  max-height:min(260px, calc(100dvh - 16px));
+  max-height:min(296px, calc(100dvh - 16px));
   animation:none;
   transition:none;
   overflow:auto;
@@ -852,69 +870,72 @@ body.schedule-pointer-lock {
 .schedule-open-slots {
   display:grid;
   font-size:12px;
+  font-variant-numeric:tabular-nums;
+  &.has-teachers { --slot-width:102px; }
 }
 .schedule-open-slot-day {
   scroll-snap-align:start;
   display:grid;
   grid-template-columns:49px minmax(0, 1fr);
   align-items:start;
-  column-gap:6px;
-  row-gap:4px;
+  column-gap:7px;
+  row-gap:6px;
   padding:5px 0;
-  border-bottom:1px solid var(--ui-border);
-  &:last-child { border-bottom:0; }
+  + .schedule-open-slot-day { border-top:1px solid var(--popover-divider, var(--ui-border)); }
   ul {
-    display:flex;
-    flex-wrap:wrap;
-    align-items:center;
-    gap:4px;
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(min(100%, var(--slot-width, 52px)), 1fr));
+    gap:5px;
     margin:0;
     padding:0;
     list-style:none;
     min-width:0;
   }
-  li { max-width:100%; min-width:0; }
+  li { min-width:0; }
 }
 .schedule-open-slot-date {
-  margin:3px 0 0;
+  margin:5px 0 0;
   padding-inline:4px;
   font-size:11px;
   text-align:center;
+  color:var(--muted);
+  box-shadow:none;
+  &[aria-current="date"] { color:var(--ink); font-weight:var(--type-heading-weight); }
 }
 .schedule-open-slot-month {
   grid-column:1 / -1;
   color:var(--muted);
   font-size:11px;
+  font-weight:var(--type-control-weight);
   &::first-letter { text-transform:uppercase; }
 }
 .schedule-open-slot {
+  --ui-focus-offset:-2px;
   display:flex;
   flex-direction:column;
   align-items:center;
+  justify-content:center;
   gap:2px;
-  padding:4px 7px;
-  min-height:30px;
-  min-width:52px;
-  max-width:100%;
+  padding:4px;
+  min-height:32px;
+  width:100%;
+  height:100%;
   font:inherit;
   border-radius:999px;
-  border:1px solid var(--schedule-counter-border);
-  background:var(--schedule-counter-bg);
+  border:1px solid color-mix(in srgb, var(--lesson-open-accent) 42%, var(--lesson-open-bg));
+  background:var(--lesson-open-bg);
   color:var(--ink);
   cursor:pointer;
-  time {
-    display:flex;
-    align-items:center;
-    gap:7px;
-    white-space:nowrap;
-  }
+  time { white-space:nowrap; }
   strong {
-    color:var(--schedule-counter-accent);
-    font-variant-numeric:tabular-nums;
+    color:var(--lesson-open-accent);
     font-weight:var(--type-control-weight);
   }
-  &:hover:not(:disabled), &:focus-visible {
-    border-color:var(--schedule-counter-accent);
+  &:hover:not(:disabled), &:focus-visible { border-color:var(--lesson-open-accent); }
+  &[aria-pressed="true"] {
+    background:var(--lesson-open-accent);
+    border-color:var(--lesson-open-accent);
+    strong { color:var(--lesson-open-bg); }
   }
   &:disabled {
     cursor:default;
@@ -946,8 +967,13 @@ body.schedule-pointer-lock {
   text-align:left;
   overflow-wrap:anywhere;
 }
+.schedule-counter-popover th {
+  color:var(--muted);
+  font-weight:var(--type-control-weight);
+}
 .schedule-counter-popover :is(th, td):last-child {
   text-align:right;
+  font-variant-numeric:tabular-nums;
 }
 .schedule-counter-names-popover :is(th, td) {
   white-space:nowrap;
@@ -957,7 +983,7 @@ body.schedule-pointer-lock {
   width:1%;
 }
 .schedule-counter-popover tbody tr {
-  border-top:1px solid var(--ui-border);
+  border-top:1px solid var(--popover-divider);
 }
 
 .schedule-move-pills {
@@ -1114,16 +1140,6 @@ body.schedule-pointer-lock {
   color:var(--lesson-open-label);
 }
 
-/* Compact cancellation: lesson first, quota below, equal neutral actions. */
-.schedule-compact-confirm {
-  position:relative;
-  .modal-head { position:absolute; inset-block-start:12px; inset-inline-end:12px; margin:0; z-index:1; }
-  .modal-head button { width:32px; height:32px; min-width:32px; min-height:32px; }
-  .hint { display:flex; flex-direction:column; gap:10px; margin:0; }
-  .schedule-lesson-time { order:-1; padding-inline-end:44px; }
-  .schedule-move-pills { margin:0; gap:6px; }
-  .modal-actions { margin-top:4px; }
-}
 .schedule-move-pills {
   > .schedule-quota-remaining { --quota-accent:var(--success); }
   > .schedule-quota-remaining[data-level="low"] { --quota-accent:#d6a34a; }

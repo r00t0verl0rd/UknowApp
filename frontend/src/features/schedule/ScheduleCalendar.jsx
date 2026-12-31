@@ -442,7 +442,7 @@ export default function ScheduleCalendar(options) {
                       const canEdit = () => options.canMove(block());
                       const canViewPast = () => props.personalStudent && block().status === "past";
                       const actionable = () => !options.busy() && (canEdit() || options.canBook(block()) ||
-                        options.canCancelAsStaff(block()) || options.canDeleteOpen(block()) || canViewPast());
+                        options.canCancelAsStaff(block()) || canViewPast());
                       const isLive = () => {
                         if (block().status !== "booked") return false;
                         const start = Date.parse(block().starts_at);
@@ -466,7 +466,7 @@ export default function ScheduleCalendar(options) {
                           data-view-anchor={`schedule-free-time:${block().dayKey}:${block().startMinute}`}
                           type="button"
                           popovertarget={canViewPast() && !options.busy() ? lessonPanelId : undefined}
-                          title={slotLabel()}
+                          title={block().status === "open" ? undefined : slotLabel()}
                           aria-label={`${slotLabel() || "Урок пройден"}, ${day().label}, ${isLive() ? "идёт урок, " : ""}${timeLabel()}`}
                           aria-disabled={String(!actionable())}
                           style={{
@@ -487,11 +487,6 @@ export default function ScheduleCalendar(options) {
                                 lessonAnchor = event.currentTarget;
                               }
                               setPastLesson(block());
-                              return;
-                            }
-                            if (!options.busy() && (event.pointerType === "touch" || event.sourceCapabilities?.firesTouchEvents) && options.canDeleteOpen(block())) {
-                              options.setFormError("");
-                              options.setConfirmation({ block: block(), action: "close" });
                               return;
                             }
                             if (actionable()) options.openAction(block());

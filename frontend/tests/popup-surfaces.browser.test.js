@@ -55,6 +55,7 @@ test("floating forms share the capsule popover surface in both themes and across
               "/api/push/preferences": { categories: {}, participants: [] },
               "/api/schedule": {
                 slots: [slot], queue: [],
+                open_slots: [{ ...slot, id: "today", starts_at: "2026-01-12T13:00:00Z", ends_at: "2026-01-12T13:50:00Z" }, slot],
                 assigned_students: [{ id: 12, full_name: "Ученик" }],
                 counters: { purchased: 5, active: 0, available: 5, past: 0 },
                 counter_details: { queue: [{ id: 12, name: "Ученик", count: 5 }] },
@@ -75,6 +76,19 @@ test("floating forms share the capsule popover surface in both themes and across
             referenceBorder = await popover.evaluate(el => getComputedStyle(el).borderTopColor);
             await page.keyboard.press("Escape");
             await popover.waitFor({ state: "hidden" });
+            await page.getByRole("button", { name: "Свободные слоты: подробности" }).click();
+            const times = page.locator(".schedule-open-slots-popover:popover-open");
+            await times.waitFor();
+            assert.deepEqual(await appearance(times), reference);
+            const today = times.locator('h3[aria-current="date"]');
+            assert.equal(await today.textContent(), "Пн 12");
+            assert.equal(await today.evaluate(el => getComputedStyle(el).borderColor),
+              await times.locator("h3").last().evaluate(el => getComputedStyle(el).borderColor),
+              "Today has the same quiet outline as the other weekdays in the popup");
+            assert.equal(await page.locator(".schedule-calendar-day.is-today > span").evaluate(el =>
+              getComputedStyle(el).borderColor), "rgb(255, 149, 0)", "Keep the calendar's current-day marker");
+            await page.keyboard.press("Escape");
+            await times.waitFor({ state: "hidden" });
             await page.locator(".schedule-calendar-filter").click();
             const menu = page.locator(".schedule-student-menu:popover-open");
             await menu.waitFor();
@@ -86,6 +100,7 @@ test("floating forms share the capsule popover surface in both themes and across
             await page.getByRole("button", { name: "Изменить профиль Ученик" }).click();
           } else {
             const openSlot = page.getByRole("button", { name: /Свободное,.*12:00/ });
+            assert.equal(await openSlot.getAttribute("title"), null, "A native tooltip must not cover the free times");
             if (role === "student" && width < 600) await openSlot.tap();
             else await openSlot.click();
           }
@@ -113,7 +128,12 @@ test("floating forms share the capsule popover surface in both themes and across
             else await result.click();
             assert.equal(await dialog.getByRole("button", { name: "Записать ученика" }).isEnabled(), true);
             assert.equal(await dialog.getByRole("button", { name: "Назад", exact: true }).count(), 0);
-            assert.equal(await dialog.locator(".modal-actions > .btn").count(), 2);
+            assert.equal(await dialog.locator(".modal-actions > .btn").count(), 1);
+            assert.equal(await dialog.locator(".schedule-slot-selection").textContent(), "Ученик");
+            assert.equal(await dialog.getByRole("button", { name: "Закрыть слот" }).count(), 0);
+            await result.click();
+            assert.ok(await dialog.getByRole("button", { name: "Закрыть слот" }).isEnabled());
+            assert.ok(await dialog.getByRole("button", { name: "Записать ученика" }).isDisabled());
             const close = dialog.locator(".modal-head").getByRole("button", { name: "Закрыть", exact: true });
             // The common header icon sits to the right of the title; it dismisses without booking.
             assert.ok(await dialog.locator(".modal-head").evaluate(head =>
@@ -128,13 +148,16 @@ test("floating forms share the capsule popover surface in both themes and across
           await page.keyboard.press("Escape");
           await dialog.waitFor({ state: "hidden" });
           if (role === "teacher" && width < 600) {
-            // Touching a free slot intentionally opens the close confirmation, not the booking chooser.
             await page.getByRole("button", { name: /Свободное,.*12:00/ }).tap();
-            const confirmation = page.getByRole("alertdialog", { name: "Закрыть свободный слот?" });
-            await confirmation.waitFor();
-            assert.deepEqual(await appearance(confirmation), reference);
+            await dialog.waitFor();
+            assert.deepEqual(await appearance(dialog), reference);
+            assert.equal(await page.getByRole("alertdialog").count(), 0);
+            assert.ok(await dialog.getByRole("button", { name: "Закрыть слот" }).isEnabled());
+            await dialog.getByRole("searchbox", { name: "Поиск ученика по имени" }).fill("уч");
+            await dialog.getByRole("button", { name: /^Ученик/ }).tap();
+            assert.ok(await dialog.getByRole("button", { name: "Записать ученика" }).isEnabled());
             await page.keyboard.press("Escape");
-            await confirmation.waitFor({ state: "hidden" });
+            await dialog.waitFor({ state: "hidden" });
           }
         } finally {
           await page.close();

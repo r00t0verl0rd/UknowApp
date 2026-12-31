@@ -4,7 +4,6 @@ import Button from "./Button.jsx";
 import IconButton from "./IconButton.jsx";
 import { IconX as X } from "./Icons.jsx";
 
-// A second footer action is for navigation or dialogs without a close icon.
 export default function ConfirmDialog(options) {
   const description = children(() => options.children);
   const confirmContent = () =>
@@ -20,13 +19,13 @@ export default function ConfirmDialog(options) {
     <Modal
       onClose={options.onClose}
       closeOnBackdrop={!options.busy}
-      class={options.hideTitle ? "confirm-delete-modal schedule-compact-confirm" : "confirm-delete-modal"}
+      class="confirm-delete-modal"
       role="alertdialog"
       labelledBy={options.titleId}
       describedBy={options.describedBy}
     >
-      <div class="modal-head" style={options.hideTitle ? { "justify-content": "flex-end" } : undefined}>
-        <h2 id={options.titleId} style={options.hideTitle ? { position: "absolute", width: "1px", height: "1px", overflow: "hidden", "clip-path": "inset(50%)" } : undefined}>{options.title}</h2>
+      <div class="modal-head">
+        <h2 id={options.titleId}>{options.title}</h2>
         {options.dismissible !== false && (
           <IconButton aria-label="Закрыть" disabled={options.busy} onClick={options.onClose}>
             <X />
@@ -36,8 +35,8 @@ export default function ConfirmDialog(options) {
       {description() != null && <div class="hint" id={options.describedBy}>{description()}</div>}
       {options.preview}
       <div class="modal-actions">
-        {(options.onCancel || options.dismissible === false) && (
-          <Button variant="ghost" onClick={options.onCancel ?? options.onClose} disabled={options.busy || options.cancelDisabled}>
+        {options.dismissible === false && (
+          <Button variant="ghost" onClick={options.onClose} disabled={options.busy}>
             {options.cancelLabel ?? "Отмена"}
           </Button>
         )}

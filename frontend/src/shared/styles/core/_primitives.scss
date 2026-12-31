@@ -46,7 +46,7 @@
 @mixin popup-surface($border: var(--lesson-queue-border), $radius: var(--ui-radius-lg)) {
   border:1px solid $border;
   border-radius:$radius;
-  background:color-mix(in srgb, var(--popup-surface, var(--surface)) 88%, transparent);
+  background:color-mix(in srgb, var(--popup-surface, var(--surface)) 97%, transparent);
   color:var(--ink);
   -webkit-backdrop-filter:blur(12px);
   backdrop-filter:blur(12px);

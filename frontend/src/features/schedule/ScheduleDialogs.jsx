@@ -1,6 +1,6 @@
 import { wallDate } from "../../shared/services/timezone.js";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { IconClock3, IconRotateCw, IconSearch, IconX } from "../../shared/components/Icons.jsx";
+import { IconCheck, IconClock3, IconRotateCw, IconSearch, IconX } from "../../shared/components/Icons.jsx";
 import Button from "../../shared/components/Button.jsx";
 import IconButton from "../../shared/components/IconButton.jsx";
 import Modal from "../../shared/components/Modal.jsx";
@@ -8,6 +8,7 @@ import CountBadge from "../../shared/components/CountBadge.jsx";
 import FitText from "../../shared/components/FitText.jsx";
 import ConfirmDialog from "../../shared/components/ConfirmDialog.jsx";
 import { entryId, freeTimeDuration } from "./calendarDates.js";
+import OpenSlotList from "./OpenSlotList.jsx";
 
 const lessonDate = new Intl.DateTimeFormat("ru-RU", {
   timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric",
@@ -137,9 +138,9 @@ function BookingStudentPicker(props) {
       <label class="search workspace-search ui-toolbar-control">
         <IconSearch aria-hidden="true" />
         <input type="search" aria-label="Поиск ученика по имени" placeholder="Поиск по имени"
-          aria-controls="free-slot-students" value={query()} onInput={event => {
+          aria-controls="free-slot-students" value={query()} disabled={props.busy} onInput={event => {
             setQuery(event.currentTarget.value);
-            if (props.selectedId) props.onSelect(undefined);
+            props.onSelect(null);
             if (results) results.scrollTop = 0;
           }} />
       </label>
@@ -150,8 +151,8 @@ function BookingStudentPicker(props) {
         <div class="schedule-participant-group" data-role="student">
           <For each={matches()} keyed={entryId}>{student => (
             <button type="button" class={["schedule-participant-option", { "is-selected": props.selectedId === student().id }]}
-              aria-pressed={String(props.selectedId === student().id)}
-              onClick={() => props.onSelect(student().id)}>
+              aria-pressed={String(props.selectedId === student().id)} disabled={props.busy}
+              onClick={() => props.onSelect(student())}>
               <span class="schedule-participant-name"><FitText deferOffscreen text={student().name}>{student().name}</FitText></span>
               <CountBadge value={student().count} label="доступно уроков" title="Доступно уроков" />
             </button>
@@ -163,16 +164,94 @@ function BookingStudentPicker(props) {
   );
 }
 
-export default function ScheduleDialogs(options) {
-  const quota = () => options.scheduleData()?.move_quota;
-  const freeChange = () => (options.confirmation()?.block.free_change_until ?? 0) * 1000 > (options.now?.()?.getTime() ?? Date.now());
-  const studentChoice = () => ["cancel", "select_move"].includes(options.confirmation()?.action) || Boolean(options.confirmation()?.target);
-  const destinations = createMemo(() => {
-    if (!studentChoice()) return [];
-    const teacher = options.confirmation().block.teacher_id;
-    return (options.scheduleData()?.slots ?? []).filter(slot => slot.teacher_id === teacher &&
+function SlotActions(props) {
+  const [choice, setChoice] = createSignal(null);
+  const booking = () => props.action === "choose";
+  const allowed = () => !props.busy && !props.locked;
+  const candidates = createMemo(() => {
+    if (booking()) return (props.data.counter_details?.queue ?? []).filter(student => student.id && student.count > 0);
+    if (props.locked) return [];
+    // The full free-slot list also includes dates outside the visible calendar window.
+    return (props.data.open_slots ?? props.data.slots).filter(slot => slot.teacher_id === props.block.teacher_id &&
       slot.status === "open" && slot.can_change && Date.parse(slot.starts_at) > Date.now());
   });
+  const selected = createMemo(() => {
+    const current = choice();
+    if (!current) return null;
+    return candidates().find(item => item.id === current.id && (booking() ||
+      (item.revision === current.revision && item.starts_at === current.starts_at)));
+  });
+  const selectionLabel = () => booking() ? selected().name : moveDate.format(wallDate(selected().starts_at));
+  const select = item => {
+    if (!allowed()) return;
+    props.clearError();
+    setChoice(current => current?.id === item?.id ? null : item);
+  };
+  const submit = () => {
+    const item = selected();
+    if (!allowed() || !item) return;
+    props.submit(booking()
+      ? { block: props.block, action: "book", studentId: item.id }
+      : { block: props.block, action: "move", target: item, start: item.starts_at });
+  };
+  return (
+    <Modal class="schedule-slot-dialog" role="dialog" labelledBy="schedule-slot-title"
+      closeOnBackdrop={!props.busy} onClose={props.onClose}>
+      <div class="modal-head">
+        <h2 id="schedule-slot-title">{booking() ? "Свободный слот" : "Мой урок"}</h2>
+        <IconButton aria-label="Закрыть" disabled={props.busy} onClick={props.onClose}><IconX /></IconButton>
+      </div>
+      <LessonTime start={props.block.starts_at} end={props.block.ends_at} />
+      <Show when={booking()} fallback={
+        <>
+          <Show when={props.quota}><MovePills quota={props.quota} /></Show>
+          <Show when={props.freeChange}><p class="hint">Первые 5 минут после записи перенос и отмена не расходуют лимит.</p></Show>
+          <Show when={!props.locked}>
+            <Show when={candidates().length} fallback={<p class="hint">У преподавателя пока нет свободных слотов для переноса.</p>}>
+              <h3 class="schedule-move-title">Время для переноса</h3>
+              <OpenSlotList slots={candidates()} isSelected={slot => selected()?.id === slot.id}
+                canSelect={slot => allowed() && Date.parse(slot.starts_at) > props.now.getTime()} onSelect={select} />
+            </Show>
+          </Show>
+        </>
+      }>
+        <Show when={candidates().length} fallback={<p class="hint">Нет учеников с доступными уроками для записи.</p>}>
+          <BookingStudentPicker students={candidates()} selectedId={selected()?.id} busy={props.busy} onSelect={select} />
+        </Show>
+      </Show>
+      <Show when={props.error}><p role="alert">{props.error}</p></Show>
+      <Show when={choice() && !selected() && !props.error && !props.busy}>
+        <p role="alert">{booking() ? "Ученик больше недоступен для записи." : "Выбранное время уже недоступно."}</p>
+      </Show>
+      <div class="modal-actions">
+        <Show when={selected()} fallback={
+          <Button variant="danger" disabled={!allowed()}
+            onClick={() => props.submit({ block: props.block, action: booking() ? "close" : "cancel" })}>
+            {booking() ? "Закрыть слот" : "Отменить запись"}
+          </Button>
+        }>
+          <span class="schedule-slot-selection" role="status">
+            <IconCheck size={16} aria-hidden="true" />
+            <FitText text={selectionLabel()}>{selectionLabel()}</FitText>
+          </span>
+        </Show>
+        <Show when={candidates().length}>
+          <Button variant="primary" aria-label={booking() ? "Записать ученика" : "Перенести"}
+            disabled={!allowed() || !selected()} aria-busy={String(props.busy && Boolean(selected()))} onClick={submit}>
+            {booking() ? "Записать" : "Перенести"}
+          </Button>
+        </Show>
+      </div>
+    </Modal>
+  );
+}
+
+export default function ScheduleDialogs(options) {
+  const quota = () => options.scheduleData()?.move_quota;
+  const freeChange = () => (options.confirmation()?.block.free_change_until ?? 0) * 1000 > options.now().getTime();
+  const locked = () => options.confirmation()?.block.status === "booked" && quota()?.remaining === 0 && !freeChange();
+  const choosing = () => ["choose", "cancel"].includes(options.confirmation()?.action);
+  const close = () => { if (!options.busy()) options.setConfirmation(null); };
   const moveLabel = block => block.status === "booked" ? "Перенести урок" : "Перенести слот";
   return (
     <>
@@ -183,61 +262,25 @@ export default function ScheduleDialogs(options) {
           <div class="modal-actions"><Button onClick={() => options.setRestriction(false)}>Понятно</Button></div>
         </Modal>
       </Show>
-      <Show when={options.confirmation()?.action === "choose"}>
-        <Modal class="schedule-slot-dialog" role="dialog" labelledBy="free-slot-title" onClose={() => options.setConfirmation(null)}>
-          <div class="modal-head">
-            <h2 id="free-slot-title">Свободный слот</h2>
-            <IconButton aria-label="Закрыть" onClick={() => options.setConfirmation(null)}>
-              <IconX />
-            </IconButton>
-          </div>
-          <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at} />
-          <Show when={options.confirmation().students.length} fallback={<p>Нет учеников с доступными уроками для записи.</p>}>
-            <BookingStudentPicker students={options.confirmation().students}
-              selectedId={options.confirmation().studentId}
-              onSelect={studentId => options.setConfirmation(current => ({ ...current, studentId }))} />
-          </Show>
-          <div class="modal-actions">
-            <Button variant="danger" onClick={() => options.setConfirmation({ block: options.confirmation().block, action: "close" })}>
-              Закрыть слот
-            </Button>
-            <Button variant="primary" disabled={!options.confirmation().studentId}
-              onClick={() => options.setConfirmation(current => ({ ...current, action: "book" }))}>
-              Записать ученика
-            </Button>
-          </div>
-        </Modal>
+      <Show when={choosing()}>
+        <SlotActions action={options.confirmation().action} block={options.confirmation().block}
+          data={options.scheduleData()} now={options.now()} quota={quota()} locked={locked()} freeChange={freeChange()}
+          busy={options.busy()} error={options.formError()} clearError={() => options.setFormError("")}
+          submit={options.changeSlot} onClose={close} />
       </Show>
-      <Show when={options.confirmation()?.action === "select_move"}>
-        <Modal class="schedule-slot-dialog" role="dialog" labelledBy="move-choice-title" onClose={() => options.setConfirmation(null)}>
-          <div class="modal-head"><h2 id="move-choice-title">Выберите время переноса</h2><IconButton aria-label="Закрыть" onClick={() => options.setConfirmation(null)}><IconX /></IconButton></div>
-          <Show when={destinations().length} fallback={<p>В этом периоде нет свободного времени для переноса.</p>}>
-            <For each={destinations()}>{slot => <Button onClick={() => options.setConfirmation(current => ({ ...current, target: slot, start: slot.starts_at, action: "move" }))}>{moveDate.format(wallDate(new Date(slot.starts_at)))}</Button>}</For>
-          </Show>
-          <div class="modal-actions"><Button variant="ghost" onClick={() => options.setConfirmation(current => ({ ...current, action: "cancel" }))}>Назад</Button></div>
-        </Modal>
-      </Show>
-      <Show when={options.confirmation() && !["choose", "select_move"].includes(options.confirmation().action)}>
+      <Show when={options.confirmation() && !choosing()}>
         <ConfirmDialog
-          confirmDisabled={["move", "cancel", "cancel_and_close"].includes(options.confirmation().action) && options.confirmation().block.status === "booked" && quota()?.remaining === 0 && !freeChange()}
+          confirmDisabled={["move", "cancel_and_close"].includes(options.confirmation().action) && locked()}
           titleId="schedule-confirmation-title"
-          hideTitle={options.confirmation().action === "cancel"}
           describedBy="schedule-confirmation-description"
-          title={{ move: moveLabel(options.confirmation().block) + "?", close: "Закрыть свободный слот?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel: "Отменить запись", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
-          confirmLabel={{ move: "Перенести", close: "Закрыть слот", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel: "Отменить", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
-          cancelLabel="Перенести"
-          cancelDisabled={options.confirmation().action === "cancel" && quota()?.remaining === 0 && !freeChange()}
-          onCancel={options.confirmation().action === "cancel" ? () => options.setConfirmation(current => ({ ...current, action: "select_move" })) : undefined}
-          tone={options.confirmation().action === "cancel" ? "ghost" : ["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
+          title={{ move: moveLabel(options.confirmation().block) + "?", book: options.confirmation().studentId ? "Записать ученика на урок?" : "Записаться на урок?", cancel_and_close: "Отменить запись и закрыть слот?", cancel_past: "Отменить прошедший урок?" }[options.confirmation().action]}
+          confirmLabel={{ move: "Перенести", book: options.confirmation().studentId ? "Записать" : "Записаться", cancel_and_close: "Отменить", cancel_past: "Отменить урок" }[options.confirmation().action]}
+          tone={["book", "move"].includes(options.confirmation().action) ? "primary" : "danger"}
           busy={options.busy()}
-          onClose={() => options.setConfirmation(null)}
-          onConfirm={async () => {
-            const { block, action, start, target, studentId } = options.confirmation();
-            if (await options.changeSlot(block, action, start, true, target, studentId)) options.setConfirmation(null);
-          }}
+          onClose={close}
+          onConfirm={() => options.changeSlot(options.confirmation())}
         >
-          <Show when={quota() && options.confirmation().block.status === "booked" &&
-              (studentChoice() || options.confirmation().action === "move")}>
+          <Show when={quota() && options.confirmation().block.status === "booked" && options.confirmation().action === "move"}>
             <MovePills quota={quota()} />
             <Show when={freeChange()}><span>Перенос или отмена без расхода лимита в течение 5 минут после записи.</span></Show>
           </Show>
@@ -247,11 +290,8 @@ export default function ScheduleDialogs(options) {
           <Show when={options.confirmation().action === "book" && options.confirmation().studentName}>
             <strong>{options.confirmation().studentName}</strong>
           </Show>
-          <Show when={options.confirmation().action === "book" && options.confirmation().block.teacher_name && !options.confirmation().students}>
+          <Show when={options.confirmation().action === "book" && options.confirmation().block.teacher_name}>
             <strong>{options.confirmation().block.teacher_name}</strong>
-          </Show>
-          <Show when={options.confirmation().students}>
-            <strong>{options.confirmation().students.find(student => student.id === options.confirmation().studentId)?.name}</strong>
           </Show>
           <LessonTime start={options.confirmation().block.starts_at} end={options.confirmation().block.ends_at}
             label={options.confirmation().action === "move" ? "Было · " : ""} />

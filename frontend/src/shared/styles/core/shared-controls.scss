@@ -608,7 +608,7 @@ textarea::placeholder {
 // CSS-модулей. Не показываем вторую рамку при наведении или нажатии.
 :root :is(button, a, [role="button"]):focus-visible {
   outline:2px solid var(--ui-focus-color);
-  outline-offset:2px;
+  outline-offset:var(--ui-focus-offset, 2px);
   box-shadow:none;
 
 }

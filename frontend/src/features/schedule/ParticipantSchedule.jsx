@@ -1,28 +1,30 @@
 import { equalJson } from "../../shared/services/snapshotRows.js";
-import { effectiveTimezone, formatZoned } from "../../shared/services/timezone.js";
+import { effectiveTimezone } from "../../shared/services/timezone.js";
 import { scheduleCounterRefresh, subscribeScheduleUpdates } from "./scheduleEvents.js";
 import { viewAccountKey, persistentViewValue, savePersistentViewValue } from "../../shared/services/viewSession.js";
 import Button from "../../shared/components/Button.jsx";
 import { IconPlusMinus } from "../../shared/components/Icons.jsx";
 import { request } from "../../shared/services/api.js";
-import { For, Show, createSignal, createEffect, createMemo, onCleanup } from "solid-js";
+import { For, Show, createSignal, createEffect, createMemo, flush, onCleanup } from "solid-js";
 import DisclosurePanel from "../../shared/components/DisclosurePanel.jsx";
 import CountBadge from "../../shared/components/CountBadge.jsx";
 import ScheduleCalendar from "./ScheduleCalendar.jsx";
+import OpenSlotList from "./OpenSlotList.jsx";
 import ScheduleDialogs, { MovePills, ScheduleBalancePopover } from "./ScheduleDialogs.jsx";
 import ScheduleParticipantPicker from "./ScheduleParticipantPicker.jsx";
-import { calendarDateKey, calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink, weekDays } from "./calendarDates.js";
+import { calendarDayOffset, calendarNavigationBounds, dayStart, readScheduleLink } from "./calendarDates.js";
 import { windowDays } from "./createCalendarWindow.js";
 import { DEFAULT_CHANGE_NOTICE_HOURS, isWithinChangeNotice } from "./changeNotice.js";
 import "../../shared/styles/features/schedule.scss";
 
 import FitText from "../../shared/components/FitText.jsx";
 
+const openCounter = ["open", "Свободные слоты"];
 const studentCounters = [
   ["remaining", "Доступно уроков"], ["available", "Без записи"],
-  ["active", "Активные записи"], ["past", "Уроков завершено"], ["open", "Открытые слоты"],
+  ["active", "Активные записи"], ["past", "Уроков завершено"], openCounter,
 ];
-const teacherCounters = [["open", "Открытые слоты"], ["queue", "В очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
+const teacherCounters = [openCounter, ["queue", "В очереди"], ["active", "Активные записи"], ["past", "Проведённые уроки"]];
 export default function ParticipantSchedule(props) {
   const origin = new Date();
   const link = readScheduleLink(window.location.search);
@@ -138,10 +140,13 @@ export default function ParticipantSchedule(props) {
   });
   async function save(path, method, body, modal = false) {
     if (busy() || switchingParticipant()) return false;
-    setBusy(true);
-    setFormError("");
-    setScheduleNotice("");
-    clearOverlap();
+    // Commit the guard before a second activation in the same event loop turn.
+    flush(() => {
+      setBusy(true);
+      setFormError("");
+      setScheduleNotice("");
+      clearOverlap();
+    });
     try {
       const result = await request(`/api/schedule${path}`, { method, body: JSON.stringify(body) });
       const receiptLabel = { book: "Запись на урок подтверждена", move: body?.target_id || result?.move_quota ? "Урок перенесён" : "Время изменено", cancel: "Запись отменена", cancel_and_close: "Запись отменена, слот закрыт", cancel_past: "Урок отменён", close: "Слот закрыт", open: "Слот открыт" }[body?.action];
@@ -155,7 +160,7 @@ export default function ParticipantSchedule(props) {
       if (error.status === 409 && error.code === "change_notice") {
         setConfirmation(null);
         setRestriction(error.message);
-      } else if (error.status === 409 && error.code === "schedule_overlap") {
+      } else if (error.status === 409 && error.code === "schedule_overlap" && !["choose", "cancel"].includes(confirmation()?.action)) {
         setConfirmation(null);
         showOverlap(error.message);
       } else (modal ? setFormError : setScheduleNotice)(error.message);
@@ -166,9 +171,13 @@ export default function ParticipantSchedule(props) {
     }
   }
   const noticeHours = () => scheduleData()?.change_notice_hours ?? DEFAULT_CHANGE_NOTICE_HOURS;
-  const changeSlot = (block, action, starts_at, modal, target, student_id) => save(`/slots/${block.id}`, "PATCH", {
-    revision: block.revision, action, starts_at, target_id: target?.id, target_revision: target?.revision, student_id,
-  }, modal);
+  const changeSlot = async ({ block, action, start, target, studentId }) => {
+    const saved = await save(`/slots/${block.id}`, "PATCH", {
+      revision: block.revision, action, starts_at: start, target_id: target?.id,
+      target_revision: target?.revision, student_id: studentId,
+    }, true);
+    if (saved) setConfirmation(null);
+  };
   // Admins manage slots of the teacher on screen and book the selected student into that teacher's open slots.
   const teacherSlotsEditable = () => Boolean(props.canEditSlots) || (Boolean(props.canManageSlots) && selectedRole() === "teacher");
   const canManageOpen = block => teacherSlotsEditable() && block.status === "open" && block.can_change;
@@ -195,17 +204,11 @@ export default function ParticipantSchedule(props) {
       setRestriction(scheduleData()?.change_notice_message || "Изменить запись сейчас нельзя.");
       return;
     }
-    const action = canCancelAsStaff(block) ? "cancel_and_close" : canManageOpen(block) ? "close" : block.status === "open" ? "book" : "cancel";
+    const action = canCancelAsStaff(block) ? "cancel_and_close" : canManageOpen(block) ? "choose" : block.status === "open" ? "book" : "cancel";
     setFormError("");
-    if (action === "close") {
-      const students = scheduleData()?.counter_details?.queue?.filter(item => item.count > 0 && item.id) ?? [];
-      setConfirmation({ block, action: "choose", students });
-      return;
-    }
     const adminBooking = props.canManageSlots && action === "book";
     setConfirmation({ block, action, studentId: adminBooking ? Number(selectedParticipantId()) : undefined,
       studentName: adminBooking ? selectedParticipant()?.full_name : undefined });
-
   };
   const balanceDisabled = () => !expandedId() || busy() || switchingParticipant() || balanceRefreshing() || selectedRole() !== "student" || !scheduleData() || loadError()?.participantId === selectedParticipantId();
   const balancePending = () => selectedRole() === "student"
@@ -214,34 +217,6 @@ export default function ParticipantSchedule(props) {
   let counterList;
   const [showOpenSlots, setShowOpenSlots] = createSignal(false);
   const openSlots = createMemo(() => scheduleData()?.open_slots ?? []);
-  const openSlotDays = createMemo(() => {
-    if (!showOpenSlots()) return [];
-    const days = new Map();
-    const today = calendarDateKey(new Date());
-    let lastMonth;
-    for (const slot of openSlots()) {
-      const key = calendarDateKey(slot.starts_at);
-      if (!days.has(key)) {
-        const date = new Date(key + "T00:00:00Z");
-        const weekday = date.getUTCDay();
-        const month = key.slice(0, 7);
-        days.set(key, {
-          key, shortLabel: `${weekDays[weekday]} ${date.getUTCDate()}`,
-          label: formatZoned(slot.starts_at, {
-            weekday: "long", day: "numeric", month: "long",
-            ...(key.slice(0, 4) !== today.slice(0, 4) ? { year: "numeric" } : {}),
-          }),
-          monthLabel: month !== lastMonth ? formatZoned(slot.starts_at, { month: "long", year: "numeric" }) : "",
-          isWeekend: weekday === 0 || weekday === 6,
-          isToday: key === today, slots: [],
-        });
-        lastMonth = month;
-      }
-      days.get(key).slots.push(slot);
-    }
-    return [...days.values()];
-  });
-  const multipleTeachers = createMemo(() => new Set(openSlots().map(slot => slot.teacher_id)).size > 1);
   const canSelectOpen = slot => !busy() && !switchingParticipant() && Date.parse(slot.starts_at) > now().getTime() && (canManageOpen(slot) || canBook(slot));
   const selectOpenSlot = slot => {
     if (!canSelectOpen(slot)) return;
@@ -426,29 +401,8 @@ export default function ParticipantSchedule(props) {
                             <Show when={selectedRole() === "student" && !scheduleData()?.counters.available}>
                               <p class="schedule-open-slots-hint">Нет доступных уроков для записи</p>
                             </Show>
-                            <div class="schedule-open-slots">
-                              <For each={openSlotDays()} fallback={<p class="schedule-open-slots-hint">Нет открытых слотов</p>}>
-                                {day => <section class="schedule-open-slot-day" aria-label={day.label}>
-                                  <Show when={day.monthLabel}><span class="schedule-open-slot-month">{day.monthLabel}</span></Show>
-                                  <h3 class={["schedule-open-slot-date", { "is-weekend": day.isWeekend, "is-today": day.isToday }]}
-                                    title={day.label} aria-label={day.label}>{day.shortLabel}</h3>
-                                  <ul>
-                                    <For each={day.slots}>
-                                      {slot => <li><button type="button" class="schedule-open-slot"
-                                        aria-label={day.label + " " + formatZoned(slot.starts_at, { hour: "2-digit", minute: "2-digit" }) + (slot.teacher_name ? " · " + slot.teacher_name : "")}
-                                        disabled={!canSelectOpen(slot)} onClick={() => selectOpenSlot(slot)}>
-                                        <time datetime={slot.starts_at}>
-                                          <strong>{formatZoned(slot.starts_at, { hour: "2-digit", minute: "2-digit" })}</strong>
-                                        </time>
-                                        <Show when={selectedRole() === "student" && multipleTeachers() && slot.teacher_name}>
-                                          <span class="schedule-open-slot-teacher">{slot.teacher_name}</span>
-                                        </Show>
-                                      </button></li>}
-                                    </For>
-                                  </ul>
-                                </section>}
-                              </For>
-                            </div>
+                            <OpenSlotList slots={openSlots()} showTeachers={selectedRole() === "student"}
+                              canSelect={canSelectOpen} onSelect={selectOpenSlot} />
                           </Show>
                         ) : <table><thead><tr><th>Имя</th><th>Количество</th></tr></thead><tbody>
                           <For each={scheduleData()?.counter_details?.[key] ?? []} fallback={<tr><td colspan="2">Нет уроков</td></tr>}>
@@ -476,7 +430,7 @@ export default function ParticipantSchedule(props) {
           initialDate={link.instant} onInitialDate={consumeLink}
           calendarVisible={calendarVisible} setCalendarVisible={setCalendarVisible}
           selectedParticipantId={selectedParticipantId} busy={() => busy() || switchingParticipant()} save={save} canBook={canBook}
-          canMove={canMove} canCancelAsStaff={canCancelAsStaff} canDeleteOpen={canManageOpen} openAction={openAction} setScheduleNotice={setScheduleNotice}
+          canMove={canMove} canCancelAsStaff={canCancelAsStaff} openAction={openAction} setScheduleNotice={setScheduleNotice}
           setFormError={setFormError} setConfirmation={setConfirmation} />
       </DisclosurePanel>
       <Show when={props.open && overlapNotice()}>
@@ -491,7 +445,7 @@ export default function ParticipantSchedule(props) {
         </div>
       </Show>
       <ScheduleDialogs now={now} scheduleData={scheduleData} restriction={restriction} setRestriction={setRestriction}
-        confirmation={confirmation} setConfirmation={setConfirmation} formError={formError}
+        confirmation={confirmation} setConfirmation={setConfirmation} formError={formError} setFormError={setFormError}
         busy={busy} changeSlot={changeSlot} />
     </div>
   );
