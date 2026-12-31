@@ -122,7 +122,8 @@
   align-items:center;
   justify-content:space-between;
   gap:6px;
-  padding:clamp(4px, .7vw, 6px) clamp(5px, .9vw, 9px);
+  // Start at the center of the rounded end and match the badge inset on three sides.
+  padding:4px 6px 4px 17px;
   min-height:36px;
   box-sizing:border-box;
   border:1px solid var(--schedule-counter-border, var(--ui-border));

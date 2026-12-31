@@ -664,7 +664,7 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
             touchPoints:[-1,1].map((sign,id) => ({id, x:origin.x + sign * radius, y:origin.y})) });
         }
         await client.send("Input.dispatchTouchEvent", {type:"touchEnd",touchPoints:[]});
-        await admin.waitForTimeout(120);
+        await admin.waitForTimeout(180);
       };
       const beforeZoom = await readAnchor();
       for (const modifier of ["ctrlKey", "metaKey"]) {
@@ -682,18 +682,18 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
         for (let i = 0; i < 24; i++) el.dispatchEvent(new WheelEvent("wheel", {
           ctrlKey:true, deltaY:delta, clientX:point.x, clientY:point.y, cancelable:true, bubbles:true,
         }));
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        await new Promise(resolve => setTimeout(resolve, 180));
       }, { point:origin, delta });
       await burst(-5);
       const burstZoom = await readAnchor();
-      assert.ok(Math.abs(burstZoom.width / beforeZoom.width - Math.exp(.144)) < .02);
+      assert.ok(Math.abs(burstZoom.width / beforeZoom.width - Math.exp(.0912)) < .02);
       assert.ok(Math.abs(burstZoom.day - beforeZoom.day) < .02);
       assert.ok(Math.abs(burstZoom.time - beforeZoom.time) < .002);
       await burst(5);
       assert.ok(Math.abs((await readAnchor()).width - beforeZoom.width) < 1);
       await pinch(55, 100);
       const enlarged = await readAnchor();
-      const expectedZoom = (100 / 55) ** 0.6;
+      const expectedZoom = (100 / 55) ** 0.38;
       assert.ok(Math.abs(enlarged.width / beforeZoom.width - expectedZoom) < 0.02);
       assert.ok(Math.abs(enlarged.height / beforeZoom.height - expectedZoom) < 0.02);
       // Reversing the gesture must undo it, including the final touch sample.
@@ -736,8 +736,13 @@ test("admin grants a lesson and teacher opens a slot that the student sees immed
       assert.ok(await admin.locator(".schedule-counter").evaluateAll(counters => counters.every(counter => {
         const label = counter.querySelector("dt");
         const count = counter.querySelector("dd");
-        return label.getBoundingClientRect().right <= count.getBoundingClientRect().left;
-      })), `Counter text overlaps at ${width}px`);
+        const pill = counter.getBoundingClientRect();
+        const text = label.getBoundingClientRect();
+        const badge = count.getBoundingClientRect();
+        return text.right <= badge.left && Math.abs(text.left - pill.left - 18) < 1 &&
+          Math.abs(pill.right - badge.right - 7) < 1 &&
+          Math.abs(badge.top + badge.bottom - pill.top - pill.bottom) < 1;
+      })), `Counter alignment at ${width}px`);
     }
     assert.deepEqual([...teacherColumnCounts].sort(), [2, 4], "All responsive teacher statistic layouts exercised");
     const adminCalendar = admin.locator("#schedule-calendar-participants");

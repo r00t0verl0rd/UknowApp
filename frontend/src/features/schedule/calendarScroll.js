@@ -2,7 +2,7 @@
 // excess to the nearest scrolling section (or the document in mobile Safari).
 // Horizontal swipes follow the finger until release;
 // mouse/trackpad scrolling and the existing slot drag remain independent.
-const zoomSensitivity = 0.6;
+const zoomSensitivity = 0.38;
 function scrollChain(calendar) {
   const { ownerDocument: doc } = calendar;
   const chain = [calendar];
@@ -121,7 +121,8 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   let touchFrame = 0;
   let pendingDelta = 0;
   let zoomFrame = 0;
-  let wheelZoom;
+  let zoom;
+  const reducedMotion = win.matchMedia("(prefers-reduced-motion: reduce)");
   let remainder = 0;
   function travel(state, delta) {
     // Carry fractional pixels across frames, including the slow end of a fling.
@@ -150,31 +151,40 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       day: dayRangeStart() + (calendar.scrollLeft + start.x - left) / width,
       baseY: (calendar.scrollTop + start.y - top) / scale };
   }
-  function zoomAt(anchor, point, factor) {
-    const next = Math.max(0.65, Math.min(2, anchor.scale * Math.pow(factor, zoomSensitivity)));
-    const width = setCalendarScale(next);
-    calendar.scrollLeft = (anchor.day - dayRangeStart()) * width - (point.x - anchor.left);
-    calendar.scrollTop = anchor.baseY * next - (point.y - anchor.top);
-  }
   function flushTouch() {
     win.cancelAnimationFrame(touchFrame);
     touchFrame = 0;
-    if (gesture?.direction === "pinch") {
-      zoomAt(gesture, gesture.point, gesture.point.distance / gesture.start.distance);
-    } else if (pendingDelta && gesture) travel(gesture, pendingDelta);
+    if (pendingDelta && gesture) travel(gesture, pendingDelta);
     pendingDelta = 0;
   }
-  function flushWheelZoom() {
+  function cancelZoom() {
     win.cancelAnimationFrame(zoomFrame);
     zoomFrame = 0;
-    if (!wheelZoom) return;
-    const { anchor, point, factor } = wheelZoom;
-    wheelZoom = null;
-    zoomAt(anchor, point, factor);
+    zoom = null;
   }
-  function queueZoom(anchor, point, factor) {
-    wheelZoom = { anchor, point, factor };
-    if (!zoomFrame) zoomFrame = win.requestAnimationFrame(flushWheelZoom);
+  function animateZoom(now) {
+    zoomFrame = 0;
+    const { anchor, point, from, target, start } = zoom;
+    // Ease toward the latest input without overshooting or queuing old frames.
+    const elapsed = Math.max(0, now - start);
+    const duration = 110;
+    // A delayed first frame should still show an intermediate scale.
+    const progress = reducedMotion.matches ? 1 : Math.min(zoom.first ? 0.3 : 1, elapsed / duration);
+    zoom.first = false;
+    const next = target + (from - target) * (1 - progress) ** 3;
+    zoom.lastFrame = now;
+    const width = setCalendarScale(next);
+    calendar.scrollLeft = (anchor.day - dayRangeStart()) * width - (point.x - anchor.left);
+    calendar.scrollTop = anchor.baseY * next - (point.y - anchor.top);
+    if (progress === 1 || Math.abs(next - target) < 0.00001) zoom = null;
+    else zoomFrame = win.requestAnimationFrame(animateZoom);
+  }
+  function queueZoom(anchor, point, scale) {
+    const target = Math.max(0.65, Math.min(2, scale));
+    const from = Number(calendar.style.getPropertyValue("--schedule-scale")) || 1;
+    const start = zoom?.lastFrame ?? performance.now();
+    zoom = { anchor, point, from, target, start, first: true, lastFrame: start };
+    if (!zoomFrame) zoomFrame = win.requestAnimationFrame(animateZoom);
   }
   function stopMomentum() {
     win.cancelAnimationFrame(frame);
@@ -182,9 +192,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
   }
   function stop() {
     stopMomentum();
-    win.cancelAnimationFrame(zoomFrame);
-    zoomFrame = 0;
-    wheelZoom = null;
+    cancelZoom();
     win.cancelAnimationFrame(touchFrame);
     touchFrame = 0;
     pendingDelta = 0;
@@ -200,10 +208,11 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     if ((event.ctrlKey || event.metaKey) && delta) {
       event.preventDefault();
       const point = { x: event.clientX, y: event.clientY };
-      queueZoom(wheelZoom?.anchor ?? zoomAnchor(point), point, (wheelZoom?.factor ?? 1) * Math.exp(-delta * 0.002));
+      const anchor = zoom?.anchor ?? zoomAnchor(point);
+      queueZoom(anchor, point, (zoom?.target ?? anchor.scale) * Math.exp(-delta * 0.002 * zoomSensitivity));
       return;
     }
-    flushWheelZoom();
+    cancelZoom();
     if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
     event.preventDefault();
     scrollVertical(scrollChain(calendar), delta);
@@ -217,9 +226,9 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     const point = { x: event.clientX, y: event.clientY };
     if (event.type === "gesturestart") {
       stopMomentum();
-      flushWheelZoom();
+      cancelZoom();
       trackpad = zoomAnchor(point);
-    } else if (trackpad) queueZoom(trackpad, point, event.scale);
+    } else if (trackpad) queueZoom(trackpad, point, trackpad.scale * event.scale ** zoomSensitivity);
   }
   function touchStart(event) {
     if (event.touches.length !== 1) {
@@ -227,7 +236,7 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
       suppressClick();
       if (event.touches.length !== 2 || !calendar.contains(event.touches[0].target)) return;
       const start = pinchPoint(event.touches);
-      gesture = { direction:"pinch", start, point:start, ...zoomAnchor(start) };
+      gesture = { direction:"pinch", start, ...zoomAnchor(start) };
       return;
     }
     if (activeDrag()) return;
@@ -245,8 +254,8 @@ export function installCalendarScroll(calendar, activeDrag, { resetClickGuard, s
     }
     if (gesture?.direction === "pinch" && event.touches.length === 2) {
       if (event.cancelable) event.preventDefault();
-      gesture.point = pinchPoint(event.touches);
-      if (!touchFrame) touchFrame = win.requestAnimationFrame(flushTouch);
+      const point = pinchPoint(event.touches);
+      queueZoom(gesture, point, gesture.scale * (point.distance / gesture.start.distance) ** zoomSensitivity);
       return;
     }
   }
