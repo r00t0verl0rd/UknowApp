@@ -595,19 +595,26 @@ textarea::placeholder {
 
 }
 
-/* Text keeps its line; FitText shrinks the font proportionally instead of clipping. */
+/* FitText shrinks proportionally. Intrinsic width stays independent of the fitted font. */
 .fit-text {
   display:block;
   box-sizing:border-box;
   width:100%;
   min-width:0;
   max-width:100%;
+  contain:inline-size;
+  contain-intrinsic-inline-size:var(--fit-natural-width, 0px);
   white-space:nowrap;
   &.fit-text--centered {
     display:flex;
     align-items:center;
     min-height:1.35em;
     > .fit-text-content { flex:none; }
+  }
+  &[data-fit-wrap] > .fit-text-content {
+    width:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
   }
 }
 .fit-text-content {
@@ -618,5 +625,5 @@ textarea::placeholder {
 }
 .fit-text-content > [data-chat-name-role] {
   display:inline;
-  white-space:nowrap;
+  white-space:inherit;
 }
